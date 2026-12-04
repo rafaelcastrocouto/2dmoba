@@ -133,6 +133,7 @@ export interface HeroEntity {
   path: Point[];
   attackTargetId: string | null;
   attackMoveTarget: Point | null;
+  attackInPlace: boolean;
   attackCooldown: number;
   attackAnimTimer: number;
   attackAngle: number;

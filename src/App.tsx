@@ -601,7 +601,7 @@ export default function App() {
     };
   }, [syncUiFromEngine]);
 
-  // Global keyboard controls (Space defaults to Attack-Move)
+  // Global keyboard controls (Space defaults to Attack)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (optionsOpenRef.current) return;
@@ -643,7 +643,7 @@ export default function App() {
         mouseHoldRef.current.button = null;
         engine.stopPlayerActions();
       } else if (key === kb.attackMove) {
-        engine.triggerAttackMoveCommand(wx, wy);
+        engine.triggerAttackMoveCommand();
       } else if (key === kb.recall) {
         engine.startRecall(p);
       } else if (key === kb.shop) {

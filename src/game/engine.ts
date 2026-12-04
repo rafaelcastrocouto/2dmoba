@@ -435,6 +435,7 @@ export class MobaEngine {
       path: [],
       attackTargetId: null,
       attackMoveTarget: null,
+      attackInPlace: false,
       attackCooldown: 0,
       attackAnimTimer: 0,
       attackAngle: 0,
@@ -725,6 +726,7 @@ export class MobaEngine {
     if (hit && hit.team !== p.team && hit.hp > 0) {
       p.attackTargetId = hit.id;
       p.attackMoveTarget = null;
+      p.attackInPlace = true;
       p.path = [];
       p.lastPathGoal = null;
       this.attackMovePending = false;
@@ -735,6 +737,7 @@ export class MobaEngine {
     if (isAttackMove || this.attackMovePending) {
       p.attackMoveTarget = this.clampWalkable(wx, wy);
       p.attackTargetId = null;
+      p.attackInPlace = true;
       this.attackMovePending = false;
       this.setHeroPath(p, wx, wy);
       this.moveClickPulse = { x: wx, y: wy, t: 0 };
@@ -743,6 +746,7 @@ export class MobaEngine {
 
     p.attackTargetId = null;
     p.attackMoveTarget = null;
+    p.attackInPlace = false;
     this.setHeroPath(p, wx, wy);
     this.moveClickPulse = { x: wx, y: wy, t: 0 };
   }
@@ -755,6 +759,7 @@ export class MobaEngine {
     p.stopped = false;
     p.attackTargetId = null;
     p.attackMoveTarget = null;
+    p.attackInPlace = false;
     this.attackMovePending = false;
 
     const dest = this.clampWalkable(wx, wy);
@@ -784,6 +789,7 @@ export class MobaEngine {
     p.lastPathGoal = null;
     p.attackTargetId = null;
     p.attackMoveTarget = null;
+    p.attackInPlace = false;
     p.recallTimer = 0;
     p.stopped = true;
     this.attackMovePending = false;
@@ -803,7 +809,7 @@ export class MobaEngine {
     }
 
     const st = this.getEffectiveStats(p);
-    const nearest = this.findNearestEnemy(p, st.attackRange + 160, true, true);
+    const nearest = this.findLowestHpEnemy(p, st.attackRange + 160, true, true);
     if (nearest) {
       const reach = st.attackRange + (nearest.radius || 0) + 6;
       if (dist(p.x, p.y, nearest.x, nearest.y) <= reach && p.attackCooldown <= 0) {
@@ -815,13 +821,16 @@ export class MobaEngine {
       }
       p.attackTargetId = nearest.id;
       p.attackMoveTarget = null;
+      p.attackInPlace = true;
       p.path = [];
       p.lastPathGoal = null;
       this.moveClickPulse = { x: nearest.x, y: nearest.y, t: 0 };
     } else {
-      const tx = p.x + Math.cos(p.headingAngle) * 200;
-      const ty = p.y + Math.sin(p.headingAngle) * 200;
-      this.handleGroundOrAttackClick(tx, ty, true);
+      p.attackTargetId = null;
+      p.attackMoveTarget = null;
+      p.attackInPlace = true;
+      p.path = [];
+      p.lastPathGoal = null;
     }
   }
 
@@ -880,6 +889,7 @@ export class MobaEngine {
     hero.path = [];
     hero.attackTargetId = null;
     hero.attackMoveTarget = null;
+    hero.attackInPlace = false;
     hero.stopped = false;
     this.addFloatingText(hero.x, hero.y - 40, 'Channeling Recall…', '#93c5fd', 1.0);
   }
@@ -1274,6 +1284,17 @@ export class MobaEngine {
     tgt.hp = Math.max(0, tgt.hp - dmg);
     tgt.hitFlash = 0.15;
 
+    if (
+      isHero(tgt) &&
+      tgt.isPlayer &&
+      src &&
+      'id' in src &&
+      src.team !== tgt.team &&
+      (!tgt.attackTargetId || !this.hasLivingEnemyTarget(tgt))
+    ) {
+      tgt.attackTargetId = src.id;
+    }
+
     if (src && 'heroId' in src && isTower(tgt)) {
       src.towerDamage += actualDmg;
     }
@@ -1298,7 +1319,19 @@ export class MobaEngine {
 
     if (tgt.hp <= 0) {
       this.onUnitDeath(tgt, src);
+      if (src && 'heroId' in src && src.isPlayer && tgt.team !== src.team) {
+        const stats = this.getEffectiveStats(src);
+        const nextTarget = this.findLowestHpEnemy(src, stats.attackRange + 160, true, true);
+        src.attackTargetId = nextTarget?.id ?? null;
+        src.attackInPlace = true;
+      }
     }
+  }
+
+  hasLivingEnemyTarget(hero: HeroEntity): boolean {
+    if (!hero.attackTargetId) return false;
+    const target = this.findById(hero.attackTargetId);
+    return Boolean(target && target.hp > 0 && target.team !== hero.team);
   }
 
   applySlow(t: CombatEntity, amt: number, dur: number) {
@@ -1422,6 +1455,7 @@ export class MobaEngine {
       unit.path = [];
       unit.attackTargetId = null;
       unit.attackMoveTarget = null;
+      unit.attackInPlace = false;
       const k = unit.team === 'blue' ? this.getEnemy() : this.getPlayer();
       k.kills++;
       k.gold += 300;
@@ -1885,6 +1919,7 @@ export class MobaEngine {
         h.path = [];
         h.attackTargetId = null;
         h.attackMoveTarget = null;
+        h.attackInPlace = false;
       }
       return;
     }
@@ -1956,6 +1991,7 @@ export class MobaEngine {
       h.path = [];
       h.attackTargetId = null;
       h.attackMoveTarget = null;
+      h.attackInPlace = false;
       h.recallTimer = 0;
       h.stopped = false;
     }
@@ -1983,8 +2019,8 @@ export class MobaEngine {
         else h.attackTargetId = null;
       }
 
-      if (!target && h.attackMoveTarget) {
-        const near = this.findNearestEnemy(h, st.attackRange + 160, true, true);
+      if (!target && (h.attackMoveTarget || (h.isPlayer && h.attackInPlace))) {
+        const near = this.findLowestHpEnemy(h, st.attackRange + 160, true, true);
         if (near) {
           target = near;
           h.attackTargetId = near.id;
@@ -1992,7 +2028,7 @@ export class MobaEngine {
       }
 
       if (!target && !h.stopped && h.path.length === 0 && h.recallTimer <= 0) {
-        const near = this.findNearestEnemy(h, st.attackRange + 12, !h.isPlayer, false);
+        const near = this.findLowestHpEnemy(h, st.attackRange + 12, !h.isPlayer, false);
         if (near) target = near;
       }
 
@@ -2024,6 +2060,14 @@ export class MobaEngine {
             this.setHeroPath(h, target.x, target.y);
           }
         }
+      } else if (
+        h.isPlayer &&
+        h.attackInPlace &&
+        h.path.length === 0 &&
+        h.recallTimer <= 0 &&
+        h.attackCooldown <= 0
+      ) {
+        this.performAttackInPlace(h, st);
       }
     }
 
@@ -2172,6 +2216,37 @@ export class MobaEngine {
     return null;
   }
 
+  findLowestHpEnemy(
+    src: CombatEntity,
+    range: number,
+    includeTowers = true,
+    includeNeutral = false
+  ): CombatEntity | null {
+    const candidates: CombatEntity[] = includeNeutral
+      ? [...this.heroes, ...this.minions, ...this.creeps]
+      : [...this.heroes, ...this.minions];
+    const nearbyUnits = candidates.filter(
+      (e) => e.hp > 0 && e.team !== src.team && dist(src.x, src.y, e.x, e.y) - (e.radius || 0) <= range
+    );
+    if (nearbyUnits.length > 0) {
+      const distanceTo = (target: CombatEntity) =>
+        dist(src.x, src.y, target.x, target.y) - (target.radius || 0);
+      nearbyUnits.sort((a, b) => a.hp - b.hp || distanceTo(a) - distanceTo(b));
+      return nearbyUnits[0];
+    }
+
+    if (!includeTowers) return null;
+    const nearbyTowers = this.towers.filter(
+      (t) => t.hp > 0 && t.team !== src.team && dist(src.x, src.y, t.x, t.y) - t.radius <= range
+    );
+    nearbyTowers.sort(
+      (a, b) =>
+        a.hp - b.hp ||
+        dist(src.x, src.y, a.x, a.y) - a.radius - (dist(src.x, src.y, b.x, b.y) - b.radius)
+    );
+    return nearbyTowers[0] ?? null;
+  }
+
   performAutoAttack(src: HeroEntity, tgt: CombatEntity, st: EffectiveStats) {
     src.attackCooldown = 1 / st.attackSpeed;
     src.attackAnimTimer = 0.3;
@@ -2223,6 +2298,49 @@ export class MobaEngine {
         if (src.heroId === 'artemis') sfx.bow();
         else sfx.spellBolt();
       }
+    }
+  }
+
+  performAttackInPlace(src: HeroEntity, st: EffectiveStats) {
+    src.attackCooldown = 1 / st.attackSpeed;
+    src.attackAnimTimer = 0.3;
+    src.attackAngle = src.headingAngle;
+
+    if (HERO_CONFIGS[src.heroId].rangeType === 'Melee') {
+      this.slashes.push({
+        x: src.x,
+        y: src.y,
+        angle: src.attackAngle,
+        radius: st.attackRange + 8,
+        color: '#fde047',
+        life: 0.16,
+        maxLife: 0.16,
+      });
+      if (src.isPlayer) sfx.melee();
+      return;
+    }
+
+    const type: Projectile['type'] =
+      src.heroId === 'dionysus' ? 'grape_auto' : src.heroId === 'hades' ? 'orbPurple' : 'arrow';
+    const dx = Math.cos(src.headingAngle);
+    const dy = Math.sin(src.headingAngle);
+    this.projectiles.push({
+      type,
+      x: src.x + dx * 14,
+      y: src.y + dy * 14,
+      dx,
+      dy,
+      srcId: src.id,
+      dmg: st.ad,
+      speed: 720,
+      team: src.team,
+      radius: 8,
+      life: 1.4,
+    });
+
+    if (src.isPlayer) {
+      if (src.heroId === 'artemis') sfx.bow();
+      else sfx.spellBolt();
     }
   }
 
@@ -2511,6 +2629,20 @@ export class MobaEngine {
             if (p.type === 'soulbolt') {
               this.dealDamage(srcEntity, e, p.dmg, 'magic');
               this.applyStun(e, 0.8);
+            } else if (p.type === 'grape_auto') {
+              this.dealDamage(srcEntity, e, p.dmg, 'physical');
+              this.spawnBurst(e.x, e.y, '#a855f7', 5);
+              if (!isTower(e)) {
+                const stacksToAdd =
+                  srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0 ? 2 : 1;
+                e.poisonStacks = Math.min(8, (e.poisonStacks || 0) + stacksToAdd);
+                e.poisonTimer = 3;
+              }
+              if (srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0) {
+                srcEntity.wineCharges--;
+                srcEntity.hp = Math.min(srcEntity.maxHp, srcEntity.hp + 15);
+                this.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 0.85);
+              }
             } else if (p.type === 'moonshot' || p.type === 'arrow') {
               this.dealDamage(srcEntity, e, p.dmg, 'physical');
               if (srcEntity && 'heroId' in srcEntity && srcEntity.heroId === 'artemis' && isHero(e)) {
