@@ -832,8 +832,16 @@ export default function App() {
           selectedHero={selectedHero}
           selectedDifficulty={selectedDifficulty}
           keyBindings={keyBindings}
+          isFullscreen={optionsPrefs.fullscreen}
+          fullscreenError={fullscreenError}
           onSelectHero={setSelectedHero}
           onSelectDifficulty={setSelectedDifficulty}
+          onToggleFullscreen={() =>
+            handleUpdateOptions({
+              ...optionsPrefs,
+              fullscreen: !optionsPrefs.fullscreen,
+            })
+          }
           onBackToStart={handleBackToStart}
           onStartMatch={() => handleStartMatch(selectedHero, selectedDifficulty)}
         />

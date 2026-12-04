@@ -257,7 +257,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 Lv{hud.level}
               </span>
             </div>
-            <div className="hud-gold-count flex items-center gap-1 text-[11px] text-[#fde08a] font-rpg-num font-bold whitespace-nowrap leading-none">
+            <div className="hud-gold-count flex items-center gap-1 text-[9px] text-[#fde08a] font-rpg-num font-bold whitespace-nowrap leading-none">
               {goldCoinSrc && <img src={goldCoinSrc} alt="Gold" className="pixel-img w-3.5 h-3.5" />}
               <span className="hud-gold-value">{Math.floor(hud.gold)}g</span>
             </div>
@@ -291,10 +291,10 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
 
               <div className="hud-status-summary leading-tight pl-1.5 border-l border-[#5e3f2b] text-right shrink-0">
-                <div className="hud-clock font-rpg-num text-[11px] text-[#fae39c] font-bold leading-none">
+                <div className="hud-clock font-rpg-num text-[9px] text-[#fae39c] font-bold leading-none">
                   {clockStr}
                 </div>
-                <div className="hud-status-stats font-rpg-num text-[9px] text-[#d6cab7] whitespace-nowrap mt-0.5 leading-none">
+                <div className="hud-status-stats font-rpg-num text-[10px] text-[#d6cab7] whitespace-nowrap mt-0.5 leading-none">
                   {hud.kills}/{hud.deaths} · {hud.cs}CS
                 </div>
               </div>
@@ -414,7 +414,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Olympian Forge Shop Drawer */}
       {shopOpen && (
         <div
-          className={`rpg-window hud-shop-drawer fixed top-[134px] ${
+          className={`rpg-window hud-shop-drawer fixed ${
             topSwapped ? 'right-2' : 'left-2'
           } z-30 w-[336px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-150px)] flex flex-col p-3`}
           onMouseDown={(e) => e.stopPropagation()}
@@ -441,6 +441,34 @@ export const GameHud: React.FC<GameHudProps> = ({
             >
               Close
             </button>
+          </div>
+
+          <div className="mt-1.5 shrink-0">
+            <div className="text-[9px] text-[#c7baaa] mb-1">Quick Buy</div>
+            <div className="hud-shop-quick-grid grid grid-cols-4 gap-1.5">
+              {SHOP_ITEMS.map((item) => {
+                const owned = hud.items.includes(item.id);
+                const inventoryFull = hud.items.length >= MAX_HERO_ITEMS;
+                const disabled = owned || inventoryFull || hud.gold < item.cost || !hud.canShop;
+                const iconSrc = getSpriteDataUrl(item.icon);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onBuyItem(item.id)}
+                    aria-label={`Buy ${item.name} for ${item.cost} gold`}
+                    title={`${item.name} · ${item.cost}g`}
+                    className="rpg-btn flex min-w-0 flex-col items-center justify-center gap-0.5 p-1"
+                  >
+                    {iconSrc && (
+                      <img src={iconSrc} alt="" className="pixel-img h-6 w-6" />
+                    )}
+                    <span className="font-rpg-num text-[8px] text-[#fde08a]">{item.cost}g</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex-1 min-h-0 max-h-[240px] overflow-y-auto pr-0.5 mt-1.5 flex flex-col gap-1.5">
@@ -483,7 +511,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
 
           {/* Player Inventory at Bottom of Shop (Max 4, Click to Sell for 50%) */}
-          <div className="border-t-2 border-[#4c3d32] pt-2 mt-2 shrink-0">
+          <div className="hud-shop-inventory border-t-2 border-[#4c3d32] pt-2 mt-2 shrink-0">
             <div className="flex items-center justify-between gap-2 text-[10px]">
               <span className="font-bold text-[#ffe9b3]">Your Inventory</span>
               <span className="font-rpg-num text-[9px] text-[#b7ab9a]">
@@ -498,7 +526,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   return (
                     <div
                       key={`empty-${slotIdx}`}
-                      className="rpg-well h-[54px] flex items-center justify-center text-[9px] text-[#6f6153]"
+                      className="hud-shop-inventory-slot rpg-well h-[54px] flex items-center justify-center text-[9px] text-[#6f6153]"
                     >
                       Empty
                     </div>
@@ -517,7 +545,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         ? `Sell ${item.name} for +${sellPrice}g`
                         : 'Return to Forge/Base to sell'
                     }
-                    className="rpg-btn flex flex-col items-center justify-center p-1 h-[54px] text-center"
+                    className="hud-shop-inventory-slot rpg-btn flex flex-col items-center justify-center p-1 h-[54px] text-center"
                   >
                     {iconSrc && (
                       <img src={iconSrc} alt={item.name} className="pixel-img w-5 h-5 shrink-0" />

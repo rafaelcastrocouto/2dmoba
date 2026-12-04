@@ -8,8 +8,11 @@ interface HeroSelectMenuProps {
   selectedHero: HeroId;
   selectedDifficulty: Difficulty;
   keyBindings: KeyBindings;
+  isFullscreen: boolean;
+  fullscreenError: string;
   onSelectHero: (heroId: HeroId) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
+  onToggleFullscreen: () => void;
   onBackToStart: () => void;
   onStartMatch: () => void;
 }
@@ -31,8 +34,11 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   selectedHero,
   selectedDifficulty,
   keyBindings,
+  isFullscreen,
+  fullscreenError,
   onSelectHero,
   onSelectDifficulty,
+  onToggleFullscreen,
   onBackToStart,
   onStartMatch,
 }) => {
@@ -52,7 +58,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2.5 mt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 flex-wrap pl-1 border-l border-[#4d3c2b]">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[10px] text-[#c7baaa] mr-0.5">AI:</span>
                 {DIFFICULTIES.map((d) => (
                   <button
@@ -72,6 +78,14 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={onToggleFullscreen}
+                aria-pressed={isFullscreen}
+                className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0 sm:hidden"
+              >
+                {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              </button>
+              <button
+                type="button"
                 onClick={onBackToStart}
                 className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
               >
@@ -86,10 +100,43 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
               </button>
             </div>
           </div>
+          {fullscreenError && (
+            <p role="alert" className="m-0 mt-2 text-[9px] text-[#ef9a9a]">
+              {fullscreenError}
+            </p>
+          )}
         </div>
 
         {/* Scrollable Hero Grid (1 hero per row on narrow screens) */}
         <div className="flex-1 min-h-0 overflow-y-auto pt-4 pr-1">
+          <div className="grid grid-cols-4 gap-2 mb-3">
+            {heroes.map((cfg) => {
+              const portraitSrc = getSpriteDataUrl(cfg.portrait);
+              const isSelected = cfg.id === selectedHero;
+              return (
+                <button
+                  key={cfg.id}
+                  type="button"
+                  onClick={() => onSelectHero(cfg.id)}
+                  aria-label={`Select ${cfg.name}`}
+                  aria-pressed={isSelected}
+                  title={cfg.name}
+                  className={`rpg-btn flex min-w-0 flex-col items-center gap-1 px-1.5 py-1.5 text-[9px] ${
+                    isSelected ? 'rpg-btn-active' : ''
+                  }`}
+                >
+                  {portraitSrc && (
+                    <img
+                      src={portraitSrc}
+                      alt=""
+                      className="pixel-img h-8 w-8"
+                    />
+                  )}
+                  <span className="w-full truncate">{cfg.name}</span>
+                </button>
+              );
+            })}
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {heroes.map((cfg) => {
               const isSelected = cfg.id === selectedHero;

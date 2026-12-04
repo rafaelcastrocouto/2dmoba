@@ -2,10 +2,12 @@ import { HeroConfig, HeroId, ShopItem } from './types';
 
 export const CELL_SIZE = 48;
 export const GAME_SPEED_MULTIPLIER = 0.8;
-export const GRID_COLS = 68;
-export const GRID_ROWS = 50;
-export const WORLD_WIDTH = GRID_COLS * CELL_SIZE;
-export const WORLD_HEIGHT = GRID_ROWS * CELL_SIZE;
+export const GRID_COLS = 64;
+export const GRID_ROWS = 64;
+export const WORLD_TILES_X = 68;
+export const WORLD_TILES_Y = 50;
+export const WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
+export const WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
 
 export const LANE_START = { x: 250, y: 2150 };
 export const LANE_END = { x: 3014, y: 250 };

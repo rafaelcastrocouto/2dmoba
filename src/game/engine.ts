@@ -2,7 +2,6 @@ import {
   BLUE_FORGE_POS,
   BLUE_FOUNTAIN,
   BLUE_TOWER_POS,
-  CELL_SIZE,
   GOLD_MINE_BONUS_GOLD,
   GOLD_MINE_BONUS_XP,
   GOLD_MINE_CAPTURE_RADIUS,
@@ -136,7 +135,10 @@ export class MobaEngine {
   jps: JumpPointFinder;
   obstacles: Obstacle[];
   floorDebris: FloorDebris[];
-  quadtree: Quadtree<{ x: number; y: number; radius?: number }>;
+  quadtree: Quadtree<Obstacle>;
+  private obstacleQueryBuffer: Obstacle[] = [];
+  private mineProximityTimer = 0;
+  private minePresence: { blue: boolean; red: boolean }[] = [];
 
   phase: GamePhase = 'START_MENU';
   difficulty: Difficulty = 'champion';
@@ -187,6 +189,7 @@ export class MobaEngine {
     this.obstacles = built.obstacles;
     this.floorDebris = built.floorDebris;
     this.quadtree = new Quadtree(0, 0, WORLD_WIDTH, WORLD_HEIGHT, 6, 6);
+    for (const obstacle of this.obstacles) this.quadtree.insert(obstacle);
     this.startNewMatch('heracles', 'champion', 'START_MENU');
   }
 
@@ -231,6 +234,8 @@ export class MobaEngine {
         cooldownTimer: 0,
         contested: false,
       }));
+    this.minePresence = this.goldMines.map(() => ({ blue: false, red: false }));
+    this.mineProximityTimer = 0.1;
 
     const enemyHeroId: HeroId =
       playerHeroId === 'heracles'
@@ -258,7 +263,7 @@ export class MobaEngine {
         ad: 250,
         armor: 20,
         attackSpeed: 0.9,
-        range: 265,
+        range: 318,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -276,7 +281,7 @@ export class MobaEngine {
         ad: 250,
         armor: 20,
         attackSpeed: 0.9,
-        range: 265,
+        range: 318,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -633,7 +638,9 @@ export class MobaEngine {
 
   resolveWorldCollisions(e: { x: number; y: number; radius?: number }) {
     const r = e.radius || 16;
-    for (const obs of this.obstacles) {
+    this.obstacleQueryBuffer.length = 0;
+    const nearbyObstacles = this.quadtree.queryCircle(e.x, e.y, r, this.obstacleQueryBuffer);
+    for (const obs of nearbyObstacles) {
       const minDist = r + (obs.radius || 24);
       const dx = e.x - obs.x;
       const dy = e.y - obs.y;
@@ -676,10 +683,11 @@ export class MobaEngine {
         const cc = g.c + dc;
         const rr = g.r + dr;
         if (!this.jps.isWalkable(cc, rr)) {
-          const minX = cc * CELL_SIZE;
-          const maxX = minX + CELL_SIZE;
-          const minY = rr * CELL_SIZE;
-          const maxY = minY + CELL_SIZE;
+          const cell = this.jps.getCellBounds(cc, rr);
+          const minX = cell.left;
+          const maxX = cell.right;
+          const minY = cell.top;
+          const maxY = cell.bottom;
           const cx = clamp(e.x, minX, maxX);
           const cy = clamp(e.y, minY, maxY);
           const dx = e.x - cx;
@@ -698,6 +706,52 @@ export class MobaEngine {
     }
     e.x = clamp(e.x, 75, WORLD_WIDTH - 75);
     e.y = clamp(e.y, 75, WORLD_HEIGHT - 75);
+  }
+
+  getMinionWaypoint(minion: MinionEntity, target: CombatEntity): Point {
+    const dx = target.x - minion.x;
+    const dy = target.y - minion.y;
+    const distanceSq = dx * dx + dy * dy;
+    if (distanceSq === 0) return { x: target.x, y: target.y };
+
+    this.obstacleQueryBuffer.length = 0;
+    const candidates = this.quadtree.queryCircle(
+      (minion.x + target.x) / 2,
+      (minion.y + target.y) / 2,
+      Math.sqrt(distanceSq) / 2 + minion.radius,
+      this.obstacleQueryBuffer
+    );
+    const distance = Math.sqrt(distanceSq);
+    const ux = dx / distance;
+    const uy = dy / distance;
+    let blockingObstacle: Obstacle | null = null;
+    let blockingT = Infinity;
+
+    for (const obstacle of candidates) {
+      const projection = (obstacle.x - minion.x) * ux + (obstacle.y - minion.y) * uy;
+      if (projection <= 0 || projection >= distance) continue;
+      const nearestX = minion.x + ux * projection;
+      const nearestY = minion.y + uy * projection;
+      const offsetX = obstacle.x - nearestX;
+      const offsetY = obstacle.y - nearestY;
+      const clearance = minion.radius + obstacle.radius + 12;
+      if (offsetX * offsetX + offsetY * offsetY >= clearance * clearance) continue;
+      if (projection < blockingT) {
+        blockingObstacle = obstacle;
+        blockingT = projection;
+      }
+    }
+
+    if (!blockingObstacle) return { x: target.x, y: target.y };
+
+    const sideOfPath =
+      dx * (blockingObstacle.y - minion.y) - dy * (blockingObstacle.x - minion.x);
+    const side = sideOfPath === 0 ? (minion.team === 'blue' ? 1 : -1) : sideOfPath > 0 ? -1 : 1;
+    const offset = minion.radius + blockingObstacle.radius + 12;
+    return {
+      x: clamp(blockingObstacle.x - uy * side * offset, 75, WORLD_WIDTH - 75),
+      y: clamp(blockingObstacle.y + ux * side * offset, 75, WORLD_HEIGHT - 75),
+    };
   }
 
   clampWalkable(wx: number, wy: number): Point {
@@ -1251,11 +1305,18 @@ export class MobaEngine {
    */
   unitsInRadius(x: number, y: number, r: number, friendlyTeam?: Team): CombatEntity[] {
     const out: CombatEntity[] = [];
-    for (const e of [...this.heroes, ...this.minions, ...this.creeps, ...this.towers]) {
-      if (e.hp <= 0) continue;
-      if (friendlyTeam && e.team === friendlyTeam) continue;
-      if (dist(x, y, e.x, e.y) <= r + (e.radius || 16)) out.push(e);
-    }
+    const consider = (e: CombatEntity) => {
+      if (e.hp <= 0) return;
+      if (friendlyTeam && e.team === friendlyTeam) return;
+      const reach = r + (e.radius || 16);
+      const dx = e.x - x;
+      const dy = e.y - y;
+      if (dx * dx + dy * dy <= reach * reach) out.push(e);
+    };
+    for (const e of this.heroes) consider(e);
+    for (const e of this.minions) consider(e);
+    for (const e of this.creeps) consider(e);
+    for (const e of this.towers) consider(e);
     return out;
   }
 
@@ -1543,7 +1604,28 @@ export class MobaEngine {
   }
 
   updateGoldMines(dt: number) {
-    for (const mine of this.goldMines) {
+    this.mineProximityTimer += dt;
+    if (this.mineProximityTimer >= 0.1) {
+      this.mineProximityTimer %= 0.1;
+      const captureRadiusSq = GOLD_MINE_CAPTURE_RADIUS * GOLD_MINE_CAPTURE_RADIUS;
+      for (let i = 0; i < this.goldMines.length; i++) {
+        const mine = this.goldMines[i];
+        const presence = this.minePresence[i];
+        presence.blue = false;
+        presence.red = false;
+        for (const hero of this.heroes) {
+          if (hero.hp <= 0) continue;
+          const dx = hero.x - mine.x;
+          const dy = hero.y - mine.y;
+          if (dx * dx + dy * dy > captureRadiusSq) continue;
+          if (hero.team === 'blue') presence.blue = true;
+          else presence.red = true;
+        }
+      }
+    }
+
+    for (let i = 0; i < this.goldMines.length; i++) {
+      const mine = this.goldMines[i];
       if (mine.cooldownTimer > 0) {
         mine.cooldownTimer = Math.max(0, mine.cooldownTimer - dt);
         mine.contested = false;
@@ -1552,12 +1634,7 @@ export class MobaEngine {
         continue;
       }
 
-      const blueNear = this.heroes.some(
-        (h) => h.team === 'blue' && h.hp > 0 && dist(h.x, h.y, mine.x, mine.y) <= GOLD_MINE_CAPTURE_RADIUS
-      );
-      const redNear = this.heroes.some(
-        (h) => h.team === 'red' && h.hp > 0 && dist(h.x, h.y, mine.x, mine.y) <= GOLD_MINE_CAPTURE_RADIUS
-      );
+      const { blue: blueNear, red: redNear } = this.minePresence[i];
 
       if (blueNear && redNear) {
         mine.contested = true;
@@ -1914,7 +1991,6 @@ export class MobaEngine {
         h.y = f.y + (h.team === 'blue' ? -65 : 65);
         h.facing = h.team === 'blue' ? 1 : -1;
         h.headingAngle = h.team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
-        h.hp = h.maxHp;
         h.mana = h.maxMana;
         h.path = [];
         h.attackTargetId = null;
@@ -1966,8 +2042,6 @@ export class MobaEngine {
         const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
         h.x = f.x + (h.team === 'blue' ? 85 : -85);
         h.y = f.y + (h.team === 'blue' ? -65 : 65);
-        h.hp = h.maxHp;
-        h.mana = h.maxMana;
         this.spawnBurst(h.x, h.y, '#93c5fd', 12);
       }
     }
@@ -2184,18 +2258,25 @@ export class MobaEngine {
   ): CombatEntity | null {
     let bestUnit: CombatEntity | null = null;
     let bestUnitD = range;
-
-    const candidates: CombatEntity[] = includeNeutral
-      ? [...this.heroes, ...this.minions, ...this.creeps]
-      : [...this.heroes, ...this.minions];
-
-    for (const e of candidates) {
-      if (e.hp <= 0 || e.team === src.team) continue;
-      const effectiveD = dist(src.x, src.y, e.x, e.y) - (e.radius || 0);
-      if (effectiveD <= bestUnitD) {
-        bestUnitD = effectiveD;
+    const considerUnit = (e: CombatEntity) => {
+      if (e.hp <= 0 || e.team === src.team) return;
+      const radius = e.radius || 0;
+      const dx = src.x - e.x;
+      const dy = src.y - e.y;
+      const distanceSq = dx * dx + dy * dy;
+      const maxDistance = bestUnitD + radius;
+      if (distanceSq <= maxDistance * maxDistance) {
+        const effectiveDistance = Math.sqrt(distanceSq) - radius;
+        if (effectiveDistance > bestUnitD) return;
+        bestUnitD = effectiveDistance;
         bestUnit = e;
       }
+    };
+
+    for (const e of this.heroes) considerUnit(e);
+    for (const e of this.minions) considerUnit(e);
+    if (includeNeutral) {
+      for (const e of this.creeps) considerUnit(e);
     }
     if (bestUnit) return bestUnit;
 
@@ -2274,7 +2355,7 @@ export class MobaEngine {
           this.dealDamage(src, tgt, st.ad * 0.45, 'physical');
           const healAmt = Math.round(st.ad * 0.25);
           src.hp = Math.min(src.maxHp, src.hp + healAmt);
-          this.addFloatingText(src.x, src.y - 40, `+${healAmt} HP`, '#34d399', 0.9);
+          this.addFloatingText(src.x, src.y - 40, `+${healAmt} HP`, '#34d399', 2.7);
         }
       }
     } else {
@@ -2460,9 +2541,8 @@ export class MobaEngine {
           !m.lastPathGoal ||
           dist(m.lastPathGoal.x, m.lastPathGoal.y, target.x, target.y) > 40
         ) {
-          const dest = this.clampWalkable(target.x, target.y);
-          m.lastPathGoal = { x: dest.x, y: dest.y };
-          m.path = this.jps.findPath(m.x, m.y, dest.x, dest.y);
+          m.lastPathGoal = { x: target.x, y: target.y };
+          m.path = [this.getMinionWaypoint(m, target)];
         }
         if (m.path.length > 0) {
           const wp = m.path[0];
@@ -2586,7 +2666,7 @@ export class MobaEngine {
             if (srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0) {
               srcEntity.wineCharges--;
               srcEntity.hp = Math.min(srcEntity.maxHp, srcEntity.hp + 15);
-              this.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 0.85);
+              this.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 2.55);
             }
           } else if (p.type === 'soulbolt') {
             this.dealDamage(srcEntity, tgt, p.dmg, 'magic');
@@ -2641,7 +2721,7 @@ export class MobaEngine {
               if (srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0) {
                 srcEntity.wineCharges--;
                 srcEntity.hp = Math.min(srcEntity.maxHp, srcEntity.hp + 15);
-                this.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 0.85);
+                this.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 2.55);
               }
             } else if (p.type === 'moonshot' || p.type === 'arrow') {
               this.dealDamage(srcEntity, e, p.dmg, 'physical');
@@ -2847,7 +2927,7 @@ export class MobaEngine {
         : enemyTower || BLUE_TOWER_POS;
       const safeRadius = this.isPointInEnemyFountainDanger(ai, ai.x, ai.y)
         ? BLUE_FOUNTAIN.radius + 160
-        : (enemyTower ? enemyTower.range : 265) + 100;
+        : (enemyTower ? enemyTower.range : 318) + 100;
       const retreatPt = this.getSafeStagingOutsidePoint(dangerCenter.x, dangerCenter.y, safeRadius);
       if (ai.path.length === 0 || dist(ai.x, ai.y, retreatPt.x, retreatPt.y) > 40) {
         this.setHeroPath(ai, retreatPt.x, retreatPt.y);

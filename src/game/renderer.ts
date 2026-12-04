@@ -4,8 +4,6 @@ import {
   CELL_SIZE,
   GOLD_MINE_CAPTURE_RADIUS,
   GOLD_MINE_RING_RADIUS,
-  GRID_COLS,
-  GRID_ROWS,
   JUNGLE_CAMPS,
   LANE_END,
   LANE_HALF_WIDTH,
@@ -13,6 +11,8 @@ import {
   RED_FORGE_POS,
   RED_FOUNTAIN,
   WORLD_HEIGHT,
+  WORLD_TILES_X,
+  WORLD_TILES_Y,
   WORLD_WIDTH,
 } from './constants';
 import { MobaEngine } from './engine';
@@ -204,9 +204,9 @@ export function renderGame(
   const left = engine.camX - viewW / 2;
   const top = engine.camY - viewH / 2;
   const c0 = Math.max(0, Math.floor(left / CELL_SIZE));
-  const c1 = Math.min(GRID_COLS - 1, Math.ceil((left + viewW) / CELL_SIZE));
+  const c1 = Math.min(WORLD_TILES_X - 1, Math.ceil((left + viewW) / CELL_SIZE));
   const r0 = Math.max(0, Math.floor(top / CELL_SIZE));
-  const r1 = Math.min(GRID_ROWS - 1, Math.ceil((top + viewH) / CELL_SIZE));
+  const r1 = Math.min(WORLD_TILES_Y - 1, Math.ceil((top + viewH) / CELL_SIZE));
 
   // Terrain tiles
   for (let r = r0; r <= r1; r++) {
@@ -299,8 +299,6 @@ export function renderGame(
             ? '#fb923c'
             : '#fde047';
 
-      ctx.shadowColor = glowColor;
-      ctx.shadowBlur = 18;
       ctx.strokeStyle = glowColor;
       ctx.lineWidth = 7;
       ctx.lineCap = 'round';
@@ -308,7 +306,6 @@ export function renderGame(
       ctx.arc(sp.x, sp.y, r, startAngle, endAngle, false);
       ctx.stroke();
 
-      ctx.shadowBlur = 6;
       ctx.strokeStyle = '#fffbeb';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -319,12 +316,9 @@ export function renderGame(
       const tipX = sp.x + Math.cos(endAngle) * r;
       const tipY = sp.y + Math.sin(endAngle) * r;
       ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = '#fde047';
-      ctx.shadowBlur = 14;
       ctx.beginPath();
       ctx.arc(tipX, tipY, 5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.shadowBlur = 0;
     }
 
     // Status caption above the ring
@@ -393,22 +387,29 @@ export function renderGame(
   // Fountains & Forges
   for (const f of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
     const sp = worldToScreen(f.x, f.y, engine.camX, engine.camY, viewW, viewH);
-    ctx.save();
-    const grd = ctx.createRadialGradient(sp.x, sp.y, 10, sp.x, sp.y, f.radius);
-    grd.addColorStop(0, f === BLUE_FOUNTAIN ? 'rgba(96,165,250,0.25)' : 'rgba(248,113,113,0.25)');
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grd;
-    ctx.beginPath();
-    ctx.arc(sp.x, sp.y, f.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    drawFakeShadow(ctx, sp.x, sp.y + 8, 44, 26, 1.14, 7, 4);
-    drawSprite(ctx, f === BLUE_FOUNTAIN ? 'fountainblue' : 'fountainred', sp.x, sp.y, 96, 96);
+    if (
+      sp.x >= -f.radius && sp.x <= viewW + f.radius &&
+      sp.y >= -f.radius && sp.y <= viewH + f.radius
+    ) {
+      ctx.save();
+      const grd = ctx.createRadialGradient(sp.x, sp.y, 10, sp.x, sp.y, f.radius);
+      grd.addColorStop(0, f === BLUE_FOUNTAIN ? 'rgba(96,165,250,0.25)' : 'rgba(248,113,113,0.25)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, f.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawFakeShadow(ctx, sp.x, sp.y + 8, 44, 26, 1.14, 7, 4);
+      drawSprite(ctx, f === BLUE_FOUNTAIN ? 'fountainblue' : 'fountainred', sp.x, sp.y, 96, 96);
+    }
 
     const forge = f === BLUE_FOUNTAIN ? BLUE_FORGE_POS : RED_FORGE_POS;
     const fsp = worldToScreen(forge.x, forge.y, engine.camX, engine.camY, viewW, viewH);
-    drawFakeShadow(ctx, fsp.x, fsp.y + 24, 26, 9, 1.32, 8, 3);
-    drawSprite(ctx, f === BLUE_FOUNTAIN ? 'forgeblue' : 'forgered', fsp.x, fsp.y, 56, 68);
+    if (fsp.x >= -40 && fsp.x <= viewW + 40 && fsp.y >= -40 && fsp.y <= viewH + 40) {
+      drawFakeShadow(ctx, fsp.x, fsp.y + 24, 26, 9, 1.32, 8, 3);
+      drawSprite(ctx, f === BLUE_FOUNTAIN ? 'forgeblue' : 'forgered', fsp.x, fsp.y, 56, 68);
+    }
   }
 
   // Traps
@@ -919,7 +920,7 @@ export function renderGame(
           ctx.strokeStyle = 'rgba(147,197,253,0.8)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y + 28, 26 * (1 - h.recallTimer / 4) + 10, 0, Math.PI * 2);
+          ctx.arc(sp.x, sp.y, 26 * (1 - h.recallTimer / 4) + 10, 0, Math.PI * 2);
           ctx.stroke();
         }
       },

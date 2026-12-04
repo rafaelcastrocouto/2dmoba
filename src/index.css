@@ -75,6 +75,10 @@ html {
   right: -8px;
 }
 
+.hud-shop-drawer {
+  top: 124px;
+}
+
 .match-log-entry {
   background: transparent;
   border: 0;
@@ -103,6 +107,18 @@ html {
 
 .menu-sticky-header {
   background: #241926;
+}
+
+.start-menu-window {
+  width: min(760px, 96vw);
+  min-height: min(500px, 90vh);
+  padding: 28px;
+}
+
+.start-menu-title {
+  font-size: clamp(28px, 5vw, 46px);
+  line-height: 1.4;
+  text-shadow: 4px 4px 0 #120d16, 7px 7px 0 #72502d;
 }
 
 .rpg-btn {
@@ -408,6 +424,7 @@ html {
   }
 
   .hud-status-stats {
+    font-size: 8px;
     max-width: 64px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -476,6 +493,39 @@ html {
   .hud-minimap-wrapper {
     zoom: var(--hud-scale, 0.75);
   }
+
+  .hud-shop-drawer {
+    top: 93px;
+    max-height: calc(100dvh - 105px);
+    overflow-y: auto;
+  }
+
+  .hud-shop-quick-grid img {
+    width: 20px;
+    height: 20px;
+  }
+
+  .hud-shop-inventory-slot {
+    height: 42px;
+  }
+
+  .hud-shop-inventory-slot img {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  .hud-shop-drawer {
+    top: 96px;
+  }
+}
+
+@media (max-width: 560px) and (max-height: 500px) {
+  .hud-shop-drawer {
+    top: 72px;
+    max-height: calc(100dvh - 84px);
+  }
 }
 
 @keyframes bar-shine {
@@ -534,4 +584,74 @@ html {
 
 .animate-start-pulse {
   animation: start-pulse 1.4s steps(2, end) infinite;
+}
+
+@media (max-height: 600px) {
+  .start-menu-window {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(110px, 0.8fr);
+    grid-template-areas:
+      'brand brand'
+      'diorama actions';
+    align-content: center;
+    align-items: stretch;
+    justify-items: stretch;
+    gap: 10px;
+    height: min(90dvh, 500px);
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .start-menu-brand {
+    grid-area: brand;
+  }
+
+  .start-menu-title {
+    font-size: clamp(20px, 4vw, 32px);
+    line-height: 1.1;
+  }
+
+  .start-menu-tagline {
+    margin-top: 5px;
+    font-size: 9px;
+  }
+
+  .start-menu-diorama {
+    grid-area: diorama;
+    height: clamp(72px, 24vh, 124px);
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .start-menu-tree {
+    bottom: 8px;
+    height: clamp(34px, 10vh, 52px);
+  }
+
+  .start-menu-hero {
+    bottom: 4px;
+    width: clamp(34px, 8vh, 50px);
+    height: clamp(40px, 11vh, 60px);
+  }
+
+  .start-menu-actions {
+    grid-area: actions;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .start-menu-action {
+    padding: 7px 8px;
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .start-menu-actions img {
+    width: 12px;
+    height: 12px;
+  }
 }

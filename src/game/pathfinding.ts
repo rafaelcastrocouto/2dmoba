@@ -13,6 +13,8 @@ import {
   RED_FOUNTAIN,
   RED_TOWER_POS,
   WORLD_HEIGHT,
+  WORLD_TILES_X,
+  WORLD_TILES_Y,
   WORLD_WIDTH,
 } from './constants';
 import { FloorDebris, Obstacle, Point } from './types';
@@ -38,6 +40,7 @@ export class Quadtree<T extends { x: number; y: number; radius?: number }> {
   capacity: number;
   maxDepth: number;
   depth: number;
+  maxItemRadius = 0;
   items: T[] = [];
   divided = false;
   nw: Quadtree<T> | null = null;
@@ -57,6 +60,7 @@ export class Quadtree<T extends { x: number; y: number; radius?: number }> {
 
   clear() {
     this.items.length = 0;
+    this.maxItemRadius = 0;
     this.divided = false;
     this.nw = this.ne = this.sw = this.se = null;
   }
@@ -84,6 +88,7 @@ export class Quadtree<T extends { x: number; y: number; radius?: number }> {
 
   insert(item: T): boolean {
     if (!this.contains(item.x, item.y)) return false;
+    this.maxItemRadius = Math.max(this.maxItemRadius, item.radius || 0);
     if (this.items.length < this.capacity || this.depth >= this.maxDepth) {
       this.items.push(item);
       return true;
@@ -98,7 +103,7 @@ export class Quadtree<T extends { x: number; y: number; radius?: number }> {
   }
 
   queryCircle(cx: number, cy: number, r: number, found: T[] = []): T[] {
-    if (!this.intersectsCircle(cx, cy, r)) return found;
+    if (!this.intersectsCircle(cx, cy, r + this.maxItemRadius)) return found;
     for (const it of this.items) {
       const reach = r + (it.radius || 0);
       if ((it.x - cx) ** 2 + (it.y - cy) ** 2 <= reach * reach) found.push(it);
@@ -160,19 +165,43 @@ class MinHeap {
 export class JumpPointFinder {
   cols: number;
   rows: number;
-  cellSize: number;
+  cellWidth: number;
+  cellHeight: number;
   grid: Uint8Array;
 
-  constructor(cols: number, rows: number, cellSize: number) {
+  constructor(cols: number, rows: number, worldWidth: number, worldHeight: number) {
     this.cols = cols;
     this.rows = rows;
-    this.cellSize = cellSize;
+    this.cellWidth = worldWidth / cols;
+    this.cellHeight = worldHeight / rows;
     this.grid = new Uint8Array(cols * rows);
   }
 
   setBlocked(c: number, r: number, b: boolean) {
     if (c >= 0 && r >= 0 && c < this.cols && r < this.rows) {
       this.grid[r * this.cols + c] = b ? 1 : 0;
+    }
+  }
+
+  setBlockedCircle(wx: number, wy: number, radius: number) {
+    const minC = Math.max(0, Math.floor((wx - radius) / this.cellWidth));
+    const maxC = Math.min(this.cols - 1, Math.floor((wx + radius) / this.cellWidth));
+    const minR = Math.max(0, Math.floor((wy - radius) / this.cellHeight));
+    const maxR = Math.min(this.rows - 1, Math.floor((wy + radius) / this.cellHeight));
+    const radiusSq = radius * radius;
+
+    for (let r = minR; r <= maxR; r++) {
+      for (let c = minC; c <= maxC; c++) {
+        const minX = c * this.cellWidth;
+        const maxX = minX + this.cellWidth;
+        const minY = r * this.cellHeight;
+        const maxY = minY + this.cellHeight;
+        const closestX = clamp(wx, minX, maxX);
+        const closestY = clamp(wy, minY, maxY);
+        const dx = wx - closestX;
+        const dy = wy - closestY;
+        if (dx * dx + dy * dy <= radiusSq) this.setBlocked(c, r, true);
+      }
     }
   }
 
@@ -183,13 +212,22 @@ export class JumpPointFinder {
 
   worldToGrid(wx: number, wy: number) {
     return {
-      c: Math.max(0, Math.min(this.cols - 1, Math.floor(wx / this.cellSize))),
-      r: Math.max(0, Math.min(this.rows - 1, Math.floor(wy / this.cellSize))),
+      c: Math.max(0, Math.min(this.cols - 1, Math.floor(wx / this.cellWidth))),
+      r: Math.max(0, Math.min(this.rows - 1, Math.floor(wy / this.cellHeight))),
     };
   }
 
   gridToWorld(c: number, r: number): Point {
-    return { x: (c + 0.5) * this.cellSize, y: (r + 0.5) * this.cellSize };
+    return { x: (c + 0.5) * this.cellWidth, y: (r + 0.5) * this.cellHeight };
+  }
+
+  getCellBounds(c: number, r: number) {
+    return {
+      left: c * this.cellWidth,
+      right: (c + 1) * this.cellWidth,
+      top: r * this.cellHeight,
+      bottom: (r + 1) * this.cellHeight,
+    };
   }
 
   findNearestWalkable(c: number, r: number) {
@@ -207,7 +245,8 @@ export class JumpPointFinder {
   octile(c1: number, r1: number, c2: number, r2: number): number {
     const dx = Math.abs(c1 - c2);
     const dy = Math.abs(r1 - r2);
-    return dx < dy ? 1.4142 * dx + (dy - dx) : 1.4142 * dy + (dx - dy);
+    const diagonal = Math.min(dx, dy) * Math.hypot(this.cellWidth, this.cellHeight);
+    return diagonal + Math.abs(dx - dy) * (dx > dy ? this.cellWidth : this.cellHeight);
   }
 
   getSuccessors(c: number, r: number, pc: number, pr: number): [number, number][] {
@@ -295,7 +334,12 @@ export class JumpPointFinder {
   }
 
   hasLineOfSight(x1: number, y1: number, x2: number, y2: number): boolean {
-    const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / (this.cellSize * 0.45));
+    const start = this.worldToGrid(x1, y1);
+    const end = this.worldToGrid(x2, y2);
+    if (!this.isWalkable(start.c, start.r) || !this.isWalkable(end.c, end.r)) return false;
+    const steps = Math.ceil(
+      Math.hypot(x2 - x1, y2 - y1) / (Math.min(this.cellWidth, this.cellHeight) * 0.25)
+    );
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const g = this.worldToGrid(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
@@ -321,10 +365,7 @@ export class JumpPointFinder {
     gScore[si] = 0;
     const open = new MinHeap();
     open.push({ idx: si, c: start.c, r: start.r, f: this.octile(start.c, start.r, goal.c, goal.r) });
-    let exp = 0;
-
-    while (open.size > 0 && exp < 1800) {
-      exp++;
+    while (open.size > 0) {
       const cur = open.pop()!;
       if (cur.idx === gi) {
         const pts: Point[] = [];
@@ -357,7 +398,9 @@ export class JumpPointFinder {
         const [jc, jr] = jp;
         const ji = jr * this.cols + jc;
         if (closed[ji]) continue;
-        const ng = gScore[cur.idx] + Math.hypot(jc - cur.c, jr - cur.r);
+        const ng =
+          gScore[cur.idx] +
+          Math.hypot((jc - cur.c) * this.cellWidth, (jr - cur.r) * this.cellHeight);
         if (ng < gScore[ji]) {
           gScore[ji] = ng;
           parent[ji] = cur.idx;
@@ -365,9 +408,63 @@ export class JumpPointFinder {
         }
       }
     }
-    return [{ x: gx, y: gy }];
+
+    const fallbackScore = new Float32Array(total).fill(Infinity);
+    const fallbackClosed = new Uint8Array(total);
+    const fallbackParent = new Int32Array(total).fill(-1);
+    fallbackScore[si] = 0;
+    const fallbackOpen = new MinHeap();
+    fallbackOpen.push({ idx: si, c: start.c, r: start.r, f: this.octile(start.c, start.r, goal.c, goal.r) });
+
+    while (fallbackOpen.size > 0) {
+      const cur = fallbackOpen.pop()!;
+      if (fallbackClosed[cur.idx]) continue;
+      if (cur.idx === gi) {
+        const pts: Point[] = [];
+        let tr = gi;
+        while (tr !== -1 && tr !== si) {
+          pts.push(this.gridToWorld(tr % this.cols, Math.floor(tr / this.cols)));
+          tr = fallbackParent[tr];
+        }
+        pts.reverse();
+        if (pts.length > 0 && this.isWalkable(gRaw.c, gRaw.r)) pts[pts.length - 1] = { x: gx, y: gy };
+        const sm: Point[] = [];
+        let anchor: Point = { x: sx, y: sy };
+        for (let i = 0; i < pts.length; i++) {
+          if (i === pts.length - 1 || !this.hasLineOfSight(anchor.x, anchor.y, pts[i + 1].x, pts[i + 1].y)) {
+            sm.push(pts[i]);
+            anchor = pts[i];
+          }
+        }
+        return sm.length > 0 ? sm : [{ x: gx, y: gy }];
+      }
+
+      fallbackClosed[cur.idx] = 1;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dc && !dr) continue;
+          const nc = cur.c + dc;
+          const nr = cur.r + dr;
+          if (!this.isWalkable(nc, nr)) continue;
+          if (dc && dr && (!this.isWalkable(cur.c + dc, cur.r) || !this.isWalkable(cur.c, cur.r + dr))) continue;
+          const ni = nr * this.cols + nc;
+          if (fallbackClosed[ni]) continue;
+          const ng =
+            fallbackScore[cur.idx] + Math.hypot(dc * this.cellWidth, dr * this.cellHeight);
+          if (ng < fallbackScore[ni]) {
+            fallbackScore[ni] = ng;
+            fallbackParent[ni] = cur.idx;
+            fallbackOpen.push({ idx: ni, c: nc, r: nr, f: ng + this.octile(nc, nr, goal.c, goal.r) });
+          }
+        }
+      }
+    }
+
+    return [];
   }
 }
+
+const HERO_PATH_CLEARANCE = 20;
 
 function hash2d(c: number, r: number): number {
   const n = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
@@ -379,7 +476,7 @@ export function buildMapObstaclesAndJPS(): {
   obstacles: Obstacle[];
   floorDebris: FloorDebris[];
 } {
-  const jps = new JumpPointFinder(GRID_COLS, GRID_ROWS, CELL_SIZE);
+  const jps = new JumpPointFinder(GRID_COLS, GRID_ROWS, WORLD_WIDTH, WORLD_HEIGHT);
   const obstacles: Obstacle[] = [];
   const floorDebris: FloorDebris[] = [];
 
@@ -410,17 +507,24 @@ export function buildMapObstaclesAndJPS(): {
   // Outer forest wall & thick border groves
   for (let r = 0; r < GRID_ROWS; r++) {
     for (let c = 0; c < GRID_COLS; c++) {
-      const wx = (c + 0.5) * CELL_SIZE;
-      const wy = (r + 0.5) * CELL_SIZE;
+      const { x: wx, y: wy } = jps.gridToWorld(c, r);
       const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
       if (dLane > 780 || c === 0 || r === 0 || c === GRID_COLS - 1 || r === GRID_ROWS - 1) {
         jps.setBlocked(c, r, true);
-        if (dLane > 785 && dLane < 960 && (c * 13 + r * 7) % 3 === 0) {
-          const h = hash2d(c, r);
-          const kind: Obstacle['kind'] =
-            h < 0.35 ? 'roTree' : h < 0.62 ? 'roCypress' : h < 0.84 ? 'roPine' : 'roBoulder';
-          obstacles.push({ kind, x: wx, y: wy, radius: 24 });
-        }
+      }
+    }
+  }
+
+  for (let r = 0; r < WORLD_TILES_Y; r++) {
+    for (let c = 0; c < WORLD_TILES_X; c++) {
+      const wx = (c + 0.5) * CELL_SIZE;
+      const wy = (r + 0.5) * CELL_SIZE;
+      const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
+      if (dLane > 785 && dLane < 960 && (c * 13 + r * 7) % 3 === 0) {
+        const h = hash2d(c, r);
+        const kind: Obstacle['kind'] =
+          h < 0.35 ? 'roTree' : h < 0.62 ? 'roCypress' : h < 0.84 ? 'roPine' : 'roBoulder';
+        obstacles.push({ kind, x: wx, y: wy, radius: 24 });
       }
     }
   }
@@ -475,25 +579,13 @@ export function buildMapObstaclesAndJPS(): {
 
   for (const lm of landmarks) {
     obstacles.push({ kind: lm.kind, x: lm.x, y: lm.y, radius: lm.radius });
-    const g = jps.worldToGrid(lm.x, lm.y);
-    if (lm.radius >= 32) {
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const cell = jps.gridToWorld(g.c + dc, g.r + dr);
-          if (dist(cell.x, cell.y, lm.x, lm.y) <= lm.radius + CELL_SIZE * 0.42) {
-            jps.setBlocked(g.c + dc, g.r + dr, true);
-          }
-        }
-      }
-    } else {
-      jps.setBlocked(g.c, g.r, true);
-    }
+    jps.setBlockedCircle(lm.x, lm.y, lm.radius + HERO_PATH_CLEARANCE);
   }
 
   // Procedural forest clusters (trees, cypress, pines, boulders, moss rocks, stumps, bushes)
   // Carefully spaced to form natural glades and winding jungle paths without trapping units
-  for (let r = 2; r < GRID_ROWS - 2; r += 2) {
-    for (let c = 2; c < GRID_COLS - 2; c += 2) {
+  for (let r = 2; r < WORLD_TILES_Y - 2; r += 2) {
+    for (let c = 2; c < WORLD_TILES_X - 2; c += 2) {
       const h = hash2d(c * 3 + 5, r * 5 + 11);
       const wx = (c + 0.5) * CELL_SIZE + (hash2d(c, r) - 0.5) * 26;
       const wy = (r + 0.5) * CELL_SIZE + (hash2d(r, c) - 0.5) * 26;
@@ -534,16 +626,15 @@ export function buildMapObstaclesAndJPS(): {
             radius = 17;
           }
           obstacles.push({ kind, x: wx, y: wy, radius });
-          const g = jps.worldToGrid(wx, wy);
-          jps.setBlocked(g.c, g.r, true);
+          jps.setBlockedCircle(wx, wy, radius + HERO_PATH_CLEARANCE);
         }
       }
     }
   }
 
   // Non-blocking forest floor debris (leaves, pebbles, wildflowers, amphora shards, cracked stone)
-  for (let r = 1; r < GRID_ROWS - 1; r++) {
-    for (let c = 1; c < GRID_COLS - 1; c++) {
+  for (let r = 1; r < WORLD_TILES_Y - 1; r++) {
+    for (let c = 1; c < WORLD_TILES_X - 1; c++) {
       const h = hash2d(c * 17 + 7, r * 23 + 13);
       if (h < 0.73) continue;
       const wx = (c + 0.5) * CELL_SIZE + (hash2d(c + 2, r + 9) - 0.5) * 30;
@@ -573,16 +664,7 @@ export function buildMapObstaclesAndJPS(): {
   // Fountains, Forges, and Towers JPS blocking
   [BLUE_FOUNTAIN, RED_FOUNTAIN].forEach((f) => {
     const basinRadius = 48;
-    const g = jps.worldToGrid(f.x, f.y);
-    const reach = Math.ceil((basinRadius + CELL_SIZE * 0.72) / CELL_SIZE);
-    for (let dr = -reach; dr <= reach; dr++) {
-      for (let dc = -reach; dc <= reach; dc++) {
-        const cell = jps.gridToWorld(g.c + dc, g.r + dr);
-        if (dist(cell.x, cell.y, f.x, f.y) <= basinRadius + CELL_SIZE * 0.62) {
-          jps.setBlocked(g.c + dc, g.r + dr, true);
-        }
-      }
-    }
+    jps.setBlockedCircle(f.x, f.y, basinRadius + HERO_PATH_CLEARANCE);
   });
 
   [
@@ -590,27 +672,11 @@ export function buildMapObstaclesAndJPS(): {
     { team: 'red' as const, x: RED_FORGE_POS.x, y: RED_FORGE_POS.y, radius: RED_FORGE_POS.radius },
   ].forEach((fg) => {
     obstacles.push({ kind: 'forgeBuilding', team: fg.team, x: fg.x, y: fg.y, radius: fg.radius });
-    const g = jps.worldToGrid(fg.x, fg.y);
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        const cell = jps.gridToWorld(g.c + dc, g.r + dr);
-        if (dist(cell.x, cell.y, fg.x, fg.y) <= fg.radius + CELL_SIZE * 0.45) {
-          jps.setBlocked(g.c + dc, g.r + dr, true);
-        }
-      }
-    }
+    jps.setBlockedCircle(fg.x, fg.y, fg.radius + HERO_PATH_CLEARANCE);
   });
 
   [BLUE_TOWER_POS, RED_TOWER_POS].forEach((tp) => {
-    const g = jps.worldToGrid(tp.x, tp.y);
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        const cell = jps.gridToWorld(g.c + dc, g.r + dr);
-        if (dist(cell.x, cell.y, tp.x, tp.y) <= 32 + CELL_SIZE * 0.35) {
-          jps.setBlocked(g.c + dc, g.r + dr, true);
-        }
-      }
-    }
+    jps.setBlockedCircle(tp.x, tp.y, 32 + HERO_PATH_CLEARANCE);
   });
 
   // Sort obstacles by Y once for clean rendering if needed
