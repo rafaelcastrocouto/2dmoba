@@ -1,0 +1,412 @@
+export type Team = 'blue' | 'red';
+export type UnitTeam = Team | 'neutral';
+export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus';
+export type AbilityKey = 'Q' | 'W' | 'E' | 'R';
+export type Difficulty = 'acolyte' | 'champion' | 'titan';
+export type GamePhase = 'START_MENU' | 'HERO_SELECT' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+export type CreepKind = 'wolf' | 'snake' | 'lion';
+
+export type BindableAction =
+  | 'moveUp'
+  | 'moveDown'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'stop'
+  | 'attackMove'
+  | 'abilityQ'
+  | 'abilityW'
+  | 'abilityE'
+  | 'abilityR'
+  | 'recall'
+  | 'shop';
+
+export type KeyBindings = Record<BindableAction, string>;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface AbilityConfig {
+  key: AbilityKey;
+  name: string;
+  cooldown: number;
+  manaCost: number;
+  range: number;
+  description: string;
+  icon: string;
+}
+
+export interface HeroConfig {
+  id: HeroId;
+  name: string;
+  role: string;
+  rangeType: 'Melee' | 'Ranged' | 'Mid-Ranged';
+  attackRange: number;
+  baseHp: number;
+  hpPerLevel: number;
+  baseMana: number;
+  manaPerLevel: number;
+  baseAd: number;
+  adPerLevel: number;
+  attackSpeed: number;
+  moveSpeed: number;
+  turnRate: number;
+  armor: number;
+  passiveName: string;
+  passiveDescription: string;
+  portrait: string;
+  abilities: Record<AbilityKey, AbilityConfig>;
+}
+
+export interface ShopItem {
+  id: string;
+  name: string;
+  cost: number;
+  icon: string;
+  summary: string;
+  bonusAd?: number;
+  bonusAs?: number;
+  bonusSpeed?: number;
+  bonusHp?: number;
+  bonusHpRegen?: number;
+  bonusArmor?: number;
+  bonusCdr?: number;
+  bonusManaRegen?: number;
+}
+
+export interface GoldMineState {
+  id: string;
+  x: number;
+  y: number;
+  owner: Team | null;
+  capturingTeam: Team | null;
+  progress: number;
+  cooldownTimer: number;
+  contested: boolean;
+}
+
+export interface HeroDash {
+  tx: number;
+  ty: number;
+  t: number;
+  dur: number;
+  type: 'slam' | 'wrath' | 'dash' | 'wraith' | 'charge';
+  radius: number;
+}
+
+export interface HeroEntity {
+  id: string;
+  heroId: HeroId;
+  team: Team;
+  isPlayer: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  facing: 1 | -1;
+  headingAngle: number;
+  turnRate: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  shieldTimer: number;
+  mana: number;
+  maxMana: number;
+  level: number;
+  xp: number;
+  xpToNext: number;
+  gold: number;
+  totalGold: number;
+  kills: number;
+  deaths: number;
+  cs: number;
+  towerDamage: number;
+  ad: number;
+  attackSpeed: number;
+  moveSpeed: number;
+  armor: number;
+  attackRange: number;
+  cdr: number;
+  manaRegen: number;
+  items: string[];
+  path: Point[];
+  attackTargetId: string | null;
+  attackMoveTarget: Point | null;
+  attackCooldown: number;
+  attackAnimTimer: number;
+  attackAngle: number;
+  walkAnimTimer: number;
+  idleAnimTimer: number;
+  cooldowns: Record<AbilityKey, number>;
+  passiveStacks: number;
+  passiveTimer: number;
+  autoCounter: number;
+  wineCharges: number;
+  slowTimer: number;
+  slowFactor: number;
+  stunTimer: number;
+  rootTimer: number;
+  buffSpeedTimer: number;
+  buffSpeedFactor: number;
+  jungleBuffTimer: number;
+  jungleBuffAd: number;
+  jungleBuffArmor: number;
+  recallTimer: number;
+  dash: HeroDash | null;
+  respawnTimer: number;
+  buybacksUsed: number;
+  hitFlash: number;
+  lastPathGoal: Point | null;
+  poisonStacks: number;
+  poisonTimer: number;
+  poisonTickTimer: number;
+  voidStacks: number;
+  stopped?: boolean;
+  _chainHit?: boolean;
+}
+
+export interface MinionEntity {
+  id: string;
+  type: 'minion';
+  kind: 'melee' | 'ranged';
+  team: Team;
+  x: number;
+  y: number;
+  radius: number;
+  facing: 1 | -1;
+  headingAngle: number;
+  turnRate: number;
+  hp: number;
+  maxHp: number;
+  ad: number;
+  armor: number;
+  attackSpeed: number;
+  attackCooldown: number;
+  attackAnimTimer: number;
+  attackAngle: number;
+  walkAnimTimer: number;
+  idleAnimTimer: number;
+  attackRange: number;
+  moveSpeed: number;
+  path: Point[];
+  lastPathGoal: Point | null;
+  attackTargetId: string | null;
+  hitFlash: number;
+  poisonStacks: number;
+  poisonTimer: number;
+  poisonTickTimer: number;
+  slowTimer: number;
+  slowFactor: number;
+  rootTimer: number;
+  stunTimer: number;
+  isSummon?: boolean;
+  lifeTimer?: number;
+  summonOwnerId?: string;
+  _chainHit?: boolean;
+}
+
+export interface JungleCreepEntity {
+  id: string;
+  type: 'creep';
+  kind: CreepKind;
+  name: string;
+  team: 'neutral';
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  radius: number;
+  facing: 1 | -1;
+  headingAngle: number;
+  turnRate: number;
+  hp: number;
+  maxHp: number;
+  ad: number;
+  armor: number;
+  attackSpeed: number;
+  attackCooldown: number;
+  attackAnimTimer: number;
+  attackAngle: number;
+  attackRange: number;
+  moveSpeed: number;
+  aggroTargetId: string | null;
+  respawnTimer: number;
+  respawnDuration: number;
+  goldReward: number;
+  xpReward: number;
+  hitFlash: number;
+  walkAnimTimer: number;
+  idleAnimTimer: number;
+  poisonStacks: number;
+  poisonTimer: number;
+  poisonTickTimer: number;
+  slowTimer: number;
+  slowFactor: number;
+  rootTimer: number;
+  stunTimer: number;
+  _chainHit?: boolean;
+}
+
+export interface TowerEntity {
+  id: string;
+  team: Team;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  ad: number;
+  armor: number;
+  attackSpeed: number;
+  range: number;
+  attackCooldown: number;
+  targetId: string | null;
+  aggroHeroId: string | null;
+  aggroHeroTimer: number;
+  hitFlash: number;
+}
+
+export type CombatEntity = HeroEntity | MinionEntity | JungleCreepEntity | TowerEntity;
+
+export interface Projectile {
+  type: 'arrow' | 'moonshot' | 'orbBlue' | 'orbRed' | 'orbPurple' | 'soulbolt' | 'grape' | 'grape_auto';
+  x: number;
+  y: number;
+  dx?: number;
+  dy?: number;
+  tx?: number;
+  ty?: number;
+  tgtId?: string;
+  srcId?: string;
+  dmg: number;
+  speed: number;
+  team: Team;
+  radius: number;
+  life: number;
+  pierce?: boolean;
+  hitIds?: Set<string>;
+}
+
+export interface Trap {
+  x: number;
+  y: number;
+  team: Team;
+  srcId: string;
+  radius: number;
+  life: number;
+  armTime: number;
+}
+
+export interface Zone {
+  type: 'volley' | 'underworld' | 'miasma' | 'poisontrail' | 'bacchanalia' | 'chain';
+  x: number;
+  y: number;
+  dx?: number;
+  dy?: number;
+  len?: number;
+  radius: number;
+  team: Team;
+  srcId: string;
+  dmg: number;
+  delay?: number;
+  life: number;
+  tickTimer: number;
+  pull?: boolean;
+  poison?: boolean;
+}
+
+export interface SlashEffect {
+  x: number;
+  y: number;
+  angle: number;
+  radius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  size: number;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+  scale: number;
+}
+
+export interface KillFeedItem {
+  id: number;
+  text: string;
+  life: number;
+}
+
+export interface Obstacle {
+  kind:
+    | 'roBoulder'
+    | 'roMossRock'
+    | 'roTree'
+    | 'roCypress'
+    | 'roPine'
+    | 'roRuin'
+    | 'roBrokenPillar'
+    | 'roStump'
+    | 'roBush'
+    | 'forgeBuilding'
+    | 'goldMine'
+    | 'buildingWatchtower'
+    | 'buildingBastion'
+    | 'buildingMageTower';
+  x: number;
+  y: number;
+  radius: number;
+  team?: Team;
+}
+
+export interface FloorDebris {
+  kind: 'debrisLeaves' | 'debrisStones' | 'debrisFlowers' | 'debrisShards' | 'debrisCracks';
+  x: number;
+  y: number;
+  size: number;
+}
+
+export interface KeyboardMoveState {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+}
+
+export interface EffectiveStats {
+  ad: number;
+  attackSpeed: number;
+  moveSpeed: number;
+  armor: number;
+  attackRange: number;
+  cdr: number;
+  manaRegen: number;
+  hpRegen: number;
+}
+
+export interface HeroStatusBadge {
+  id: string;
+  label: string;
+  detail: string;
+  icon: string;
+  kind: 'buff' | 'debuff';
+  badgeText?: string;
+}
+

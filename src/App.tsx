@@ -1,0 +1,783 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { GameHud, HudSnapshot } from './components/GameHud';
+import { HeroSelectMenu } from './components/HeroSelectMenu';
+import { OptionsModal } from './components/OptionsModal';
+import { StartMenu } from './components/StartMenu';
+import { WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
+import { MobaEngine } from './game/engine';
+import {
+  loadKeyBindings,
+  loadOptionsPrefs,
+  saveKeyBindings,
+  saveOptionsPrefs,
+  UserOptionsPrefs,
+} from './game/keybindings';
+import { renderGame, renderMinimap } from './game/renderer';
+import { sfx } from './game/sound';
+import { ensureSpritesInitialized, subscribeSpritesUpdated } from './game/sprites';
+import {
+  AbilityKey,
+  Difficulty,
+  GamePhase,
+  HeroId,
+  HeroStatusBadge,
+  KeyBindings,
+} from './game/types';
+
+ensureSpritesInitialized();
+
+function syncAudioPrefs(prefs: UserOptionsPrefs) {
+  sfx.muted = prefs.muted;
+  sfx.masterVolume = prefs.masterVolume;
+  sfx.sfxVolume = prefs.sfxVolume;
+}
+
+function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
+  const p = engine.getPlayer();
+  const st = engine.getEffectiveStats(p);
+
+  let passiveDisplay = '0';
+  if (p.heroId === 'artemis') passiveDisplay = `${p.passiveStacks || 0}/5`;
+  else if (p.heroId === 'heracles') passiveDisplay = `${(p.autoCounter || 0) % 3}/3`;
+  else if (p.heroId === 'dionysus') passiveDisplay = `${p.wineCharges || 0}`;
+  else if (p.heroId === 'hades') passiveDisplay = `${p.voidStacks || 0}`;
+
+  const statuses: HeroStatusBadge[] = [];
+  if (p.respawnTimer <= 0 && p.hp > 0) {
+    if (p.jungleBuffTimer > 0) {
+      statuses.push({
+        id: 'might',
+        label: 'Nemean Might',
+        detail: `+${p.jungleBuffAd} AD · +${p.jungleBuffArmor} Armor`,
+        icon: 'ui_buff_might',
+        kind: 'buff',
+        badgeText: `${Math.ceil(p.jungleBuffTimer)}s`,
+      });
+    }
+    if (p.shield > 0 && p.shieldTimer > 0) {
+      statuses.push({
+        id: 'shield',
+        label: "Lion's Hide",
+        detail: `${Math.round(p.shield)} Shield`,
+        icon: 'ui_buff_shield',
+        kind: 'buff',
+        badgeText: `${Math.ceil(p.shieldTimer)}s`,
+      });
+    }
+    if (p.buffSpeedTimer > 0) {
+      statuses.push({
+        id: 'speed',
+        label: 'Swiftness',
+        detail: `+${Math.round(p.buffSpeedFactor * 100)}% Move Speed`,
+        icon: 'ui_buff_speed',
+        kind: 'buff',
+        badgeText: `${Math.ceil(p.buffSpeedTimer)}s`,
+      });
+    }
+    if (p.heroId === 'artemis' && p.passiveStacks > 0 && p.passiveTimer > 0) {
+      statuses.push({
+        id: 'hunt_momentum',
+        label: 'Hunt Momentum',
+        detail: `+${p.passiveStacks * 8}% Atk Spd · +${p.passiveStacks * 5}% Spd`,
+        icon: 'ui_buff_stack',
+        kind: 'buff',
+        badgeText: `x${p.passiveStacks}`,
+      });
+    }
+    if (p.heroId === 'heracles' && p.autoCounter % 3 === 2) {
+      statuses.push({
+        id: 'twelve_labors',
+        label: 'Twelve Labors',
+        detail: 'Next club strike deals +45% dmg & heals',
+        icon: 'ui_buff_might',
+        kind: 'buff',
+        badgeText: '3/3',
+      });
+    }
+    if (p.wineCharges > 0) {
+      statuses.push({
+        id: 'wine',
+        label: 'Wine of Madness',
+        detail: `${p.wineCharges} empowered poison strikes`,
+        icon: 'ui_buff_stack',
+        kind: 'buff',
+        badgeText: `x${p.wineCharges}`,
+      });
+    }
+    if (p.recallTimer > 0) {
+      statuses.push({
+        id: 'recall',
+        label: 'Base Teleport',
+        detail: 'Channeling return to fountain',
+        icon: 'ui_icon_recall',
+        kind: 'buff',
+        badgeText: `${p.recallTimer.toFixed(1)}s`,
+      });
+    }
+    if (p.stunTimer > 0) {
+      statuses.push({
+        id: 'stun',
+        label: 'Stunned',
+        detail: 'Cannot move or act',
+        icon: 'ui_status_stun',
+        kind: 'debuff',
+        badgeText: `${p.stunTimer.toFixed(1)}s`,
+      });
+    }
+    if (p.rootTimer > 0) {
+      statuses.push({
+        id: 'root',
+        label: 'Rooted',
+        detail: 'Immobilized in place',
+        icon: 'ui_status_root',
+        kind: 'debuff',
+        badgeText: `${p.rootTimer.toFixed(1)}s`,
+      });
+    }
+    if (p.slowTimer > 0) {
+      statuses.push({
+        id: 'slow',
+        label: 'Slowed',
+        detail: `-${Math.round(p.slowFactor * 100)}% Move Speed`,
+        icon: 'ui_status_slow',
+        kind: 'debuff',
+        badgeText: `${p.slowTimer.toFixed(1)}s`,
+      });
+    }
+    if (p.poisonStacks > 0 && p.poisonTimer > 0) {
+      statuses.push({
+        id: 'poison',
+        label: 'Intoxicated',
+        detail: `${p.poisonStacks} poison stacks`,
+        icon: 'ui_status_poison',
+        kind: 'debuff',
+        badgeText: `x${p.poisonStacks}`,
+      });
+    }
+  }
+
+  return {
+    phase: engine.phase,
+    matchTime: engine.matchTime,
+    heroId: p.heroId,
+    level: p.level,
+    gold: p.gold,
+    totalGold: p.totalGold,
+    kills: p.kills,
+    deaths: p.deaths,
+    cs: p.cs,
+    towerDamage: p.towerDamage,
+    hp: p.hp,
+    maxHp: p.maxHp,
+    mana: p.mana,
+    maxMana: p.maxMana,
+    ad: st.ad,
+    armor: st.armor,
+    attackSpeed: st.attackSpeed,
+    items: [...p.items],
+    cooldowns: { ...p.cooldowns },
+    passiveDisplay,
+    jungleBuffTimer: p.jungleBuffTimer,
+    recallTimer: p.recallTimer,
+    respawnTimer: p.respawnTimer,
+    buybackCost: engine.getBuybackCost(p),
+    nearShop: engine.isNearShop(p),
+    canShop: engine.canUseShop(p),
+    statuses,
+    killFeed: engine.killFeed.map((k) => ({ ...k })),
+    endTitle: engine.endTitle,
+    endReason: engine.endReason,
+  };
+}
+
+export default function App() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const minimapRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<MobaEngine | null>(null);
+  if (!engineRef.current) {
+    engineRef.current = new MobaEngine();
+  }
+
+  const mousePosRef = useRef({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+  const viewSizeRef = useRef({ w: window.innerWidth, h: window.innerHeight });
+  const keysDownRef = useRef<Record<string, boolean>>({});
+  const mouseHoldRef = useRef<{
+    button: number | null;
+    startX: number;
+    startY: number;
+    startedOnEnemy: boolean;
+    dragging: boolean;
+  }>({
+    button: null,
+    startX: 0,
+    startY: 0,
+    startedOnEnemy: false,
+    dragging: false,
+  });
+  const touchPanRef = useRef<{
+    id: number | null;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    moved: boolean;
+  }>({
+    id: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    moved: false,
+  });
+
+  const [phase, setPhase] = useState<GamePhase>('START_MENU');
+  const [selectedHero, setSelectedHero] = useState<HeroId>('heracles');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('champion');
+  const [shopOpen, setShopOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
+  const [optionsPrefs, setOptionsPrefs] = useState<UserOptionsPrefs>(() => {
+    const initial = loadOptionsPrefs();
+    syncAudioPrefs(initial);
+    const eng = engineRef.current!;
+    eng.autoCastThirdSkill = initial.autoCastE;
+    eng.cameraPanEnabled = initial.cameraPanEnabled;
+    eng.cameraPanAmount = initial.cameraPanAmount;
+    return initial;
+  });
+  const [, setSpriteRevision] = useState(0);
+  const [hud, setHud] = useState<HudSnapshot>(() => buildHudSnapshot(engineRef.current!));
+
+  useEffect(() => {
+    return subscribeSpritesUpdated(() => setSpriteRevision((r) => r + 1));
+  }, []);
+
+  const keyBindingsRef = useRef<KeyBindings>(keyBindings);
+  keyBindingsRef.current = keyBindings;
+  const optionsOpenRef = useRef<boolean>(optionsOpen);
+  optionsOpenRef.current = optionsOpen;
+
+  const handleUpdateKeyBindings = useCallback((next: KeyBindings) => {
+    setKeyBindings(next);
+    saveKeyBindings(next);
+  }, []);
+
+  const handleUpdateOptions = useCallback((next: UserOptionsPrefs) => {
+    setOptionsPrefs(next);
+    saveOptionsPrefs(next);
+    syncAudioPrefs(next);
+    if (engineRef.current) {
+      engineRef.current.autoCastThirdSkill = next.autoCastE;
+      engineRef.current.cameraPanEnabled = next.cameraPanEnabled;
+      engineRef.current.cameraPanAmount = next.cameraPanAmount;
+    }
+  }, []);
+
+  const syncUiFromEngine = useCallback(() => {
+    const engine = engineRef.current!;
+    setPhase(engine.phase);
+    setHud(buildHudSnapshot(engine));
+  }, []);
+
+  const handleStartMatch = useCallback(
+    (heroId: HeroId = selectedHero, diff: Difficulty = selectedDifficulty) => {
+      const engine = engineRef.current!;
+      setShopOpen(false);
+      setOptionsOpen(false);
+      engine.startNewMatch(heroId, diff, 'PLAYING');
+      syncUiFromEngine();
+    },
+    [selectedHero, selectedDifficulty, syncUiFromEngine]
+  );
+
+  const handleOpenHeroSelect = useCallback(() => {
+    const engine = engineRef.current!;
+    engine.phase = 'HERO_SELECT';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [syncUiFromEngine]);
+
+  const handleBackToStart = useCallback(() => {
+    const engine = engineRef.current!;
+    engine.phase = 'START_MENU';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [syncUiFromEngine]);
+
+  const handlePause = useCallback(() => {
+    const engine = engineRef.current!;
+    if (engine.phase === 'PLAYING') {
+      engine.phase = 'PAUSED';
+      syncUiFromEngine();
+    } else if (engine.phase === 'PAUSED') {
+      engine.phase = 'PLAYING';
+      syncUiFromEngine();
+    }
+  }, [syncUiFromEngine]);
+
+  const handleCastAbilityFromHud = useCallback((key: AbilityKey) => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING') return;
+    const p = engine.getPlayer();
+    engine.castAbilityFromHud(p, key);
+  }, []);
+
+  const handleBuyback = useCallback(() => {
+    const engine = engineRef.current!;
+    if (engine.buybackPlayer()) {
+      syncUiFromEngine();
+    }
+  }, [syncUiFromEngine]);
+
+  const handleRecall = useCallback(() => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING') return;
+    mouseHoldRef.current.button = null;
+    engine.startRecall(engine.getPlayer());
+  }, []);
+
+  const handleAttackCommand = useCallback(() => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING') return;
+    mouseHoldRef.current.button = null;
+    engine.triggerAttackMoveCommand();
+  }, []);
+
+  const handleStopActions = useCallback(() => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING') return;
+    mouseHoldRef.current.button = null;
+    engine.stopPlayerActions();
+  }, []);
+
+  const handleBuyItem = useCallback(
+    (itemId: string) => {
+      const engine = engineRef.current!;
+      if (engine.buyItem(engine.getPlayer(), itemId)) {
+        syncUiFromEngine();
+      }
+    },
+    [syncUiFromEngine]
+  );
+
+  const handleSellItem = useCallback(
+    (itemId: string) => {
+      const engine = engineRef.current!;
+      if (engine.sellItem(engine.getPlayer(), itemId)) {
+        syncUiFromEngine();
+      }
+    },
+    [syncUiFromEngine]
+  );
+
+  const handleMinimapClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) / rect.width;
+    const my = (e.clientY - rect.top) / rect.height;
+    const w = engine.clampWalkable(mx * WORLD_WIDTH, my * WORLD_HEIGHT);
+    engine.handleGroundOrAttackClick(w.x, w.y, false);
+  }, []);
+
+  const handleTouchMove = useCallback((vec: { dx: number; dy: number } | null) => {
+    engineRef.current!.touchMove = vec;
+  }, []);
+
+  const handleToggleAutoCastE = useCallback(() => {
+    setOptionsPrefs((prev) => {
+      const next = { ...prev, autoCastE: !prev.autoCastE };
+      saveOptionsPrefs(next);
+      if (engineRef.current) {
+        engineRef.current.autoCastThirdSkill = next.autoCastE;
+      }
+      sfx.uiConfirm();
+      return next;
+    });
+  }, []);
+
+  // Prevent default browser context menu across ALL HTML elements
+  useEffect(() => {
+    const preventContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('contextmenu', preventContextMenu, { capture: true });
+    return () => {
+      window.removeEventListener('contextmenu', preventContextMenu, { capture: true });
+    };
+  }, []);
+
+  // Main game loop & canvas sizing
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      viewSizeRef.current = { w, h };
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+
+    let rafId = 0;
+    let lastT = performance.now();
+    let hudSyncAccum = 0;
+
+    const loop = (t: number) => {
+      const dt = Math.min(0.05, (t - lastT) / 1000);
+      lastT = t;
+      const engine = engineRef.current!;
+      const { w, h } = viewSizeRef.current;
+
+      if (engine.phase === 'PLAYING' && !optionsOpenRef.current) {
+        const kd = keysDownRef.current;
+        const kb = keyBindingsRef.current;
+
+        engine.keyboardMove = {
+          up: Boolean(kd[kb.moveUp]),
+          down: Boolean(kd[kb.moveDown]),
+          left: Boolean(kd[kb.moveLeft]),
+          right: Boolean(kd[kb.moveRight]),
+        };
+
+        if (mouseHoldRef.current.button !== null) {
+          if (!mouseHoldRef.current.startedOnEnemy || mouseHoldRef.current.dragging) {
+            const wx = mousePosRef.current.x + (engine.camX - w / 2);
+            const wy = mousePosRef.current.y + (engine.camY - h / 2);
+            engine.followCursor(wx, wy);
+          }
+        }
+
+        if (touchPanRef.current.id === null) {
+          engine.camLookOffsetX *= Math.max(0, 1 - dt * 1.4);
+          engine.camLookOffsetY *= Math.max(0, 1 - dt * 1.4);
+        }
+
+        engine.update(dt, w, h);
+
+        hudSyncAccum += dt;
+        if (hudSyncAccum >= 0.08 || engine.phase !== 'PLAYING') {
+          hudSyncAccum = 0;
+          syncUiFromEngine();
+        }
+      } else {
+        engine.keyboardMove = null;
+        engine.touchMove = null;
+        mouseHoldRef.current.button = null;
+      }
+
+      renderGame(ctx, engine, w, h);
+
+      const mmCanvas = minimapRef.current;
+      if (mmCanvas) {
+        const mmCtx = mmCanvas.getContext('2d');
+        if (mmCtx) {
+          mmCtx.imageSmoothingEnabled = false;
+          renderMinimap(mmCtx, engine, w, h);
+        }
+      }
+
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, [syncUiFromEngine]);
+
+  // Global keyboard controls (Space defaults to Attack-Move)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (optionsOpenRef.current) return;
+
+      const key = e.key.toLowerCase();
+      keysDownRef.current[key] = true;
+
+      const engine = engineRef.current!;
+      if (key === 'escape' && (engine.phase === 'PLAYING' || engine.phase === 'PAUSED')) {
+        e.preventDefault();
+        handlePause();
+        return;
+      }
+
+      if (engine.phase !== 'PLAYING') return;
+
+      const kb = keyBindingsRef.current;
+      if (
+        ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key) ||
+        key === kb.attackMove
+      ) {
+        e.preventDefault();
+      }
+
+      const p = engine.getPlayer();
+      const { w, h } = viewSizeRef.current;
+      const wx = mousePosRef.current.x + (engine.camX - w / 2);
+      const wy = mousePosRef.current.y + (engine.camY - h / 2);
+
+      if (key === kb.abilityQ) {
+        engine.castAbility(p, 'Q', wx, wy);
+      } else if (key === kb.abilityW) {
+        engine.castAbility(p, 'W', wx, wy);
+      } else if (key === kb.abilityE) {
+        engine.castAbility(p, 'E', wx, wy);
+      } else if (key === kb.abilityR) {
+        engine.castAbility(p, 'R', wx, wy);
+      } else if (key === kb.stop && !e.repeat) {
+        mouseHoldRef.current.button = null;
+        engine.stopPlayerActions();
+      } else if (key === kb.attackMove) {
+        engine.triggerAttackMoveCommand(wx, wy);
+      } else if (key === kb.recall) {
+        engine.startRecall(p);
+      } else if (key === kb.shop) {
+        setShopOpen((prev) => !prev);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysDownRef.current[e.key.toLowerCase()] = false;
+    };
+
+    const onMouseUp = (e: MouseEvent) => {
+      if (mouseHoldRef.current.button === e.button) {
+        mouseHoldRef.current.button = null;
+      }
+    };
+
+    const onBlur = () => {
+      keysDownRef.current = {};
+      mouseHoldRef.current.button = null;
+      if (engineRef.current) engineRef.current.touchMove = null;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [handlePause]);
+
+  // Mouse movement gently looks toward pointer while keeping leader centered on screen
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    mousePosRef.current = { x: e.clientX, y: e.clientY };
+    if (
+      mouseHoldRef.current.button !== null &&
+      !mouseHoldRef.current.dragging &&
+      Math.hypot(e.clientX - mouseHoldRef.current.startX, e.clientY - mouseHoldRef.current.startY) > 10
+    ) {
+      mouseHoldRef.current.dragging = true;
+    }
+    const engine = engineRef.current!;
+    engine.pointerScreenX = e.clientX;
+    engine.pointerScreenY = e.clientY;
+    engine.pointerActive = true;
+    if (engine.phase !== 'PLAYING' || optionsOpen) return;
+    if (!engine.cameraPanEnabled) {
+      engine.camLookOffsetX = 0;
+      engine.camLookOffsetY = 0;
+      return;
+    }
+    const { w, h } = viewSizeRef.current;
+    const normX = ((e.clientX / Math.max(1, w)) - 0.5) * 2;
+    const normY = ((e.clientY / Math.max(1, h)) - 0.5) * 2;
+    const scale = engine.cameraPanAmount;
+    engine.camLookOffsetX = normX * Math.min(w * 0.4, Math.min(130, w * 0.16) * scale);
+    engine.camLookOffsetY = normY * Math.min(h * 0.38, Math.min(90, h * 0.16) * scale);
+  };
+
+  const handleCanvasMouseLeave = () => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.pointerActive = false;
+    engine.hoveredTargetId = null;
+  };
+
+  const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING' || optionsOpen) return;
+    const { w, h } = viewSizeRef.current;
+    const wx = e.clientX + (engine.camX - w / 2);
+    const wy = e.clientY + (engine.camY - h / 2);
+
+    if (e.button === 2 || e.button === 0) {
+      if (e.button === 2) e.preventDefault();
+      engine.handleGroundOrAttackClick(wx, wy, e.button === 0 ? engine.attackMovePending : false);
+      mouseHoldRef.current = {
+        button: e.button,
+        startX: e.clientX,
+        startY: e.clientY,
+        startedOnEnemy: Boolean(engine.getPlayer().attackTargetId),
+        dragging: false,
+      };
+    }
+  };
+
+  // Touch drag gently pans camera around the leader; quick tap moves/attacks
+  const handleCanvasTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const engine = engineRef.current!;
+    engine.pointerActive = false;
+    if (engine.phase !== 'PLAYING' || optionsOpen) return;
+    if (e.changedTouches.length === 0 || touchPanRef.current.id !== null) return;
+    const touch = e.changedTouches[0];
+    mousePosRef.current = { x: touch.clientX, y: touch.clientY };
+    touchPanRef.current = {
+      id: touch.identifier,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      lastX: touch.clientX,
+      lastY: touch.clientY,
+      moved: false,
+    };
+  };
+
+  const handleCanvasTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING' || optionsOpen) return;
+    const pan = touchPanRef.current;
+    if (pan.id === null) return;
+    const touch = Array.from(e.changedTouches).find((t) => t.identifier === pan.id);
+    if (!touch) return;
+
+    const dx = touch.clientX - pan.lastX;
+    const dy = touch.clientY - pan.lastY;
+    pan.lastX = touch.clientX;
+    pan.lastY = touch.clientY;
+    mousePosRef.current = { x: touch.clientX, y: touch.clientY };
+
+    if (Math.hypot(touch.clientX - pan.startX, touch.clientY - pan.startY) > 10) {
+      pan.moved = true;
+    }
+
+    if (!engine.cameraPanEnabled) {
+      engine.camLookOffsetX = 0;
+      engine.camLookOffsetY = 0;
+      return;
+    }
+    const { w, h } = viewSizeRef.current;
+    const scale = engine.cameraPanAmount;
+    const maxOx = Math.max(30, Math.min(w * 0.4, Math.min(180, w * 0.22) * scale));
+    const maxOy = Math.max(24, Math.min(h * 0.38, Math.min(130, h * 0.22) * scale));
+    engine.camLookOffsetX = Math.max(-maxOx, Math.min(maxOx, engine.camLookOffsetX - dx * 0.75));
+    engine.camLookOffsetY = Math.max(-maxOy, Math.min(maxOy, engine.camLookOffsetY - dy * 0.75));
+  };
+
+  const handleCanvasTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const engine = engineRef.current!;
+    const pan = touchPanRef.current;
+    if (pan.id === null) return;
+    const touch = Array.from(e.changedTouches).find((t) => t.identifier === pan.id);
+    if (!touch) return;
+
+    const wasTap = !pan.moved;
+    pan.id = null;
+
+    if (wasTap && engine.phase === 'PLAYING' && !optionsOpen) {
+      const { w, h } = viewSizeRef.current;
+      const wx = touch.clientX + (engine.camX - w / 2);
+      const wy = touch.clientY + (engine.camY - h / 2);
+      engine.handleGroundOrAttackClick(wx, wy, engine.attackMovePending);
+    }
+  };
+
+  return (
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative w-screen h-screen overflow-hidden bg-[#14101a] select-none"
+    >
+      <canvas
+        ref={canvasRef}
+        onMouseMove={handleCanvasMouseMove}
+        onMouseLeave={handleCanvasMouseLeave}
+        onMouseDown={handleCanvasMouseDown}
+        onTouchStart={handleCanvasTouchStart}
+        onTouchMove={handleCanvasTouchMove}
+        onTouchEnd={handleCanvasTouchEnd}
+        onTouchCancel={handleCanvasTouchEnd}
+        onContextMenu={(e) => e.preventDefault()}
+        className="block w-screen h-screen cursor-crosshair touch-none"
+      />
+
+      {phase === 'START_MENU' && (
+        <StartMenu
+          onOpenHeroSelect={handleOpenHeroSelect}
+          onOpenOptions={() => setOptionsOpen(true)}
+          onQuickPlay={() => handleStartMatch(selectedHero, selectedDifficulty)}
+        />
+      )}
+
+      {phase === 'HERO_SELECT' && (
+        <HeroSelectMenu
+          selectedHero={selectedHero}
+          selectedDifficulty={selectedDifficulty}
+          keyBindings={keyBindings}
+          onSelectHero={setSelectedHero}
+          onSelectDifficulty={setSelectedDifficulty}
+          onOpenOptions={() => setOptionsOpen(true)}
+          onBackToStart={handleBackToStart}
+          onStartMatch={() => handleStartMatch(selectedHero, selectedDifficulty)}
+        />
+      )}
+
+      {(phase === 'PLAYING' || phase === 'PAUSED' || phase === 'GAME_OVER') && (
+        <GameHud
+          hud={hud}
+          shopOpen={shopOpen}
+          topSwapped={optionsPrefs.topSwapped}
+          bottomSwapped={optionsPrefs.bottomSwapped}
+          autoCastE={optionsPrefs.autoCastE}
+          keyBindings={keyBindings}
+          minimapRef={minimapRef}
+          onToggleShop={() => setShopOpen((prev) => !prev)}
+          onOpenOptions={() => setOptionsOpen(true)}
+          onPause={handlePause}
+          onResume={handlePause}
+          onRestart={() => handleStartMatch(selectedHero, selectedDifficulty)}
+          onChangeHero={handleOpenHeroSelect}
+          onMainMenu={handleBackToStart}
+          onCastAbility={handleCastAbilityFromHud}
+          onAttackCommand={handleAttackCommand}
+          onStopActions={handleStopActions}
+          onBuyback={handleBuyback}
+          onRecall={handleRecall}
+          onBuyItem={handleBuyItem}
+          onSellItem={handleSellItem}
+          onMinimapClick={handleMinimapClick}
+          onTouchMove={handleTouchMove}
+          onToggleAutoCastE={handleToggleAutoCastE}
+        />
+      )}
+
+      {optionsOpen && (
+        <OptionsModal
+          keyBindings={keyBindings}
+          optionsPrefs={optionsPrefs}
+          onUpdateBindings={handleUpdateKeyBindings}
+          onUpdateOptions={handleUpdateOptions}
+          onClose={() => setOptionsOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

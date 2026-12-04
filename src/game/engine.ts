@@ -1,0 +1,2801 @@
+import {
+  BLUE_FORGE_POS,
+  BLUE_FOUNTAIN,
+  BLUE_TOWER_POS,
+  CELL_SIZE,
+  GOLD_MINE_BONUS_GOLD,
+  GOLD_MINE_BONUS_XP,
+  GOLD_MINE_CAPTURE_RADIUS,
+  GOLD_MINE_CAPTURE_TIME,
+  GOLD_MINE_COOLDOWN,
+  HERO_CONFIGS,
+  JUNGLE_CAMPS,
+  MAX_HERO_ITEMS,
+  RED_FORGE_POS,
+  RED_FOUNTAIN,
+  RED_TOWER_POS,
+  SHOP_INTERACT_RANGE,
+  SHOP_ITEMS,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+} from './constants';
+import { buildMapObstaclesAndJPS, clamp, dist, JumpPointFinder, Quadtree } from './pathfinding';
+import { sfx } from './sound';
+import {
+  AbilityKey,
+  CombatEntity,
+  CreepKind,
+  Difficulty,
+  EffectiveStats,
+  FloatingText,
+  FloorDebris,
+  GamePhase,
+  GoldMineState,
+  HeroEntity,
+  HeroId,
+  JungleCreepEntity,
+  KeyboardMoveState,
+  KillFeedItem,
+  MinionEntity,
+  Obstacle,
+  Particle,
+  Point,
+  Projectile,
+  SlashEffect,
+  Team,
+  TowerEntity,
+  Trap,
+  Zone,
+} from './types';
+
+let uid = 1;
+const nextId = (p: string) => `${p}_${uid++}`;
+
+function enemyOf(team: Team): Team {
+  return team === 'blue' ? 'red' : 'blue';
+}
+
+function isHero(e: CombatEntity): e is HeroEntity {
+  return 'heroId' in e;
+}
+
+function isMinion(e: CombatEntity): e is MinionEntity {
+  return 'type' in e && e.type === 'minion';
+}
+
+function isCreep(e: CombatEntity): e is JungleCreepEntity {
+  return 'type' in e && e.type === 'creep';
+}
+
+function isTower(e: CombatEntity): e is TowerEntity {
+  return e.id.startsWith('tower');
+}
+
+function normalizeAngle(a: number): number {
+  let out = a;
+  while (out > Math.PI) out -= Math.PI * 2;
+  while (out < -Math.PI) out += Math.PI * 2;
+  return out;
+}
+
+function shortestAngleDiff(from: number, to: number): number {
+  return normalizeAngle(to - from);
+}
+
+function steerHeading(
+  unit: { headingAngle: number; facing: 1 | -1; turnRate: number },
+  targetAngle: number,
+  dt: number
+): number {
+  const diff = shortestAngleDiff(unit.headingAngle, targetAngle);
+  const maxStep = unit.turnRate * dt;
+  if (Math.abs(diff) <= maxStep) {
+    unit.headingAngle = normalizeAngle(targetAngle);
+  } else {
+    unit.headingAngle = normalizeAngle(unit.headingAngle + Math.sign(diff) * maxStep);
+  }
+  const cosH = Math.cos(unit.headingAngle);
+  if (cosH > 0.12) unit.facing = 1;
+  else if (cosH < -0.12) unit.facing = -1;
+  return Math.abs(shortestAngleDiff(unit.headingAngle, targetAngle));
+}
+
+function stepUnitWithTurn(
+  unit: {
+    x: number;
+    y: number;
+    headingAngle: number;
+    facing: 1 | -1;
+    turnRate: number;
+    walkAnimTimer: number;
+  },
+  targetAngle: number,
+  maxMoveDist: number,
+  speed: number,
+  dt: number,
+  isWaypoint = false
+): number {
+  const angleDiff = steerHeading(unit, targetAngle, dt);
+  // Traditional MOBA turn commitment: sharp reversals (> ~66 deg) pivot in place first,
+  // and very close waypoints align before stepping so units never orbit a point.
+  if (angleDiff > 1.15 || (isWaypoint && maxMoveDist < 36 && angleDiff > 0.45)) {
+    unit.walkAnimTimer += dt * 0.65;
+    return angleDiff;
+  }
+  const alignScale =
+    angleDiff <= 0.22 ? 1 : Math.max(0.22, Math.cos((angleDiff - 0.22) * 0.85));
+  const step = Math.min(speed * alignScale * dt, maxMoveDist);
+  unit.x += Math.cos(unit.headingAngle) * step;
+  unit.y += Math.sin(unit.headingAngle) * step;
+  unit.walkAnimTimer += dt * (0.45 + 0.55 * alignScale);
+  return angleDiff;
+}
+
+export class MobaEngine {
+  jps: JumpPointFinder;
+  obstacles: Obstacle[];
+  floorDebris: FloorDebris[];
+  quadtree: Quadtree<{ x: number; y: number; radius?: number }>;
+
+  phase: GamePhase = 'START_MENU';
+  difficulty: Difficulty = 'champion';
+  matchTime = 0;
+  winner: Team | null = null;
+  endTitle = 'VICTORY';
+  endReason = '';
+
+  heroes: HeroEntity[] = [];
+  minions: MinionEntity[] = [];
+  creeps: JungleCreepEntity[] = [];
+  towers: TowerEntity[] = [];
+  goldMines: GoldMineState[] = [];
+  projectiles: Projectile[] = [];
+  traps: Trap[] = [];
+  zones: Zone[] = [];
+  slashes: SlashEffect[] = [];
+  particles: Particle[] = [];
+  floatingTexts: FloatingText[] = [];
+  killFeed: KillFeedItem[] = [];
+  killFeedId = 1;
+
+  waveTimer = 2.0;
+  passiveGoldTimer = 0;
+  aiDecisionTimer = 0;
+
+  camX = BLUE_FOUNTAIN.x + 250;
+  camY = BLUE_FOUNTAIN.y - 180;
+  camLookOffsetX = 0;
+  camLookOffsetY = 0;
+  cameraLocked = true;
+  cameraPanEnabled = true;
+  cameraPanAmount = 1.0;
+  autoCastThirdSkill = true;
+  attackMovePending = false;
+  hoveredTargetId: string | null = null;
+  predictedTargetId: string | null = null;
+  pointerScreenX = 0;
+  pointerScreenY = 0;
+  pointerActive = false;
+  moveClickPulse: { x: number; y: number; t: number } | null = null;
+  keyboardMove: KeyboardMoveState | null = null;
+  touchMove: { dx: number; dy: number } | null = null;
+
+  constructor() {
+    const built = buildMapObstaclesAndJPS();
+    this.jps = built.jps;
+    this.obstacles = built.obstacles;
+    this.floorDebris = built.floorDebris;
+    this.quadtree = new Quadtree(0, 0, WORLD_WIDTH, WORLD_HEIGHT, 6, 6);
+    this.startNewMatch('heracles', 'champion', 'START_MENU');
+  }
+
+  startNewMatch(playerHeroId: HeroId, difficulty: Difficulty, phase: GamePhase = 'PLAYING') {
+    this.difficulty = difficulty;
+    this.phase = phase;
+    this.matchTime = 0;
+    this.winner = null;
+    this.endTitle = 'VICTORY';
+    this.endReason = '';
+    this.waveTimer = 2.0;
+    this.passiveGoldTimer = 0;
+    this.aiDecisionTimer = 0;
+    this.minions = [];
+    this.creeps = [];
+    this.projectiles = [];
+    this.traps = [];
+    this.zones = [];
+    this.slashes = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.killFeed = [];
+    this.attackMovePending = false;
+    this.hoveredTargetId = null;
+    this.predictedTargetId = null;
+    this.moveClickPulse = null;
+    this.keyboardMove = null;
+    this.touchMove = null;
+    this.cameraLocked = true;
+    this.camLookOffsetX = 0;
+    this.camLookOffsetY = 0;
+
+    this.goldMines = this.obstacles
+      .filter((obs) => obs.kind === 'goldMine')
+      .map((obs, idx) => ({
+        id: `goldmine_${idx}`,
+        x: obs.x,
+        y: obs.y,
+        owner: null,
+        capturingTeam: null,
+        progress: 0,
+        cooldownTimer: 0,
+        contested: false,
+      }));
+
+    const enemyHeroId: HeroId =
+      playerHeroId === 'heracles'
+        ? 'artemis'
+        : playerHeroId === 'artemis'
+          ? 'heracles'
+          : playerHeroId === 'hades'
+            ? 'dionysus'
+            : 'hades';
+
+    this.heroes = [
+      this.createHero(playerHeroId, 'blue', true),
+      this.createHero(enemyHeroId, 'red', false),
+    ];
+
+    this.towers = [
+      {
+        id: 'tower_blue',
+        team: 'blue',
+        x: BLUE_TOWER_POS.x,
+        y: BLUE_TOWER_POS.y,
+        radius: 32,
+        hp: 2200,
+        maxHp: 2200,
+        ad: 250,
+        armor: 20,
+        attackSpeed: 0.9,
+        range: 265,
+        attackCooldown: 0,
+        targetId: null,
+        aggroHeroId: null,
+        aggroHeroTimer: 0,
+        hitFlash: 0,
+      },
+      {
+        id: 'tower_red',
+        team: 'red',
+        x: RED_TOWER_POS.x,
+        y: RED_TOWER_POS.y,
+        radius: 32,
+        hp: 2200,
+        maxHp: 2200,
+        ad: 250,
+        armor: 20,
+        attackSpeed: 0.9,
+        range: 265,
+        attackCooldown: 0,
+        targetId: null,
+        aggroHeroId: null,
+        aggroHeroTimer: 0,
+        hitFlash: 0,
+      },
+    ];
+
+    this.spawnJungleCreeps();
+
+    const p = this.getPlayer();
+    this.camX = p.x;
+    this.camY = p.y;
+  }
+
+  spawnJungleCreeps() {
+    for (const camp of JUNGLE_CAMPS) {
+      for (let i = 0; i < camp.count; i++) {
+        const offsetX = camp.count > 1 ? (i === 0 ? -34 : 34) : 0;
+        const offsetY = camp.count > 1 ? (i === 0 ? -16 : 18) : 0;
+        const hx = camp.x + offsetX;
+        const hy = camp.y + offsetY;
+        const stats = this.getCreepTemplate(camp.kind);
+        this.creeps.push({
+          id: `${camp.id}_${i}`,
+          type: 'creep',
+          kind: camp.kind,
+          name: camp.name,
+          team: 'neutral',
+          x: hx,
+          y: hy,
+          homeX: hx,
+          homeY: hy,
+          radius: stats.radius,
+          facing: camp.x < 1600 ? 1 : -1,
+          headingAngle: camp.x < 1600 ? 0 : Math.PI,
+          turnRate: stats.turnRate,
+          hp: stats.hp,
+          maxHp: stats.hp,
+          ad: stats.ad,
+          armor: stats.armor,
+          attackSpeed: stats.attackSpeed,
+          attackCooldown: 0,
+          attackAnimTimer: 0,
+          attackAngle: 0,
+          attackRange: stats.attackRange,
+          moveSpeed: stats.moveSpeed,
+          aggroTargetId: null,
+          respawnTimer: 0,
+          respawnDuration: stats.respawnDuration,
+          goldReward: stats.goldReward,
+          xpReward: stats.xpReward,
+          hitFlash: 0,
+          walkAnimTimer: 0,
+          idleAnimTimer: Math.random() * 2.5,
+          poisonStacks: 0,
+          poisonTimer: 0,
+          poisonTickTimer: 0,
+          slowTimer: 0,
+          slowFactor: 0,
+          rootTimer: 0,
+          stunTimer: 0,
+        });
+      }
+    }
+  }
+
+  getCreepTemplate(kind: CreepKind) {
+    if (kind === 'wolf') {
+      return {
+        hp: 240,
+        ad: 16,
+        armor: 6,
+        attackSpeed: 1.25,
+        attackRange: 44,
+        moveSpeed: 145,
+        turnRate: 8.2,
+        radius: 16,
+        respawnDuration: 30,
+        goldReward: 35,
+        xpReward: 45,
+      };
+    }
+    if (kind === 'snake') {
+      return {
+        hp: 210,
+        ad: 18,
+        armor: 4,
+        attackSpeed: 1.05,
+        attackRange: 62,
+        moveSpeed: 118,
+        turnRate: 6.8,
+        radius: 15,
+        respawnDuration: 30,
+        goldReward: 40,
+        xpReward: 50,
+      };
+    }
+    return {
+      hp: 540,
+      ad: 30,
+      armor: 14,
+      attackSpeed: 0.95,
+      attackRange: 56,
+      moveSpeed: 132,
+      turnRate: 5.0,
+      radius: 24,
+      respawnDuration: 45,
+      goldReward: 95,
+      xpReward: 110,
+    };
+  }
+
+  createHero(heroId: HeroId, team: Team, isPlayer: boolean): HeroEntity {
+    const cfg = HERO_CONFIGS[heroId];
+    const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    const sx = team === 'blue' ? f.x + 85 : f.x - 85;
+    const sy = team === 'blue' ? f.y - 65 : f.y + 65;
+
+    return {
+      id: 'hero_' + team,
+      heroId,
+      team,
+      isPlayer,
+      x: sx,
+      y: sy,
+      vx: 0,
+      vy: 0,
+      radius: 20,
+      facing: team === 'blue' ? 1 : -1,
+      headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
+      turnRate: cfg.turnRate,
+      hp: cfg.baseHp,
+      maxHp: cfg.baseHp,
+      shield: 0,
+      shieldTimer: 0,
+      mana: cfg.baseMana,
+      maxMana: cfg.baseMana,
+      level: 1,
+      xp: 0,
+      xpToNext: 120,
+      gold: 0,
+      totalGold: 0,
+      kills: 0,
+      deaths: 0,
+      cs: 0,
+      towerDamage: 0,
+      ad: cfg.baseAd,
+      attackSpeed: cfg.attackSpeed,
+      moveSpeed: cfg.moveSpeed,
+      armor: cfg.armor,
+      attackRange: cfg.attackRange,
+      cdr: 0,
+      manaRegen: 4.8,
+      items: [],
+      path: [],
+      attackTargetId: null,
+      attackMoveTarget: null,
+      attackCooldown: 0,
+      attackAnimTimer: 0,
+      attackAngle: 0,
+      walkAnimTimer: 0,
+      idleAnimTimer: team === 'blue' ? 0 : 0.45,
+      cooldowns: { Q: 0, W: 0, E: 0, R: 0 },
+      passiveStacks: 0,
+      passiveTimer: 0,
+      autoCounter: 0,
+      wineCharges: 0,
+      slowTimer: 0,
+      slowFactor: 0,
+      stunTimer: 0,
+      rootTimer: 0,
+      buffSpeedTimer: 0,
+      buffSpeedFactor: 0,
+      jungleBuffTimer: 0,
+      jungleBuffAd: 0,
+      jungleBuffArmor: 0,
+      recallTimer: 0,
+      dash: null,
+      respawnTimer: 0,
+      buybacksUsed: 0,
+      hitFlash: 0,
+      lastPathGoal: null,
+      poisonStacks: 0,
+      poisonTimer: 0,
+      poisonTickTimer: 0,
+      voidStacks: 0,
+    };
+  }
+
+  getPlayer(): HeroEntity {
+    return this.heroes[0];
+  }
+
+  getEnemy(): HeroEntity {
+    return this.heroes[1];
+  }
+
+  getEffectiveStats(hero: HeroEntity): EffectiveStats {
+    let bonusAd = hero.jungleBuffTimer > 0 ? hero.jungleBuffAd : 0;
+    let bonusAs = 0;
+    let bonusSpeed = 0;
+    let bonusArmor = hero.jungleBuffTimer > 0 ? hero.jungleBuffArmor : 0;
+    let bonusCdr = 0;
+    let bonusManaRegen = 0;
+    let bonusHpRegen = 0;
+
+    for (const id of hero.items) {
+      const it = SHOP_ITEMS.find((x) => x.id === id);
+      if (!it) continue;
+      bonusAd += it.bonusAd || 0;
+      bonusAs += it.bonusAs || 0;
+      bonusSpeed += it.bonusSpeed || 0;
+      bonusArmor += it.bonusArmor || 0;
+      bonusCdr += it.bonusCdr || 0;
+      bonusManaRegen += it.bonusManaRegen || 0;
+      bonusHpRegen += it.bonusHpRegen || 0;
+    }
+
+    let asMult = 1 + bonusAs;
+    let spdMult = 1;
+    if (hero.heroId === 'artemis' && hero.passiveStacks > 0) {
+      asMult += hero.passiveStacks * 0.08;
+      spdMult += hero.passiveStacks * 0.05;
+    }
+    if (hero.buffSpeedTimer > 0) spdMult += hero.buffSpeedFactor;
+    if (hero.slowTimer > 0) spdMult *= 1 - hero.slowFactor;
+
+    return {
+      ad: hero.ad + bonusAd,
+      attackSpeed: hero.attackSpeed * asMult,
+      moveSpeed: (hero.moveSpeed + bonusSpeed) * spdMult,
+      armor: hero.armor + bonusArmor,
+      attackRange: hero.attackRange,
+      cdr: Math.min(0.4, hero.cdr + bonusCdr),
+      manaRegen: hero.manaRegen + bonusManaRegen,
+      hpRegen: bonusHpRegen,
+    };
+  }
+
+  isNearShop(hero: HeroEntity): boolean {
+    const fountain = hero.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    const forge = hero.team === 'blue' ? BLUE_FORGE_POS : RED_FORGE_POS;
+    return (
+      dist(hero.x, hero.y, fountain.x, fountain.y) <= SHOP_INTERACT_RANGE ||
+      dist(hero.x, hero.y, forge.x, forge.y) <= SHOP_INTERACT_RANGE
+    );
+  }
+
+  canUseShop(hero: HeroEntity): boolean {
+    return hero.respawnTimer > 0 || this.isNearShop(hero);
+  }
+
+  buyItem(hero: HeroEntity, itemId: string): boolean {
+    if (!this.canUseShop(hero)) {
+      if (hero.isPlayer) {
+        this.addFloatingText(hero.x, hero.y - 40, 'Return to Forge / Base to buy!', '#fca5a5', 1.0);
+      }
+      return false;
+    }
+    if (hero.items.length >= MAX_HERO_ITEMS) {
+      if (hero.isPlayer) {
+        this.addFloatingText(
+          hero.x,
+          hero.y - 40,
+          `Inventory full (max ${MAX_HERO_ITEMS} items)!`,
+          '#fca5a5',
+          1.0
+        );
+      }
+      return false;
+    }
+    if (hero.items.includes(itemId)) return false;
+    const item = SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!item || hero.gold < item.cost) return false;
+
+    hero.gold -= item.cost;
+    hero.items.push(item.id);
+    if (item.bonusHp) {
+      hero.maxHp += item.bonusHp;
+      if (hero.respawnTimer <= 0 && hero.hp > 0) {
+        hero.hp += item.bonusHp;
+      }
+    }
+    if (hero.isPlayer) sfx.gold();
+    this.addFloatingText(hero.x, hero.y - 40, '+ ' + item.name, '#fde047', 1.05);
+    this.spawnBurst(hero.x, hero.y, '#fbbf24', 10);
+    return true;
+  }
+
+  sellItem(hero: HeroEntity, itemId: string): boolean {
+    if (!this.canUseShop(hero)) {
+      if (hero.isPlayer) {
+        this.addFloatingText(hero.x, hero.y - 40, 'Return to Forge / Base to sell!', '#fca5a5', 1.0);
+      }
+      return false;
+    }
+    const idx = hero.items.indexOf(itemId);
+    if (idx === -1) return false;
+    const item = SHOP_ITEMS.find((i) => i.id === itemId);
+    if (!item) return false;
+
+    const refund = Math.floor(item.cost * 0.5);
+    hero.items.splice(idx, 1);
+    hero.gold += refund;
+    if (item.bonusHp) {
+      hero.maxHp = Math.max(100, hero.maxHp - item.bonusHp);
+      if (hero.respawnTimer <= 0 && hero.hp > 0) {
+        hero.hp = Math.min(hero.maxHp, hero.hp);
+      }
+    }
+    if (hero.isPlayer) sfx.gold();
+    this.addFloatingText(hero.x, hero.y - 40, `+${refund}g Sold ${item.name}`, '#fde047', 1.05);
+    this.spawnBurst(hero.x, hero.y, '#fbbf24', 8);
+    return true;
+  }
+
+  getBuybackCost(hero: HeroEntity): number {
+    return Math.round(100 + hero.level * 35 + hero.buybacksUsed * 40);
+  }
+
+  buybackPlayer(): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    const p = this.getPlayer();
+    if (p.respawnTimer <= 0) return false;
+    const cost = this.getBuybackCost(p);
+    if (p.gold < cost) return false;
+
+    p.gold -= cost;
+    p.buybacksUsed += 1;
+    p.respawnTimer = 0;
+    p.x = BLUE_FOUNTAIN.x + 85;
+    p.y = BLUE_FOUNTAIN.y - 65;
+    p.facing = 1;
+    p.headingAngle = Math.atan2(-1, 1.35);
+    p.hp = p.maxHp;
+    p.mana = p.maxMana;
+    p.path = [];
+    p.attackTargetId = null;
+    p.attackMoveTarget = null;
+    p.poisonStacks = 0;
+    p.poisonTimer = 0;
+    p.stunTimer = 0;
+    p.rootTimer = 0;
+    p.slowTimer = 0;
+
+    sfx.levelUp();
+    this.spawnBurst(p.x, p.y, '#fde047', 18);
+    this.addFloatingText(p.x, p.y - 44, `BUYBACK (-${cost}g)!`, '#fde047', 1.15);
+    this.addKillFeed(`${HERO_CONFIGS[p.heroId].name} bought back into battle!`);
+    return true;
+  }
+
+  resolveWorldCollisions(e: { x: number; y: number; radius?: number }) {
+    const r = e.radius || 16;
+    for (const obs of this.obstacles) {
+      const minDist = r + (obs.radius || 24);
+      const dx = e.x - obs.x;
+      const dy = e.y - obs.y;
+      const d = Math.hypot(dx, dy);
+      if (d < minDist) {
+        const nx = d > 0.0001 ? dx / d : 1;
+        const ny = d > 0.0001 ? dy / d : 0;
+        e.x = obs.x + nx * minDist;
+        e.y = obs.y + ny * minDist;
+      }
+    }
+    for (const fountain of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
+      const minDist = r + 48;
+      const dx = e.x - fountain.x;
+      const dy = e.y - fountain.y;
+      const d = Math.hypot(dx, dy);
+      if (d < minDist) {
+        const nx = d > 0.0001 ? dx / d : 1;
+        const ny = d > 0.0001 ? dy / d : 0;
+        e.x = fountain.x + nx * minDist;
+        e.y = fountain.y + ny * minDist;
+      }
+    }
+    for (const t of this.towers) {
+      if (t.hp <= 0) continue;
+      const minDist = r + t.radius * 0.85;
+      const dx = e.x - t.x;
+      const dy = e.y - t.y;
+      const d = Math.hypot(dx, dy);
+      if (d < minDist) {
+        const nx = d > 0.0001 ? dx / d : 1;
+        const ny = d > 0.0001 ? dy / d : 0;
+        e.x = t.x + nx * minDist;
+        e.y = t.y + ny * minDist;
+      }
+    }
+    const g = this.jps.worldToGrid(e.x, e.y);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const cc = g.c + dc;
+        const rr = g.r + dr;
+        if (!this.jps.isWalkable(cc, rr)) {
+          const minX = cc * CELL_SIZE;
+          const maxX = minX + CELL_SIZE;
+          const minY = rr * CELL_SIZE;
+          const maxY = minY + CELL_SIZE;
+          const cx = clamp(e.x, minX, maxX);
+          const cy = clamp(e.y, minY, maxY);
+          const dx = e.x - cx;
+          const dy = e.y - cy;
+          const d = Math.hypot(dx, dy);
+          if (d < r) {
+            if (d > 0.0001) {
+              e.x += (dx / d) * (r - d);
+              e.y += (dy / d) * (r - d);
+            } else {
+              e.x += r;
+            }
+          }
+        }
+      }
+    }
+    e.x = clamp(e.x, 75, WORLD_WIDTH - 75);
+    e.y = clamp(e.y, 75, WORLD_HEIGHT - 75);
+  }
+
+  clampWalkable(wx: number, wy: number): Point {
+    const x = clamp(wx, 75, WORLD_WIDTH - 75);
+    const y = clamp(wy, 75, WORLD_HEIGHT - 75);
+    const g = this.jps.worldToGrid(x, y);
+    if (this.jps.isWalkable(g.c, g.r)) return { x, y };
+    const nw = this.jps.findNearestWalkable(g.c, g.r);
+    return this.jps.gridToWorld(nw.c, nw.r);
+  }
+
+  setHeroPath(hero: HeroEntity, gx: number, gy: number) {
+    const dest = this.clampWalkable(gx, gy);
+    hero.lastPathGoal = { x: dest.x, y: dest.y };
+    hero.path = this.jps.findPath(hero.x, hero.y, dest.x, dest.y);
+  }
+
+  handleGroundOrAttackClick(wx: number, wy: number, isAttackMove = false) {
+    if (this.phase !== 'PLAYING') return;
+    const p = this.getPlayer();
+    if (p.respawnTimer > 0 || p.dash) return;
+    p.recallTimer = 0;
+    p.stopped = false;
+
+    const hit = this.findEntityAt(wx, wy);
+    if (hit && hit.team !== p.team && hit.hp > 0) {
+      p.attackTargetId = hit.id;
+      p.attackMoveTarget = null;
+      p.path = [];
+      p.lastPathGoal = null;
+      this.attackMovePending = false;
+      this.moveClickPulse = { x: hit.x, y: hit.y, t: 0 };
+      return;
+    }
+
+    if (isAttackMove || this.attackMovePending) {
+      p.attackMoveTarget = this.clampWalkable(wx, wy);
+      p.attackTargetId = null;
+      this.attackMovePending = false;
+      this.setHeroPath(p, wx, wy);
+      this.moveClickPulse = { x: wx, y: wy, t: 0 };
+      return;
+    }
+
+    p.attackTargetId = null;
+    p.attackMoveTarget = null;
+    this.setHeroPath(p, wx, wy);
+    this.moveClickPulse = { x: wx, y: wy, t: 0 };
+  }
+
+  followCursor(wx: number, wy: number) {
+    if (this.phase !== 'PLAYING') return;
+    const p = this.getPlayer();
+    if (p.respawnTimer > 0 || p.dash) return;
+    p.recallTimer = 0;
+    p.stopped = false;
+    p.attackTargetId = null;
+    p.attackMoveTarget = null;
+    this.attackMovePending = false;
+
+    const dest = this.clampWalkable(wx, wy);
+    if (dist(p.x, p.y, dest.x, dest.y) < 10) {
+      p.path = [];
+      p.lastPathGoal = null;
+      return;
+    }
+
+    if (this.jps.hasLineOfSight(p.x, p.y, dest.x, dest.y)) {
+      p.lastPathGoal = { x: dest.x, y: dest.y };
+      p.path = [{ x: dest.x, y: dest.y }];
+    } else if (
+      p.path.length === 0 ||
+      !p.lastPathGoal ||
+      dist(p.lastPathGoal.x, p.lastPathGoal.y, dest.x, dest.y) > 24
+    ) {
+      this.setHeroPath(p, dest.x, dest.y);
+    }
+  }
+
+  stopPlayerActions() {
+    if (this.phase !== 'PLAYING') return;
+    const p = this.getPlayer();
+    if (p.respawnTimer > 0) return;
+    p.path = [];
+    p.lastPathGoal = null;
+    p.attackTargetId = null;
+    p.attackMoveTarget = null;
+    p.recallTimer = 0;
+    p.stopped = true;
+    this.attackMovePending = false;
+    this.addFloatingText(p.x, p.y - 38, 'Stop', '#cbd5e1', 0.85);
+  }
+
+  triggerAttackMoveCommand(wx?: number, wy?: number) {
+    if (this.phase !== 'PLAYING') return;
+    const p = this.getPlayer();
+    if (p.respawnTimer > 0 || p.dash) return;
+    p.recallTimer = 0;
+    p.stopped = false;
+
+    if (wx !== undefined && wy !== undefined) {
+      this.handleGroundOrAttackClick(wx, wy, true);
+      return;
+    }
+
+    const st = this.getEffectiveStats(p);
+    const nearest = this.findNearestEnemy(p, st.attackRange + 160, true, true);
+    if (nearest) {
+      const reach = st.attackRange + (nearest.radius || 0) + 6;
+      if (dist(p.x, p.y, nearest.x, nearest.y) <= reach && p.attackCooldown <= 0) {
+        p.headingAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+        if (Math.abs(nearest.x - p.x) > 1) {
+          p.facing = nearest.x >= p.x ? 1 : -1;
+        }
+        this.performAutoAttack(p, nearest, st);
+      }
+      p.attackTargetId = nearest.id;
+      p.attackMoveTarget = null;
+      p.path = [];
+      p.lastPathGoal = null;
+      this.moveClickPulse = { x: nearest.x, y: nearest.y, t: 0 };
+    } else {
+      const tx = p.x + Math.cos(p.headingAngle) * 200;
+      const ty = p.y + Math.sin(p.headingAngle) * 200;
+      this.handleGroundOrAttackClick(tx, ty, true);
+    }
+  }
+
+  findEntityAt(wx: number, wy: number): CombatEntity | null {
+    let best: CombatEntity | null = null;
+    let bestD = Infinity;
+    for (const e of [...this.heroes, ...this.minions, ...this.creeps, ...this.towers]) {
+      if (e.hp <= 0) continue;
+      if ('respawnTimer' in e && e.respawnTimer > 0 && 'heroId' in e) continue;
+      const r = (e.radius || 16) + 12;
+      const d = dist(wx, wy, e.x, e.y);
+      if (d <= r && d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  updateTargetHighlights(viewW = 1280, viewH = 720) {
+    const p = this.getPlayer();
+    let hovered: CombatEntity | null = null;
+    if (this.pointerActive) {
+      const wx = this.pointerScreenX + (this.camX - viewW / 2);
+      const wy = this.pointerScreenY + (this.camY - viewH / 2);
+      hovered = this.findEntityAt(wx, wy);
+    }
+    this.hoveredTargetId = hovered ? hovered.id : null;
+
+    if (!p || p.hp <= 0 || p.respawnTimer > 0) {
+      this.predictedTargetId = null;
+      return;
+    }
+
+    if (hovered && hovered.team !== p.team) {
+      this.predictedTargetId = hovered.id;
+      return;
+    }
+
+    if (p.attackTargetId) {
+      const cur = this.findById(p.attackTargetId);
+      if (cur && cur.hp > 0 && cur.team !== p.team) {
+        this.predictedTargetId = cur.id;
+        return;
+      }
+    }
+
+    const st = this.getEffectiveStats(p);
+    const nearest = this.findNearestEnemy(p, st.attackRange + 160, true, true);
+    this.predictedTargetId = nearest ? nearest.id : null;
+  }
+
+  startRecall(hero: HeroEntity) {
+    if (hero.respawnTimer > 0 || hero.dash) return;
+    hero.recallTimer = 4.0;
+    hero.path = [];
+    hero.attackTargetId = null;
+    hero.attackMoveTarget = null;
+    hero.stopped = false;
+    this.addFloatingText(hero.x, hero.y - 40, 'Channeling Recall…', '#93c5fd', 1.0);
+  }
+
+  castAbilityFromHud(hero: HeroEntity, key: AbilityKey) {
+    if (hero.respawnTimer > 0 || hero.stunTimer > 0 || hero.dash) return;
+    const ab = HERO_CONFIGS[hero.heroId].abilities[key];
+    if (!ab) return;
+
+    // 1. Movement skill (W) prefers active joystick / WASD direction
+    if (key === 'W' && hero.isPlayer) {
+      const km = this.keyboardMove;
+      const tm = this.touchMove;
+      const dx = (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) + (tm ? tm.dx : 0);
+      const dy = (km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0) + (tm ? tm.dy : 0);
+      if (Math.hypot(dx, dy) > 0.1) {
+        const len = Math.hypot(dx, dy);
+        this.castAbility(
+          hero,
+          key,
+          hero.x + (dx / len) * ab.range,
+          hero.y + (dy / len) * ab.range
+        );
+        return;
+      }
+    }
+
+    // 2. Active attack target or nearest enemy within extended cast reach
+    let target: CombatEntity | null = null;
+    if (hero.attackTargetId) {
+      const found = this.findById(hero.attackTargetId);
+      if (found && found.hp > 0 && found.team !== hero.team) {
+        target = found;
+      }
+    }
+    if (!target) {
+      target = this.findNearestEnemy(hero, Math.max(ab.range + 160, 440), true, true);
+    }
+    if (target) {
+      this.castAbility(hero, key, target.x, target.y);
+      return;
+    }
+
+    // 3. Fallback to movement direction or facing down lane
+    const km = hero.isPlayer ? this.keyboardMove : null;
+    const tm = hero.isPlayer ? this.touchMove : null;
+    const dx = (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) + (tm ? tm.dx : 0);
+    const dy = (km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0) + (tm ? tm.dy : 0);
+    if (Math.hypot(dx, dy) > 0.1) {
+      const len = Math.hypot(dx, dy);
+      this.castAbility(
+        hero,
+        key,
+        hero.x + (dx / len) * Math.max(120, ab.range),
+        hero.y + (dy / len) * Math.max(120, ab.range)
+      );
+    } else {
+      this.castAbility(
+        hero,
+        key,
+        hero.x + hero.facing * 200,
+        hero.y + (hero.team === 'blue' ? -60 : 60)
+      );
+    }
+  }
+
+  castAbility(hero: HeroEntity, key: AbilityKey, wx: number, wy: number) {
+    if (hero.respawnTimer > 0 || hero.stunTimer > 0 || hero.dash) return;
+    const ab = HERO_CONFIGS[hero.heroId].abilities[key];
+    if (!ab) return;
+    const st = this.getEffectiveStats(hero);
+    if (hero.cooldowns[key] > 0 || hero.mana < ab.manaCost) return;
+
+    hero.mana -= ab.manaCost;
+    hero.cooldowns[key] = ab.cooldown * (1 - st.cdr);
+    hero.recallTimer = 0;
+    hero.stopped = false;
+    if (hero.isPlayer) sfx.skill(key);
+
+    const dirX = wx - hero.x;
+    const dirY = wy - hero.y;
+    const dLen = Math.hypot(dirX, dirY) || 1;
+    const dx = dirX / dLen;
+    const dy = dirY / dLen;
+    if (ab.range > 0) {
+      hero.headingAngle = Math.atan2(dy, dx);
+      if (Math.abs(dirX) > 1) hero.facing = dirX >= 0 ? 1 : -1;
+    }
+    hero.attackAnimTimer = 0.28;
+    hero.attackAngle = ab.range > 0 ? Math.atan2(dy, dx) : hero.headingAngle;
+
+    if (hero.heroId === 'heracles') {
+      if (key === 'Q') {
+        const targets = this.unitsInRadius(hero.x, hero.y, ab.range, hero.team);
+        for (const t of targets) {
+          this.dealDamage(hero, t, st.ad * 1.3 + 30, 'physical');
+          if (!isTower(t)) this.knockback(t, hero.x, hero.y, 90);
+        }
+        this.slashes.push({
+          x: hero.x,
+          y: hero.y,
+          angle: Math.atan2(dy, dx),
+          radius: ab.range,
+          color: '#f97316',
+          life: 0.24,
+          maxLife: 0.24,
+        });
+        this.spawnBurst(hero.x, hero.y, '#e67e22', 14);
+      } else if (key === 'W') {
+        const dest = this.clampWalkable(
+          hero.x + dx * Math.min(ab.range, dLen),
+          hero.y + dy * Math.min(ab.range, dLen)
+        );
+        hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.25, type: 'slam', radius: 95 };
+      } else if (key === 'E') {
+        hero.shield = 180 + hero.level * 15;
+        hero.shieldTimer = 3;
+        hero.buffSpeedTimer = 3;
+        hero.buffSpeedFactor = 0.3;
+        this.spawnBurst(hero.x, hero.y, '#fde047', 12);
+      } else if (key === 'R') {
+        const dest = this.clampWalkable(
+          hero.x + dx * Math.min(ab.range, dLen),
+          hero.y + dy * Math.min(ab.range, dLen)
+        );
+        hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.32, type: 'wrath', radius: 130 };
+      }
+    } else if (hero.heroId === 'artemis') {
+      if (key === 'Q') {
+        this.projectiles.push({
+          type: 'moonshot',
+          x: hero.x,
+          y: hero.y,
+          dx,
+          dy,
+          speed: 900,
+          dmg: st.ad * 1.4 + 40,
+          team: hero.team,
+          srcId: hero.id,
+          radius: 14,
+          life: 1.2,
+          pierce: true,
+          hitIds: new Set(),
+        });
+      } else if (key === 'W') {
+        const dest = this.clampWalkable(
+          hero.x + dx * Math.min(ab.range, dLen),
+          hero.y + dy * Math.min(ab.range, dLen)
+        );
+        hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.2, type: 'dash', radius: 0 };
+        this.projectiles.push({
+          type: 'arrow',
+          x: hero.x,
+          y: hero.y,
+          dx,
+          dy,
+          speed: 800,
+          dmg: st.ad * 0.8 + 20,
+          team: hero.team,
+          srcId: hero.id,
+          radius: 10,
+          life: 0.6,
+          pierce: false,
+        });
+      } else if (key === 'E') {
+        const t = this.clampWalkable(
+          hero.x + dx * Math.min(ab.range, dLen),
+          hero.y + dy * Math.min(ab.range, dLen)
+        );
+        this.traps.push({ x: t.x, y: t.y, team: hero.team, srcId: hero.id, radius: 34, life: 12, armTime: 0.4 });
+      } else if (key === 'R') {
+        const cx = hero.x + dx * Math.min(ab.range, dLen);
+        const cy = hero.y + dy * Math.min(ab.range, dLen);
+        for (let i = 0; i < 5; i++) {
+          this.zones.push({
+            type: 'volley',
+            x: cx,
+            y: cy,
+            radius: 90,
+            team: hero.team,
+            srcId: hero.id,
+            dmg: st.ad * 0.5 + 15,
+            delay: i * 0.2,
+            life: 0.5,
+            tickTimer: 0,
+          });
+        }
+      }
+    } else if (hero.heroId === 'hades') {
+      if (key === 'Q') {
+        this.projectiles.push({
+          type: 'soulbolt',
+          x: hero.x,
+          y: hero.y,
+          dx,
+          dy,
+          speed: 620,
+          dmg: st.ad * 1.1 + 35,
+          team: hero.team,
+          srcId: hero.id,
+          radius: 14,
+          life: 1.2,
+          pierce: false,
+        });
+      } else if (key === 'W') {
+        const dest = this.clampWalkable(
+          hero.x + dx * Math.min(ab.range, dLen),
+          hero.y + dy * Math.min(ab.range, dLen)
+        );
+        hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.25, type: 'wraith', radius: 0 };
+        this.zones.push({
+          type: 'miasma',
+          x: hero.x,
+          y: hero.y,
+          radius: 70,
+          team: hero.team,
+          srcId: hero.id,
+          dmg: st.ad * 0.3 + 8,
+          delay: 0,
+          life: 2.5,
+          tickTimer: 0,
+        });
+      } else if (key === 'E') {
+        // Remove previous summons from this Hades so max 2 active shades exist
+        this.minions = this.minions.filter(
+          (m) => !(m.isSummon && m.summonOwnerId === hero.id)
+        );
+        const spawnBase = this.clampWalkable(
+          hero.x + dx * Math.min(72, dLen),
+          hero.y + dy * Math.min(72, dLen)
+        );
+        for (let i = 0; i < 2; i++) {
+          const offsetAngle = Math.atan2(dy, dx) + (i === 0 ? -0.6 : 0.6);
+          const pos = this.clampWalkable(
+            spawnBase.x + Math.cos(offsetAngle) * 26,
+            spawnBase.y + Math.sin(offsetAngle) * 26
+          );
+          this.minions.push({
+            id: nextId('shade'),
+            type: 'minion',
+            kind: i === 0 ? 'melee' : 'ranged',
+            team: hero.team,
+            x: pos.x,
+            y: pos.y,
+            radius: 12,
+            facing: hero.facing,
+            headingAngle: hero.headingAngle,
+            turnRate: 7.5,
+            hp: 165 + hero.level * 22,
+            maxHp: 165 + hero.level * 22,
+            ad: 20 + Math.round(st.ad * 0.22),
+            armor: 5 + hero.level,
+            attackSpeed: 1.25,
+            attackCooldown: 0,
+            attackAnimTimer: 0,
+            attackAngle: 0,
+            walkAnimTimer: 0,
+            idleAnimTimer: Math.random() * 1.5,
+            attackRange: i === 0 ? 52 : 170,
+            moveSpeed: 132,
+            path: [],
+            lastPathGoal: null,
+            attackTargetId: null,
+            hitFlash: 0,
+            poisonStacks: 0,
+            poisonTimer: 0,
+            poisonTickTimer: 0,
+            slowTimer: 0,
+            slowFactor: 0,
+            rootTimer: 0,
+            stunTimer: 0,
+            isSummon: true,
+            lifeTimer: 12,
+            summonOwnerId: hero.id,
+          });
+          this.spawnBurst(pos.x, pos.y, '#a855f7', 10);
+        }
+        this.addFloatingText(hero.x, hero.y - 42, 'Raise Shades!', '#c084fc', 1.0);
+      } else if (key === 'R') {
+        const cx = hero.x + dx * Math.min(ab.range, dLen);
+        const cy = hero.y + dy * Math.min(ab.range, dLen);
+        this.zones.push({
+          type: 'underworld',
+          x: cx,
+          y: cy,
+          radius: 130,
+          team: hero.team,
+          srcId: hero.id,
+          dmg: st.ad * 1.5 + 40,
+          delay: 0.2,
+          life: 0.8,
+          tickTimer: 0,
+          pull: true,
+        });
+      }
+    } else if (hero.heroId === 'dionysus') {
+      if (key === 'Q') {
+        const cx = hero.x + dx * Math.min(ab.range, dLen);
+        const cy = hero.y + dy * Math.min(ab.range, dLen);
+        this.projectiles.push({
+          type: 'grape',
+          x: hero.x,
+          y: hero.y,
+          tx: cx,
+          ty: cy,
+          dmg: st.ad * 0.9 + 25,
+          team: hero.team,
+          srcId: hero.id,
+          radius: 80,
+          speed: 520,
+          life: 1.5,
+        });
+      } else if (key === 'W') {
+        const dest = this.clampWalkable(
+          hero.x + dx * Math.min(ab.range, dLen),
+          hero.y + dy * Math.min(ab.range, dLen)
+        );
+        hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.24, type: 'charge', radius: 55 };
+        this.zones.push({
+          type: 'poisontrail',
+          x: hero.x,
+          y: hero.y,
+          radius: 50,
+          team: hero.team,
+          srcId: hero.id,
+          dmg: st.ad * 0.2 + 6,
+          delay: 0,
+          life: 2.5,
+          tickTimer: 0,
+          poison: true,
+        });
+      } else if (key === 'E') {
+        hero.wineCharges = 3;
+        hero.buffSpeedTimer = 2;
+        hero.buffSpeedFactor = 0.15;
+        this.addFloatingText(hero.x, hero.y - 40, 'Wine of Madness!', '#e67e22', 1.0);
+      } else if (key === 'R') {
+        const cx = hero.x + dx * Math.min(ab.range, dLen);
+        const cy = hero.y + dy * Math.min(ab.range, dLen);
+        this.zones.push({
+          type: 'bacchanalia',
+          x: cx,
+          y: cy,
+          radius: 150,
+          team: hero.team,
+          srcId: hero.id,
+          dmg: st.ad * 0.35 + 8,
+          delay: 0.1,
+          life: 3,
+          tickTimer: 0,
+          poison: true,
+        });
+      }
+    }
+  }
+
+  /**
+   * Returns all living combat entities NOT on `friendlyTeam` (includes enemy team + neutral creeps).
+   */
+  unitsInRadius(x: number, y: number, r: number, friendlyTeam?: Team): CombatEntity[] {
+    const out: CombatEntity[] = [];
+    for (const e of [...this.heroes, ...this.minions, ...this.creeps, ...this.towers]) {
+      if (e.hp <= 0) continue;
+      if (friendlyTeam && e.team === friendlyTeam) continue;
+      if (dist(x, y, e.x, e.y) <= r + (e.radius || 16)) out.push(e);
+    }
+    return out;
+  }
+
+  dealDamage(
+    src: CombatEntity | { team: Team } | null,
+    tgt: CombatEntity,
+    amount: number,
+    type: 'physical' | 'magic' | 'true'
+  ) {
+    if (tgt.hp <= 0) return;
+    let dmg = amount;
+    if (type === 'physical') {
+      const baseArmor = isHero(tgt) ? this.getEffectiveStats(tgt).armor : tgt.armor || 0;
+      const poisonShred =
+        !isTower(tgt) && tgt.poisonStacks > 0 && tgt.poisonTimer > 0 ? tgt.poisonStacks * 2 : 0;
+      const effectiveArmor = Math.max(0, baseArmor - poisonShred);
+      dmg = amount * (100 / (100 + effectiveArmor));
+    }
+    if (isHero(tgt) && tgt.shield > 0) {
+      const absorbed = Math.min(tgt.shield, dmg);
+      tgt.shield -= absorbed;
+      dmg -= absorbed;
+    }
+
+    const actualDmg = Math.min(tgt.hp, dmg);
+    tgt.hp = Math.max(0, tgt.hp - dmg);
+    tgt.hitFlash = 0.15;
+
+    if (src && 'heroId' in src && isTower(tgt)) {
+      src.towerDamage += actualDmg;
+    }
+
+    // Aggro neutral jungle creeps when hit by a hero
+    if (isCreep(tgt) && src && 'heroId' in src) {
+      tgt.aggroTargetId = src.id;
+      for (const ally of this.creeps) {
+        if (ally.hp > 0 && !ally.aggroTargetId && dist(ally.x, ally.y, tgt.x, tgt.y) < 180) {
+          ally.aggroTargetId = src.id;
+        }
+      }
+    }
+
+    this.addFloatingText(
+      tgt.x,
+      tgt.y - 30,
+      Math.max(1, Math.round(dmg)).toString(),
+      type === 'magic' ? '#c084fc' : type === 'true' ? '#f87171' : '#fff',
+      0.9
+    );
+
+    if (tgt.hp <= 0) {
+      this.onUnitDeath(tgt, src);
+    }
+  }
+
+  applySlow(t: CombatEntity, amt: number, dur: number) {
+    if (isTower(t)) return;
+    t.slowTimer = Math.max(t.slowTimer || 0, dur);
+    t.slowFactor = Math.max(t.slowFactor || 0, amt);
+  }
+
+  applyRoot(t: CombatEntity, dur: number) {
+    if (isTower(t)) return;
+    t.rootTimer = Math.max(t.rootTimer || 0, dur);
+  }
+
+  applyStun(t: CombatEntity, dur: number) {
+    if (isTower(t)) return;
+    t.stunTimer = Math.max(t.stunTimer || 0, dur);
+  }
+
+  knockback(t: CombatEntity, fx: number, fy: number, power: number) {
+    if (isTower(t)) return;
+    const dx = t.x - fx;
+    const dy = t.y - fy;
+    const d = Math.hypot(dx, dy) || 1;
+    t.x += (dx / d) * power * 0.4;
+    t.y += (dy / d) * power * 0.4;
+  }
+
+  onUnitDeath(unit: CombatEntity, killer: CombatEntity | { team: Team } | null) {
+    // Hades Soul Harvest passive check
+    for (const h of this.heroes) {
+      if (h.hp > 0 && h.heroId === 'hades' && unit.team !== h.team && dist(h.x, h.y, unit.x, unit.y) <= 420) {
+        if (isMinion(unit) || isCreep(unit)) {
+          h.hp = Math.min(h.maxHp, h.hp + 8);
+          h.mana = Math.min(h.maxMana, h.mana + 3);
+        } else if (isHero(unit)) {
+          h.hp = Math.min(h.maxHp, h.hp + 25);
+          h.mana = Math.min(h.maxMana, h.mana + 8);
+        }
+        h.voidStacks++;
+      }
+    }
+
+    if (isCreep(unit)) {
+      unit.respawnTimer = unit.respawnDuration;
+      unit.aggroTargetId = null;
+      unit.poisonStacks = 0;
+      unit.poisonTimer = 0;
+
+      const killerHero =
+        killer && 'heroId' in killer
+          ? killer
+          : this.heroes.find((h) => h.hp > 0 && dist(h.x, h.y, unit.x, unit.y) < 320) || null;
+
+      if (killerHero) {
+        killerHero.cs++;
+        killerHero.gold += unit.goldReward;
+        killerHero.totalGold += unit.goldReward;
+        killerHero.xp += unit.xpReward;
+        if (killerHero.isPlayer) sfx.gold();
+
+        if (unit.kind === 'wolf') {
+          killerHero.buffSpeedTimer = Math.max(killerHero.buffSpeedTimer, 6);
+          killerHero.buffSpeedFactor = Math.max(killerHero.buffSpeedFactor, 0.18);
+          this.addFloatingText(killerHero.x, killerHero.y - 42, 'Wolf Swiftness!', '#cbd5e1', 1.0);
+        } else if (unit.kind === 'snake') {
+          killerHero.mana = Math.min(killerHero.maxMana, killerHero.mana + 45);
+          this.addFloatingText(killerHero.x, killerHero.y - 42, '+45 MP', '#4ade80', 1.0);
+        } else if (unit.kind === 'lion') {
+          killerHero.hp = Math.min(killerHero.maxHp, killerHero.hp + 120);
+          killerHero.jungleBuffTimer = 20;
+          killerHero.jungleBuffAd = 15;
+          killerHero.jungleBuffArmor = 10;
+          this.addFloatingText(killerHero.x, killerHero.y - 44, 'Nemean Might!', '#fbbf24', 1.15);
+          this.addKillFeed(`${HERO_CONFIGS[killerHero.heroId].name} slayed the Nemean Lion!`);
+        }
+      }
+      this.spawnBurst(unit.x, unit.y, unit.kind === 'lion' ? '#fbbf24' : '#94a3b8', 12);
+      return;
+    }
+
+    if (isMinion(unit)) {
+      if (unit.isSummon) {
+        this.spawnBurst(unit.x, unit.y, '#a855f7', 8);
+        return;
+      }
+      const killerIsHero = killer && 'heroId' in killer;
+      const teamBeneficiary = unit.team === 'red' ? this.getPlayer() : this.getEnemy();
+      if (killerIsHero && killer.team === teamBeneficiary.team) {
+        killer.cs++;
+        killer.gold += 25;
+        killer.totalGold += 25;
+        killer.xp += 35;
+        if (killer.isPlayer) sfx.gold();
+      } else if (dist(teamBeneficiary.x, teamBeneficiary.y, unit.x, unit.y) <= 520) {
+        teamBeneficiary.gold += 12;
+        teamBeneficiary.totalGold += 12;
+        teamBeneficiary.xp += 25;
+      }
+      this.spawnBurst(unit.x, unit.y, '#fbbf24', 6);
+    } else if (isTower(unit)) {
+      if (unit.team === 'red') {
+        this.winner = 'blue';
+        this.endMatch('VICTORY', 'Rival Citadel shattered!');
+        sfx.victory();
+      } else {
+        this.winner = 'red';
+        this.endMatch('DEFEAT', 'Your tower has fallen.');
+        sfx.defeat();
+      }
+    } else if (isHero(unit)) {
+      unit.deaths++;
+      unit.respawnTimer = 5 + unit.level * 1.5;
+      unit.poisonStacks = 0;
+      unit.poisonTimer = 0;
+      unit.slowTimer = 0;
+      unit.rootTimer = 0;
+      unit.stunTimer = 0;
+      unit.shield = 0;
+      unit.shieldTimer = 0;
+      unit.recallTimer = 0;
+      unit.path = [];
+      unit.attackTargetId = null;
+      unit.attackMoveTarget = null;
+      const k = unit.team === 'blue' ? this.getEnemy() : this.getPlayer();
+      k.kills++;
+      k.gold += 300;
+      k.totalGold += 300;
+      k.xp += 150;
+      this.addKillFeed(`${HERO_CONFIGS[k.heroId].name} slayed ${HERO_CONFIGS[unit.heroId].name}!`);
+      this.spawnBurst(unit.x, unit.y, '#ef4444', 20);
+      if (k.isPlayer) sfx.kill();
+      if (unit.isPlayer) sfx.impact();
+    }
+  }
+
+  endMatch(title: string, reason: string) {
+    this.phase = 'GAME_OVER';
+    this.endTitle = title;
+    this.endReason = reason;
+  }
+
+  spawnBurst(x: number, y: number, color: string, count: number) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 40 + Math.random() * 120;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 20,
+        life: 0.5 + Math.random() * 0.4,
+        maxLife: 0.9,
+        color,
+        size: 2 + Math.random() * 3,
+      });
+    }
+  }
+
+  addFloatingText(x: number, y: number, text: string, color: string, scale = 1) {
+    this.floatingTexts.push({ x, y, text, color, life: 1.1, maxLife: 1.1, scale });
+  }
+
+  addKillFeed(text: string) {
+    this.killFeed.unshift({ id: this.killFeedId++, text, life: 5 });
+    if (this.killFeed.length > 5) this.killFeed.pop();
+  }
+
+  updateCamera(dt: number, viewW = 1280, viewH = 720) {
+    const p = this.getPlayer();
+    if (!this.cameraPanEnabled) {
+      this.camLookOffsetX = 0;
+      this.camLookOffsetY = 0;
+    }
+    const maxOffsetX = this.cameraPanEnabled
+      ? Math.max(30, Math.min(viewW * 0.4, Math.min(180, viewW * 0.22) * this.cameraPanAmount))
+      : 0;
+    const maxOffsetY = this.cameraPanEnabled
+      ? Math.max(24, Math.min(viewH * 0.38, Math.min(130, viewH * 0.22) * this.cameraPanAmount))
+      : 0;
+    const clampedOx = clamp(this.camLookOffsetX, -maxOffsetX, maxOffsetX);
+    const clampedOy = clamp(this.camLookOffsetY, -maxOffsetY, maxOffsetY);
+    const targetX = p.x + clampedOx;
+    const targetY = p.y + clampedOy;
+    this.camX += (targetX - this.camX) * Math.min(1, dt * 10);
+    this.camY += (targetY - this.camY) * Math.min(1, dt * 10);
+    // Guarantee leader remains comfortably inside the visible viewport
+    this.camX = clamp(this.camX, p.x - maxOffsetX, p.x + maxOffsetX);
+    this.camY = clamp(this.camY, p.y - maxOffsetY, p.y + maxOffsetY);
+  }
+
+  updateGoldMines(dt: number) {
+    for (const mine of this.goldMines) {
+      if (mine.cooldownTimer > 0) {
+        mine.cooldownTimer = Math.max(0, mine.cooldownTimer - dt);
+        mine.contested = false;
+        mine.progress = 0;
+        mine.capturingTeam = null;
+        continue;
+      }
+
+      const blueNear = this.heroes.some(
+        (h) => h.team === 'blue' && h.hp > 0 && dist(h.x, h.y, mine.x, mine.y) <= GOLD_MINE_CAPTURE_RADIUS
+      );
+      const redNear = this.heroes.some(
+        (h) => h.team === 'red' && h.hp > 0 && dist(h.x, h.y, mine.x, mine.y) <= GOLD_MINE_CAPTURE_RADIUS
+      );
+
+      if (blueNear && redNear) {
+        mine.contested = true;
+        continue;
+      }
+
+      mine.contested = false;
+      const activeTeam: Team | null = blueNear ? 'blue' : redNear ? 'red' : null;
+
+      if (activeTeam) {
+        if (mine.capturingTeam && mine.capturingTeam !== activeTeam && mine.progress > 0) {
+          mine.progress = Math.max(0, mine.progress - (dt / GOLD_MINE_CAPTURE_TIME) * 1.5);
+          if (mine.progress <= 0) {
+            mine.capturingTeam = activeTeam;
+          }
+        } else {
+          mine.capturingTeam = activeTeam;
+          mine.progress = Math.min(1, mine.progress + dt / GOLD_MINE_CAPTURE_TIME);
+        }
+
+        if (mine.progress >= 1) {
+          mine.owner = activeTeam;
+          mine.capturingTeam = null;
+          mine.progress = 0;
+          mine.cooldownTimer = GOLD_MINE_COOLDOWN;
+
+          const hero = this.heroes.find((h) => h.team === activeTeam);
+          if (hero) {
+            hero.gold += GOLD_MINE_BONUS_GOLD;
+            hero.totalGold += GOLD_MINE_BONUS_GOLD;
+            hero.xp += GOLD_MINE_BONUS_XP;
+            if (hero.isPlayer) sfx.gold();
+            this.addFloatingText(
+              mine.x,
+              mine.y - 48,
+              `+${GOLD_MINE_BONUS_GOLD}g CONQUERED!`,
+              '#fde047',
+              1.15
+            );
+            this.addKillFeed(
+              `${HERO_CONFIGS[hero.heroId].name} conquered a Gold Mine (+${GOLD_MINE_BONUS_GOLD}g)!`
+            );
+          }
+          this.spawnBurst(mine.x, mine.y, '#fbbf24', 18);
+        }
+      } else if (mine.progress > 0) {
+        mine.progress = Math.max(0, mine.progress - dt * 0.35);
+        if (mine.progress <= 0) {
+          mine.capturingTeam = null;
+        }
+      }
+    }
+  }
+
+  update(dt: number, viewW = 1280, viewH = 720) {
+    if (this.phase !== 'PLAYING') return;
+
+    this.matchTime += dt;
+    this.waveTimer -= dt;
+    if (this.waveTimer <= 0) {
+      this.spawnWave();
+      this.waveTimer = 26;
+    }
+
+    this.passiveGoldTimer += dt;
+    if (this.passiveGoldTimer >= 1) {
+      this.passiveGoldTimer -= 1;
+      for (const h of this.heroes) {
+        h.gold += 2;
+        h.totalGold += 2;
+      }
+    }
+
+    for (const h of this.heroes) this.updateHero(h, dt);
+    for (const m of this.minions) this.updateMinion(m, dt);
+    for (const c of this.creeps) this.updateCreep(c, dt);
+    this.resolveUnitCollisions();
+    for (const t of this.towers) this.updateTower(t, dt);
+    this.updateGoldMines(dt);
+    this.updateProjectiles(dt);
+    this.updateZones(dt);
+    this.updateTraps(dt);
+    this.updateSlashes(dt);
+    this.updateParticles(dt);
+    this.updateFloatingTexts(dt);
+    this.updateKillFeed(dt);
+
+    this.aiDecisionTimer += dt;
+    if (this.aiDecisionTimer >= 0.25) {
+      this.aiDecisionTimer = 0;
+      this.runAI();
+    }
+
+    this.updateCamera(dt, viewW, viewH);
+    this.minions = this.minions.filter((m) => m.hp > 0);
+    this.updateTargetHighlights(viewW, viewH);
+  }
+
+  spawnWave() {
+    for (const team of ['blue', 'red'] as const) {
+      const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+      const dir = team === 'blue' ? 1 : -1;
+      const sx = f.x + dir * 130;
+      const sy = f.y - dir * 100;
+      for (let i = 0; i < 3; i++) {
+        this.minions.push({
+          id: nextId('minion'),
+          type: 'minion',
+          kind: 'melee',
+          team,
+          x: sx + (i - 1) * 28,
+          y: sy + (i - 1) * 22,
+          radius: 12,
+          facing: team === 'blue' ? 1 : -1,
+          headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
+          turnRate: 6.4,
+          hp: 200,
+          maxHp: 200,
+          ad: 18,
+          armor: 4,
+          attackSpeed: 1.2,
+          attackCooldown: 0,
+          attackAnimTimer: 0,
+          attackAngle: 0,
+          walkAnimTimer: 0,
+          idleAnimTimer: Math.random() * 2.0,
+          attackRange: 50,
+          moveSpeed: 98,
+          path: [],
+          lastPathGoal: null,
+          attackTargetId: null,
+          hitFlash: 0,
+          poisonStacks: 0,
+          poisonTimer: 0,
+          poisonTickTimer: 0,
+          slowTimer: 0,
+          slowFactor: 0,
+          rootTimer: 0,
+          stunTimer: 0,
+        });
+      }
+      for (let i = 0; i < 2; i++) {
+        this.minions.push({
+          id: nextId('minion'),
+          type: 'minion',
+          kind: 'ranged',
+          team,
+          x: sx - dir * 28 + (i - 0.5) * 32,
+          y: sy + dir * 24 + (i - 0.5) * 26,
+          radius: 11,
+          facing: team === 'blue' ? 1 : -1,
+          headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
+          turnRate: 6.8,
+          hp: 140,
+          maxHp: 140,
+          ad: 22,
+          armor: 2,
+          attackSpeed: 0.95,
+          attackCooldown: 0,
+          attackAnimTimer: 0,
+          attackAngle: 0,
+          walkAnimTimer: 0,
+          idleAnimTimer: Math.random() * 2.0,
+          attackRange: 175,
+          moveSpeed: 94,
+          path: [],
+          lastPathGoal: null,
+          attackTargetId: null,
+          hitFlash: 0,
+          poisonStacks: 0,
+          poisonTimer: 0,
+          poisonTickTimer: 0,
+          slowTimer: 0,
+          slowFactor: 0,
+          rootTimer: 0,
+          stunTimer: 0,
+        });
+      }
+    }
+  }
+
+  resolveUnitCollisions() {
+    type Collider = {
+      entity: HeroEntity | MinionEntity | JungleCreepEntity;
+      radius: number;
+      mass: number;
+    };
+
+    const colliders: Collider[] = [];
+    for (const h of this.heroes) {
+      if (h.hp <= 0 || h.respawnTimer > 0) continue;
+      // Airborne leaps (Heracles R) and underground blinks (Hades W) pass over units cleanly
+      if (h.dash && (h.dash.type === 'wrath' || h.dash.type === 'wraith')) continue;
+      colliders.push({ entity: h, radius: h.radius, mass: h.dash ? 4.5 : 3.0 });
+    }
+    for (const m of this.minions) {
+      if (m.hp <= 0) continue;
+      colliders.push({
+        entity: m,
+        radius: m.radius,
+        mass: m.kind === 'melee' ? 1.2 : 1.0,
+      });
+    }
+    for (const c of this.creeps) {
+      if (c.hp <= 0) continue;
+      colliders.push({
+        entity: c,
+        radius: c.radius,
+        mass: c.kind === 'lion' ? 3.5 : 1.4,
+      });
+    }
+
+    const n = colliders.length;
+    if (n < 2) return;
+    const displaced = new Uint8Array(n);
+
+    for (let iter = 0; iter < 2; iter++) {
+      for (let i = 0; i < n; i++) {
+        const a = colliders[i];
+        for (let j = i + 1; j < n; j++) {
+          const b = colliders[j];
+          const minDist = a.radius + b.radius + 1.5;
+          const dx = b.entity.x - a.entity.x;
+          const dy = b.entity.y - a.entity.y;
+          const d = Math.hypot(dx, dy);
+          if (d < minDist) {
+            const overlap = minDist - d;
+            const nx = d > 0.001 ? dx / d : Math.cos(i * 1.7 + j);
+            const ny = d > 0.001 ? dy / d : Math.sin(i * 1.7 + j);
+            const totalMass = a.mass + b.mass;
+            const pushA = overlap * (b.mass / totalMass);
+            const pushB = overlap * (a.mass / totalMass);
+            a.entity.x -= nx * pushA;
+            a.entity.y -= ny * pushA;
+            b.entity.x += nx * pushB;
+            b.entity.y += ny * pushB;
+            displaced[i] = 1;
+            displaced[j] = 1;
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (displaced[i]) {
+        this.resolveWorldCollisions(colliders[i].entity);
+      }
+    }
+  }
+
+  updateCreep(c: JungleCreepEntity, dt: number) {
+    if (c.hp <= 0) {
+      c.respawnTimer -= dt;
+      if (c.respawnTimer <= 0) {
+        c.x = c.homeX;
+        c.y = c.homeY;
+        c.hp = c.maxHp;
+        c.aggroTargetId = null;
+        c.poisonStacks = 0;
+        c.poisonTimer = 0;
+        c.slowTimer = 0;
+        c.rootTimer = 0;
+        c.stunTimer = 0;
+        this.spawnBurst(c.x, c.y, '#86efac', 8);
+      }
+      return;
+    }
+
+    c.idleAnimTimer += dt;
+    if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - dt);
+    if (c.attackCooldown > 0) c.attackCooldown = Math.max(0, c.attackCooldown - dt);
+    if (c.attackAnimTimer > 0) c.attackAnimTimer = Math.max(0, c.attackAnimTimer - dt);
+    if (c.slowTimer > 0) c.slowTimer = Math.max(0, c.slowTimer - dt);
+    if (c.rootTimer > 0) c.rootTimer = Math.max(0, c.rootTimer - dt);
+
+    if (c.poisonTimer > 0 && c.poisonStacks > 0) {
+      c.poisonTimer -= dt;
+      c.poisonTickTimer += dt;
+      if (c.poisonTickTimer >= 0.5) {
+        c.poisonTickTimer -= 0.5;
+        const dionysus = this.heroes.find((x) => x.heroId === 'dionysus') || null;
+        this.dealDamage(dionysus, c, c.poisonStacks * 2, 'true');
+        if (c.hp <= 0) return;
+      }
+      if (c.poisonTimer <= 0) c.poisonStacks = 0;
+    }
+
+    if (c.stunTimer > 0) {
+      c.stunTimer = Math.max(0, c.stunTimer - dt);
+      return;
+    }
+
+    if (c.aggroTargetId) {
+      const tgt = this.findById(c.aggroTargetId);
+      const tooFarFromHome = dist(c.x, c.y, c.homeX, c.homeY) > 360;
+      if (!tgt || tgt.hp <= 0 || tooFarFromHome) {
+        c.aggroTargetId = null;
+      } else {
+        const reach = c.attackRange + (tgt.radius || 16) + 4;
+        const d = dist(c.x, c.y, tgt.x, tgt.y);
+        const targetAngle = Math.atan2(tgt.y - c.y, tgt.x - c.x);
+
+        if (d <= reach) {
+          const angleDiff = steerHeading(c, targetAngle, dt);
+          if (angleDiff <= 0.42 && c.attackCooldown <= 0) {
+            c.attackCooldown = 1 / c.attackSpeed;
+            c.attackAnimTimer = 0.3;
+            c.attackAngle = c.headingAngle;
+            this.dealDamage(null, tgt, c.ad, 'physical');
+            this.slashes.push({
+              x: c.x,
+              y: c.y,
+              angle: c.attackAngle,
+              radius: c.attackRange + 8,
+              color: c.kind === 'lion' ? '#f59e0b' : c.kind === 'snake' ? '#4ade80' : '#cbd5e1',
+              life: 0.16,
+              maxLife: 0.16,
+            });
+            if (c.kind === 'snake' && !isTower(tgt)) {
+              tgt.poisonStacks = Math.min(4, (tgt.poisonStacks || 0) + 1);
+              tgt.poisonTimer = 2.5;
+            }
+          } else if (angleDiff > 0.42) {
+            c.walkAnimTimer += dt * 0.55;
+          }
+        } else if (c.rootTimer <= 0) {
+          const spd = c.slowTimer > 0 ? c.moveSpeed * (1 - c.slowFactor) : c.moveSpeed;
+          stepUnitWithTurn(c, targetAngle, d, spd, dt, false);
+        } else {
+          steerHeading(c, targetAngle, dt);
+        }
+      }
+    } else {
+      const dHome = dist(c.x, c.y, c.homeX, c.homeY);
+      if (dHome > 10 && c.rootTimer <= 0) {
+        const homeAngle = Math.atan2(c.homeY - c.y, c.homeX - c.x);
+        stepUnitWithTurn(c, homeAngle, dHome, c.moveSpeed, dt, true);
+      }
+      if (c.hp < c.maxHp) {
+        c.hp = Math.min(c.maxHp, c.hp + 25 * dt);
+      }
+    }
+
+    this.resolveWorldCollisions(c);
+  }
+
+  updateHero(h: HeroEntity, dt: number) {
+    if (h.hp <= 0 && h.respawnTimer > 0) {
+      h.respawnTimer -= dt;
+      if (h.respawnTimer <= 0) {
+        const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+        h.x = f.x + (h.team === 'blue' ? 85 : -85);
+        h.y = f.y + (h.team === 'blue' ? -65 : 65);
+        h.facing = h.team === 'blue' ? 1 : -1;
+        h.headingAngle = h.team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
+        h.hp = h.maxHp;
+        h.mana = h.maxMana;
+        h.path = [];
+        h.attackTargetId = null;
+        h.attackMoveTarget = null;
+      }
+      return;
+    }
+
+    h.idleAnimTimer += dt;
+    for (const k of ['Q', 'W', 'E', 'R'] as AbilityKey[]) {
+      if (h.cooldowns[k] > 0) h.cooldowns[k] = Math.max(0, h.cooldowns[k] - dt);
+    }
+    if (h.hitFlash > 0) h.hitFlash -= dt;
+    if (h.attackAnimTimer > 0) h.attackAnimTimer = Math.max(0, h.attackAnimTimer - dt);
+    if (h.attackCooldown > 0) h.attackCooldown = Math.max(0, h.attackCooldown - dt);
+    if (h.slowTimer > 0) h.slowTimer = Math.max(0, h.slowTimer - dt);
+    if (h.rootTimer > 0) h.rootTimer = Math.max(0, h.rootTimer - dt);
+    if (h.buffSpeedTimer > 0) h.buffSpeedTimer = Math.max(0, h.buffSpeedTimer - dt);
+    if (h.jungleBuffTimer > 0) h.jungleBuffTimer = Math.max(0, h.jungleBuffTimer - dt);
+    if (h.shieldTimer > 0) {
+      h.shieldTimer -= dt;
+      if (h.shieldTimer <= 0) h.shield = 0;
+    }
+    if (h.passiveTimer > 0) {
+      h.passiveTimer -= dt;
+      if (h.passiveTimer <= 0) h.passiveStacks = 0;
+    }
+
+    if (h.poisonTimer > 0 && h.poisonStacks > 0) {
+      h.poisonTimer -= dt;
+      h.poisonTickTimer += dt;
+      if (h.poisonTickTimer >= 0.5) {
+        h.poisonTickTimer -= 0.5;
+        const dionysus = this.heroes.find((x) => x.heroId === 'dionysus' && x.team !== h.team) || null;
+        this.dealDamage(dionysus, h, h.poisonStacks * 2, 'true');
+      }
+      if (h.poisonTimer <= 0) h.poisonStacks = 0;
+    }
+
+    if (h.stunTimer > 0) {
+      h.stunTimer = Math.max(0, h.stunTimer - dt);
+      return;
+    }
+
+    if (h.recallTimer > 0) {
+      h.recallTimer -= dt;
+      if (h.recallTimer <= 0) {
+        const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+        h.x = f.x + (h.team === 'blue' ? 85 : -85);
+        h.y = f.y + (h.team === 'blue' ? -65 : 65);
+        h.hp = h.maxHp;
+        h.mana = h.maxMana;
+        this.spawnBurst(h.x, h.y, '#93c5fd', 12);
+      }
+    }
+
+    const st = this.getEffectiveStats(h);
+    const km = h.isPlayer ? this.keyboardMove : null;
+    const tm = h.isPlayer ? this.touchMove : null;
+    const kbDx = km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0;
+    const kbDy = km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0;
+    const touchDx = tm ? tm.dx : 0;
+    const touchDy = tm ? tm.dy : 0;
+    const rawMoveDx = kbDx + touchDx;
+    const rawMoveDy = kbDy + touchDy;
+    const isDirectMoving = Math.hypot(rawMoveDx, rawMoveDy) > 0.08;
+
+    if (h.rootTimer <= 0 && !h.dash && isDirectMoving) {
+      const mag = Math.hypot(rawMoveDx, rawMoveDy) || 1;
+      const scale = Math.min(1, mag);
+      const desiredAngle = Math.atan2(rawMoveDy, rawMoveDx);
+      stepUnitWithTurn(h, desiredAngle, 9999, st.moveSpeed * scale, dt, false);
+      h.path = [];
+      h.attackTargetId = null;
+      h.attackMoveTarget = null;
+      h.recallTimer = 0;
+      h.stopped = false;
+    }
+
+    if (h.dash) {
+      h.dash.t += dt;
+      const t = Math.min(1, h.dash.t / h.dash.dur);
+      const rate = Math.min(1, dt / Math.max(0.05, h.dash.dur - h.dash.t + dt));
+      if (Math.hypot(h.dash.tx - h.x, h.dash.ty - h.y) > 2) {
+        h.headingAngle = Math.atan2(h.dash.ty - h.y, h.dash.tx - h.x);
+      }
+      h.x += (h.dash.tx - h.x) * rate;
+      h.y += (h.dash.ty - h.y) * rate;
+      if (t >= 1) {
+        this.finishDash(h);
+        h.dash = null;
+      }
+    }
+
+    if (!h.dash && !isDirectMoving) {
+      let target: CombatEntity | null = null;
+      if (h.attackTargetId) {
+        const found = this.findById(h.attackTargetId);
+        if (found && found.hp > 0) target = found;
+        else h.attackTargetId = null;
+      }
+
+      if (!target && h.attackMoveTarget) {
+        const near = this.findNearestEnemy(h, st.attackRange + 160, true, true);
+        if (near) {
+          target = near;
+          h.attackTargetId = near.id;
+        }
+      }
+
+      if (!target && !h.stopped && h.path.length === 0 && h.recallTimer <= 0) {
+        const near = this.findNearestEnemy(h, st.attackRange + 12, !h.isPlayer, false);
+        if (near) target = near;
+      }
+
+      if (target) {
+        const reach = st.attackRange + (target.radius || 0) + 4;
+        const d = dist(h.x, h.y, target.x, target.y);
+        const aiInDanger = !h.isPlayer && this.isPointUnsafeForAi(h, h.x, h.y);
+        const targetInDangerForAi =
+          !h.isPlayer && d > reach && this.isPointUnsafeForAi(h, target.x, target.y);
+
+        if (aiInDanger || targetInDangerForAi) {
+          h.attackTargetId = null;
+          h.attackMoveTarget = null;
+        } else if (d <= reach) {
+          h.path = [];
+          const targetAngle = Math.atan2(target.y - h.y, target.x - h.x);
+          const angleDiff = steerHeading(h, targetAngle, dt);
+          if (angleDiff <= 0.35 && h.attackCooldown <= 0) {
+            this.performAutoAttack(h, target, st);
+          } else if (angleDiff > 0.35) {
+            h.walkAnimTimer += dt * 0.55;
+          }
+        } else if (h.rootTimer <= 0 && (h.attackTargetId === target.id || !h.isPlayer)) {
+          if (
+            h.path.length === 0 ||
+            !h.lastPathGoal ||
+            dist(h.lastPathGoal.x, h.lastPathGoal.y, target.x, target.y) > 28
+          ) {
+            this.setHeroPath(h, target.x, target.y);
+          }
+        }
+      }
+    }
+
+    if (h.rootTimer <= 0 && !h.dash && !isDirectMoving && h.path.length > 0) {
+      const wp = h.path[0];
+      const dx = wp.x - h.x;
+      const dy = wp.y - h.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 12) {
+        h.path.shift();
+        if (h.path.length === 0) h.attackMoveTarget = null;
+      } else {
+        const wpAngle = Math.atan2(dy, dx);
+        stepUnitWithTurn(h, wpAngle, d, st.moveSpeed, dt, true);
+      }
+    }
+
+    this.resolveWorldCollisions(h);
+
+    const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    if (dist(h.x, h.y, f.x, f.y) <= f.radius) {
+      h.hp = Math.min(h.maxHp, h.hp + 60 * dt);
+      h.mana = Math.min(h.maxMana, h.mana + 30 * dt);
+    }
+    if (st.hpRegen > 0 && h.hp > 0) {
+      h.hp = Math.min(h.maxHp, h.hp + st.hpRegen * dt);
+    }
+    h.mana = Math.min(h.maxMana, h.mana + st.manaRegen * dt);
+    if (h.xp >= h.xpToNext) this.levelUp(h);
+
+    if (h.isPlayer && this.autoCastThirdSkill) {
+      this.tryAutoCastThirdSkill(h, st);
+    }
+  }
+
+  tryAutoCastThirdSkill(h: HeroEntity, st: EffectiveStats) {
+    if (h.respawnTimer > 0 || h.stunTimer > 0 || h.dash || h.recallTimer > 0) return;
+    const ab = HERO_CONFIGS[h.heroId].abilities.E;
+    if (!ab || h.cooldowns.E > 0 || h.mana < ab.manaCost) return;
+
+    const fountain = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    if (dist(h.x, h.y, fountain.x, fountain.y) <= fountain.radius + 15) return;
+
+    let target: CombatEntity | null = null;
+    if (h.attackTargetId) {
+      const found = this.findById(h.attackTargetId);
+      if (found && found.hp > 0 && found.team !== h.team) target = found;
+    }
+
+    if (h.heroId === 'heracles') {
+      const threat = target && dist(h.x, h.y, target.x, target.y) <= 260
+        ? target
+        : this.findNearestEnemy(h, 250, true, false);
+      if (threat) this.castAbility(h, 'E', threat.x, threat.y);
+    } else if (h.heroId === 'artemis') {
+      const prey = target && dist(h.x, h.y, target.x, target.y) <= ab.range
+        ? target
+        : this.findNearestEnemy(h, ab.range, false, true);
+      if (prey) this.castAbility(h, 'E', prey.x, prey.y);
+    } else if (h.heroId === 'hades') {
+      const prey = target && dist(h.x, h.y, target.x, target.y) <= 420
+        ? target
+        : this.findNearestEnemy(h, 390, true, false);
+      if (prey) this.castAbility(h, 'E', prey.x, prey.y);
+    } else if (h.heroId === 'dionysus') {
+      if (h.wineCharges > 0) return;
+      const prey = target && dist(h.x, h.y, target.x, target.y) <= st.attackRange + 120
+        ? target
+        : this.findNearestEnemy(h, st.attackRange + 110, true, true);
+      if (prey) this.castAbility(h, 'E', prey.x, prey.y);
+    }
+  }
+
+  finishDash(h: HeroEntity) {
+    if (!h.dash) return;
+    const d = h.dash;
+    const st = this.getEffectiveStats(h);
+    if (d.type === 'slam') {
+      const targets = this.unitsInRadius(h.x, h.y, d.radius, h.team);
+      for (const t of targets) {
+        this.dealDamage(h, t, st.ad * 1.2 + 40, 'physical');
+        this.applySlow(t, 0.35, 2);
+      }
+      this.spawnBurst(h.x, h.y, '#e67e22', 18);
+    } else if (d.type === 'wrath') {
+      const targets = this.unitsInRadius(h.x, h.y, d.radius, h.team);
+      for (const t of targets) {
+        this.dealDamage(h, t, st.ad * 1.8 + 60, 'physical');
+        this.applyStun(t, 1.1);
+      }
+      this.spawnBurst(h.x, h.y, '#f1c40f', 24);
+    } else if (d.type === 'charge') {
+      const targets = this.unitsInRadius(h.x, h.y, d.radius, h.team);
+      for (const t of targets) {
+        this.dealDamage(h, t, st.ad * 1.0 + 20, 'physical');
+      }
+      this.spawnBurst(h.x, h.y, '#e67e22', 12);
+    }
+  }
+
+  findById(id: string): CombatEntity | undefined {
+    for (const h of this.heroes) if (h.id === id) return h;
+    for (const m of this.minions) if (m.id === id) return m;
+    for (const c of this.creeps) if (c.id === id) return c;
+    for (const t of this.towers) if (t.id === id) return t;
+    return undefined;
+  }
+
+  findNearestEnemy(
+    src: CombatEntity,
+    range: number,
+    includeTowers = true,
+    includeNeutral = false
+  ): CombatEntity | null {
+    let bestUnit: CombatEntity | null = null;
+    let bestUnitD = range;
+
+    const candidates: CombatEntity[] = includeNeutral
+      ? [...this.heroes, ...this.minions, ...this.creeps]
+      : [...this.heroes, ...this.minions];
+
+    for (const e of candidates) {
+      if (e.hp <= 0 || e.team === src.team) continue;
+      const effectiveD = dist(src.x, src.y, e.x, e.y) - (e.radius || 0);
+      if (effectiveD <= bestUnitD) {
+        bestUnitD = effectiveD;
+        bestUnit = e;
+      }
+    }
+    if (bestUnit) return bestUnit;
+
+    if (includeTowers) {
+      let bestTower: CombatEntity | null = null;
+      let bestTowerD = range;
+      for (const t of this.towers) {
+        if (t.hp <= 0 || t.team === src.team) continue;
+        const effectiveD = dist(src.x, src.y, t.x, t.y) - t.radius;
+        if (effectiveD <= bestTowerD) {
+          bestTowerD = effectiveD;
+          bestTower = t;
+        }
+      }
+      return bestTower;
+    }
+
+    return null;
+  }
+
+  performAutoAttack(src: HeroEntity, tgt: CombatEntity, st: EffectiveStats) {
+    src.attackCooldown = 1 / st.attackSpeed;
+    src.attackAnimTimer = 0.3;
+    src.attackAngle = Math.atan2(tgt.y - src.y, tgt.x - src.x);
+    if (Math.abs(tgt.x - src.x) > 1) src.facing = tgt.x >= src.x ? 1 : -1;
+
+    const isMelee = HERO_CONFIGS[src.heroId].rangeType === 'Melee';
+    if (isMelee) {
+      this.dealDamage(src, tgt, st.ad, 'physical');
+      this.slashes.push({
+        x: src.x,
+        y: src.y,
+        angle: src.attackAngle,
+        radius: st.attackRange + 8,
+        color: '#fde047',
+        life: 0.16,
+        maxLife: 0.16,
+      });
+      this.spawnBurst(tgt.x, tgt.y, '#fef08a', 4);
+      if (src.isPlayer) sfx.melee();
+
+      if (src.heroId === 'heracles') {
+        src.autoCounter = (src.autoCounter || 0) + 1;
+        if (src.autoCounter % 3 === 0) {
+          this.dealDamage(src, tgt, st.ad * 0.45, 'physical');
+          const healAmt = Math.round(st.ad * 0.25);
+          src.hp = Math.min(src.maxHp, src.hp + healAmt);
+          this.addFloatingText(src.x, src.y - 40, `+${healAmt} HP`, '#34d399', 0.9);
+        }
+      }
+    } else {
+      const projType: Projectile['type'] =
+        src.heroId === 'dionysus' ? 'grape_auto' : src.heroId === 'hades' ? 'orbPurple' : 'arrow';
+      this.projectiles.push({
+        type: projType,
+        x: src.x + Math.cos(src.attackAngle) * 14,
+        y: src.y + Math.sin(src.attackAngle) * 14,
+        tx: tgt.x,
+        ty: tgt.y,
+        tgtId: tgt.id,
+        srcId: src.id,
+        dmg: st.ad,
+        speed: 720,
+        team: src.team,
+        radius: 8,
+        life: 1.4,
+      });
+      if (src.isPlayer) {
+        if (src.heroId === 'artemis') sfx.bow();
+        else sfx.spellBolt();
+      }
+    }
+  }
+
+  levelUp(h: HeroEntity) {
+    h.xp -= h.xpToNext;
+    h.level++;
+    h.xpToNext = Math.round(h.xpToNext * 1.25);
+    const cfg = HERO_CONFIGS[h.heroId];
+    h.maxHp += cfg.hpPerLevel;
+    h.hp = h.maxHp;
+    h.maxMana += cfg.manaPerLevel;
+    h.mana = h.maxMana;
+    h.ad += cfg.adPerLevel;
+    if (h.isPlayer) {
+      sfx.levelUp();
+      this.addFloatingText(h.x, h.y - 50, 'LEVEL UP!', '#fde047', 1.2);
+    }
+  }
+
+  updateMinion(m: MinionEntity, dt: number) {
+    if (m.hp <= 0) return;
+    if (m.isSummon && m.lifeTimer !== undefined) {
+      m.lifeTimer -= dt;
+      if (m.lifeTimer <= 0) {
+        m.hp = 0;
+        this.spawnBurst(m.x, m.y, '#a855f7', 6);
+        return;
+      }
+    }
+    m.idleAnimTimer += dt;
+    if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt);
+    if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - dt);
+    if (m.attackAnimTimer > 0) m.attackAnimTimer = Math.max(0, m.attackAnimTimer - dt);
+    if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - dt);
+    if (m.rootTimer > 0) m.rootTimer = Math.max(0, m.rootTimer - dt);
+
+    if (m.poisonTimer > 0 && m.poisonStacks > 0) {
+      m.poisonTimer -= dt;
+      m.poisonTickTimer += dt;
+      if (m.poisonTickTimer >= 0.5) {
+        m.poisonTickTimer -= 0.5;
+        const dionysus = this.heroes.find((x) => x.heroId === 'dionysus' && x.team !== m.team) || null;
+        this.dealDamage(dionysus, m, m.poisonStacks * 2, 'true');
+        if (m.hp <= 0) return;
+      }
+      if (m.poisonTimer <= 0) m.poisonStacks = 0;
+    }
+
+    if (m.stunTimer > 0) {
+      m.stunTimer = Math.max(0, m.stunTimer - dt);
+      return;
+    }
+
+    // Minions target opposing lane units only (never neutral jungle creeps)
+    let target: CombatEntity | null = null;
+    const nearbyEnemy = this.findNearestEnemy(m, 260, false, false);
+    if (nearbyEnemy) {
+      target = nearbyEnemy;
+      m.attackTargetId = nearbyEnemy.id;
+    } else {
+      if (m.attackTargetId) {
+        const cur = this.findById(m.attackTargetId);
+        if (cur && cur.hp > 0 && cur.team !== 'neutral') target = cur;
+      }
+      if (!target) {
+        const enemyTower = this.towers.find((t) => t.team !== m.team && t.hp > 0);
+        const enemyHero = this.heroes.find((h) => h.team !== m.team && h.hp > 0);
+        target = enemyTower || enemyHero || null;
+        if (target) m.attackTargetId = target.id;
+      }
+    }
+
+    if (target) {
+      const reach = m.attackRange + (target.radius || 0) + 4;
+      const d = dist(m.x, m.y, target.x, target.y);
+      if (d <= reach) {
+        m.path = [];
+        const targetAngle = Math.atan2(target.y - m.y, target.x - m.x);
+        const angleDiff = steerHeading(m, targetAngle, dt);
+        if (angleDiff <= 0.38 && m.attackCooldown <= 0) {
+          m.attackCooldown = 1 / m.attackSpeed;
+          m.attackAnimTimer = 0.28;
+          m.attackAngle = m.headingAngle;
+          if (m.kind === 'ranged') {
+            this.projectiles.push({
+              type: m.isSummon ? 'orbPurple' : m.team === 'blue' ? 'orbBlue' : 'orbRed',
+              x: m.x,
+              y: m.y,
+              tx: target.x,
+              ty: target.y,
+              tgtId: target.id,
+              srcId: m.id,
+              dmg: m.ad,
+              speed: 540,
+              team: m.team,
+              radius: 6,
+              life: 1.4,
+            });
+          } else {
+            this.dealDamage(m, target, m.ad, m.isSummon ? 'magic' : 'physical');
+            this.slashes.push({
+              x: m.x,
+              y: m.y,
+              angle: m.attackAngle,
+              radius: m.attackRange + 4,
+              color: m.isSummon ? '#c084fc' : m.team === 'blue' ? '#93c5fd' : '#fca5a5',
+              life: 0.14,
+              maxLife: 0.14,
+            });
+          }
+        } else if (angleDiff > 0.38) {
+          m.walkAnimTimer += dt * 0.55;
+        }
+      } else if (m.rootTimer <= 0) {
+        if (
+          m.path.length === 0 ||
+          !m.lastPathGoal ||
+          dist(m.lastPathGoal.x, m.lastPathGoal.y, target.x, target.y) > 40
+        ) {
+          const dest = this.clampWalkable(target.x, target.y);
+          m.lastPathGoal = { x: dest.x, y: dest.y };
+          m.path = this.jps.findPath(m.x, m.y, dest.x, dest.y);
+        }
+        if (m.path.length > 0) {
+          const wp = m.path[0];
+          const dx = wp.x - m.x;
+          const dy = wp.y - m.y;
+          const dd = Math.hypot(dx, dy);
+          if (dd < 12) {
+            m.path.shift();
+          } else {
+            const spd = m.slowTimer > 0 ? m.moveSpeed * (1 - m.slowFactor) : m.moveSpeed;
+            const wpAngle = Math.atan2(dy, dx);
+            stepUnitWithTurn(m, wpAngle, dd, spd, dt, true);
+          }
+        }
+      }
+    }
+
+    this.resolveWorldCollisions(m);
+  }
+
+  updateTower(t: TowerEntity, dt: number) {
+    if (t.hp <= 0) {
+      t.targetId = null;
+      return;
+    }
+    if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt);
+    if (t.attackCooldown > 0) t.attackCooldown = Math.max(0, t.attackCooldown - dt);
+    if (t.aggroHeroTimer > 0) t.aggroHeroTimer = Math.max(0, t.aggroHeroTimer - dt);
+
+    let target: CombatEntity | null = null;
+    if (t.targetId) {
+      const existing = this.findById(t.targetId);
+      if (
+        existing &&
+        existing.hp > 0 &&
+        existing.team !== t.team &&
+        dist(t.x, t.y, existing.x, existing.y) <= t.range
+      ) {
+        target = existing;
+      }
+    }
+    if (!target) {
+      let bestD = t.range;
+      for (const m of this.minions) {
+        if (m.hp <= 0 || m.team === t.team) continue;
+        const d = dist(t.x, t.y, m.x, m.y);
+        if (d < bestD) {
+          bestD = d;
+          target = m;
+        }
+      }
+    }
+    if (!target) {
+      for (const h of this.heroes) {
+        if (h.hp <= 0 || h.team === t.team) continue;
+        const d = dist(t.x, t.y, h.x, h.y);
+        if (d < t.range) {
+          target = h;
+          break;
+        }
+      }
+    }
+    t.targetId = target ? target.id : null;
+
+    if (t.attackCooldown <= 0 && target) {
+      t.attackCooldown = 1 / t.attackSpeed;
+      this.projectiles.push({
+        type: t.team === 'blue' ? 'orbBlue' : 'orbRed',
+        x: t.x,
+        y: t.y - 10,
+        tx: target.x,
+        ty: target.y,
+        tgtId: target.id,
+        srcId: t.id,
+        dmg: t.ad,
+        speed: 600,
+        team: t.team,
+        radius: 8,
+        life: 1.5,
+      });
+      sfx.tower();
+    }
+  }
+
+  updateProjectiles(dt: number) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      const srcEntity = (p.srcId ? this.findById(p.srcId) : undefined) || { team: p.team };
+
+      if (p.tgtId) {
+        const tgt = this.findById(p.tgtId);
+        if (!tgt || tgt.hp <= 0) {
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        const dx = tgt.x - p.x;
+        const dy = tgt.y - p.y;
+        const d = Math.hypot(dx, dy);
+        p.dx = d > 0.001 ? dx / d : 1;
+        p.dy = d > 0.001 ? dy / d : 0;
+        const step = p.speed * dt;
+
+        if (d <= step + (tgt.radius || 8) * 0.45) {
+          if (p.type === 'grape') {
+            this.explodeGrape(p, tgt.x, tgt.y, srcEntity);
+          } else if (p.type === 'grape_auto') {
+            this.dealDamage(srcEntity, tgt, p.dmg, 'physical');
+            this.spawnBurst(tgt.x, tgt.y, '#a855f7', 5);
+            if (!isTower(tgt)) {
+              const stacksToAdd =
+                srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0 ? 2 : 1;
+              tgt.poisonStacks = Math.min(8, (tgt.poisonStacks || 0) + stacksToAdd);
+              tgt.poisonTimer = 3;
+            }
+            if (srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0) {
+              srcEntity.wineCharges--;
+              srcEntity.hp = Math.min(srcEntity.maxHp, srcEntity.hp + 15);
+              this.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 0.85);
+            }
+          } else if (p.type === 'soulbolt') {
+            this.dealDamage(srcEntity, tgt, p.dmg, 'magic');
+            this.applyStun(tgt, 0.8);
+          } else {
+            const dmgType = p.type === 'orbPurple' ? 'magic' : 'physical';
+            this.dealDamage(srcEntity, tgt, p.dmg, dmgType);
+            if (srcEntity && 'heroId' in srcEntity && srcEntity.heroId === 'artemis' && isHero(tgt)) {
+              srcEntity.passiveStacks = Math.min(5, (srcEntity.passiveStacks || 0) + 1);
+              srcEntity.passiveTimer = 5.0;
+            }
+          }
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        p.x += (dx / d) * step;
+        p.y += (dy / d) * step;
+      } else if (p.tx !== undefined && p.ty !== undefined) {
+        const dx = p.tx - p.x;
+        const dy = p.ty - p.y;
+        const d = Math.hypot(dx, dy);
+        p.dx = d > 0.001 ? dx / d : 1;
+        p.dy = d > 0.001 ? dy / d : 0;
+        const step = p.speed * dt;
+        if (d <= step) {
+          if (p.type === 'grape') this.explodeGrape(p, p.tx, p.ty, srcEntity);
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        p.x += (dx / d) * step;
+        p.y += (dy / d) * step;
+      } else if (p.dx !== undefined && p.dy !== undefined) {
+        p.x += p.dx * p.speed * dt;
+        p.y += p.dy * p.speed * dt;
+        for (const e of [...this.heroes, ...this.minions, ...this.creeps]) {
+          if (e.hp <= 0 || e.team === p.team) continue;
+          if (p.hitIds && p.hitIds.has(e.id)) continue;
+          if (dist(p.x, p.y, e.x, e.y) < (e.radius || 16) + p.radius) {
+            if (p.hitIds) p.hitIds.add(e.id);
+            if (p.type === 'soulbolt') {
+              this.dealDamage(srcEntity, e, p.dmg, 'magic');
+              this.applyStun(e, 0.8);
+            } else if (p.type === 'moonshot' || p.type === 'arrow') {
+              this.dealDamage(srcEntity, e, p.dmg, 'physical');
+              if (srcEntity && 'heroId' in srcEntity && srcEntity.heroId === 'artemis' && isHero(e)) {
+                srcEntity.passiveStacks = Math.min(5, (srcEntity.passiveStacks || 0) + 1);
+                srcEntity.passiveTimer = 5.0;
+              }
+            } else {
+              this.dealDamage(srcEntity, e, p.dmg, 'magic');
+            }
+            if (!p.pierce) {
+              this.projectiles.splice(i, 1);
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  explodeGrape(p: Projectile, tx: number, ty: number, src: CombatEntity | { team: Team }) {
+    const targets = this.unitsInRadius(tx, ty, 80, p.team);
+    for (const t of targets) {
+      this.dealDamage(src, t, p.dmg, 'magic');
+      this.applySlow(t, 0.25, 2);
+      if (!isTower(t)) {
+        t.poisonStacks = Math.min(8, (t.poisonStacks || 0) + 1);
+        t.poisonTimer = 3;
+      }
+    }
+    this.spawnBurst(tx, ty, '#e67e22', 14);
+  }
+
+  updateZones(dt: number) {
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      if (z.delay && z.delay > 0) {
+        z.delay -= dt;
+        continue;
+      }
+      z.life -= dt;
+      z.tickTimer = (z.tickTimer || 0) + dt;
+      if (z.tickTimer >= 0.4) {
+        z.tickTimer -= 0.4;
+        const srcEntity = this.findById(z.srcId) || { team: z.team };
+        const targets = this.unitsInRadius(z.x, z.y, z.radius, z.team);
+        for (const t of targets) {
+          if (z.dmg > 0) this.dealDamage(srcEntity, t, z.dmg, 'magic');
+          if (z.poison && !isTower(t)) {
+            t.poisonStacks = Math.min(8, (t.poisonStacks || 0) + 1);
+            t.poisonTimer = 3;
+          }
+          if (z.type === 'volley' || z.type === 'miasma') this.applySlow(t, 0.4, 1);
+          if (z.pull && !isTower(t)) {
+            const dx = z.x - t.x;
+            const dy = z.y - t.y;
+            const d = Math.hypot(dx, dy) || 1;
+            t.x += (dx / d) * 60 * dt * 2.5;
+            t.y += (dy / d) * 60 * dt * 2.5;
+          }
+        }
+      }
+      if (z.life <= 0) this.zones.splice(i, 1);
+    }
+  }
+
+  updateTraps(dt: number) {
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const tr = this.traps[i];
+      tr.life -= dt;
+      if (tr.armTime > 0) {
+        tr.armTime -= dt;
+        continue;
+      }
+      const srcEntity = this.findById(tr.srcId) || { team: tr.team };
+      for (const e of [...this.heroes, ...this.minions, ...this.creeps]) {
+        if (e.hp <= 0 || e.team === tr.team) continue;
+        if (dist(tr.x, tr.y, e.x, e.y) < tr.radius) {
+          this.applyRoot(e, 1.5);
+          this.dealDamage(srcEntity, e, 30, 'magic');
+          this.addFloatingText(e.x, e.y - 30, 'Rooted!', '#a3e4d7', 1.0);
+          this.traps.splice(i, 1);
+          break;
+        }
+      }
+      if (tr.life <= 0 && this.traps[i] === tr) this.traps.splice(i, 1);
+    }
+  }
+
+  updateSlashes(dt: number) {
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      this.slashes[i].life -= dt;
+      if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+    }
+  }
+
+  updateParticles(dt: number) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 200 * dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+
+  updateFloatingTexts(dt: number) {
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.life -= dt;
+      ft.y -= 30 * dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  }
+
+  updateKillFeed(dt: number) {
+    for (let i = this.killFeed.length - 1; i >= 0; i--) {
+      this.killFeed[i].life -= dt;
+      if (this.killFeed[i].life <= 0) this.killFeed.splice(i, 1);
+    }
+  }
+
+  hasFriendlyMinionTankingTower(hero: HeroEntity, tower: TowerEntity): boolean {
+    if (tower.hp <= 0 || tower.team === hero.team) return false;
+    if (tower.targetId === hero.id) return false;
+    const friendlyMinionsInRange = this.minions.filter(
+      (m) =>
+        m.hp > 0 &&
+        m.team === hero.team &&
+        dist(m.x, m.y, tower.x, tower.y) <= tower.range - 12
+    );
+    if (friendlyMinionsInRange.length === 0) return false;
+    if (tower.targetId) {
+      const tgt = this.findById(tower.targetId);
+      if (tgt && tgt.hp > 0 && tgt.team === hero.team && isMinion(tgt)) {
+        return true;
+      }
+      if (tgt && isHero(tgt)) return false;
+    }
+    return true;
+  }
+
+  isPointInEnemyFountainDanger(hero: HeroEntity, x: number, y: number): boolean {
+    const enemyFountain = hero.team === 'blue' ? RED_FOUNTAIN : BLUE_FOUNTAIN;
+    return dist(x, y, enemyFountain.x, enemyFountain.y) <= enemyFountain.radius + 115;
+  }
+
+  isPointInUntankedEnemyTower(hero: HeroEntity, x: number, y: number): boolean {
+    for (const t of this.towers) {
+      if (t.hp <= 0 || t.team === hero.team) continue;
+      if (
+        dist(x, y, t.x, t.y) <= t.range + 42 &&
+        !this.hasFriendlyMinionTankingTower(hero, t)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  isPointUnsafeForAi(hero: HeroEntity, x: number, y: number): boolean {
+    return (
+      this.isPointInEnemyFountainDanger(hero, x, y) ||
+      this.isPointInUntankedEnemyTower(hero, x, y)
+    );
+  }
+
+  getSafeStagingOutsidePoint(fromX: number, fromY: number, safeDist: number): Point {
+    const vx = RED_TOWER_POS.x - fromX;
+    const vy = RED_TOWER_POS.y - fromY;
+    const len = Math.hypot(vx, vy) || 1;
+    return this.clampWalkable(fromX + (vx / len) * safeDist, fromY + (vy / len) * safeDist);
+  }
+
+  runAI() {
+    const ai = this.getEnemy();
+    if (ai.respawnTimer > 0 || ai.stunTimer > 0) return;
+
+    const p = this.getPlayer();
+    const difficulty = this.difficulty;
+    const aggroRange = difficulty === 'titan' ? 650 : difficulty === 'champion' ? 480 : 350;
+    const skillChance = difficulty === 'titan' ? 0.65 : difficulty === 'champion' ? 0.4 : 0.22;
+
+    const dPlayer = p.hp > 0 ? dist(ai.x, ai.y, p.x, p.y) : Infinity;
+    const st = this.getEffectiveStats(ai);
+    const enemyTower = this.towers.find((t) => t.team === 'blue' && t.hp > 0) || null;
+    const targetedByEnemyTower = Boolean(enemyTower && enemyTower.targetId === ai.id);
+
+    if (ai.hp < ai.maxHp * 0.24) {
+      ai.attackTargetId = null;
+      ai.attackMoveTarget = null;
+      if (ai.path.length === 0) this.setHeroPath(ai, RED_FOUNTAIN.x - 40, RED_FOUNTAIN.y + 40);
+      return;
+    }
+
+    // Immediately retreat if inside untanked enemy tower range, enemy fountain, or targeted by tower
+    if (targetedByEnemyTower || this.isPointUnsafeForAi(ai, ai.x, ai.y)) {
+      ai.attackTargetId = null;
+      ai.attackMoveTarget = null;
+      const dangerCenter = this.isPointInEnemyFountainDanger(ai, ai.x, ai.y)
+        ? BLUE_FOUNTAIN
+        : enemyTower || BLUE_TOWER_POS;
+      const safeRadius = this.isPointInEnemyFountainDanger(ai, ai.x, ai.y)
+        ? BLUE_FOUNTAIN.radius + 160
+        : (enemyTower ? enemyTower.range : 265) + 100;
+      const retreatPt = this.getSafeStagingOutsidePoint(dangerCenter.x, dangerCenter.y, safeRadius);
+      if (ai.path.length === 0 || dist(ai.x, ai.y, retreatPt.x, retreatPt.y) > 40) {
+        this.setHeroPath(ai, retreatPt.x, retreatPt.y);
+      }
+      return;
+    }
+
+    const playerSafeToEngage =
+      p.hp > 0 &&
+      !this.isPointInEnemyFountainDanger(ai, p.x, p.y) &&
+      !this.isPointInUntankedEnemyTower(ai, p.x, p.y);
+
+    if (
+      p.hp > 0 &&
+      dPlayer < HERO_CONFIGS[ai.heroId].abilities.Q.range + 100 &&
+      Math.random() < skillChance
+    ) {
+      const keys = (['Q', 'W', 'E', 'R'] as AbilityKey[]).filter((k) => {
+        const ab = HERO_CONFIGS[ai.heroId].abilities[k];
+        if (ai.cooldowns[k] > 0 || ai.mana < ab.manaCost) return false;
+        // Prevent AI from dashing (W) or leaping (Heracles R) into an untanked tower or enemy fountain
+        const isGapCloser = k === 'W' || (ai.heroId === 'heracles' && k === 'R');
+        if (isGapCloser) {
+          const dx = p.x - ai.x;
+          const dy = p.y - ai.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const step = Math.min(ab.range, len);
+          const landX = ai.x + (dx / len) * step;
+          const landY = ai.y + (dy / len) * step;
+          if (this.isPointUnsafeForAi(ai, landX, landY) || !playerSafeToEngage) {
+            return false;
+          }
+        }
+        return true;
+      });
+      if (keys.length > 0) {
+        const k = keys[Math.floor(Math.random() * keys.length)];
+        this.castAbility(ai, k, p.x, p.y);
+        return;
+      }
+    }
+
+    // Poke player only if within safe range from current safe spot, or if player isn't sheltered under untanked tower/fountain
+    if (
+      p.hp > 0 &&
+      dPlayer <= st.attackRange + p.radius + 16 &&
+      !this.isPointInEnemyFountainDanger(ai, p.x, p.y) &&
+      (playerSafeToEngage || !enemyTower || this.hasFriendlyMinionTankingTower(ai, enemyTower))
+    ) {
+      ai.attackTargetId = p.id;
+      ai.path = [];
+      return;
+    }
+
+    const nearUnit = this.findNearestEnemy(ai, st.attackRange + 80, true, false);
+    if (nearUnit) {
+      const canHitFromSafeSpot =
+        dist(ai.x, ai.y, nearUnit.x, nearUnit.y) <= st.attackRange + (nearUnit.radius || 0) &&
+        (!isTower(nearUnit) || this.hasFriendlyMinionTankingTower(ai, nearUnit));
+      const targetIsSafe =
+        !this.isPointUnsafeForAi(ai, nearUnit.x, nearUnit.y) &&
+        (!isTower(nearUnit) || this.hasFriendlyMinionTankingTower(ai, nearUnit));
+
+      if (canHitFromSafeSpot || targetIsSafe) {
+        ai.attackTargetId = nearUnit.id;
+        return;
+      }
+    }
+
+    ai.attackTargetId = null;
+    if (
+      playerSafeToEngage &&
+      (dPlayer < aggroRange || (p.hp < p.maxHp * 0.5 && dPlayer < 750))
+    ) {
+      if (ai.path.length === 0 || Math.random() < 0.2) this.setHeroPath(ai, p.x, p.y);
+    } else if (enemyTower) {
+      if (this.hasFriendlyMinionTankingTower(ai, enemyTower)) {
+        if (ai.path.length === 0 || Math.random() < 0.1) {
+          this.setHeroPath(ai, enemyTower.x, enemyTower.y);
+        }
+      } else {
+        // Hold safely outside enemy tower range until friendly minions step in and take tower aggro
+        const waitPt = this.getSafeStagingOutsidePoint(
+          enemyTower.x,
+          enemyTower.y,
+          enemyTower.range + 95
+        );
+        if (dist(ai.x, ai.y, waitPt.x, waitPt.y) > 45 && (ai.path.length === 0 || Math.random() < 0.15)) {
+          this.setHeroPath(ai, waitPt.x, waitPt.y);
+        }
+      }
+    } else {
+      // Enemy tower is down: advance only to safe range outside enemy fountain
+      const siegePt = this.getSafeStagingOutsidePoint(
+        BLUE_FOUNTAIN.x,
+        BLUE_FOUNTAIN.y,
+        BLUE_FOUNTAIN.radius + 145
+      );
+      if (dist(ai.x, ai.y, siegePt.x, siegePt.y) > 45 && (ai.path.length === 0 || Math.random() < 0.12)) {
+        this.setHeroPath(ai, siegePt.x, siegePt.y);
+      }
+    }
+  }
+}

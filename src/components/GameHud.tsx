@@ -1,0 +1,878 @@
+import React, { useRef, useState } from 'react';
+import { HERO_CONFIGS, MAX_HERO_ITEMS, SHOP_ITEMS } from '../game/constants';
+import { formatKeyLabel, formatKeyShort } from '../game/keybindings';
+import { getSpriteDataUrl } from '../game/sprites';
+import {
+  AbilityConfig,
+  AbilityKey,
+  GamePhase,
+  HeroStatusBadge,
+  KeyBindings,
+  KillFeedItem,
+} from '../game/types';
+
+export interface HudSnapshot {
+  phase: GamePhase;
+  matchTime: number;
+  heroId: keyof typeof HERO_CONFIGS;
+  level: number;
+  gold: number;
+  totalGold: number;
+  kills: number;
+  deaths: number;
+  cs: number;
+  towerDamage: number;
+  hp: number;
+  maxHp: number;
+  mana: number;
+  maxMana: number;
+  ad: number;
+  armor: number;
+  attackSpeed: number;
+  items: string[];
+  cooldowns: Record<AbilityKey, number>;
+  passiveDisplay: string;
+  jungleBuffTimer: number;
+  recallTimer: number;
+  respawnTimer: number;
+  buybackCost: number;
+  nearShop: boolean;
+  canShop: boolean;
+  statuses: HeroStatusBadge[];
+  killFeed: KillFeedItem[];
+  endTitle: string;
+  endReason: string;
+}
+
+interface GameHudProps {
+  hud: HudSnapshot;
+  shopOpen: boolean;
+  topSwapped: boolean;
+  bottomSwapped: boolean;
+  autoCastE: boolean;
+  keyBindings: KeyBindings;
+  minimapRef: React.RefObject<HTMLCanvasElement | null>;
+  onToggleShop: () => void;
+  onOpenOptions: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onRestart: () => void;
+  onChangeHero: () => void;
+  onMainMenu: () => void;
+  onCastAbility: (key: AbilityKey) => void;
+  onAttackCommand: () => void;
+  onStopActions: () => void;
+  onBuyback: () => void;
+  onRecall: () => void;
+  onBuyItem: (itemId: string) => void;
+  onSellItem: (itemId: string) => void;
+  onMinimapClick: (e: React.MouseEvent<HTMLCanvasElement>) => void;
+  onTouchMove: (vec: { dx: number; dy: number } | null) => void;
+  onToggleAutoCastE: () => void;
+}
+
+const ABILITY_BIND_MAP: Record<AbilityKey, keyof KeyBindings> = {
+  Q: 'abilityQ',
+  W: 'abilityW',
+  E: 'abilityE',
+  R: 'abilityR',
+};
+
+export const GameHud: React.FC<GameHudProps> = ({
+  hud,
+  shopOpen,
+  topSwapped,
+  bottomSwapped,
+  autoCastE,
+  keyBindings,
+  minimapRef,
+  onToggleShop,
+  onOpenOptions,
+  onPause,
+  onResume,
+  onRestart,
+  onChangeHero,
+  onMainMenu,
+  onCastAbility,
+  onAttackCommand,
+  onStopActions,
+  onBuyback,
+  onRecall,
+  onBuyItem,
+  onSellItem,
+  onMinimapClick,
+  onTouchMove,
+  onToggleAutoCastE,
+}) => {
+  const [hoveredAbility, setHoveredAbility] = useState<{
+    ability: AbilityConfig;
+    bindKey: string;
+  } | null>(null);
+
+  const joystickRef = useRef<HTMLDivElement | null>(null);
+  const joyPointerIdRef = useRef<number | null>(null);
+  const lastTouchActionRef = useRef<Record<string, number>>({});
+  const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const cfg = HERO_CONFIGS[hud.heroId];
+  const portraitSrc = getSpriteDataUrl(cfg.portrait);
+  const goldCoinSrc = getSpriteDataUrl('goldCoin');
+  const shopIconSrc = getSpriteDataUrl('ui_icon_shop');
+  const pauseIconSrc = getSpriteDataUrl('ui_icon_pause');
+  const recallIconSrc = getSpriteDataUrl('ui_icon_recall');
+  const attackIconSrc = getSpriteDataUrl('ui_icon_attack');
+  const stopIconSrc = getSpriteDataUrl('ui_icon_stop');
+  const optionsIconSrc = getSpriteDataUrl('ui_icon_controls');
+  const skillFrameSrc = getSpriteDataUrl('ui_skill_frame');
+  const badgeHpSrc = getSpriteDataUrl('ui_badge_hp');
+  const badgeMpSrc = getSpriteDataUrl('ui_badge_mp');
+
+  const recallKeyHint = formatKeyShort(keyBindings.recall);
+  const attackKeyHint = formatKeyShort(keyBindings.attackMove);
+  const stopKeyHint = formatKeyShort(keyBindings.stop);
+  const shopKeyHint = formatKeyShort(keyBindings.shop);
+
+  const mm = Math.floor(hud.matchTime / 60);
+  const ss = Math.floor(hud.matchTime % 60);
+  const clockStr = `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+
+  const handleTouchPointerDown = (
+    actionId: string,
+    action: () => void,
+    e: React.PointerEvent<HTMLButtonElement>
+  ) => {
+    if (e.pointerType !== 'mouse') {
+      e.preventDefault();
+      e.stopPropagation();
+      setHoveredAbility(null);
+      lastTouchActionRef.current[actionId] = performance.now();
+      action();
+    }
+  };
+
+  const handleButtonClick = (actionId: string, action: () => void) => {
+    const lastTouch = lastTouchActionRef.current[actionId] || 0;
+    if (performance.now() - lastTouch < 500) {
+      return;
+    }
+    action();
+  };
+
+  const updateJoystickFromClient = (clientX: number, clientY: number) => {
+    const el = joystickRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxDist = Math.max(18, rect.width * 0.32);
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, maxDist);
+    const nx = dist > 0.001 ? dx / dist : 0;
+    const ny = dist > 0.001 ? dy / dist : 0;
+    const kx = nx * clamped;
+    const ky = ny * clamped;
+    setKnobPos({ x: kx, y: ky });
+
+    const normMag = clamped / maxDist;
+    if (normMag < 0.14) {
+      onTouchMove(null);
+    } else {
+      onTouchMove({ dx: nx * normMag, dy: ny * normMag });
+    }
+  };
+
+  const resetJoystick = () => {
+    joyPointerIdRef.current = null;
+    setKnobPos({ x: 0, y: 0 });
+    onTouchMove(null);
+  };
+
+  const handleJoyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (joyPointerIdRef.current !== null && joyPointerIdRef.current !== e.pointerId) {
+      return;
+    }
+    joyPointerIdRef.current = e.pointerId;
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    updateJoystickFromClient(e.clientX, e.clientY);
+  };
+
+  const handleJoyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    updateJoystickFromClient(e.clientX, e.clientY);
+  };
+
+  const handleJoyPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    resetJoystick();
+  };
+
+  const handleJoyLostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (joyPointerIdRef.current === e.pointerId) {
+      resetJoystick();
+    }
+  };
+
+  const canBuyback = hud.respawnTimer > 0 && hud.gold >= hud.buybackCost;
+
+  return (
+    <>
+      {/* TOP BAR: Auto-wraps Minimap below Status Box when screen is too narrow to fit both */}
+      <div
+        className={`fixed top-2 left-2 right-2 z-10 flex flex-wrap items-start justify-between gap-2 pointer-events-none ${
+          topSwapped ? 'flex-row-reverse' : 'flex-row'
+        }`}
+      >
+        {/* TOP STATUS BOX: Same height (124px) as Minimap Box, compact on narrow screens */}
+        <div
+          className="rpg-window hud-status-box pointer-events-auto h-[124px] px-2.5 py-2 flex items-center gap-2.5 shrink-0"
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          {/* Left Column: Larger Hero Portrait + Gold Count directly below it */}
+          <div className="flex flex-col items-center justify-between h-full shrink-0">
+            <div className="rpg-panel hud-portrait-box w-[72px] h-[72px] flex items-center justify-center relative">
+              {portraitSrc && (
+                <img
+                  src={portraitSrc}
+                  alt={cfg.name}
+                  className="pixel-img hud-portrait-img w-[60px] h-[60px]"
+                />
+              )}
+              <span className="font-rpg-num absolute -bottom-1 -right-1 bg-[#1a1218] border border-[#d5b470] text-[#fde08a] text-[9px] px-1 leading-tight">
+                Lv{hud.level}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 text-[11px] text-[#fde08a] font-rpg-num font-bold whitespace-nowrap leading-none">
+              {goldCoinSrc && <img src={goldCoinSrc} alt="Gold" className="pixel-img w-3.5 h-3.5" />}
+              <span>{Math.floor(hud.gold)}g</span>
+            </div>
+          </div>
+
+          {/* Right Column: Row 1 [Pause, Shop, Timer & KS] + Row 2 [HP & MP Bars] */}
+          <div className="hud-status-right flex flex-col justify-between h-full min-w-[238px]">
+            <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onPause}
+                  title="Pause Match (Esc)"
+                  className="rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0"
+                >
+                  {pauseIconSrc && <img src={pauseIconSrc} alt="Pause" className="pixel-img w-3 h-3" />}
+                  <span className="hud-status-btn-label">Pause</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleShop}
+                  title={`Open Shop (${formatKeyLabel(keyBindings.shop)})`}
+                  className={`rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0 ${
+                    shopOpen ? 'rpg-btn-gold' : ''
+                  }`}
+                >
+                  {shopIconSrc && <img src={shopIconSrc} alt="Shop" className="pixel-img w-3 h-3" />}
+                  <span className="hud-status-btn-label">Shop ({shopKeyHint})</span>
+                </button>
+              </div>
+
+              <div className="leading-tight pl-1.5 border-l border-[#5e3f2b] text-right shrink-0">
+                <div className="font-rpg-num text-[11px] text-[#fae39c] font-bold leading-none">
+                  {clockStr}
+                </div>
+                <div className="font-rpg-num text-[9px] text-[#d6cab7] whitespace-nowrap mt-0.5 leading-none">
+                  {hud.kills}/{hud.deaths} · {hud.cs}CS
+                </div>
+              </div>
+            </div>
+
+            {/* HP & Mana Bars */}
+            <div className="flex flex-col gap-1.5 pl-1">
+              <div className="relative flex items-center">
+                {badgeHpSrc && (
+                  <img
+                    src={badgeHpSrc}
+                    alt="HP"
+                    className="pixel-img hud-hp-badge w-5 h-5 relative z-10 -ml-1 -mr-1.5 shrink-0"
+                  />
+                )}
+                <div className="rpg-bar-track hud-hp-track relative h-[22px] flex-1 pl-1.5">
+                  <div
+                    className="hud-bar-hp h-full"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%`,
+                    }}
+                  />
+                  <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[10px] text-[#f5ebd1] drop-shadow-[1px_1px_0_#1a1218]">
+                    HP {Math.round(hud.hp)}/{Math.round(hud.maxHp)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative flex items-center">
+                {badgeMpSrc && (
+                  <img
+                    src={badgeMpSrc}
+                    alt="MP"
+                    className="pixel-img hud-hp-badge w-5 h-5 relative z-10 -ml-1 -mr-1.5 shrink-0"
+                  />
+                )}
+                <div className="rpg-bar-track hud-mp-track relative h-[20px] flex-1 pl-1.5">
+                  <div
+                    className="hud-bar-mp h-full"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hud.mana / hud.maxMana) * 100))}%`,
+                    }}
+                  />
+                  <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[10px] text-[#f5ebd1] drop-shadow-[1px_1px_0_#1a1218]">
+                    MP {Math.round(hud.mana)}/{Math.round(hud.maxMana)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* MINIMAP BOX (independent from kill feed logs so position never shifts) */}
+        <div
+          className="rpg-window hud-minimap-box pointer-events-auto h-[124px] p-1 flex items-center justify-center shrink-0"
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          <canvas
+            ref={minimapRef}
+            width={192}
+            height={141}
+            onClick={onMinimapClick}
+            title="Tap or click to move"
+            className="hud-minimap-canvas block w-[136px] h-[100px] cursor-crosshair bg-[#2f5729]"
+          />
+        </div>
+      </div>
+
+      {/* Independent Centered Top Logs Overlay */}
+      {hud.killFeed.length > 0 && (
+        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-15 flex flex-col items-center gap-1 pointer-events-none max-w-[min(300px,calc(100vw-24px))]">
+          {hud.killFeed.map((k) => (
+            <div
+              key={k.id}
+              className="rpg-window px-2.5 py-1 text-[10px] text-[#fde08a] text-center"
+            >
+              {k.text}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Fallen Respawn Banner with Buyback */}
+      {hud.respawnTimer > 0 && (
+        <div
+          className="rpg-window fixed top-[138px] left-1/2 -translate-x-1/2 z-20 px-5 py-2.5 text-center flex flex-col items-center gap-2 min-w-[220px]"
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <div className="font-rpg-title text-[12px] text-[#fca5a5]">FALLEN IN BATTLE</div>
+          <div className="font-rpg-num text-[12px] text-[#f3ead3]">
+            Respawning in {hud.respawnTimer.toFixed(1)}s
+          </div>
+          <button
+            type="button"
+            disabled={!canBuyback}
+            onClick={onBuyback}
+            className="rpg-btn rpg-btn-gold inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-rpg-num whitespace-nowrap"
+          >
+            {goldCoinSrc && <img src={goldCoinSrc} alt="" className="pixel-img w-3.5 h-3.5" />}
+            <span>Buyback ({hud.buybackCost}g)</span>
+          </button>
+        </div>
+      )}
+
+      {/* Olympian Forge Shop Drawer */}
+      {shopOpen && (
+        <div
+          className={`rpg-window fixed top-[134px] ${
+            topSwapped ? 'right-2' : 'left-2'
+          } z-30 w-[336px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-150px)] flex flex-col p-3`}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          <div className="flex justify-between items-center border-b-2 border-[#4c3d32] pb-2 shrink-0">
+            <div>
+              <div className="text-[12px] text-[#ffe9b3] font-bold">Olympian Forge</div>
+              <div
+                className="text-[10px]"
+                style={{ color: hud.canShop ? '#86efac' : '#fca5a5' }}
+              >
+                {hud.respawnTimer > 0
+                  ? 'Fallen · Shop Ready'
+                  : hud.nearShop
+                  ? 'In Forge range · Ready'
+                  : 'Return to Forge/Base to buy!'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onToggleShop}
+              className="rpg-btn px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="flex-1 min-h-0 max-h-[240px] overflow-y-auto pr-0.5 mt-1.5 flex flex-col gap-1.5">
+            {SHOP_ITEMS.map((item) => {
+              const owned = hud.items.includes(item.id);
+              const inventoryFull = hud.items.length >= MAX_HERO_ITEMS;
+              const disabled = owned || inventoryFull || hud.gold < item.cost || !hud.canShop;
+              const iconSrc = getSpriteDataUrl(item.icon);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onBuyItem(item.id)}
+                  className="rpg-btn w-full flex items-center gap-2 p-1.5 text-left"
+                >
+                  {iconSrc && (
+                    <img
+                      src={iconSrc}
+                      alt={item.name}
+                      className="pixel-img w-[26px] h-[26px] shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div
+                      className="text-[11px] font-bold truncate"
+                      style={{ color: owned ? '#7a7060' : '#ffe9b3' }}
+                    >
+                      {item.name}
+                      {owned ? ' ✓' : ''}
+                    </div>
+                    <div className="text-[9px] text-[#b7ab9a] truncate">{item.summary}</div>
+                  </div>
+                  <div className="text-[11px] text-[#fde08a] font-rpg-num shrink-0">
+                    {item.cost}g
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Player Inventory at Bottom of Shop (Max 4, Click to Sell for 50%) */}
+          <div className="border-t-2 border-[#4c3d32] pt-2 mt-2 shrink-0">
+            <div className="flex items-center justify-between gap-2 text-[10px]">
+              <span className="font-bold text-[#ffe9b3]">Your Inventory</span>
+              <span className="font-rpg-num text-[9px] text-[#b7ab9a]">
+                {hud.items.length}/{MAX_HERO_ITEMS} · Click to sell 50%
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5 mt-1.5">
+              {Array.from({ length: MAX_HERO_ITEMS }).map((_, slotIdx) => {
+                const itemId = hud.items[slotIdx];
+                const item = itemId ? SHOP_ITEMS.find((x) => x.id === itemId) : undefined;
+                if (!item) {
+                  return (
+                    <div
+                      key={`empty-${slotIdx}`}
+                      className="rpg-well h-[54px] flex items-center justify-center text-[9px] text-[#6f6153]"
+                    >
+                      Empty
+                    </div>
+                  );
+                }
+                const iconSrc = getSpriteDataUrl(item.icon);
+                const sellPrice = Math.floor(item.cost * 0.5);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={!hud.canShop}
+                    onClick={() => onSellItem(item.id)}
+                    title={
+                      hud.canShop
+                        ? `Sell ${item.name} for +${sellPrice}g`
+                        : 'Return to Forge/Base to sell'
+                    }
+                    className="rpg-btn flex flex-col items-center justify-center p-1 h-[54px] text-center"
+                  >
+                    {iconSrc && (
+                      <img src={iconSrc} alt={item.name} className="pixel-img w-5 h-5 shrink-0" />
+                    )}
+                    <span className="text-[8px] text-[#ffe9b3] truncate w-full leading-tight mt-0.5">
+                      {item.name}
+                    </span>
+                    <span className="font-rpg-num text-[9px] text-[#fde08a] font-bold leading-none mt-0.5">
+                      +{sellPrice}g
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BOTTOM BAR: flex-wrap-reverse makes Skill Box wrap UP above Mobile Controls; items-start aligns to bottom in wrap-reverse */}
+      <div
+        className={`fixed bottom-2 left-2 right-2 z-10 flex flex-wrap-reverse content-start items-start justify-between gap-2 pointer-events-none ${
+          bottomSwapped ? 'flex-row' : 'flex-row-reverse'
+        }`}
+      >
+        {/* CHILD 1 (Stays anchored at bottom): Mobile Control Box — Buffs/Statuses above Base, Attack, Stop + Movement Paddle */}
+        <div
+          className="rpg-window hud-mobile-box pointer-events-auto h-[118px] p-2 flex flex-row items-end gap-2 shrink-0"
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          {/* Left Column: Hero Buff & Status Icons above Base, Attack, and Stop Buttons */}
+          <div className="flex flex-col justify-between h-full gap-1.5 shrink-0">
+            <div className="hud-mobile-statuses flex flex-wrap items-center gap-1 pb-1 border-b border-[#4d3c2b] min-h-[26px]">
+              {hud.statuses.length > 0 ? (
+                hud.statuses.map((st) => {
+                  const iconSrc = getSpriteDataUrl(st.icon);
+                  return (
+                    <div
+                      key={st.id}
+                      title={`${st.label} · ${st.detail}`}
+                      className={`rpg-well relative w-[22px] h-[22px] p-[1px] flex items-center justify-center shrink-0 ${
+                        st.kind === 'debuff'
+                          ? 'ring-1 ring-[#ef4444]/75'
+                          : 'ring-1 ring-[#fbbf24]/65'
+                      }`}
+                    >
+                      {iconSrc && (
+                        <img src={iconSrc} alt={st.label} className="pixel-img w-4 h-4" />
+                      )}
+                      {st.badgeText && (
+                        <span className="font-rpg-num absolute -bottom-0.5 -right-0.5 px-0.5 bg-[#120c16]/90 text-[7px] leading-none text-[#fff6dc]">
+                          {st.badgeText}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                <span className="text-[9px] text-[#8d7d6a] whitespace-nowrap">No Buffs</span>
+              )}
+            </div>
+
+            {/* Base, Attack, and Stop Buttons */}
+            <div className="hud-mobile-actions flex flex-row items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onPointerDown={(e) => handleTouchPointerDown('recall', onRecall, e)}
+              onClick={() => handleButtonClick('recall', onRecall)}
+              title={`Base Teleport (${formatKeyLabel(keyBindings.recall)})`}
+              className="rpg-btn hud-mobile-btn touch-none relative w-[46px] h-[46px] flex flex-col items-center justify-center shrink-0"
+            >
+              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold drop-shadow-[1px_1px_0_#000]">
+                {recallKeyHint}
+              </span>
+              {recallIconSrc && (
+                <img src={recallIconSrc} alt="Base Teleport" className="pixel-img hud-mobile-btn-icon w-4 h-4 mt-1.5" />
+              )}
+              <span className="hud-mobile-btn-label text-[8px] leading-none mt-0.5">
+                {hud.recallTimer > 0 ? 'Recall' : 'Base'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => handleTouchPointerDown('attack', onAttackCommand, e)}
+              onClick={() => handleButtonClick('attack', onAttackCommand)}
+              title={`Attack (${formatKeyLabel(keyBindings.attackMove)})`}
+              className="rpg-btn hud-mobile-btn touch-none relative w-[46px] h-[46px] flex flex-col items-center justify-center shrink-0"
+            >
+              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold drop-shadow-[1px_1px_0_#000]">
+                {attackKeyHint}
+              </span>
+              {attackIconSrc && (
+                <img src={attackIconSrc} alt="Attack" className="pixel-img hud-mobile-btn-icon w-4 h-4 mt-1.5" />
+              )}
+              <span className="hud-mobile-btn-label text-[8px] leading-none mt-0.5">Atk</span>
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={(e) => handleTouchPointerDown('stop', onStopActions, e)}
+              onClick={() => handleButtonClick('stop', onStopActions)}
+              title={`Stop Actions (${formatKeyLabel(keyBindings.stop)})`}
+              className="rpg-btn hud-mobile-btn touch-none relative w-[46px] h-[46px] flex flex-col items-center justify-center shrink-0"
+            >
+              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold drop-shadow-[1px_1px_0_#000]">
+                {stopKeyHint}
+              </span>
+              {stopIconSrc && (
+                <img src={stopIconSrc} alt="Stop Actions" className="pixel-img hud-mobile-btn-icon w-4 h-4 mt-1.5" />
+              )}
+              <span className="hud-mobile-btn-label text-[8px] leading-none mt-0.5">Stop</span>
+            </button>
+            </div>
+          </div>
+
+          {/* Concentric Virtual Movement Paddle in Bottom-Right Corner */}
+          <div
+            ref={joystickRef}
+            onPointerDown={handleJoyPointerDown}
+            onPointerMove={handleJoyPointerMove}
+            onPointerUp={handleJoyPointerUp}
+            onPointerCancel={handleJoyPointerUp}
+            onLostPointerCapture={handleJoyLostCapture}
+            role="slider"
+            aria-label="Movement Joystick"
+            aria-valuenow={Math.round(Math.hypot(knobPos.x, knobPos.y))}
+            className="rpg-joystick-pad w-[76px] h-[76px] touch-none cursor-grab active:cursor-grabbing shrink-0"
+          >
+            <div className="rpg-joystick-ring absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[50px] h-[50px] rounded-full border border-[#e4ba67]/40 pointer-events-none" />
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[6px] h-[6px] rounded-full bg-[#e4ba67]/35 pointer-events-none" />
+            <div
+              className="rpg-joystick-knob absolute top-1/2 left-1/2 w-[28px] h-[28px] rounded-full border-2 border-[#1a1218] bg-gradient-to-b from-[#fae39c] to-[#c8963e] shadow-[inset_0_2px_0_#fff7d6,0_2px_4px_rgba(0,0,0,0.65)] pointer-events-none"
+              style={{
+                transform: `translate(calc(-50% + ${knobPos.x}px), calc(-50% + ${knobPos.y}px))`,
+              }}
+            />
+          </div>
+        </div>
+
+        {/* CHILD 2 (Aligned along bottom with Mobile Controls; wraps UP above on narrow screens): Item/Buff Icons on Top + Skills */}
+        <div
+          className="rpg-window hud-skill-box pointer-events-auto relative px-2 py-2 flex flex-col justify-between gap-1.5 h-[118px] shrink-0"
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          {hoveredAbility && (
+            <div className="rpg-window absolute bottom-[calc(100%+10px)] left-0 w-[270px] max-w-[calc(100vw-24px)] px-3 py-2.5 pointer-events-none text-[11px] leading-snug z-25">
+              <div className="text-[#fde08a] font-bold">
+                [{hoveredAbility.bindKey}] {hoveredAbility.ability.name}
+                {hoveredAbility.ability.key === 'E'
+                  ? ` · Autocast ${autoCastE ? 'ON' : 'OFF'}`
+                  : ''}
+              </div>
+              <div className="text-[#beb2a2] mt-1">{hoveredAbility.ability.description}</div>
+              {hoveredAbility.ability.key === 'E' && (
+                <div className="text-[9px] text-[#c7a76b] mt-1">
+                  Right-click skill to toggle Autocast
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bought Items Row at Top of Skill Box */}
+          <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-[#4d3c2b] min-h-[26px]">
+            <div className="hud-skill-items flex flex-wrap items-center gap-1">
+              {hud.items.length > 0 ? (
+                hud.items.map((id) => {
+                  const it = SHOP_ITEMS.find((x) => x.id === id);
+                  if (!it) return null;
+                  const iconSrc = getSpriteDataUrl(it.icon);
+                  return (
+                    <div
+                      key={id}
+                      title={`${it.name} (${it.summary})`}
+                      className="rpg-well w-[22px] h-[22px] p-[1px] flex items-center justify-center"
+                    >
+                      {iconSrc && <img src={iconSrc} alt={it.name} className="pixel-img w-4 h-4" />}
+                    </div>
+                  );
+                })
+              ) : (
+                <span className="text-[9px] text-[#8d7d6a]">No Items</span>
+              )}
+            </div>
+
+            <span className="font-rpg-num text-[9px] text-[#9b8b77] shrink-0">
+              {hud.items.length}/{MAX_HERO_ITEMS}
+            </span>
+          </div>
+
+          <div className="hud-skill-grid flex items-center gap-1.5">
+            {(['Q', 'W', 'E', 'R'] as AbilityKey[]).map((key) => {
+              const ab = cfg.abilities[key];
+              const cd = hud.cooldowns[key];
+              const noMana = hud.mana < ab.manaCost;
+              const iconSrc = getSpriteDataUrl(ab.icon);
+              const rawKey = keyBindings[ABILITY_BIND_MAP[key]];
+              const keyHint = formatKeyShort(rawKey);
+              const isAutoCastHint = key === 'E' && autoCastE;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleButtonClick(`skill_${key}`, () => onCastAbility(key))}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (key === 'E') {
+                      onToggleAutoCastE();
+                    }
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.pointerType !== 'mouse') {
+                      handleTouchPointerDown(`skill_${key}`, () => onCastAbility(key), e);
+                    }
+                  }}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') {
+                      setHoveredAbility({ ability: ab, bindKey: formatKeyLabel(rawKey) });
+                    } else {
+                      setHoveredAbility(null);
+                    }
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType === 'mouse') {
+                      setHoveredAbility(null);
+                    }
+                  }}
+                  onTouchStart={() => setHoveredAbility(null)}
+                  className={`skill-btn touch-none ${noMana ? 'no-mana' : ''}`}
+                >
+                  {iconSrc && (
+                    <img
+                      src={iconSrc}
+                      alt={ab.name}
+                      className="skill-icon pixel-img w-[40px] h-[40px]"
+                    />
+                  )}
+                  {skillFrameSrc && (
+                    <img
+                      src={skillFrameSrc}
+                      alt=""
+                      className="pixel-img absolute inset-0 w-full h-full pointer-events-none"
+                    />
+                  )}
+                  {isAutoCastHint && (
+                    <div
+                      aria-label="Autocast enabled"
+                      className="absolute inset-0 border-2 border-dashed border-[#fde08a] pointer-events-none z-10"
+                    />
+                  )}
+                  <span className="absolute top-0.5 left-1 z-10 text-[9px] text-[#fff6dc] drop-shadow-[1px_1px_0_#000]">
+                    {keyHint}
+                  </span>
+                  <span className="absolute bottom-0.5 right-1 z-10 text-[8px] text-[#7dd3fc] drop-shadow-[1px_1px_0_#000]">
+                    {ab.manaCost}
+                  </span>
+                  {cd > 0 && (
+                    <div className="absolute inset-0 z-20 bg-[#08060c]/80 flex items-center justify-center text-[11px] text-[#fff6dc] font-bold font-rpg-num">
+                      {cd.toFixed(1)}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Pause Modal */}
+      {hud.phase === 'PAUSED' && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
+          <div className="rpg-window w-[420px] p-6 text-center">
+            <h2 className="font-rpg-title text-[16px] text-[#ffe9b3] m-0">MATCH PAUSED</h2>
+            <p className="text-[11px] text-[#bdb1a0] mt-2.5 mb-0">
+              {cfg.name} · Level {hud.level} · {clockStr}
+            </p>
+            <div className="flex flex-col gap-2.5 mt-5">
+              <button
+                type="button"
+                onClick={onResume}
+                className="rpg-btn rpg-btn-gold py-2.5 text-[12px]"
+              >
+                Resume Match
+              </button>
+              <button
+                type="button"
+                onClick={onOpenOptions}
+                className="rpg-btn inline-flex items-center justify-center gap-1.5 py-2.5 text-[12px]"
+              >
+                {optionsIconSrc && (
+                  <img src={optionsIconSrc} alt="" className="pixel-img w-3.5 h-3.5" />
+                )}
+                <span>Options</span>
+              </button>
+              <button type="button" onClick={onRestart} className="rpg-btn py-2.5 text-[12px]">
+                Restart Match
+              </button>
+              <button type="button" onClick={onChangeHero} className="rpg-btn py-2.5 text-[12px]">
+                Hero Selection
+              </button>
+              <button type="button" onClick={onMainMenu} className="rpg-btn py-2.5 text-[12px]">
+                Main Menu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Game Over Modal */}
+      {hud.phase === 'GAME_OVER' && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
+          <div className="rpg-window w-[440px] p-6 text-center">
+            <p className="text-[11px] text-[#e4ba67] m-0">{hud.endReason}</p>
+            <h2 className="font-rpg-title text-[22px] mt-2.5 mb-0 text-[#fff5db]">
+              {hud.endTitle}
+            </h2>
+            <div className="grid grid-cols-2 gap-2.5 mt-4 text-left">
+              <div className="rpg-well p-2.5">
+                <div className="text-[10px] text-[#b7ab9a]">Combat Score</div>
+                <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">
+                  {hud.kills}K · {hud.deaths}D
+                </div>
+              </div>
+              <div className="rpg-well p-2.5">
+                <div className="text-[10px] text-[#b7ab9a]">Minions &amp; Gold</div>
+                <div className="font-rpg-num text-[12px] text-[#fde08a] mt-1">
+                  {hud.cs} CS · {Math.round(hud.totalGold)}g
+                </div>
+              </div>
+              <div className="rpg-well p-2.5">
+                <div className="text-[10px] text-[#b7ab9a]">Tower Damage</div>
+                <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">
+                  {Math.round(hud.towerDamage)} DMG
+                </div>
+              </div>
+              <div className="rpg-well p-2.5">
+                <div className="text-[10px] text-[#b7ab9a]">Match Time</div>
+                <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">{clockStr}</div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2.5 mt-5">
+              <button
+                type="button"
+                onClick={onRestart}
+                className="rpg-btn rpg-btn-gold flex-1 py-2.5 text-[12px] whitespace-nowrap"
+              >
+                Play Again
+              </button>
+              <button
+                type="button"
+                onClick={onChangeHero}
+                className="rpg-btn flex-1 py-2.5 text-[12px] whitespace-nowrap"
+              >
+                Change Hero
+              </button>
+              <button
+                type="button"
+                onClick={onMainMenu}
+                className="rpg-btn w-full py-2 text-[11px] whitespace-nowrap"
+              >
+                Main Menu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

@@ -1,0 +1,6 @@
+{
+  "name": "Olympus Lane",
+  "description": "90s pixel-art single-lane Greek mythology MOBA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

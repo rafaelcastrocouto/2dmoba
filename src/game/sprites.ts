@@ -1,0 +1,1029 @@
+import { GENERATED_SPRITES } from './generatedSprites';
+import { PAL } from './palette';
+import { drawStructureSprites } from './spriteBuildings';
+import { drawSkillOrItemIcon } from './spriteIcons';
+import { drawHeroPortrait } from './spritePortraits';
+import { drawUnitSprites } from './spriteUnits';
+import { HeroId } from './types';
+
+export interface SpriteCanvasContextLike {
+  imageSmoothingEnabled: boolean;
+  fillStyle: string;
+  strokeStyle: string;
+  lineWidth: number;
+  globalAlpha: number;
+  font: string;
+  textAlign: string;
+  textBaseline: string;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  clearRect(x: number, y: number, w: number, h: number): void;
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  arc(x: number, y: number, r: number, start: number, end: number): void;
+  ellipse(x: number, y: number, rx: number, ry: number, rot: number, start: number, end: number): void;
+  fill(): void;
+  stroke(): void;
+  fillText(text: string, x: number, y: number): void;
+}
+
+export interface SpriteCanvasLike {
+  width: number;
+  height: number;
+  getContext(id: '2d'): SpriteCanvasContextLike | null;
+}
+
+export type SpriteCategory =
+  | 'Terrain & Forest'
+  | 'Structures & Creeps'
+  | 'Champions & Portraits'
+  | 'Minions, Projectiles & Icons'
+  | 'UI & HUD';
+
+export interface RegisteredSpriteMeta {
+  key: string;
+  category: SpriteCategory;
+  w: number;
+  h: number;
+}
+
+export const ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
+const DATA_URL_CACHE: Record<string, string> = {};
+const UPDATE_LISTENERS = new Set<() => void>();
+
+export function subscribeSpritesUpdated(listener: () => void): () => void {
+  UPDATE_LISTENERS.add(listener);
+  return () => {
+    UPDATE_LISTENERS.delete(listener);
+  };
+}
+
+function notifySpritesUpdated(): void {
+  for (const listener of UPDATE_LISTENERS) {
+    listener();
+  }
+}
+
+function px(cx: SpriteCanvasContextLike, x: number, y: number, w: number, h: number, color: string) {
+  cx.fillStyle = color;
+  cx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
+  createCanvas: (w: number, h: number) => TCanvas,
+  onRegister?: (key: string, category: SpriteCategory, canvas: TCanvas) => void
+): RegisteredSpriteMeta[] {
+  const metas: RegisteredSpriteMeta[] = [];
+
+  const makeSprite = (
+    key: string,
+    category: SpriteCategory,
+    w: number,
+    h: number,
+    drawFn: (cx: SpriteCanvasContextLike, w: number, h: number) => void
+  ): TCanvas => {
+    const cv = createCanvas(w, h);
+    cv.width = w;
+    cv.height = h;
+    const cx = cv.getContext('2d')!;
+    cx.imageSmoothingEnabled = false;
+    drawFn(cx, w, h);
+    metas.push({ key, category, w, h });
+    if (onRegister) onRegister(key, category, cv);
+    return cv;
+  };
+
+  // =====================================================================
+  // 1. TERRAIN & FOREST (Painterly 16-bit mossy turf, flagstones, trees)
+  // =====================================================================
+  [0, 1, 2].forEach((variant) => {
+    makeSprite('grass' + variant, 'Terrain & Forest', 32, 32, (cx) => {
+      const base = variant === 0 ? PAL.grassBase : variant === 1 ? PAL.grassMid : PAL.grassDark;
+      px(cx, 0, 0, 32, 32, base);
+      // Soft painterly mottled moss patches
+      px(cx, 2, 3, 9, 6, PAL.grassMid);
+      px(cx, 4, 4, 5, 3, PAL.grassLight);
+      px(cx, 17, 15, 11, 7, variant === 1 ? PAL.grassLight : PAL.grassDark);
+      px(cx, 4, 21, 10, 6, PAL.grassDeep);
+      px(cx, 19, 4, 8, 5, PAL.grassBase);
+      // Classic 16-bit pixel grass blades
+      const tufts =
+        variant === 0
+          ? [
+              [6, 7],
+              [22, 9],
+              [13, 21],
+              [26, 26],
+            ]
+          : variant === 1
+          ? [
+              [4, 14],
+              [17, 5],
+              [24, 19],
+              [10, 27],
+            ]
+          : [
+              [8, 6],
+              [25, 11],
+              [5, 22],
+              [19, 25],
+            ];
+      tufts.forEach(([tx, ty], i) => {
+        px(cx, tx, ty + 2, 4, 1, PAL.grassDeep);
+        px(cx, tx, ty, 1, 2, i % 2 ? PAL.grassLight : PAL.grassGlint);
+        px(cx, tx + 2, ty + 1, 1, 2, PAL.grassLight);
+        px(cx, tx + 3, ty, 1, 2, PAL.grassGlint);
+      });
+      // Delicate meadow clover & flowers matching artist ref
+      if (variant === 2) {
+        px(cx, 12, 13, 2, 2, PAL.parchment);
+        px(cx, 12, 14, 1, 1, PAL.goldBright);
+        px(cx, 26, 5, 2, 2, PAL.goldShine);
+      } else if (variant === 1) {
+        px(cx, 27, 27, 2, 2, PAL.parchment);
+        px(cx, 28, 28, 1, 1, PAL.goldShine);
+      }
+    });
+  });
+
+  [0, 1].forEach((kind) => {
+    makeSprite('stone' + kind, 'Terrain & Forest', 32, 32, (cx) => {
+      // Mossy earth mortar beneath weathered courtyard flagstones
+      px(cx, 0, 0, 32, 32, PAL.grassDark);
+      px(cx, 3, 2, 10, 28, PAL.stoneDeep);
+      px(cx, 16, 4, 12, 26, PAL.stoneDeep);
+      const slabs =
+        kind === 0
+          ? [
+              [1, 1, 13, 10],
+              [16, 2, 14, 9],
+              [2, 13, 9, 16],
+              [13, 13, 17, 8],
+              [14, 23, 16, 8],
+            ]
+          : [
+              [2, 1, 10, 13],
+              [14, 2, 16, 10],
+              [13, 14, 17, 9],
+              [1, 16, 10, 14],
+              [14, 25, 15, 6],
+            ];
+      slabs.forEach(([x, y, w, h], idx) => {
+        px(cx, x, y, w, h, PAL.stoneDeep);
+        px(cx, x + 1, y + 1, w - 2, h - 2, idx % 2 === 0 ? PAL.stoneMid : PAL.stoneLight);
+        px(cx, x + 1, y + 1, w - 3, 2, PAL.stoneHi);
+        px(cx, x + 2, y + 2, Math.max(2, w - 6), 1, PAL.stoneBright);
+        px(cx, x + 1, y + h - 2, w - 2, 1, PAL.stoneDark);
+      });
+      // Moss blades tucked in slab cracks
+      px(cx, 13, 10, 2, 2, PAL.grassLight);
+      px(cx, 11, 21, 2, 2, PAL.grassMid);
+    });
+  });
+
+  makeSprite('roBoulder', 'Terrain & Forest', 30, 26, (cx) => {
+    px(cx, 3, 4, 24, 19, PAL.ink);
+    px(cx, 2, 8, 26, 14, PAL.ink);
+    px(cx, 4, 6, 22, 15, PAL.stoneDark);
+    px(cx, 5, 7, 20, 10, PAL.stoneMid);
+    px(cx, 6, 7, 16, 6, PAL.stoneLight);
+    px(cx, 8, 8, 9, 4, PAL.stoneHi);
+    px(cx, 18, 17, 6, 3, PAL.stoneDeep);
+  });
+
+  makeSprite('roMossRock', 'Terrain & Forest', 32, 28, (cx) => {
+    px(cx, 2, 7, 26, 18, PAL.ink);
+    px(cx, 4, 9, 22, 14, PAL.stoneDark);
+    px(cx, 5, 9, 18, 8, PAL.stoneMid);
+    px(cx, 6, 9, 12, 4, PAL.stoneLight);
+    // Lush olive moss cap
+    px(cx, 5, 4, 15, 8, PAL.ink);
+    px(cx, 6, 5, 13, 6, PAL.leafMid);
+    px(cx, 7, 5, 9, 4, PAL.leafBright);
+    px(cx, 8, 6, 4, 2, PAL.leafSun);
+    px(cx, 22, 16, 8, 9, PAL.ink);
+    px(cx, 23, 17, 6, 7, PAL.stoneLight);
+  });
+
+  // Lush Painterly 16-bit Deciduous Tree (inspired by 01a23ee6 artist ref)
+  makeSprite('roTree', 'Terrain & Forest', 36, 44, (cx) => {
+    // Flared bark trunk with mossy root base
+    px(cx, 13, 25, 10, 17, PAL.ink);
+    px(cx, 11, 37, 14, 5, PAL.ink);
+    px(cx, 14, 26, 8, 14, PAL.barkMid);
+    px(cx, 12, 38, 12, 3, PAL.barkDark);
+    px(cx, 15, 27, 3, 12, PAL.barkLight);
+    px(cx, 17, 33, 3, 4, PAL.barkDeep);
+    px(cx, 10, 39, 4, 2, PAL.leafMid);
+
+    // Richly sculpted mottled foliage clusters
+    px(cx, 3, 10, 30, 19, PAL.ink);
+    px(cx, 6, 4, 24, 24, PAL.ink);
+    px(cx, 5, 12, 26, 15, PAL.leafDeep);
+    px(cx, 7, 6, 22, 19, PAL.leafShadow);
+    // Mid-tone leaf clusters
+    px(cx, 5, 11, 13, 11, PAL.leafMid);
+    px(cx, 17, 11, 13, 11, PAL.leafMid);
+    px(cx, 8, 6, 19, 12, PAL.leafBright);
+    px(cx, 10, 7, 12, 6, PAL.leafSun);
+    px(cx, 7, 13, 7, 5, PAL.leafBright);
+    px(cx, 20, 13, 7, 5, PAL.leafBright);
+    px(cx, 12, 16, 11, 6, PAL.leafMid);
+    px(cx, 13, 17, 6, 3, PAL.leafSun);
+  });
+
+  makeSprite('roCypress', 'Terrain & Forest', 30, 52, (cx) => {
+    px(cx, 12, 38, 6, 12, PAL.ink);
+    px(cx, 13, 39, 4, 10, PAL.barkMid);
+    px(cx, 11, 2, 8, 9, PAL.ink);
+    px(cx, 8, 9, 14, 14, PAL.ink);
+    px(cx, 6, 19, 18, 21, PAL.ink);
+    px(cx, 12, 4, 6, 8, PAL.leafShadow);
+    px(cx, 10, 10, 10, 12, PAL.leafMid);
+    px(cx, 8, 20, 14, 18, PAL.leafMid);
+    px(cx, 9, 11, 6, 23, PAL.leafBright);
+    px(cx, 10, 12, 3, 14, PAL.leafSun);
+    px(cx, 16, 28, 5, 8, PAL.leafDeep);
+  });
+
+  makeSprite('roPine', 'Terrain & Forest', 36, 46, (cx) => {
+    px(cx, 15, 32, 6, 12, PAL.ink);
+    px(cx, 16, 33, 4, 10, PAL.barkDark);
+    px(cx, 4, 22, 28, 12, PAL.ink);
+    px(cx, 7, 13, 22, 11, PAL.ink);
+    px(cx, 11, 4, 14, 11, PAL.ink);
+    px(cx, 6, 24, 24, 8, PAL.leafDeep);
+    px(cx, 7, 24, 18, 5, PAL.leafShadow);
+    px(cx, 9, 15, 18, 8, PAL.leafMid);
+    px(cx, 13, 6, 10, 8, PAL.leafBright);
+    px(cx, 14, 7, 5, 5, PAL.leafSun);
+  });
+
+  // Glowing Runestone Pillar inspired by l80wCt
+  makeSprite('roRuin', 'Terrain & Forest', 30, 34, (cx) => {
+    px(cx, 5, 3, 20, 30, PAL.ink);
+    px(cx, 6, 4, 18, 28, PAL.stoneMid);
+    px(cx, 7, 5, 16, 6, PAL.stoneHi);
+    px(cx, 7, 11, 14, 19, PAL.stoneLight);
+    px(cx, 20, 11, 3, 20, PAL.stoneDark);
+    // Glowing ancient cyan rune glyph
+    px(cx, 13, 13, 4, 3, PAL.cyanBright);
+    px(cx, 14, 16, 2, 5, PAL.cyanHi);
+    px(cx, 12, 19, 6, 2, PAL.cyanBright);
+    px(cx, 13, 22, 4, 3, PAL.cyanMid);
+    // Base moss tuft
+    px(cx, 5, 29, 6, 3, PAL.leafBright);
+  });
+
+  makeSprite('roBrokenPillar', 'Terrain & Forest', 36, 24, (cx) => {
+    px(cx, 2, 6, 32, 14, PAL.ink);
+    px(cx, 4, 8, 28, 10, PAL.stoneMid);
+    px(cx, 5, 9, 26, 4, PAL.stoneHi);
+    px(cx, 8, 14, 20, 3, PAL.stoneDark);
+    px(cx, 12, 8, 2, 10, PAL.stoneDeep);
+    px(cx, 21, 8, 2, 10, PAL.stoneDeep);
+    px(cx, 10, 6, 10, 4, PAL.leafMid);
+    px(cx, 12, 7, 5, 2, PAL.leafSun);
+  });
+
+  makeSprite('roStump', 'Terrain & Forest', 26, 24, (cx) => {
+    px(cx, 5, 8, 16, 14, PAL.ink);
+    px(cx, 7, 11, 12, 9, PAL.barkMid);
+    px(cx, 8, 8, 10, 6, PAL.woodPale);
+    px(cx, 10, 10, 6, 2, PAL.earthMid);
+    px(cx, 4, 18, 4, 4, PAL.barkDark);
+    px(cx, 18, 18, 4, 4, PAL.barkDark);
+  });
+
+  makeSprite('roBush', 'Terrain & Forest', 28, 24, (cx) => {
+    px(cx, 2, 6, 24, 16, PAL.ink);
+    px(cx, 4, 8, 20, 12, PAL.leafShadow);
+    px(cx, 5, 7, 16, 9, PAL.leafMid);
+    px(cx, 7, 8, 11, 5, PAL.leafBright);
+    px(cx, 9, 8, 5, 3, PAL.leafSun);
+    px(cx, 8, 13, 2, 2, PAL.redBright);
+    px(cx, 17, 11, 2, 2, PAL.redBright);
+    px(cx, 14, 15, 2, 2, PAL.goldShine);
+  });
+
+  makeSprite('debrisLeaves', 'Terrain & Forest', 20, 16, (cx) => {
+    px(cx, 2, 4, 4, 3, PAL.earthMid);
+    px(cx, 8, 9, 5, 3, PAL.goldMid);
+    px(cx, 14, 3, 4, 3, PAL.earthDark);
+    px(cx, 4, 11, 3, 2, PAL.leafMid);
+  });
+  makeSprite('debrisStones', 'Terrain & Forest', 20, 16, (cx) => {
+    px(cx, 3, 5, 5, 4, PAL.stoneDark);
+    px(cx, 4, 5, 3, 2, PAL.stoneHi);
+    px(cx, 12, 9, 6, 4, PAL.stoneDeep);
+    px(cx, 13, 9, 3, 2, PAL.stoneLight);
+    px(cx, 9, 3, 3, 3, PAL.stoneMid);
+  });
+  makeSprite('debrisFlowers', 'Terrain & Forest', 20, 16, (cx) => {
+    px(cx, 4, 6, 3, 3, PAL.goldShine);
+    px(cx, 5, 7, 1, 1, PAL.earthDark);
+    px(cx, 12, 4, 3, 3, PAL.parchment);
+    px(cx, 13, 5, 1, 1, PAL.goldBright);
+    px(cx, 10, 11, 3, 3, PAL.purpHi);
+    px(cx, 3, 12, 2, 2, PAL.leafBright);
+  });
+  makeSprite('debrisShards', 'Terrain & Forest', 22, 18, (cx) => {
+    px(cx, 3, 5, 6, 5, PAL.earthMid);
+    px(cx, 4, 6, 4, 2, PAL.earthLight);
+    px(cx, 12, 10, 6, 4, PAL.stoneMid);
+    px(cx, 13, 10, 4, 2, PAL.stoneHi);
+    px(cx, 14, 3, 4, 3, PAL.earthDark);
+  });
+  makeSprite('debrisCracks', 'Terrain & Forest', 24, 18, (cx) => {
+    px(cx, 3, 8, 8, 2, 'rgba(40,31,36,0.42)');
+    px(cx, 10, 9, 6, 2, 'rgba(40,31,36,0.42)');
+    px(cx, 9, 5, 2, 6, 'rgba(40,31,36,0.32)');
+    px(cx, 15, 10, 4, 3, PAL.stoneMid);
+  });
+
+  // =====================================================================
+  // 2. STRUCTURES, BUILDINGS, CREEPS, CHAMPIONS & MINIONS (4-frame anims)
+  // =====================================================================
+  drawStructureSprites(makeSprite);
+  drawUnitSprites(makeSprite);
+
+  (['heracles', 'artemis', 'hades', 'dionysus'] as HeroId[]).forEach((heroId) => {
+    makeSprite('portrait_' + heroId, 'Champions & Portraits', 64, 64, (cx) => {
+      drawHeroPortrait(cx, heroId);
+    });
+  });
+
+  makeSprite('arrowSilver', 'Minions, Projectiles & Icons', 20, 8, (cx) => {
+    px(cx, 0, 3, 14, 2, PAL.stoneHi);
+    px(cx, 12, 1, 6, 6, PAL.parchment);
+    px(cx, 14, 2, 3, 4, PAL.ink);
+    px(cx, 0, 2, 4, 4, PAL.leafBright);
+  });
+
+  makeSprite('arrowMoonshot', 'Minions, Projectiles & Icons', 26, 10, (cx) => {
+    px(cx, 0, 4, 20, 2, PAL.cyanBright);
+    px(cx, 16, 1, 8, 8, PAL.cyanHi);
+    px(cx, 19, 2, 4, 6, PAL.ink);
+    px(cx, 0, 3, 5, 4, PAL.cyanBright);
+  });
+
+  makeSprite('orbBlue', 'Minions, Projectiles & Icons', 18, 18, (cx) => {
+    cx.beginPath();
+    cx.arc(9, 9, 8, 0, Math.PI * 2);
+    cx.fillStyle = PAL.ink;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(9, 9, 6, 0, Math.PI * 2);
+    cx.fillStyle = PAL.blueBright;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(7, 7, 2, 0, Math.PI * 2);
+    cx.fillStyle = PAL.blueHi;
+    cx.fill();
+  });
+
+  makeSprite('orbRed', 'Minions, Projectiles & Icons', 18, 18, (cx) => {
+    cx.beginPath();
+    cx.arc(9, 9, 8, 0, Math.PI * 2);
+    cx.fillStyle = PAL.ink;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(9, 9, 6, 0, Math.PI * 2);
+    cx.fillStyle = PAL.redBright;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(7, 7, 2, 0, Math.PI * 2);
+    cx.fillStyle = PAL.redHi;
+    cx.fill();
+  });
+
+  makeSprite('orbPurple', 'Minions, Projectiles & Icons', 18, 18, (cx) => {
+    cx.beginPath();
+    cx.arc(9, 9, 8, 0, Math.PI * 2);
+    cx.fillStyle = PAL.ink;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(9, 9, 6, 0, Math.PI * 2);
+    cx.fillStyle = PAL.purpBright;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(7, 7, 2, 0, Math.PI * 2);
+    cx.fillStyle = PAL.purpHi;
+    cx.fill();
+  });
+
+  makeSprite('trapGrove', 'Minions, Projectiles & Icons', 32, 32, (cx) => {
+    cx.strokeStyle = PAL.ink;
+    cx.lineWidth = 3;
+    cx.beginPath();
+    cx.arc(16, 16, 12, 0, Math.PI * 2);
+    cx.stroke();
+    cx.strokeStyle = PAL.leafBright;
+    cx.lineWidth = 2;
+    cx.beginPath();
+    cx.arc(16, 16, 12, 0, Math.PI * 2);
+    cx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      px(cx, 16 + Math.cos(a) * 11, 16 + Math.sin(a) * 11, 3, 3, PAL.goldShine);
+    }
+  });
+
+  makeSprite('goldCoin', 'Minions, Projectiles & Icons', 16, 16, (cx) => {
+    cx.beginPath();
+    cx.arc(8, 8, 7, 0, Math.PI * 2);
+    cx.fillStyle = PAL.ink;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(8, 8, 5, 0, Math.PI * 2);
+    cx.fillStyle = PAL.goldBright;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(6, 6, 1.8, 0, Math.PI * 2);
+    cx.fillStyle = PAL.goldShine;
+    cx.fill();
+  });
+
+  const SKILL_AND_ITEM_KEYS = [
+    'heracles_Q',
+    'heracles_W',
+    'heracles_E',
+    'heracles_R',
+    'artemis_Q',
+    'artemis_W',
+    'artemis_E',
+    'artemis_R',
+    'hades_Q',
+    'hades_W',
+    'hades_E',
+    'hades_R',
+    'dionysus_Q',
+    'dionysus_W',
+    'dionysus_E',
+    'dionysus_R',
+    'boots',
+    'sword',
+    'shield',
+    'lyre',
+    'trident',
+    'hourglass',
+    'fleece',
+    'thunderbolt',
+  ];
+
+  SKILL_AND_ITEM_KEYS.forEach((key) => {
+    makeSprite('icon_' + key, 'Minions, Projectiles & Icons', 32, 32, (cx) => {
+      drawSkillOrItemIcon(cx, key);
+    });
+  });
+
+  // =====================================================================
+  // 5. UI & HUD ARTWORK (Lumina Pixel + Classic RPG Bronze/Gold Palette)
+  // =====================================================================
+
+  // 9-slice RPG Window Frame (48x48, warm espresso-bronze-gold trim)
+  makeSprite('ui_window_frame', 'UI & HUD', 48, 48, (cx) => {
+    px(cx, 0, 0, 48, 48, PAL.inkDeep);
+    px(cx, 2, 2, 44, 44, PAL.bronzeDark);
+    px(cx, 4, 4, 40, 40, PAL.goldMid);
+    px(cx, 6, 6, 36, 36, PAL.bronzeDeep);
+    px(cx, 8, 8, 32, 32, PAL.uiBgMid);
+    px(cx, 10, 10, 28, 12, PAL.uiBgLight);
+    // Specular trim lines
+    px(cx, 8, 4, 32, 1, PAL.goldShine);
+    px(cx, 4, 8, 1, 32, PAL.goldShine);
+    px(cx, 8, 43, 32, 1, PAL.goldDeep);
+    px(cx, 43, 8, 1, 32, PAL.goldDeep);
+    // Corner gold rivets
+    [
+      [3, 3],
+      [41, 3],
+      [3, 41],
+      [41, 41],
+    ].forEach(([rx, ry]) => {
+      px(cx, rx, ry, 4, 4, PAL.goldBright);
+      px(cx, rx + 1, ry + 1, 2, 2, PAL.goldShine);
+    });
+  });
+
+  // 9-slice RPG Panel Frame (36x36)
+  makeSprite('ui_panel_frame', 'UI & HUD', 36, 36, (cx) => {
+    px(cx, 0, 0, 36, 36, PAL.inkDeep);
+    px(cx, 2, 2, 32, 32, PAL.bronzeDark);
+    px(cx, 4, 4, 28, 28, PAL.bronzeLight);
+    px(cx, 6, 6, 24, 24, PAL.uiBgDeep);
+    px(cx, 3, 3, 3, 3, PAL.goldBright);
+    px(cx, 30, 3, 3, 3, PAL.goldBright);
+    px(cx, 3, 30, 3, 3, PAL.goldBright);
+    px(cx, 30, 30, 3, 3, PAL.goldBright);
+  });
+
+  // 9-slice Selected Hero Card Frame (36x36)
+  makeSprite('ui_panel_selected', 'UI & HUD', 36, 36, (cx) => {
+    px(cx, 0, 0, 36, 36, PAL.inkDeep);
+    px(cx, 2, 2, 32, 32, PAL.goldBright);
+    px(cx, 4, 4, 28, 28, PAL.goldDeep);
+    px(cx, 6, 6, 24, 24, PAL.uiBgLight);
+    px(cx, 2, 2, 4, 4, PAL.goldShine);
+    px(cx, 30, 2, 4, 4, PAL.goldShine);
+    px(cx, 2, 30, 4, 4, PAL.goldShine);
+    px(cx, 30, 30, 4, 4, PAL.goldShine);
+  });
+
+  // 9-slice Recessed Pill/Well Frame (24x24, Lumina Pixel bronze-dark groove)
+  makeSprite('ui_well_frame', 'UI & HUD', 24, 24, (cx) => {
+    px(cx, 0, 0, 24, 24, PAL.inkDeep);
+    px(cx, 1, 1, 22, 22, PAL.bronzeDark);
+    px(cx, 3, 3, 18, 18, PAL.uiWell);
+    px(cx, 3, 2, 18, 1, PAL.bronzeMid);
+    px(cx, 3, 21, 18, 1, PAL.bronzeLight);
+  });
+
+  // 9-slice Normal RPG Button (32x24)
+  makeSprite('ui_btn_normal', 'UI & HUD', 32, 24, (cx) => {
+    px(cx, 0, 0, 32, 24, PAL.inkDeep);
+    px(cx, 2, 2, 28, 20, PAL.uiBgLight);
+    px(cx, 2, 2, 28, 2, PAL.bronzeLight);
+    px(cx, 2, 2, 2, 20, PAL.bronzeLight);
+    px(cx, 2, 20, 28, 2, PAL.uiBgDeep);
+    px(cx, 28, 2, 2, 20, PAL.uiBgDeep);
+    px(cx, 4, 4, 24, 7, '#493957');
+  });
+
+  // 9-slice Gold Primary RPG Button (32x24)
+  makeSprite('ui_btn_gold', 'UI & HUD', 32, 24, (cx) => {
+    px(cx, 0, 0, 32, 24, PAL.inkDeep);
+    px(cx, 2, 2, 28, 20, PAL.goldMid);
+    px(cx, 2, 2, 28, 2, PAL.goldShine);
+    px(cx, 2, 2, 2, 20, PAL.goldShine);
+    px(cx, 2, 20, 28, 2, PAL.goldDeep);
+    px(cx, 28, 2, 2, 20, PAL.goldDeep);
+    px(cx, 4, 4, 24, 8, PAL.goldBright);
+  });
+
+  // Skill Slot Frame Overlay (48x48, transparent interior)
+  makeSprite('ui_skill_frame', 'UI & HUD', 48, 48, (cx) => {
+    px(cx, 0, 0, 48, 4, PAL.inkDeep);
+    px(cx, 0, 44, 48, 4, PAL.inkDeep);
+    px(cx, 0, 0, 4, 48, PAL.inkDeep);
+    px(cx, 44, 0, 4, 48, PAL.inkDeep);
+    px(cx, 2, 2, 44, 2, PAL.goldBright);
+    px(cx, 2, 44, 44, 2, PAL.bronzeMid);
+    px(cx, 2, 2, 2, 44, PAL.goldBright);
+    px(cx, 44, 2, 2, 44, PAL.bronzeMid);
+    px(cx, 1, 1, 5, 5, PAL.goldShine);
+    px(cx, 42, 1, 5, 5, PAL.goldShine);
+    px(cx, 1, 42, 5, 5, PAL.goldShine);
+    px(cx, 42, 42, 5, 5, PAL.goldShine);
+  });
+
+  // Ornate Segmented Medieval HP/MP Bars (inspired by hpbar_ref_0b673034.webp)
+  makeSprite('ui_bar_hp', 'UI & HUD', 64, 14, (cx) => {
+    px(cx, 0, 0, 64, 14, PAL.goldDeep);
+    px(cx, 0, 1, 64, 1, PAL.goldShine);
+    px(cx, 0, 12, 64, 1, PAL.goldMid);
+    px(cx, 0, 2, 64, 10, PAL.redMid);
+    px(cx, 0, 3, 64, 3, PAL.redBright);
+    px(cx, 0, 3, 64, 1, PAL.redHi);
+    px(cx, 0, 9, 64, 3, PAL.redDeep);
+    // Crisp dark ruby segments every 8px matching artist ref
+    for (let sx = 7; sx < 64; sx += 8) {
+      px(cx, sx, 2, 1, 10, PAL.inkDeep);
+      px(cx, sx - 1, 3, 1, 3, PAL.redHi);
+    }
+  });
+
+  makeSprite('ui_bar_mp', 'UI & HUD', 64, 12, (cx) => {
+    px(cx, 0, 0, 64, 12, PAL.goldDeep);
+    px(cx, 0, 1, 64, 1, PAL.goldBright);
+    px(cx, 0, 10, 64, 1, PAL.goldDeep);
+    px(cx, 0, 2, 64, 8, PAL.blueMid);
+    px(cx, 0, 3, 64, 3, PAL.blueBright);
+    px(cx, 0, 3, 64, 1, PAL.blueHi);
+    px(cx, 0, 8, 64, 2, PAL.blueDeep);
+    for (let sx = 7; sx < 64; sx += 8) {
+      px(cx, sx, 2, 1, 8, PAL.inkDeep);
+    }
+  });
+
+  makeSprite('ui_bar_tower_blue', 'UI & HUD', 48, 10, (cx) => {
+    px(cx, 0, 0, 48, 10, PAL.blueMid);
+    px(cx, 0, 1, 48, 3, PAL.blueBright);
+    px(cx, 0, 2, 48, 1, PAL.blueHi);
+    px(cx, 0, 8, 48, 2, PAL.blueDeep);
+    for (let sx = 7; sx < 48; sx += 8) {
+      px(cx, sx, 1, 1, 8, PAL.inkDeep);
+    }
+  });
+
+  makeSprite('ui_bar_tower_red', 'UI & HUD', 48, 10, (cx) => {
+    px(cx, 0, 0, 48, 10, PAL.redMid);
+    px(cx, 0, 1, 48, 3, PAL.redBright);
+    px(cx, 0, 2, 48, 1, PAL.redHi);
+    px(cx, 0, 8, 48, 2, PAL.redDeep);
+    for (let sx = 7; sx < 48; sx += 8) {
+      px(cx, sx, 1, 1, 8, PAL.inkDeep);
+    }
+  });
+
+  // Ornate Filigree Gold-Rimmed Heart & Mana Medallions (18x18, per hpbar_ref_0b673034.webp)
+  makeSprite('ui_badge_hp', 'UI & HUD', 18, 18, (cx) => {
+    // Decorative top scroll curl
+    px(cx, 12, 1, 5, 3, PAL.inkDeep);
+    px(cx, 13, 2, 3, 1, PAL.goldShine);
+    // Gold-framed heart crest
+    px(cx, 3, 3, 5, 5, PAL.inkDeep);
+    px(cx, 10, 3, 5, 5, PAL.inkDeep);
+    px(cx, 2, 5, 14, 6, PAL.inkDeep);
+    px(cx, 4, 10, 10, 4, PAL.inkDeep);
+    px(cx, 6, 13, 6, 3, PAL.inkDeep);
+    px(cx, 8, 15, 2, 2, PAL.inkDeep);
+    // Gold filigree border
+    px(cx, 4, 4, 4, 4, PAL.goldBright);
+    px(cx, 10, 4, 4, 4, PAL.goldBright);
+    px(cx, 3, 6, 12, 4, PAL.goldMid);
+    px(cx, 5, 10, 8, 3, PAL.goldMid);
+    px(cx, 7, 13, 4, 2, PAL.goldDeep);
+    px(cx, 4, 4, 2, 2, PAL.goldShine);
+    // Ruby heart interior + specular highlight
+    px(cx, 5, 5, 3, 3, PAL.redBright);
+    px(cx, 10, 5, 3, 3, PAL.redMid);
+    px(cx, 4, 7, 10, 3, PAL.redMid);
+    px(cx, 6, 10, 6, 2, PAL.redDeep);
+    px(cx, 8, 12, 2, 2, PAL.redDeep);
+    px(cx, 5, 5, 2, 2, PAL.redHi);
+    px(cx, 5, 5, 1, 1, '#ffffff');
+  });
+
+  makeSprite('ui_badge_mp', 'UI & HUD', 18, 18, (cx) => {
+    cx.beginPath();
+    cx.arc(9, 9, 8, 0, Math.PI * 2);
+    cx.fillStyle = PAL.inkDeep;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(9, 9, 6.8, 0, Math.PI * 2);
+    cx.fillStyle = PAL.goldBright;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(9, 9, 5, 0, Math.PI * 2);
+    cx.fillStyle = PAL.blueDeep;
+    cx.fill();
+    // Glowing sapphire droplet
+    px(cx, 8, 4, 2, 2, PAL.cyanHi);
+    px(cx, 7, 6, 4, 5, PAL.blueBright);
+    px(cx, 7, 9, 4, 3, PAL.blueMid);
+    px(cx, 7, 6, 1, 2, '#ffffff');
+  });
+
+  makeSprite('ui_badge_tower_blue', 'UI & HUD', 16, 16, (cx) => {
+    cx.beginPath();
+    cx.arc(8, 8, 7.5, 0, Math.PI * 2);
+    cx.fillStyle = PAL.inkDeep;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(8, 8, 6.2, 0, Math.PI * 2);
+    cx.fillStyle = PAL.stoneHi;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(8, 8, 4.5, 0, Math.PI * 2);
+    cx.fillStyle = PAL.blueDeep;
+    cx.fill();
+    px(cx, 6, 4, 4, 7, PAL.blueHi);
+    px(cx, 5, 4, 6, 2, PAL.parchment);
+  });
+
+  makeSprite('ui_badge_tower_red', 'UI & HUD', 16, 16, (cx) => {
+    cx.beginPath();
+    cx.arc(8, 8, 7.5, 0, Math.PI * 2);
+    cx.fillStyle = PAL.inkDeep;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(8, 8, 6.2, 0, Math.PI * 2);
+    cx.fillStyle = PAL.stoneHi;
+    cx.fill();
+    cx.beginPath();
+    cx.arc(8, 8, 4.5, 0, Math.PI * 2);
+    cx.fillStyle = PAL.redDeep;
+    cx.fill();
+    px(cx, 6, 4, 4, 7, PAL.redHi);
+    px(cx, 5, 4, 6, 2, PAL.parchment);
+  });
+
+  // Compact HUD Button Icons (16x16)
+  makeSprite('ui_icon_shop', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 2, 5, 12, 4, PAL.inkDeep);
+    px(cx, 3, 6, 10, 2, PAL.goldBright);
+    px(cx, 5, 9, 6, 4, PAL.inkDeep);
+    px(cx, 6, 9, 4, 3, PAL.goldMid);
+    px(cx, 3, 12, 10, 3, PAL.stoneLight);
+    px(cx, 7, 1, 3, 4, PAL.stoneHi);
+  });
+
+  makeSprite('ui_icon_lock', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 5, 2, 6, 6, PAL.inkDeep);
+    px(cx, 6, 3, 4, 4, PAL.stoneHi);
+    px(cx, 7, 4, 2, 3, PAL.inkDeep);
+    px(cx, 3, 7, 10, 8, PAL.inkDeep);
+    px(cx, 4, 8, 8, 6, PAL.goldBright);
+    px(cx, 7, 10, 2, 3, PAL.inkDeep);
+  });
+
+  makeSprite('ui_icon_unlock', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 7, 1, 6, 6, PAL.inkDeep);
+    px(cx, 8, 2, 4, 4, PAL.stoneHi);
+    px(cx, 9, 3, 2, 3, PAL.inkDeep);
+    px(cx, 3, 7, 10, 8, PAL.inkDeep);
+    px(cx, 4, 8, 8, 6, PAL.stoneLight);
+    px(cx, 7, 10, 2, 3, PAL.inkDeep);
+  });
+
+  makeSprite('ui_icon_sound_on', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 2, 6, 4, 4, PAL.goldShine);
+    px(cx, 5, 4, 4, 8, PAL.goldMid);
+    px(cx, 11, 5, 2, 6, PAL.cyanBright);
+    px(cx, 13, 3, 2, 10, PAL.cyanHi);
+  });
+
+  makeSprite('ui_icon_sound_off', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 2, 6, 4, 4, PAL.stoneLight);
+    px(cx, 5, 4, 4, 8, PAL.stoneDark);
+    px(cx, 10, 5, 2, 2, PAL.redBright);
+    px(cx, 13, 5, 2, 2, PAL.redBright);
+    px(cx, 11, 7, 3, 2, PAL.redBright);
+    px(cx, 10, 9, 2, 2, PAL.redBright);
+    px(cx, 13, 9, 2, 2, PAL.redBright);
+  });
+
+  makeSprite('ui_icon_pause', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 3, 2, 4, 12, PAL.inkDeep);
+    px(cx, 9, 2, 4, 12, PAL.inkDeep);
+    px(cx, 4, 3, 2, 10, PAL.goldShine);
+    px(cx, 10, 3, 2, 10, PAL.goldShine);
+  });
+
+  makeSprite('ui_icon_recall', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 6, 1, 4, 14, PAL.inkDeep);
+    px(cx, 4, 4, 8, 8, PAL.inkDeep);
+    px(cx, 7, 2, 2, 12, PAL.blueBright);
+    px(cx, 5, 5, 6, 6, PAL.cyanBright);
+    px(cx, 7, 5, 2, 4, PAL.cyanHi);
+  });
+
+  makeSprite('ui_icon_controls', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 1, 4, 14, 9, PAL.inkDeep);
+    px(cx, 2, 5, 12, 7, PAL.stoneDark);
+    px(cx, 4, 7, 2, 3, PAL.goldShine);
+    px(cx, 3, 8, 4, 1, PAL.goldShine);
+    px(cx, 10, 7, 2, 2, PAL.redBright);
+    px(cx, 12, 8, 2, 2, PAL.jadeBright);
+  });
+
+  makeSprite('ui_icon_attack', 'UI & HUD', 16, 16, (cx) => {
+    // Diagonal bronze-steel sword from bottom-left hilt to top-right blade tip
+    for (let i = 0; i < 8; i++) {
+      const bx = 5 + i;
+      const by = 10 - i;
+      px(cx, bx - 1, by - 1, 4, 4, PAL.inkDeep);
+    }
+    for (let i = 0; i < 8; i++) {
+      const bx = 5 + i;
+      const by = 10 - i;
+      px(cx, bx, by, 2, 2, i > 4 ? PAL.goldShine : PAL.stoneHi);
+    }
+    // Crossguard & pommel
+    px(cx, 3, 8, 5, 5, PAL.inkDeep);
+    px(cx, 4, 9, 3, 3, PAL.goldBright);
+    px(cx, 1, 12, 3, 3, PAL.redBright);
+    // Crimson slash glint
+    px(cx, 11, 2, 3, 2, PAL.redHi);
+  });
+
+  makeSprite('ui_icon_stop', 'UI & HUD', 16, 16, (cx) => {
+    // Octagonal bronze-rimmed crimson halt emblem
+    px(cx, 4, 1, 8, 14, PAL.inkDeep);
+    px(cx, 1, 4, 14, 8, PAL.inkDeep);
+    px(cx, 3, 3, 10, 10, PAL.inkDeep);
+    px(cx, 5, 2, 6, 12, PAL.redMid);
+    px(cx, 2, 5, 12, 6, PAL.redMid);
+    px(cx, 4, 4, 8, 8, PAL.redBright);
+    px(cx, 5, 4, 6, 2, PAL.redHi);
+    // Crisp cream halt bar / palm sigil
+    px(cx, 5, 6, 6, 4, PAL.parchment);
+    px(cx, 6, 7, 4, 2, '#ffffff');
+  });
+
+  // Hero Buff & Status Icons (16x16)
+  makeSprite('ui_buff_might', 'UI & HUD', 16, 16, (cx) => {
+    // Golden Nemean star/crest
+    px(cx, 6, 1, 4, 14, PAL.inkDeep);
+    px(cx, 1, 6, 14, 4, PAL.inkDeep);
+    px(cx, 3, 3, 10, 10, PAL.inkDeep);
+    px(cx, 7, 2, 2, 12, PAL.goldBright);
+    px(cx, 2, 7, 12, 2, PAL.goldBright);
+    px(cx, 4, 4, 8, 8, PAL.orangeMid);
+    px(cx, 5, 5, 6, 6, PAL.goldBright);
+    px(cx, 6, 6, 4, 4, PAL.goldShine);
+    px(cx, 7, 7, 2, 2, '#ffffff');
+  });
+
+  makeSprite('ui_buff_shield', 'UI & HUD', 16, 16, (cx) => {
+    // Golden Lion's Hide heater shield
+    px(cx, 2, 1, 12, 9, PAL.inkDeep);
+    px(cx, 4, 10, 8, 3, PAL.inkDeep);
+    px(cx, 6, 13, 4, 2, PAL.inkDeep);
+    px(cx, 3, 2, 10, 7, PAL.goldBright);
+    px(cx, 5, 9, 6, 3, PAL.goldMid);
+    px(cx, 7, 12, 2, 2, PAL.goldDeep);
+    px(cx, 5, 4, 6, 5, PAL.goldShine);
+    px(cx, 6, 5, 3, 3, '#ffffff');
+  });
+
+  makeSprite('ui_buff_speed', 'UI & HUD', 16, 16, (cx) => {
+    // Cyan/gold wind wing swiftness icon
+    px(cx, 2, 4, 12, 8, PAL.inkDeep);
+    px(cx, 3, 5, 9, 2, PAL.cyanHi);
+    px(cx, 5, 7, 8, 2, PAL.cyanBright);
+    px(cx, 2, 9, 9, 2, PAL.goldShine);
+    px(cx, 10, 3, 4, 4, PAL.goldBright);
+    px(cx, 11, 4, 2, 2, '#ffffff');
+  });
+
+  makeSprite('ui_buff_stack', 'UI & HUD', 16, 16, (cx) => {
+    // Glowing amber-emerald diamond sigil for hero passives/charges
+    px(cx, 6, 1, 4, 14, PAL.inkDeep);
+    px(cx, 1, 6, 14, 4, PAL.inkDeep);
+    px(cx, 3, 3, 10, 10, PAL.inkDeep);
+    px(cx, 7, 2, 2, 12, PAL.goldBright);
+    px(cx, 2, 7, 12, 2, PAL.goldBright);
+    px(cx, 4, 4, 8, 8, PAL.jadeBright);
+    px(cx, 6, 6, 4, 4, PAL.goldShine);
+  });
+
+  makeSprite('ui_status_stun', 'UI & HUD', 16, 16, (cx) => {
+    // Crackling yellow-white stun bolt
+    px(cx, 7, 1, 6, 6, PAL.inkDeep);
+    px(cx, 4, 6, 8, 5, PAL.inkDeep);
+    px(cx, 5, 10, 6, 5, PAL.inkDeep);
+    px(cx, 8, 2, 4, 4, PAL.goldBright);
+    px(cx, 5, 7, 6, 3, PAL.goldShine);
+    px(cx, 6, 11, 3, 3, PAL.goldBright);
+    px(cx, 7, 7, 2, 2, '#ffffff');
+  });
+
+  makeSprite('ui_status_root', 'UI & HUD', 16, 16, (cx) => {
+    // Thorny vine snare
+    px(cx, 2, 3, 12, 10, PAL.inkDeep);
+    px(cx, 3, 4, 10, 2, PAL.jadeBright);
+    px(cx, 3, 10, 10, 2, PAL.jadeMid);
+    px(cx, 3, 4, 2, 8, PAL.jadeBright);
+    px(cx, 11, 4, 2, 8, PAL.jadeDeep);
+    px(cx, 6, 6, 4, 4, PAL.redBright);
+    px(cx, 7, 7, 2, 2, PAL.goldShine);
+  });
+
+  makeSprite('ui_status_slow', 'UI & HUD', 16, 16, (cx) => {
+    // Icy sapphire frost drop
+    px(cx, 6, 1, 4, 4, PAL.inkDeep);
+    px(cx, 4, 5, 8, 6, PAL.inkDeep);
+    px(cx, 3, 8, 10, 6, PAL.inkDeep);
+    px(cx, 7, 2, 2, 4, PAL.cyanHi);
+    px(cx, 5, 6, 6, 5, PAL.blueBright);
+    px(cx, 4, 9, 8, 4, PAL.cyanBright);
+    px(cx, 6, 8, 2, 3, '#ffffff');
+  });
+
+  makeSprite('ui_status_poison', 'UI & HUD', 16, 16, (cx) => {
+    // Toxic violet-emerald venom drop
+    px(cx, 6, 1, 4, 4, PAL.inkDeep);
+    px(cx, 4, 5, 8, 6, PAL.inkDeep);
+    px(cx, 3, 8, 10, 6, PAL.inkDeep);
+    px(cx, 7, 2, 2, 4, PAL.jadeHi);
+    px(cx, 5, 6, 6, 5, PAL.purpBright);
+    px(cx, 4, 9, 8, 4, PAL.jadeBright);
+    px(cx, 6, 9, 2, 2, PAL.purpHi);
+  });
+
+  // Start Screen Pixel Diorama Background (180x60) in unified classic palette
+  makeSprite('ui_diorama_bg', 'UI & HUD', 180, 60, (cx) => {
+    // Warm classic sky bands
+    px(cx, 0, 0, 180, 10, PAL.blueDark);
+    px(cx, 0, 10, 180, 10, PAL.blueMid);
+    px(cx, 0, 20, 180, 9, PAL.bronzeLight);
+    px(cx, 0, 29, 180, 8, PAL.goldBright);
+    // Golden Sun
+    cx.fillStyle = PAL.goldShine;
+    cx.beginPath();
+    cx.arc(90, 19, 13, 0, Math.PI * 2);
+    cx.fill();
+    cx.fillStyle = PAL.parchment;
+    cx.beginPath();
+    cx.arc(88, 17, 7, 0, Math.PI * 2);
+    cx.fill();
+    // Distant Mount Olympus peaks
+    for (let y = 0; y < 24; y++) {
+      const half = Math.round(y * 1.9);
+      px(cx, 44 - half, 13 + y, half * 2, 1, PAL.stoneDeep);
+    }
+    for (let y = 0; y < 20; y++) {
+      const half = Math.round(y * 2.1);
+      px(cx, 138 - half, 17 + y, half * 2, 1, PAL.leafDeep);
+    }
+    // Classic olive meadow turf bands
+    px(cx, 0, 36, 180, 10, PAL.grassMid);
+    px(cx, 0, 46, 180, 14, PAL.grassDark);
+    // Perspective weathered stone causeway
+    for (let row = 0; row < 24; row++) {
+      const halfW = 11 + Math.round(row * 0.95);
+      const y = 36 + row;
+      px(cx, 90 - halfW - 2, y, 2, 1, PAL.stoneHi);
+      px(cx, 90 + halfW, y, 2, 1, PAL.stoneHi);
+      px(cx, 90 - halfW, y, halfW * 2, 1, row % 4 === 0 ? PAL.stoneDark : PAL.stoneMid);
+    }
+  });
+
+  return metas;
+}
+
+function loadGeneratedImageIntoCache(key: string, dataUrl: string): void {
+  if (typeof Image === 'undefined' || typeof document === 'undefined') return;
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas');
+    cv.width = img.width;
+    cv.height = img.height;
+    const cx = cv.getContext('2d')!;
+    cx.imageSmoothingEnabled = false;
+    cx.drawImage(img, 0, 0);
+    ASSET_CACHE[key] = cv;
+    DATA_URL_CACHE[key] = dataUrl;
+    syncCssUiSprites();
+    notifySpritesUpdated();
+  };
+  img.src = dataUrl;
+}
+
+export function syncCssUiSprites(): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const cssVars: Array<[string, string]> = [
+    ['--ui-window-frame', 'ui_window_frame'],
+    ['--ui-panel-frame', 'ui_panel_frame'],
+    ['--ui-panel-selected', 'ui_panel_selected'],
+    ['--ui-well-frame', 'ui_well_frame'],
+    ['--ui-btn-normal', 'ui_btn_normal'],
+    ['--ui-btn-gold', 'ui_btn_gold'],
+    ['--ui-bar-hp', 'ui_bar_hp'],
+    ['--ui-bar-mp', 'ui_bar_mp'],
+    ['--ui-bar-tower-blue', 'ui_bar_tower_blue'],
+    ['--ui-bar-tower-red', 'ui_bar_tower_red'],
+  ];
+  for (const [cssVar, spriteKey] of cssVars) {
+    const url = getSpriteDataUrlRaw(spriteKey);
+    if (url) {
+      root.style.setProperty(cssVar, `url("${url}")`);
+    }
+  }
+}
+
+function getSpriteDataUrlRaw(key: string): string {
+  if (DATA_URL_CACHE[key]) return DATA_URL_CACHE[key];
+  const sp = ASSET_CACHE[key];
+  if (!sp) return '';
+  DATA_URL_CACHE[key] = sp.toDataURL();
+  return DATA_URL_CACHE[key];
+}
+
+let initialized = false;
+
+export function ensureSpritesInitialized(): void {
+  if (initialized) return;
+  initialized = true;
+
+  populateAllSprites(
+    (w, h) => {
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      return cv as unknown as SpriteCanvasLike;
+    },
+    (key, _category, cv) => {
+      ASSET_CACHE[key] = cv as unknown as HTMLCanvasElement;
+    }
+  );
+
+  // Overlay any assets updated via `npm run sprites:update`
+  for (const [key, entry] of Object.entries(GENERATED_SPRITES)) {
+    if (entry && entry.dataUrl) {
+      DATA_URL_CACHE[key] = entry.dataUrl;
+      loadGeneratedImageIntoCache(key, entry.dataUrl);
+    }
+  }
+
+  syncCssUiSprites();
+}
+
+export function getSpriteDataUrl(key: string): string {
+  ensureSpritesInitialized();
+  return getSpriteDataUrlRaw(key);
+}

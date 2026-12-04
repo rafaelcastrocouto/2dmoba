@@ -1,0 +1,1271 @@
+{
+  "version": 1,
+  "sheetWidth": 1360,
+  "sheetHeight": 1326,
+  "sprites": [
+    {
+      "key": "grass0",
+      "category": "Terrain & Forest",
+      "x": 14,
+      "y": 54,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "grass1",
+      "category": "Terrain & Forest",
+      "x": 66,
+      "y": 54,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "grass2",
+      "category": "Terrain & Forest",
+      "x": 118,
+      "y": 54,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "stone0",
+      "category": "Terrain & Forest",
+      "x": 170,
+      "y": 54,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "stone1",
+      "category": "Terrain & Forest",
+      "x": 222,
+      "y": 54,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "roBoulder",
+      "category": "Terrain & Forest",
+      "x": 274,
+      "y": 54,
+      "w": 30,
+      "h": 26
+    },
+    {
+      "key": "roMossRock",
+      "category": "Terrain & Forest",
+      "x": 344,
+      "y": 54,
+      "w": 32,
+      "h": 28
+    },
+    {
+      "key": "roTree",
+      "category": "Terrain & Forest",
+      "x": 420,
+      "y": 54,
+      "w": 36,
+      "h": 44
+    },
+    {
+      "key": "roCypress",
+      "category": "Terrain & Forest",
+      "x": 474,
+      "y": 54,
+      "w": 30,
+      "h": 52
+    },
+    {
+      "key": "roPine",
+      "category": "Terrain & Forest",
+      "x": 544,
+      "y": 54,
+      "w": 36,
+      "h": 46
+    },
+    {
+      "key": "roRuin",
+      "category": "Terrain & Forest",
+      "x": 598,
+      "y": 54,
+      "w": 30,
+      "h": 34
+    },
+    {
+      "key": "roBrokenPillar",
+      "category": "Terrain & Forest",
+      "x": 650,
+      "y": 54,
+      "w": 36,
+      "h": 24
+    },
+    {
+      "key": "roStump",
+      "category": "Terrain & Forest",
+      "x": 750,
+      "y": 54,
+      "w": 26,
+      "h": 24
+    },
+    {
+      "key": "roBush",
+      "category": "Terrain & Forest",
+      "x": 808,
+      "y": 54,
+      "w": 28,
+      "h": 24
+    },
+    {
+      "key": "debrisLeaves",
+      "category": "Terrain & Forest",
+      "x": 860,
+      "y": 54,
+      "w": 20,
+      "h": 16
+    },
+    {
+      "key": "debrisStones",
+      "category": "Terrain & Forest",
+      "x": 948,
+      "y": 54,
+      "w": 20,
+      "h": 16
+    },
+    {
+      "key": "debrisFlowers",
+      "category": "Terrain & Forest",
+      "x": 1036,
+      "y": 54,
+      "w": 20,
+      "h": 16
+    },
+    {
+      "key": "debrisShards",
+      "category": "Terrain & Forest",
+      "x": 1130,
+      "y": 54,
+      "w": 22,
+      "h": 18
+    },
+    {
+      "key": "debrisCracks",
+      "category": "Terrain & Forest",
+      "x": 1218,
+      "y": 54,
+      "w": 24,
+      "h": 18
+    },
+    {
+      "key": "fountainblue",
+      "category": "Structures & Creeps",
+      "x": 14,
+      "y": 170,
+      "w": 96,
+      "h": 96
+    },
+    {
+      "key": "fountainred",
+      "category": "Structures & Creeps",
+      "x": 128,
+      "y": 170,
+      "w": 96,
+      "h": 96
+    },
+    {
+      "key": "towerblue",
+      "category": "Structures & Creeps",
+      "x": 242,
+      "y": 170,
+      "w": 80,
+      "h": 120
+    },
+    {
+      "key": "towerred",
+      "category": "Structures & Creeps",
+      "x": 340,
+      "y": 170,
+      "w": 80,
+      "h": 120
+    },
+    {
+      "key": "forgeblue",
+      "category": "Structures & Creeps",
+      "x": 438,
+      "y": 170,
+      "w": 56,
+      "h": 68
+    },
+    {
+      "key": "forgered",
+      "category": "Structures & Creeps",
+      "x": 512,
+      "y": 170,
+      "w": 56,
+      "h": 68
+    },
+    {
+      "key": "goldMine",
+      "category": "Structures & Creeps",
+      "x": 586,
+      "y": 170,
+      "w": 84,
+      "h": 76
+    },
+    {
+      "key": "buildingWatchtower",
+      "category": "Structures & Creeps",
+      "x": 688,
+      "y": 170,
+      "w": 64,
+      "h": 88
+    },
+    {
+      "key": "buildingBastion",
+      "category": "Structures & Creeps",
+      "x": 812,
+      "y": 170,
+      "w": 76,
+      "h": 76
+    },
+    {
+      "key": "buildingMageTower",
+      "category": "Structures & Creeps",
+      "x": 918,
+      "y": 170,
+      "w": 64,
+      "h": 96
+    },
+    {
+      "key": "creep_wolf",
+      "category": "Structures & Creeps",
+      "x": 1036,
+      "y": 170,
+      "w": 40,
+      "h": 32
+    },
+    {
+      "key": "creep_snake",
+      "category": "Structures & Creeps",
+      "x": 1112,
+      "y": 170,
+      "w": 36,
+      "h": 32
+    },
+    {
+      "key": "creep_lion",
+      "category": "Structures & Creeps",
+      "x": 1194,
+      "y": 170,
+      "w": 54,
+      "h": 44
+    },
+    {
+      "key": "creep_wolf_idle2",
+      "category": "Structures & Creeps",
+      "x": 14,
+      "y": 316,
+      "w": 40,
+      "h": 32
+    },
+    {
+      "key": "creep_snake_idle2",
+      "category": "Structures & Creeps",
+      "x": 126,
+      "y": 316,
+      "w": 36,
+      "h": 32
+    },
+    {
+      "key": "creep_lion_idle2",
+      "category": "Structures & Creeps",
+      "x": 244,
+      "y": 316,
+      "w": 54,
+      "h": 44
+    },
+    {
+      "key": "creep_wolf_atk1",
+      "category": "Structures & Creeps",
+      "x": 356,
+      "y": 316,
+      "w": 40,
+      "h": 32
+    },
+    {
+      "key": "creep_snake_atk1",
+      "category": "Structures & Creeps",
+      "x": 462,
+      "y": 316,
+      "w": 36,
+      "h": 32
+    },
+    {
+      "key": "creep_lion_atk1",
+      "category": "Structures & Creeps",
+      "x": 574,
+      "y": 316,
+      "w": 54,
+      "h": 44
+    },
+    {
+      "key": "creep_wolf_atk2",
+      "category": "Structures & Creeps",
+      "x": 680,
+      "y": 316,
+      "w": 40,
+      "h": 32
+    },
+    {
+      "key": "creep_snake_atk2",
+      "category": "Structures & Creeps",
+      "x": 786,
+      "y": 316,
+      "w": 36,
+      "h": 32
+    },
+    {
+      "key": "creep_lion_atk2",
+      "category": "Structures & Creeps",
+      "x": 898,
+      "y": 316,
+      "w": 54,
+      "h": 44
+    },
+    {
+      "key": "hero_heracles_blue_1",
+      "category": "Champions & Portraits",
+      "x": 14,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_blue_1",
+      "category": "Champions & Portraits",
+      "x": 150,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_blue_1",
+      "category": "Champions & Portraits",
+      "x": 280,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_blue_1",
+      "category": "Champions & Portraits",
+      "x": 398,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_heracles_blue_idle2",
+      "category": "Champions & Portraits",
+      "x": 534,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_blue_idle2",
+      "category": "Champions & Portraits",
+      "x": 694,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_blue_idle2",
+      "category": "Champions & Portraits",
+      "x": 848,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_blue_idle2",
+      "category": "Champions & Portraits",
+      "x": 990,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_heracles_blue_atk1",
+      "category": "Champions & Portraits",
+      "x": 1150,
+      "y": 424,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_blue_atk1",
+      "category": "Champions & Portraits",
+      "x": 14,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_blue_atk1",
+      "category": "Champions & Portraits",
+      "x": 162,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_blue_atk1",
+      "category": "Champions & Portraits",
+      "x": 298,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_heracles_blue_atk2",
+      "category": "Champions & Portraits",
+      "x": 452,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_blue_atk2",
+      "category": "Champions & Portraits",
+      "x": 606,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_blue_atk2",
+      "category": "Champions & Portraits",
+      "x": 754,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_blue_atk2",
+      "category": "Champions & Portraits",
+      "x": 890,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_heracles_red_1",
+      "category": "Champions & Portraits",
+      "x": 1044,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_red_1",
+      "category": "Champions & Portraits",
+      "x": 1174,
+      "y": 522,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_red_1",
+      "category": "Champions & Portraits",
+      "x": 14,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_red_1",
+      "category": "Champions & Portraits",
+      "x": 126,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_heracles_red_idle2",
+      "category": "Champions & Portraits",
+      "x": 256,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_red_idle2",
+      "category": "Champions & Portraits",
+      "x": 410,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_red_idle2",
+      "category": "Champions & Portraits",
+      "x": 558,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_red_idle2",
+      "category": "Champions & Portraits",
+      "x": 694,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_heracles_red_atk1",
+      "category": "Champions & Portraits",
+      "x": 848,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_red_atk1",
+      "category": "Champions & Portraits",
+      "x": 996,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_red_atk1",
+      "category": "Champions & Portraits",
+      "x": 1138,
+      "y": 620,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_red_atk1",
+      "category": "Champions & Portraits",
+      "x": 14,
+      "y": 718,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_heracles_red_atk2",
+      "category": "Champions & Portraits",
+      "x": 162,
+      "y": 718,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_artemis_red_atk2",
+      "category": "Champions & Portraits",
+      "x": 310,
+      "y": 718,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_hades_red_atk2",
+      "category": "Champions & Portraits",
+      "x": 452,
+      "y": 718,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "hero_dionysus_red_atk2",
+      "category": "Champions & Portraits",
+      "x": 582,
+      "y": 718,
+      "w": 64,
+      "h": 72
+    },
+    {
+      "key": "portrait_heracles",
+      "category": "Champions & Portraits",
+      "x": 730,
+      "y": 718,
+      "w": 64,
+      "h": 64
+    },
+    {
+      "key": "portrait_artemis",
+      "category": "Champions & Portraits",
+      "x": 848,
+      "y": 718,
+      "w": 64,
+      "h": 64
+    },
+    {
+      "key": "portrait_hades",
+      "category": "Champions & Portraits",
+      "x": 960,
+      "y": 718,
+      "w": 64,
+      "h": 64
+    },
+    {
+      "key": "portrait_dionysus",
+      "category": "Champions & Portraits",
+      "x": 1060,
+      "y": 718,
+      "w": 64,
+      "h": 64
+    },
+    {
+      "key": "minion_melee_blue",
+      "category": "Minions, Projectiles & Icons",
+      "x": 14,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_melee_blue_idle2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 132,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_melee_blue_atk1",
+      "category": "Minions, Projectiles & Icons",
+      "x": 286,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_melee_blue_atk2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 434,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_melee_red",
+      "category": "Minions, Projectiles & Icons",
+      "x": 582,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_melee_red_idle2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 694,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_melee_red_atk1",
+      "category": "Minions, Projectiles & Icons",
+      "x": 842,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_melee_red_atk2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 984,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_blue",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1126,
+      "y": 854,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_blue_idle2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 14,
+      "y": 910,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_blue_atk1",
+      "category": "Minions, Projectiles & Icons",
+      "x": 174,
+      "y": 910,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_blue_atk2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 328,
+      "y": 910,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_red",
+      "category": "Minions, Projectiles & Icons",
+      "x": 482,
+      "y": 910,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_red_idle2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 600,
+      "y": 910,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_red_atk1",
+      "category": "Minions, Projectiles & Icons",
+      "x": 754,
+      "y": 910,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "minion_ranged_red_atk2",
+      "category": "Minions, Projectiles & Icons",
+      "x": 902,
+      "y": 910,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "key": "arrowSilver",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1050,
+      "y": 910,
+      "w": 20,
+      "h": 8
+    },
+    {
+      "key": "arrowMoonshot",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1132,
+      "y": 910,
+      "w": 26,
+      "h": 10
+    },
+    {
+      "key": "orbBlue",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1226,
+      "y": 910,
+      "w": 18,
+      "h": 18
+    },
+    {
+      "key": "orbRed",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1284,
+      "y": 910,
+      "w": 18,
+      "h": 18
+    },
+    {
+      "key": "orbPurple",
+      "category": "Minions, Projectiles & Icons",
+      "x": 14,
+      "y": 966,
+      "w": 18,
+      "h": 18
+    },
+    {
+      "key": "trapGrove",
+      "category": "Minions, Projectiles & Icons",
+      "x": 84,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "goldCoin",
+      "category": "Minions, Projectiles & Icons",
+      "x": 154,
+      "y": 966,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "icon_heracles_Q",
+      "category": "Minions, Projectiles & Icons",
+      "x": 218,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_heracles_W",
+      "category": "Minions, Projectiles & Icons",
+      "x": 324,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_heracles_E",
+      "category": "Minions, Projectiles & Icons",
+      "x": 430,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_heracles_R",
+      "category": "Minions, Projectiles & Icons",
+      "x": 536,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_artemis_Q",
+      "category": "Minions, Projectiles & Icons",
+      "x": 642,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_artemis_W",
+      "category": "Minions, Projectiles & Icons",
+      "x": 742,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_artemis_E",
+      "category": "Minions, Projectiles & Icons",
+      "x": 842,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_artemis_R",
+      "category": "Minions, Projectiles & Icons",
+      "x": 942,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_hades_Q",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1042,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_hades_W",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1130,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_hades_E",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1218,
+      "y": 966,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_hades_R",
+      "category": "Minions, Projectiles & Icons",
+      "x": 14,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_dionysus_Q",
+      "category": "Minions, Projectiles & Icons",
+      "x": 102,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_dionysus_W",
+      "category": "Minions, Projectiles & Icons",
+      "x": 208,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_dionysus_E",
+      "category": "Minions, Projectiles & Icons",
+      "x": 314,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_dionysus_R",
+      "category": "Minions, Projectiles & Icons",
+      "x": 420,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_boots",
+      "category": "Minions, Projectiles & Icons",
+      "x": 526,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_sword",
+      "category": "Minions, Projectiles & Icons",
+      "x": 602,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_shield",
+      "category": "Minions, Projectiles & Icons",
+      "x": 678,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_lyre",
+      "category": "Minions, Projectiles & Icons",
+      "x": 760,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_trident",
+      "category": "Minions, Projectiles & Icons",
+      "x": 830,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_hourglass",
+      "category": "Minions, Projectiles & Icons",
+      "x": 918,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_fleece",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1018,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "icon_thunderbolt",
+      "category": "Minions, Projectiles & Icons",
+      "x": 1100,
+      "y": 1024,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "key": "ui_window_frame",
+      "category": "UI & HUD",
+      "x": 14,
+      "y": 1120,
+      "w": 48,
+      "h": 48
+    },
+    {
+      "key": "ui_panel_frame",
+      "category": "UI & HUD",
+      "x": 120,
+      "y": 1120,
+      "w": 36,
+      "h": 36
+    },
+    {
+      "key": "ui_panel_selected",
+      "category": "UI & HUD",
+      "x": 220,
+      "y": 1120,
+      "w": 36,
+      "h": 36
+    },
+    {
+      "key": "ui_well_frame",
+      "category": "UI & HUD",
+      "x": 338,
+      "y": 1120,
+      "w": 24,
+      "h": 24
+    },
+    {
+      "key": "ui_btn_normal",
+      "category": "UI & HUD",
+      "x": 432,
+      "y": 1120,
+      "w": 32,
+      "h": 24
+    },
+    {
+      "key": "ui_btn_gold",
+      "category": "UI & HUD",
+      "x": 526,
+      "y": 1120,
+      "w": 32,
+      "h": 24
+    },
+    {
+      "key": "ui_skill_frame",
+      "category": "UI & HUD",
+      "x": 608,
+      "y": 1120,
+      "w": 48,
+      "h": 48
+    },
+    {
+      "key": "ui_bar_hp",
+      "category": "UI & HUD",
+      "x": 708,
+      "y": 1120,
+      "w": 64,
+      "h": 14
+    },
+    {
+      "key": "ui_bar_mp",
+      "category": "UI & HUD",
+      "x": 790,
+      "y": 1120,
+      "w": 64,
+      "h": 12
+    },
+    {
+      "key": "ui_bar_tower_blue",
+      "category": "UI & HUD",
+      "x": 872,
+      "y": 1120,
+      "w": 48,
+      "h": 10
+    },
+    {
+      "key": "ui_bar_tower_red",
+      "category": "UI & HUD",
+      "x": 990,
+      "y": 1120,
+      "w": 48,
+      "h": 10
+    },
+    {
+      "key": "ui_badge_hp",
+      "category": "UI & HUD",
+      "x": 1102,
+      "y": 1120,
+      "w": 18,
+      "h": 18
+    },
+    {
+      "key": "ui_badge_mp",
+      "category": "UI & HUD",
+      "x": 1184,
+      "y": 1120,
+      "w": 18,
+      "h": 18
+    },
+    {
+      "key": "ui_badge_tower_blue",
+      "category": "UI & HUD",
+      "x": 14,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_badge_tower_red",
+      "category": "UI & HUD",
+      "x": 144,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_shop",
+      "category": "UI & HUD",
+      "x": 268,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_lock",
+      "category": "UI & HUD",
+      "x": 356,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_unlock",
+      "category": "UI & HUD",
+      "x": 444,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_sound_on",
+      "category": "UI & HUD",
+      "x": 544,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_sound_off",
+      "category": "UI & HUD",
+      "x": 656,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_pause",
+      "category": "UI & HUD",
+      "x": 774,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_recall",
+      "category": "UI & HUD",
+      "x": 868,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_controls",
+      "category": "UI & HUD",
+      "x": 968,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_attack",
+      "category": "UI & HUD",
+      "x": 1080,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_icon_stop",
+      "category": "UI & HUD",
+      "x": 1180,
+      "y": 1194,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_buff_might",
+      "category": "UI & HUD",
+      "x": 14,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_buff_shield",
+      "category": "UI & HUD",
+      "x": 108,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_buff_speed",
+      "category": "UI & HUD",
+      "x": 208,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_buff_stack",
+      "category": "UI & HUD",
+      "x": 302,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_status_stun",
+      "category": "UI & HUD",
+      "x": 396,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_status_root",
+      "category": "UI & HUD",
+      "x": 496,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_status_slow",
+      "category": "UI & HUD",
+      "x": 596,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_status_poison",
+      "category": "UI & HUD",
+      "x": 696,
+      "y": 1236,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "key": "ui_diorama_bg",
+      "category": "UI & HUD",
+      "x": 808,
+      "y": 1236,
+      "w": 180,
+      "h": 60
+    }
+  ]
+}
