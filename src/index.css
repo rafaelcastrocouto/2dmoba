@@ -18,6 +18,18 @@ body,
   font-family: 'Silkscreen', 'Courier New', monospace;
 }
 
+html {
+  height: 100%;
+}
+
+#root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
 .pixel-img {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
@@ -34,44 +46,68 @@ body,
 
 /* Fantasy Wood, Bronze & Parchment-Accented Windows matching Artist Assets */
 .rpg-window {
-  background: linear-gradient(180deg, #322335 0%, #241926 100%);
+  background: #2b1f2e;
   border-style: solid;
   border-width: 8px;
   border-color: #1a1218;
   border-image-source: var(--ui-window-frame);
   border-image-slice: 10 fill;
   border-image-repeat: stretch;
-  box-shadow:
-    inset 0 1px 0 rgba(253, 224, 138, 0.22),
-    inset 0 -2px 0 rgba(14, 9, 16, 0.7),
-    0 10px 26px rgba(10, 6, 12, 0.82);
+}
+
+.hud-corner-top-left {
+  top: -8px;
+  left: -8px;
+}
+
+.hud-corner-top-right {
+  top: -8px;
+  right: -8px;
+}
+
+.hud-corner-bottom-left {
+  bottom: -8px;
+  left: -8px;
+}
+
+.hud-corner-bottom-right {
+  bottom: -8px;
+  right: -8px;
+}
+
+.match-log-entry {
+  background: transparent;
+  border: 0;
+  border-image: none;
 }
 
 .rpg-panel {
-  background: linear-gradient(180deg, #281b2a 0%, #1a121d 100%);
+  background: #211723;
   border-style: solid;
   border-width: 4px;
   border-color: #1a1218;
   border-image-source: var(--ui-panel-frame);
   border-image-slice: 8 fill;
   border-image-repeat: stretch;
-  box-shadow: inset 0 1px 0 rgba(253, 224, 138, 0.16);
 }
 
 .rpg-well {
-  background: linear-gradient(180deg, #130d17 0%, #1c1321 100%);
+  background: #18111d;
   border-style: solid;
   border-width: 2px;
   border-color: #1a1218;
   border-image-source: var(--ui-well-frame);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
-  box-shadow: inset 0 2px 4px rgba(8, 5, 10, 0.75);
+}
+
+.menu-sticky-header {
+  background: #241926;
 }
 
 .rpg-btn {
   font-family: 'Silkscreen', 'Courier New', monospace;
-  background: linear-gradient(180deg, #4b384e 0%, #312337 100%);
+  background: #403044;
   color: #f5ebd1;
   border-style: solid;
   border-width: 3px;
@@ -79,10 +115,6 @@ body,
   border-image-source: var(--ui-btn-normal);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
-  text-shadow: 1px 1px 0 #140e18;
-  box-shadow:
-    inset 0 1px 0 rgba(245, 235, 209, 0.2),
-    0 2px 0 rgba(16, 10, 18, 0.65);
   cursor: pointer;
   transition: transform 0.08s ease, filter 0.12s ease;
 }
@@ -97,31 +129,26 @@ body,
 }
 
 .rpg-btn:disabled {
-  opacity: 0.45;
+  filter: grayscale(1);
   cursor: not-allowed;
 }
 
 .rpg-btn-gold {
-  background: linear-gradient(180deg, #e4b656 0%, #b37822 100%);
+  background: #d29d3f;
   color: #1a1218;
   font-weight: 700;
   border-image-source: var(--ui-btn-gold);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
-  text-shadow: 0 1px 0 rgba(255, 245, 208, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 246, 214, 0.5),
-    0 2px 0 rgba(16, 10, 18, 0.7);
 }
 
 .rpg-btn-active {
-  background: linear-gradient(180deg, #e4b656 0%, #b37822 100%);
+  background: #d29d3f;
   color: #1a1218;
   font-weight: 700;
   border-image-source: var(--ui-btn-gold);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
-  text-shadow: 0 1px 0 rgba(255, 245, 208, 0.42);
 }
 
 .rpg-btn:focus-visible,
@@ -134,7 +161,7 @@ body,
   text-align: left;
   padding: 12px;
   cursor: pointer;
-  background: linear-gradient(180deg, #271b2a 0%, #1a121d 100%);
+  background: #211723;
   border-style: solid;
   border-width: 5px;
   border-color: #1a1218;
@@ -151,7 +178,7 @@ body,
 }
 
 .hero-card.selected {
-  background: linear-gradient(180deg, #3e2d44 0%, #2c1f32 100%);
+  background: #34263a;
   border-image-source: var(--ui-panel-selected);
   border-image-slice: 8 fill;
   border-image-repeat: stretch;
@@ -199,7 +226,6 @@ body,
   align-items: center;
   justify-content: center;
   touch-action: none;
-  box-shadow: inset 0 0 0 1px #4f3a29;
 }
 
 .skill-btn:hover {
@@ -212,7 +238,6 @@ body,
 
 .skill-btn.no-mana img.skill-icon {
   filter: grayscale(1);
-  opacity: 0.58;
 }
 
 /* Artist-matched HP & MP bars with Lumina Pixel moving shine sweep */
@@ -267,12 +292,8 @@ body,
 .rpg-joystick-pad {
   position: relative;
   border-radius: 9999px;
-  background: radial-gradient(circle at 50% 45%, #241928 0%, #140e19 72%, #0e0912 100%);
+  background: #18111d;
   border: 3px solid #1a1218;
-  box-shadow:
-    0 0 0 2px #7c5c39,
-    inset 0 3px 8px rgba(0, 0, 0, 0.85),
-    inset 0 0 0 2px rgba(228, 186, 103, 0.2);
 }
 
 /* Custom Pixel Checkbox matching Lumina Pixel artist reference */
@@ -281,9 +302,8 @@ body,
   appearance: none;
   width: 18px;
   height: 18px;
-  background: linear-gradient(180deg, #4b384e 0%, #2a1d2e 100%);
+  background: #403044;
   border: 2px solid #1a1218;
-  box-shadow: inset 0 0 0 1px #7c5c39;
   cursor: pointer;
   position: relative;
   display: inline-flex;
@@ -292,8 +312,7 @@ body,
 }
 
 .rpg-checkbox:checked {
-  background: linear-gradient(180deg, #fdeaa8 0%, #d5a94c 100%);
-  box-shadow: inset 0 0 0 1px #72502d;
+  background: #e4ba67;
 }
 
 .rpg-checkbox:checked::after {
@@ -311,9 +330,8 @@ body,
   appearance: none;
   width: 100%;
   height: 10px;
-  background: linear-gradient(180deg, #5d472e 0%, #7d6242 50%, #4b3824 100%);
+  background: #6b5238;
   border: 2px solid #1a1218;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
   cursor: pointer;
 }
 
@@ -322,9 +340,8 @@ body,
   appearance: none;
   width: 14px;
   height: 20px;
-  background: linear-gradient(180deg, #fdeaa8 0%, #d5b268 55%, #9f7934 100%);
+  background: #d5b268;
   border: 2px solid #1a1218;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   cursor: pointer;
 }
 
@@ -332,14 +349,13 @@ body,
   width: 14px;
   height: 20px;
   border-radius: 0;
-  background: linear-gradient(180deg, #fdeaa8 0%, #d5b268 55%, #9f7934 100%);
+  background: #d5b268;
   border: 2px solid #1a1218;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   cursor: pointer;
 }
 
 .rpg-slider:disabled {
-  opacity: 0.55;
+  filter: grayscale(1);
   cursor: not-allowed;
 }
 
@@ -351,7 +367,7 @@ body,
   cursor: not-allowed;
 }
 
-/* Compact Top HUD on narrow screens so Status Box + Minimap fit side-by-side */
+/* Compact the status box and use a two-row skill layout on narrow screens. */
 @media (max-width: 560px) {
   .hud-status-btn-label {
     display: none;
@@ -359,6 +375,8 @@ body,
 
   .hud-status-box {
     height: 96px;
+    max-width: calc(100vw - 16px);
+    min-width: 0;
     padding: 5px 7px;
     gap: 6px;
   }
@@ -376,6 +394,36 @@ body,
   .hud-status-right {
     min-width: 0;
     width: 126px;
+    max-width: calc(100vw - 85px);
+  }
+
+  .hud-status-summary {
+    max-width: 70px;
+  }
+
+  .hud-clock {
+    max-width: 4em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hud-status-stats {
+    max-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hud-gold-count {
+    max-width: 52px;
+    min-width: 0;
+  }
+
+  .hud-gold-value {
+    display: block;
+    max-width: calc(100% - 18px);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .hud-hp-badge {
@@ -395,18 +443,6 @@ body,
     font-size: 8px;
   }
 
-  .hud-minimap-box {
-    height: 96px;
-  }
-
-  .hud-minimap-canvas {
-    width: 96px;
-    height: 70px;
-  }
-}
-
-/* Wrap bottom skill bar to 2x2 when screen width is too narrow to fit skills + mobile controls in one row */
-@media (max-width: 460px) {
   .hud-skill-box {
     height: auto;
     padding: 6px;
@@ -420,6 +456,7 @@ body,
   .hud-skill-grid {
     display: grid;
     grid-template-columns: repeat(2, 44px);
+    grid-template-rows: repeat(2, 44px);
     gap: 5px;
   }
 
@@ -432,56 +469,12 @@ body,
     width: 36px;
     height: 36px;
   }
+}
 
-  .hud-mobile-box {
-    height: auto;
-    padding: 5px;
-    gap: 5px;
-  }
-
-  .hud-mobile-statuses {
-    max-width: 120px;
-    min-height: 22px;
-    gap: 3px;
-  }
-
-  .hud-mobile-actions {
-    gap: 3px;
-  }
-
-  .hud-mobile-btn {
-    width: 38px;
-    height: 38px;
-  }
-
-  .hud-mobile-btn-key {
-    font-size: 7px;
-    left: 2px;
-  }
-
-  .hud-mobile-btn-icon {
-    width: 14px;
-    height: 14px;
-    margin-top: 4px;
-  }
-
-  .hud-mobile-btn-label {
-    font-size: 7px;
-  }
-
-  .rpg-joystick-pad {
-    width: 62px;
-    height: 62px;
-  }
-
-  .rpg-joystick-ring {
-    width: 40px;
-    height: 40px;
-  }
-
-  .rpg-joystick-knob {
-    width: 22px;
-    height: 22px;
+@media (max-height: 500px) {
+  .hud-status-box,
+  .hud-minimap-wrapper {
+    zoom: var(--hud-scale, 0.75);
   }
 }
 

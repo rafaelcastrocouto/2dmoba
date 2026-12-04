@@ -44,7 +44,6 @@ export interface HeroConfig {
   rangeType: 'Melee' | 'Ranged' | 'Mid-Ranged';
   attackRange: number;
   baseHp: number;
-  hpPerLevel: number;
   baseMana: number;
   manaPerLevel: number;
   baseAd: number;

@@ -1,7 +1,11 @@
 import { BindableAction, KeyBindings } from './types';
 
 const STORAGE_KEY = 'olympus_lane_keybinds_v4';
-const PREFS_STORAGE_KEY = 'olympus_lane_options_v2';
+const PREFS_STORAGE_KEY = 'olympus_lane_options_v4';
+const LEGACY_PREFS_STORAGE_KEYS = [
+  'olympus_lane_options_v3',
+  'olympus_lane_options_v2',
+];
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
   moveUp: 'arrowup',
@@ -47,6 +51,10 @@ export interface UserOptionsPrefs {
   autoCastE: boolean; // true => automatically cast 3rd skill (trap/buff/summon)
   cameraPanEnabled: boolean; // true => mouse/touch gently pans camera around hero
   cameraPanAmount: number; // 0.25..2.0 multiplier for how far camera pans from hero
+  maxFps: number;
+  vsync: boolean;
+  showFps: boolean;
+  fullscreen: boolean;
   muted: boolean;
   masterVolume: number; // 0..1
   sfxVolume: number; // 0..1
@@ -58,6 +66,10 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
   autoCastE: true,
   cameraPanEnabled: true,
   cameraPanAmount: 1.0,
+  maxFps: 30,
+  vsync: false,
+  showFps: true,
+  fullscreen: false,
   muted: false,
   masterVolume: 0.85,
   sfxVolume: 0.85,
@@ -65,9 +77,16 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
 
 export function loadOptionsPrefs(): UserOptionsPrefs {
   try {
-    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    const currentRaw = localStorage.getItem(PREFS_STORAGE_KEY);
+    const raw =
+      currentRaw ??
+      LEGACY_PREFS_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(
+        (value) => value !== null
+      ) ??
+      null;
     if (!raw) return { ...DEFAULT_OPTIONS_PREFS };
     const parsed = JSON.parse(raw) as Partial<UserOptionsPrefs>;
+    const isLegacy = currentRaw === null;
     return {
       topSwapped: Boolean(parsed.topSwapped),
       bottomSwapped: Boolean(parsed.bottomSwapped),
@@ -83,6 +102,22 @@ export function loadOptionsPrefs(): UserOptionsPrefs {
         typeof parsed.cameraPanAmount === 'number'
           ? Math.max(0.25, Math.min(2.0, parsed.cameraPanAmount))
           : DEFAULT_OPTIONS_PREFS.cameraPanAmount,
+      maxFps:
+        !isLegacy && typeof parsed.maxFps === 'number' && Number.isFinite(parsed.maxFps)
+          ? Math.max(20, Math.min(144, Math.round(parsed.maxFps)))
+          : DEFAULT_OPTIONS_PREFS.maxFps,
+      vsync:
+        !isLegacy && typeof parsed.vsync === 'boolean'
+          ? parsed.vsync
+          : DEFAULT_OPTIONS_PREFS.vsync,
+      showFps:
+        typeof parsed.showFps === 'boolean'
+          ? parsed.showFps
+          : DEFAULT_OPTIONS_PREFS.showFps,
+      fullscreen:
+        typeof parsed.fullscreen === 'boolean'
+          ? parsed.fullscreen
+          : DEFAULT_OPTIONS_PREFS.fullscreen,
       muted: Boolean(parsed.muted),
       masterVolume:
         typeof parsed.masterVolume === 'number'

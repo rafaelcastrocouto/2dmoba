@@ -8,6 +8,7 @@ import {
   GOLD_MINE_CAPTURE_RADIUS,
   GOLD_MINE_CAPTURE_TIME,
   GOLD_MINE_COOLDOWN,
+  GAME_SPEED_MULTIPLIER,
   HERO_CONFIGS,
   JUNGLE_CAMPS,
   MAX_HERO_ITEMS,
@@ -1479,13 +1480,32 @@ export class MobaEngine {
       : 0;
     const clampedOx = clamp(this.camLookOffsetX, -maxOffsetX, maxOffsetX);
     const clampedOy = clamp(this.camLookOffsetY, -maxOffsetY, maxOffsetY);
-    const targetX = p.x + clampedOx;
-    const targetY = p.y + clampedOy;
-    this.camX += (targetX - this.camX) * Math.min(1, dt * 10);
-    this.camY += (targetY - this.camY) * Math.min(1, dt * 10);
-    // Guarantee leader remains comfortably inside the visible viewport
-    this.camX = clamp(this.camX, p.x - maxOffsetX, p.x + maxOffsetX);
-    this.camY = clamp(this.camY, p.y - maxOffsetY, p.y + maxOffsetY);
+    const minCamX = Math.min(viewW / 2, WORLD_WIDTH / 2);
+    const maxCamX = Math.max(WORLD_WIDTH - viewW / 2, WORLD_WIDTH / 2);
+    const minCamY = Math.min(viewH / 2, WORLD_HEIGHT / 2);
+    const maxCamY = Math.max(WORLD_HEIGHT - viewH / 2, WORLD_HEIGHT / 2);
+    const targetX = clamp(p.x + clampedOx, minCamX, maxCamX);
+    const targetY = clamp(p.y + clampedOy, minCamY, maxCamY);
+    const maxStep = 900 * dt;
+    const moveTowardTarget = (current: number, target: number) => {
+      if (dt <= 0) return target;
+      const easedDelta = (target - current) * Math.min(1, dt * 10);
+      return current + clamp(easedDelta, -maxStep, maxStep);
+    };
+    const minHeroCamX = clamp(p.x - maxOffsetX, minCamX, maxCamX);
+    const maxHeroCamX = clamp(p.x + maxOffsetX, minCamX, maxCamX);
+    const minHeroCamY = clamp(p.y - maxOffsetY, minCamY, maxCamY);
+    const maxHeroCamY = clamp(p.y + maxOffsetY, minCamY, maxCamY);
+    this.camX = clamp(
+      moveTowardTarget(this.camX, targetX),
+      minHeroCamX,
+      maxHeroCamX
+    );
+    this.camY = clamp(
+      moveTowardTarget(this.camY, targetY),
+      minHeroCamY,
+      maxHeroCamY
+    );
   }
 
   updateGoldMines(dt: number) {
@@ -1561,6 +1581,7 @@ export class MobaEngine {
   update(dt: number, viewW = 1280, viewH = 720) {
     if (this.phase !== 'PLAYING') return;
 
+    dt *= GAME_SPEED_MULTIPLIER;
     this.matchTime += dt;
     this.waveTimer -= dt;
     if (this.waveTimer <= 0) {
@@ -2210,8 +2231,8 @@ export class MobaEngine {
     h.level++;
     h.xpToNext = Math.round(h.xpToNext * 1.25);
     const cfg = HERO_CONFIGS[h.heroId];
-    h.maxHp += cfg.hpPerLevel;
-    h.hp = h.maxHp;
+    h.maxHp *= 1.05;
+    h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.1);
     h.maxMana += cfg.manaPerLevel;
     h.mana = h.maxMana;
     h.ad += cfg.adPerLevel;

@@ -30,7 +30,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
       <section
-        className="rpg-window relative flex flex-col items-center justify-center gap-5 text-center overflow-hidden"
+        className="rpg-window start-menu-window relative flex flex-col items-center justify-center gap-5 text-center overflow-hidden"
         style={{
           width: 'min(760px, 96vw)',
           minHeight: 'min(500px, 90vh)',
@@ -69,12 +69,12 @@ export const StartMenu: React.FC<StartMenuProps> = ({
               <img
                 src={treeSrc}
                 alt="Olympian cypress"
-                className="pixel-img absolute bottom-9 left-8 h-16 w-auto opacity-95"
+                className="pixel-img absolute bottom-9 left-8 h-16 w-auto"
               />
               <img
                 src={treeSrc}
                 alt="Olympian cypress"
-                className="pixel-img absolute bottom-9 right-8 h-16 w-auto opacity-95"
+                className="pixel-img absolute bottom-9 right-8 h-16 w-auto"
               />
             </>
           )}

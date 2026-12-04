@@ -14,6 +14,7 @@ import { BindableAction, KeyBindings } from '../game/types';
 interface OptionsModalProps {
   keyBindings: KeyBindings;
   optionsPrefs: UserOptionsPrefs;
+  fullscreenError: string;
   onUpdateBindings: (next: KeyBindings) => void;
   onUpdateOptions: (next: UserOptionsPrefs) => void;
   onClose: () => void;
@@ -28,6 +29,7 @@ const GROUPS: KeyBindingMeta['group'][] = [
 export const OptionsModal: React.FC<OptionsModalProps> = ({
   keyBindings,
   optionsPrefs,
+  fullscreenError,
   onUpdateBindings,
   onUpdateOptions,
   onClose,
@@ -101,14 +103,13 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="rpg-window w-[820px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col">
-        <div className="shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
+        <div className="menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
           <div>
             <p className="text-[10px] tracking-widest text-[#c7a76b] m-0">
               AUDIO · LAYOUT · INPUT
             </p>
             <h2
               className="font-rpg-title text-[18px] text-[#fff5db] mt-1 mb-0"
-              style={{ textShadow: '3px 3px 0 #120d16' }}
             >
               OPTIONS
             </h2>
@@ -204,7 +205,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               />
             </div>
 
-            <div className="opacity-50">
+            <div>
               <div className="flex justify-between items-center text-[11px] mb-1">
                 <span className="text-[#e6dccb]">Music Volume</span>
                 <span className="font-rpg-num text-[#b7ab9a] text-[10px]">Coming Soon</span>
@@ -303,6 +304,70 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             </div>
 
             <div className="flex flex-col gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2">
+              <div>
+                <div className="flex justify-between items-center text-[10px] mb-1">
+                  <span className="text-[#c7a76b]">Frame Rate Limit</span>
+                  <span className="font-rpg-num text-[#fde08a]">
+                    {optionsPrefs.vsync ? 'Screen Refresh' : `${optionsPrefs.maxFps} FPS`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={20}
+                  max={144}
+                  step={1}
+                  value={optionsPrefs.maxFps}
+                  disabled={optionsPrefs.vsync}
+                  onChange={(e) => {
+                    onUpdateOptions({ ...optionsPrefs, maxFps: Number(e.target.value) });
+                  }}
+                  aria-label="Frame Rate Limit"
+                  className="rpg-slider"
+                />
+              </div>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                <span className="text-[#e6dccb] font-bold">VSync (match screen refresh)</span>
+                <input
+                  type="checkbox"
+                  checked={optionsPrefs.vsync}
+                  onChange={(e) => {
+                    onUpdateOptions({ ...optionsPrefs, vsync: e.target.checked });
+                    sfx.uiConfirm();
+                  }}
+                  className="rpg-checkbox shrink-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                <span className="text-[#e6dccb] font-bold">Show FPS below minimap</span>
+                <input
+                  type="checkbox"
+                  checked={optionsPrefs.showFps}
+                  onChange={(e) => {
+                    onUpdateOptions({ ...optionsPrefs, showFps: e.target.checked });
+                    sfx.uiConfirm();
+                  }}
+                  className="rpg-checkbox shrink-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                <span className="text-[#e6dccb] font-bold">Fullscreen</span>
+                <input
+                  type="checkbox"
+                  checked={optionsPrefs.fullscreen}
+                  onChange={(e) => {
+                    onUpdateOptions({ ...optionsPrefs, fullscreen: e.target.checked });
+                    sfx.uiConfirm();
+                  }}
+                  className="rpg-checkbox shrink-0"
+                />
+              </label>
+              {fullscreenError && (
+                <p className="m-0 text-[9px] text-[#ef9a9a]">{fullscreenError}</p>
+              )}
+
               <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
                 <span className="text-[#e6dccb] font-bold">Camera Pan Movement</span>
                 <input
@@ -319,7 +384,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 />
               </label>
 
-              <div className={optionsPrefs.cameraPanEnabled ? '' : 'opacity-45'}>
+              <div>
                 <div className="flex justify-between items-center text-[10px] mb-1">
                   <span className="text-[#c7a76b]">Camera Pan Distance</span>
                   <span className="font-rpg-num text-[#fde08a]">

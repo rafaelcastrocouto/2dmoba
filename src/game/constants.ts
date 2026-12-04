@@ -1,6 +1,7 @@
 import { HeroConfig, HeroId, ShopItem } from './types';
 
 export const CELL_SIZE = 48;
+export const GAME_SPEED_MULTIPLIER = 0.8;
 export const GRID_COLS = 68;
 export const GRID_ROWS = 50;
 export const WORLD_WIDTH = GRID_COLS * CELL_SIZE;
@@ -53,7 +54,6 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     rangeType: 'Melee',
     attackRange: 76,
     baseHp: 910,
-    hpPerLevel: 88,
     baseMana: 300,
     manaPerLevel: 32,
     baseAd: 68,
@@ -111,7 +111,6 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     rangeType: 'Ranged',
     attackRange: 270,
     baseHp: 740,
-    hpPerLevel: 68,
     baseMana: 340,
     manaPerLevel: 40,
     baseAd: 60,
@@ -169,7 +168,6 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     rangeType: 'Ranged',
     attackRange: 240,
     baseHp: 800,
-    hpPerLevel: 74,
     baseMana: 400,
     manaPerLevel: 48,
     baseAd: 54,
@@ -227,7 +225,6 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     rangeType: 'Mid-Ranged',
     attackRange: 200,
     baseHp: 860,
-    hpPerLevel: 80,
     baseMana: 320,
     manaPerLevel: 36,
     baseAd: 62,

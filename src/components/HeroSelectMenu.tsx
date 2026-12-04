@@ -1,6 +1,6 @@
 import React from 'react';
 import { HERO_CONFIGS } from '../game/constants';
-import { formatKeyLabel, formatKeyShort } from '../game/keybindings';
+import { formatKeyShort } from '../game/keybindings';
 import { getSpriteDataUrl } from '../game/sprites';
 import { AbilityKey, Difficulty, HeroId, KeyBindings } from '../game/types';
 
@@ -10,7 +10,6 @@ interface HeroSelectMenuProps {
   keyBindings: KeyBindings;
   onSelectHero: (heroId: HeroId) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
-  onOpenOptions: () => void;
   onBackToStart: () => void;
   onStartMatch: () => void;
 }
@@ -34,22 +33,18 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   keyBindings,
   onSelectHero,
   onSelectDifficulty,
-  onOpenOptions,
   onBackToStart,
   onStartMatch,
 }) => {
   const heroes = Object.values(HERO_CONFIGS);
-  const optionsIconSrc = getSpriteDataUrl('ui_icon_controls');
-
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
       <div className="rpg-window w-[960px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col">
         {/* Sticky Top Header & All Action Buttons */}
-        <div className="shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5">
+        <div className="menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5">
           <div>
             <h1
               className="font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0"
-              style={{ textShadow: '3px 3px 0 #120d16' }}
             >
               CHOOSE YOUR CHAMPION
             </h1>
@@ -57,24 +52,6 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2.5 mt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onBackToStart}
-                className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={onOpenOptions}
-                className="rpg-btn inline-flex items-center gap-1.5 px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
-              >
-                {optionsIconSrc && (
-                  <img src={optionsIconSrc} alt="" className="pixel-img w-3.5 h-3.5" />
-                )}
-                <span>Options</span>
-              </button>
-
               <div className="flex items-center gap-1.5 flex-wrap pl-1 border-l border-[#4d3c2b]">
                 <span className="text-[10px] text-[#c7baaa] mr-0.5">AI:</span>
                 {DIFFICULTIES.map((d) => (
@@ -92,13 +69,22 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onStartMatch}
-              className="rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0"
-            >
-              Start Match
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onBackToStart}
+                className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={onStartMatch}
+                className="rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0"
+              >
+                Start Match
+              </button>
+            </div>
           </div>
         </div>
 
@@ -171,15 +157,6 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
             })}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-[#4d3c2b] text-center text-[11px] text-[#b5a996]">
-            Move: {formatKeyLabel(keyBindings.moveUp)}/{formatKeyLabel(keyBindings.moveLeft)}/
-            {formatKeyLabel(keyBindings.moveDown)}/{formatKeyLabel(keyBindings.moveRight)} · Stop:{' '}
-            {formatKeyShort(keyBindings.stop)} · Skills:{' '}
-            {formatKeyShort(keyBindings.abilityQ)} {formatKeyShort(keyBindings.abilityW)}{' '}
-            {formatKeyShort(keyBindings.abilityE)} {formatKeyShort(keyBindings.abilityR)} · Attack:{' '}
-            {formatKeyLabel(keyBindings.attackMove)} · Recall: {formatKeyShort(keyBindings.recall)} · Shop:{' '}
-            {formatKeyShort(keyBindings.shop)}
-          </div>
         </div>
       </div>
     </div>

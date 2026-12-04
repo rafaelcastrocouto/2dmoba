@@ -50,6 +50,8 @@ interface GameHudProps {
   topSwapped: boolean;
   bottomSwapped: boolean;
   autoCastE: boolean;
+  showFps: boolean;
+  fps: number;
   keyBindings: KeyBindings;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   onToggleShop: () => void;
@@ -84,6 +86,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   topSwapped,
   bottomSwapped,
   autoCastE,
+  showFps,
+  fps,
   keyBindings,
   minimapRef,
   onToggleShop,
@@ -229,15 +233,13 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <>
-      {/* TOP BAR: Auto-wraps Minimap below Status Box when screen is too narrow to fit both */}
-      <div
-        className={`fixed top-2 left-2 right-2 z-10 flex flex-wrap items-start justify-between gap-2 pointer-events-none ${
-          topSwapped ? 'flex-row-reverse' : 'flex-row'
-        }`}
-      >
+      {/* Top HUD boxes stay pinned to opposite corners at every viewport size. */}
+      <div className="fixed top-0 left-0 right-0 z-10 pointer-events-none">
         {/* TOP STATUS BOX: Same height (124px) as Minimap Box, compact on narrow screens */}
         <div
-          className="rpg-window hud-status-box pointer-events-auto h-[124px] px-2.5 py-2 flex items-center gap-2.5 shrink-0"
+          className={`rpg-window hud-status-box pointer-events-auto absolute h-[124px] px-2.5 py-2 flex items-center gap-2.5 shrink-0 ${
+            topSwapped ? 'hud-corner-top-right' : 'hud-corner-top-left'
+          }`}
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
         >
@@ -255,9 +257,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                 Lv{hud.level}
               </span>
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-[#fde08a] font-rpg-num font-bold whitespace-nowrap leading-none">
+            <div className="hud-gold-count flex items-center gap-1 text-[11px] text-[#fde08a] font-rpg-num font-bold whitespace-nowrap leading-none">
               {goldCoinSrc && <img src={goldCoinSrc} alt="Gold" className="pixel-img w-3.5 h-3.5" />}
-              <span>{Math.floor(hud.gold)}g</span>
+              <span className="hud-gold-value">{Math.floor(hud.gold)}g</span>
             </div>
           </div>
 
@@ -288,11 +290,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
               </div>
 
-              <div className="leading-tight pl-1.5 border-l border-[#5e3f2b] text-right shrink-0">
-                <div className="font-rpg-num text-[11px] text-[#fae39c] font-bold leading-none">
+              <div className="hud-status-summary leading-tight pl-1.5 border-l border-[#5e3f2b] text-right shrink-0">
+                <div className="hud-clock font-rpg-num text-[11px] text-[#fae39c] font-bold leading-none">
                   {clockStr}
                 </div>
-                <div className="font-rpg-num text-[9px] text-[#d6cab7] whitespace-nowrap mt-0.5 leading-none">
+                <div className="hud-status-stats font-rpg-num text-[9px] text-[#d6cab7] whitespace-nowrap mt-0.5 leading-none">
                   {hud.kills}/{hud.deaths} · {hud.cs}CS
                 </div>
               </div>
@@ -315,7 +317,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%`,
                     }}
                   />
-                  <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[10px] text-[#f5ebd1] drop-shadow-[1px_1px_0_#1a1218]">
+                  <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[10px] text-[#f5ebd1]">
                     HP {Math.round(hud.hp)}/{Math.round(hud.maxHp)}
                   </div>
                 </div>
@@ -336,7 +338,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       width: `${Math.max(0, Math.min(100, (hud.mana / hud.maxMana) * 100))}%`,
                     }}
                   />
-                  <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[10px] text-[#f5ebd1] drop-shadow-[1px_1px_0_#1a1218]">
+                  <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[10px] text-[#f5ebd1]">
                     MP {Math.round(hud.mana)}/{Math.round(hud.maxMana)}
                   </div>
                 </div>
@@ -347,18 +349,29 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* MINIMAP BOX (independent from kill feed logs so position never shifts) */}
         <div
-          className="rpg-window hud-minimap-box pointer-events-auto h-[124px] p-1 flex items-center justify-center shrink-0"
-          onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
+          className={`hud-minimap-wrapper absolute flex flex-col items-center ${
+            topSwapped ? 'hud-corner-top-left' : 'hud-corner-top-right'
+          }`}
         >
-          <canvas
-            ref={minimapRef}
-            width={192}
-            height={141}
-            onClick={onMinimapClick}
-            title="Tap or click to move"
-            className="hud-minimap-canvas block w-[136px] h-[100px] cursor-crosshair bg-[#2f5729]"
-          />
+          <div
+            className="rpg-window hud-minimap-box pointer-events-auto h-[124px] p-1 flex items-center justify-center shrink-0"
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+          >
+            <canvas
+              ref={minimapRef}
+              width={192}
+              height={141}
+              onClick={onMinimapClick}
+              title="Tap or click to move"
+              className="hud-minimap-canvas block w-[136px] h-[100px] cursor-crosshair bg-[#2f5729]"
+            />
+          </div>
+          {showFps && (
+            <div className="hud-fps font-rpg-num text-[9px] text-[#fde08a]">
+              {fps} FPS
+            </div>
+          )}
         </div>
       </div>
 
@@ -368,7 +381,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           {hud.killFeed.map((k) => (
             <div
               key={k.id}
-              className="rpg-window px-2.5 py-1 text-[10px] text-[#fde08a] text-center"
+              className="rpg-window match-log-entry px-2.5 py-1 text-[10px] text-[#fde08a] text-center"
             >
               {k.text}
             </div>
@@ -401,7 +414,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Olympian Forge Shop Drawer */}
       {shopOpen && (
         <div
-          className={`rpg-window fixed top-[134px] ${
+          className={`rpg-window hud-shop-drawer fixed top-[134px] ${
             topSwapped ? 'right-2' : 'left-2'
           } z-30 w-[336px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-150px)] flex flex-col p-3`}
           onMouseDown={(e) => e.stopPropagation()}
@@ -523,15 +536,13 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* BOTTOM BAR: flex-wrap-reverse makes Skill Box wrap UP above Mobile Controls; items-start aligns to bottom in wrap-reverse */}
-      <div
-        className={`fixed bottom-2 left-2 right-2 z-10 flex flex-wrap-reverse content-start items-start justify-between gap-2 pointer-events-none ${
-          bottomSwapped ? 'flex-row' : 'flex-row-reverse'
-        }`}
-      >
+      {/* Bottom HUD boxes stay pinned to opposite corners at every viewport size. */}
+      <div className="fixed bottom-0 left-0 right-0 z-10 pointer-events-none">
         {/* CHILD 1 (Stays anchored at bottom): Mobile Control Box — Buffs/Statuses above Base, Attack, Stop + Movement Paddle */}
         <div
-          className="rpg-window hud-mobile-box pointer-events-auto h-[118px] p-2 flex flex-row items-end gap-2 shrink-0"
+          className={`rpg-window hud-mobile-box pointer-events-auto absolute h-[118px] p-2 flex flex-row items-end gap-2 shrink-0 ${
+            bottomSwapped ? 'hud-corner-bottom-left' : 'hud-corner-bottom-right'
+          }`}
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
         >
@@ -547,8 +558,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                       title={`${st.label} · ${st.detail}`}
                       className={`rpg-well relative w-[22px] h-[22px] p-[1px] flex items-center justify-center shrink-0 ${
                         st.kind === 'debuff'
-                          ? 'ring-1 ring-[#ef4444]/75'
-                          : 'ring-1 ring-[#fbbf24]/65'
+                          ? 'ring-1 ring-[#ef4444]'
+                          : 'ring-1 ring-[#fbbf24]'
                       }`}
                     >
                       {iconSrc && (
@@ -576,7 +587,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               title={`Base Teleport (${formatKeyLabel(keyBindings.recall)})`}
               className="rpg-btn hud-mobile-btn touch-none relative w-[46px] h-[46px] flex flex-col items-center justify-center shrink-0"
             >
-              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold drop-shadow-[1px_1px_0_#000]">
+              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold">
                 {recallKeyHint}
               </span>
               {recallIconSrc && (
@@ -594,7 +605,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               title={`Attack (${formatKeyLabel(keyBindings.attackMove)})`}
               className="rpg-btn hud-mobile-btn touch-none relative w-[46px] h-[46px] flex flex-col items-center justify-center shrink-0"
             >
-              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold drop-shadow-[1px_1px_0_#000]">
+              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold">
                 {attackKeyHint}
               </span>
               {attackIconSrc && (
@@ -610,7 +621,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               title={`Stop Actions (${formatKeyLabel(keyBindings.stop)})`}
               className="rpg-btn hud-mobile-btn touch-none relative w-[46px] h-[46px] flex flex-col items-center justify-center shrink-0"
             >
-              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold drop-shadow-[1px_1px_0_#000]">
+              <span className="hud-mobile-btn-key absolute top-0.5 left-1 font-rpg-num text-[8px] text-[#fde08a] font-bold">
                 {stopKeyHint}
               </span>
               {stopIconSrc && (
@@ -637,7 +648,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="rpg-joystick-ring absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[50px] h-[50px] rounded-full border border-[#e4ba67]/40 pointer-events-none" />
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[6px] h-[6px] rounded-full bg-[#e4ba67]/35 pointer-events-none" />
             <div
-              className="rpg-joystick-knob absolute top-1/2 left-1/2 w-[28px] h-[28px] rounded-full border-2 border-[#1a1218] bg-gradient-to-b from-[#fae39c] to-[#c8963e] shadow-[inset_0_2px_0_#fff7d6,0_2px_4px_rgba(0,0,0,0.65)] pointer-events-none"
+              className="rpg-joystick-knob absolute top-1/2 left-1/2 w-[28px] h-[28px] rounded-full border-2 border-[#1a1218] bg-[#d5b268] pointer-events-none"
               style={{
                 transform: `translate(calc(-50% + ${knobPos.x}px), calc(-50% + ${knobPos.y}px))`,
               }}
@@ -647,7 +658,9 @@ export const GameHud: React.FC<GameHudProps> = ({
 
         {/* CHILD 2 (Aligned along bottom with Mobile Controls; wraps UP above on narrow screens): Item/Buff Icons on Top + Skills */}
         <div
-          className="rpg-window hud-skill-box pointer-events-auto relative px-2 py-2 flex flex-col justify-between gap-1.5 h-[118px] shrink-0"
+          className={`rpg-window hud-skill-box pointer-events-auto absolute px-2 py-2 flex flex-col justify-between gap-1.5 h-[118px] shrink-0 ${
+            bottomSwapped ? 'hud-corner-bottom-right' : 'hud-corner-bottom-left'
+          }`}
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
         >
@@ -757,10 +770,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                       className="absolute inset-0 border-2 border-dashed border-[#fde08a] pointer-events-none z-10"
                     />
                   )}
-                  <span className="absolute top-0.5 left-1 z-10 text-[9px] text-[#fff6dc] drop-shadow-[1px_1px_0_#000]">
+                  <span className="absolute top-0.5 left-1 z-10 text-[9px] text-[#fff6dc]">
                     {keyHint}
                   </span>
-                  <span className="absolute bottom-0.5 right-1 z-10 text-[8px] text-[#7dd3fc] drop-shadow-[1px_1px_0_#000]">
+                  <span className="absolute bottom-0.5 right-1 z-10 text-[8px] text-[#7dd3fc]">
                     {ab.manaCost}
                   </span>
                   {cd > 0 && (
@@ -778,7 +791,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Pause Modal */}
       {hud.phase === 'PAUSED' && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
-          <div className="rpg-window w-[420px] p-6 text-center">
+          <div className="rpg-window pause-menu-window w-[420px] p-6 text-center">
             <h2 className="font-rpg-title text-[16px] text-[#ffe9b3] m-0">MATCH PAUSED</h2>
             <p className="text-[11px] text-[#bdb1a0] mt-2.5 mb-0">
               {cfg.name} · Level {hud.level} · {clockStr}

@@ -24,6 +24,8 @@ import {
   KeyBindings,
 } from './game/types';
 
+const AUTO_FULLSCREEN_MEDIA_QUERY = '(max-width: 560px), (max-height: 500px)';
+
 ensureSpritesInitialized();
 
 function syncAudioPrefs(prefs: UserOptionsPrefs) {
@@ -235,6 +237,8 @@ export default function App() {
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('champion');
   const [shopOpen, setShopOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState('');
+  const [fps, setFps] = useState(0);
   const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
   const [optionsPrefs, setOptionsPrefs] = useState<UserOptionsPrefs>(() => {
     const initial = loadOptionsPrefs();
@@ -254,6 +258,8 @@ export default function App() {
 
   const keyBindingsRef = useRef<KeyBindings>(keyBindings);
   keyBindingsRef.current = keyBindings;
+  const optionsPrefsRef = useRef<UserOptionsPrefs>(optionsPrefs);
+  optionsPrefsRef.current = optionsPrefs;
   const optionsOpenRef = useRef<boolean>(optionsOpen);
   optionsOpenRef.current = optionsOpen;
 
@@ -262,7 +268,31 @@ export default function App() {
     saveKeyBindings(next);
   }, []);
 
+  const enterFullscreen = useCallback(() => {
+    if (document.fullscreenElement) return;
+    if (!document.documentElement.requestFullscreen) {
+      setFullscreenError('Fullscreen is not supported by this browser.');
+      return;
+    }
+    setFullscreenError('');
+    void document.documentElement.requestFullscreen().catch((error: unknown) => {
+      setFullscreenError(
+        error instanceof Error
+          ? `Could not enter fullscreen: ${error.message}`
+          : 'Could not enter fullscreen.'
+      );
+    });
+  }, []);
+
+  const enterFullscreenOnCompactScreen = useCallback(() => {
+    if (window.matchMedia(AUTO_FULLSCREEN_MEDIA_QUERY).matches) {
+      enterFullscreen();
+    }
+  }, [enterFullscreen]);
+
   const handleUpdateOptions = useCallback((next: UserOptionsPrefs) => {
+    const previousFullscreen = optionsPrefsRef.current.fullscreen;
+    optionsPrefsRef.current = next;
     setOptionsPrefs(next);
     saveOptionsPrefs(next);
     syncAudioPrefs(next);
@@ -270,6 +300,33 @@ export default function App() {
       engineRef.current.autoCastThirdSkill = next.autoCastE;
       engineRef.current.cameraPanEnabled = next.cameraPanEnabled;
       engineRef.current.cameraPanAmount = next.cameraPanAmount;
+    }
+    if (next.fullscreen !== previousFullscreen) {
+      setFullscreenError('');
+      const updateFullscreen = async () => {
+        try {
+          if (next.fullscreen) {
+            if (!document.documentElement.requestFullscreen) {
+              throw new Error('Fullscreen is not supported by this browser.');
+            }
+            await document.documentElement.requestFullscreen();
+          } else if (document.fullscreenElement) {
+            await document.exitFullscreen();
+          }
+        } catch (error) {
+          const actualFullscreen = Boolean(document.fullscreenElement);
+          const reverted = { ...optionsPrefsRef.current, fullscreen: actualFullscreen };
+          optionsPrefsRef.current = reverted;
+          setOptionsPrefs(reverted);
+          saveOptionsPrefs(reverted);
+          setFullscreenError(
+            error instanceof Error
+              ? `Could not change fullscreen: ${error.message}`
+              : 'Could not change fullscreen.'
+          );
+        }
+      };
+      void updateFullscreen();
     }
   }, []);
 
@@ -282,12 +339,14 @@ export default function App() {
   const handleStartMatch = useCallback(
     (heroId: HeroId = selectedHero, diff: Difficulty = selectedDifficulty) => {
       const engine = engineRef.current!;
+      enterFullscreenOnCompactScreen();
       setShopOpen(false);
       setOptionsOpen(false);
       engine.startNewMatch(heroId, diff, 'PLAYING');
+      engine.updateCamera(0, viewSizeRef.current.w, viewSizeRef.current.h);
       syncUiFromEngine();
     },
-    [selectedHero, selectedDifficulty, syncUiFromEngine]
+    [selectedHero, selectedDifficulty, syncUiFromEngine, enterFullscreenOnCompactScreen]
   );
 
   const handleOpenHeroSelect = useCallback(() => {
@@ -312,10 +371,11 @@ export default function App() {
       engine.phase = 'PAUSED';
       syncUiFromEngine();
     } else if (engine.phase === 'PAUSED') {
+      enterFullscreenOnCompactScreen();
       engine.phase = 'PLAYING';
       syncUiFromEngine();
     }
-  }, [syncUiFromEngine]);
+  }, [syncUiFromEngine, enterFullscreenOnCompactScreen]);
 
   const handleCastAbilityFromHud = useCallback((key: AbilityKey) => {
     const engine = engineRef.current!;
@@ -398,6 +458,20 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    const syncFullscreenPreference = () => {
+      const fullscreen = Boolean(document.fullscreenElement);
+      if (optionsPrefsRef.current.fullscreen === fullscreen) return;
+      const next = { ...optionsPrefsRef.current, fullscreen };
+      optionsPrefsRef.current = next;
+      setOptionsPrefs(next);
+      saveOptionsPrefs(next);
+    };
+    document.addEventListener('fullscreenchange', syncFullscreenPreference);
+    syncFullscreenPreference();
+    return () => document.removeEventListener('fullscreenchange', syncFullscreenPreference);
+  }, []);
+
   // Prevent default browser context menu across ALL HTML elements
   useEffect(() => {
     const preventContextMenu = (e: MouseEvent) => {
@@ -418,25 +492,42 @@ export default function App() {
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      const w = document.documentElement.clientWidth || window.innerWidth;
+      const h = window.visualViewport?.height ?? window.innerHeight;
       viewSizeRef.current = { w, h };
+      document.documentElement.style.setProperty(
+        '--hud-scale',
+        String(Math.max(0.3, Math.min(1, (h * 0.25) / 132)))
+      );
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
+      engineRef.current!.updateCamera(0, w, h);
     };
 
     resize();
     window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
 
     let rafId = 0;
     let lastT = performance.now();
     let hudSyncAccum = 0;
+    let fpsSampleStart = lastT;
+    let fpsFrameCount = 0;
+    let activeMinimap: HTMLCanvasElement | null = null;
+    let minimapCtx: CanvasRenderingContext2D | null = null;
 
     const loop = (t: number) => {
+      const { maxFps, vsync } = optionsPrefsRef.current;
+      const frameInterval = vsync ? 0 : 1000 / maxFps;
+      if (frameInterval > 0 && t - lastT < frameInterval - 1) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+
       const dt = Math.min(0.05, (t - lastT) / 1000);
       lastT = t;
       const engine = engineRef.current!;
@@ -481,13 +572,21 @@ export default function App() {
 
       renderGame(ctx, engine, w, h);
 
-      const mmCanvas = minimapRef.current;
-      if (mmCanvas) {
-        const mmCtx = mmCanvas.getContext('2d');
-        if (mmCtx) {
-          mmCtx.imageSmoothingEnabled = false;
-          renderMinimap(mmCtx, engine, w, h);
-        }
+      const currentMinimap = minimapRef.current;
+      if (currentMinimap !== activeMinimap) {
+        activeMinimap = currentMinimap;
+        minimapCtx = activeMinimap?.getContext('2d') ?? null;
+        if (minimapCtx) minimapCtx.imageSmoothingEnabled = false;
+      }
+      if (activeMinimap && minimapCtx) {
+        renderMinimap(minimapCtx, engine, w, h);
+      }
+
+      fpsFrameCount++;
+      if (t - fpsSampleStart >= 1000) {
+        setFps(Math.round((fpsFrameCount * 1000) / (t - fpsSampleStart)));
+        fpsFrameCount = 0;
+        fpsSampleStart = t;
       }
 
       rafId = requestAnimationFrame(loop);
@@ -498,6 +597,7 @@ export default function App() {
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
     };
   }, [syncUiFromEngine]);
 
@@ -704,7 +804,7 @@ export default function App() {
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative w-screen h-screen overflow-hidden bg-[#14101a] select-none"
+      className="fixed inset-0 w-screen h-[100dvh] overflow-hidden bg-[#14101a] select-none"
     >
       <canvas
         ref={canvasRef}
@@ -734,7 +834,6 @@ export default function App() {
           keyBindings={keyBindings}
           onSelectHero={setSelectedHero}
           onSelectDifficulty={setSelectedDifficulty}
-          onOpenOptions={() => setOptionsOpen(true)}
           onBackToStart={handleBackToStart}
           onStartMatch={() => handleStartMatch(selectedHero, selectedDifficulty)}
         />
@@ -747,6 +846,8 @@ export default function App() {
           topSwapped={optionsPrefs.topSwapped}
           bottomSwapped={optionsPrefs.bottomSwapped}
           autoCastE={optionsPrefs.autoCastE}
+          showFps={optionsPrefs.showFps}
+          fps={fps}
           keyBindings={keyBindings}
           minimapRef={minimapRef}
           onToggleShop={() => setShopOpen((prev) => !prev)}
@@ -773,6 +874,7 @@ export default function App() {
         <OptionsModal
           keyBindings={keyBindings}
           optionsPrefs={optionsPrefs}
+          fullscreenError={fullscreenError}
           onUpdateBindings={handleUpdateKeyBindings}
           onUpdateOptions={handleUpdateOptions}
           onClose={() => setOptionsOpen(false)}
