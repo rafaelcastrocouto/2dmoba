@@ -1,0 +1,69 @@
+COPLEFT NETWORK ETHICAL LICENSE (CNEL)
+Version 1.0
+
+Copyright (C) [YEAR] [COPYRIGHT HOLDER NAME]
+
+1. DEFINITIONS
+"Software" means the copyrightable work of authorship licensed under this License,
+including source code, object code, and accompanying documentation.
+"Derivative Work" means any work based upon or incorporating the Software,
+including modifications, translations, or adaptations.
+"Network Interaction" means allowing third parties to interact with the Software
+or a Derivative Work remotely over a computer network (including as a hosted
+service or SaaS).
+"Covered Standards" means the United Nations Universal Declaration of Human
+Rights (UDHR), the International Covenant on Civil and Political Rights (ICCPR),
+the International Covenant on Economic, Social and Cultural Rights (ICESCR), and
+the International Labour Organization (ILO) Declaration on Fundamental Principles
+and Rights at Work.
+
+2. GRANT OF RIGHTS
+Subject to strict compliance with all terms and conditions of this License—
+including the Ethical Use Conditions in Section 4—the Copyright Holder grants you
+a worldwide, royalty-free, non-exclusive license to use, reproduce, modify,
+distribute, and make available the Software and Derivative Works.
+
+3. NETWORK COPYLEFT AND SOURCE AVAILABILITY (AGPL TERMS)
+a. Distribution: If you distribute copies of the Software or any Derivative Work
+in object code or executable form, you must provide recipients with the complete
+corresponding Source Code under the exact terms of this License.
+b. Remote Network Interaction: If you modify the Software and run it on a server
+such that users interact with it remotely over a network, you must prominently
+offer all users interacting with the Software over that network an opportunity
+to receive the complete corresponding Source Code of your modified version, free
+of charge, via a network server, under the terms of this License.
+c. No Additional Restrictions: You may not impose any further legal or
+technological restrictions (such as DRM) that prevent recipients from exercising
+the rights granted under this License.
+
+4. ETHICAL USE CONDITIONS (HIPPOCRATIC TERMS)
+You may NOT use, copy, modify, distribute, or deploy the Software or any
+Derivative Work, in whole or in part, for any purpose or in any manner that:
+a. Violates, abets the violation of, or facilitates the infringement of any right
+enshrined in the Covered Standards;
+b. Facilitates mass surveillance, discriminatory profiling, arbitrary detention,
+torture, or extrajudicial harm against individuals or protected groups;
+c. Directly supports the development, deployment, or operation of autonomous
+lethal weapons or unlawful military aggression;
+d. Engages in forced labor, child labor, union suppression, or systemic workplace
+endangerment; or
+e. Causes severe, unlawful environmental degradation or ecocide.
+
+5. PATENT GRANT AND RETALIATION
+Each contributor grants you a perpetual, worldwide, non-exclusive, royalty-free
+patent license to make, have made, use, sell, offer for sale, and import their
+contributions to the Software. If you initiate patent litigation alleging that
+the Software infringes a patent, your patent and copyright licenses under this
+License terminate immediately.
+
+6. AUTOMATIC TERMINATION
+Your rights under this License terminate automatically and immediately if you
+breach any provision of Section 3 or Section 4. Upon termination, you must
+cease all use, distribution, and Network Interaction involving the Software.
+
+7. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
