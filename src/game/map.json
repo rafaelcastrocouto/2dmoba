@@ -1121,17 +1121,24 @@
         "blocksPathfinding": true
       },
       {
-        "kind": "goldMine",
-        "x": 1223,
-        "y": 919,
-        "radius": 36,
-        "blocksPathfinding": true
-      },
-      {
         "kind": "buildingMageTower",
         "x": 2377,
         "y": 1539,
         "radius": 28,
+        "blocksPathfinding": true
+      },
+      {
+        "kind": "goldMine",
+        "x": 489,
+        "y": 1298,
+        "radius": 36,
+        "blocksPathfinding": true
+      },
+      {
+        "kind": "goldMine",
+        "x": 2775,
+        "y": 1102,
+        "radius": 36,
         "blocksPathfinding": true
       }
     ]
@@ -4861,9 +4868,6 @@
       "width": 350,
       "procedural": true,
       "sprites": [
-        "grass0",
-        "grass1",
-        "grass2",
         "stone0",
         "stone1"
       ],
