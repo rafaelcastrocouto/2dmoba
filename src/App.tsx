@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { GamepadSimulatorOverlay } from './components/GamepadSimulatorOverlay';
 import { GameHud, HudSnapshot } from './components/GameHud';
 import { HeroSelectMenu } from './components/HeroSelectMenu';
 import { MapEditorMenu } from './components/MapEditorMenu';
@@ -8,9 +9,14 @@ import { StartMenu } from './components/StartMenu';
 import { MAP_DATA, WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
 import { getMapScale, screenToWorld } from './game/camera';
 import { MobaEngine } from './game/engine';
+import { getConnectedGamepadNames, pollGamepads } from './game/gamepadInput';
+import { gamepadSimulator } from './game/gamepadSimulator';
+import { gamepadUiNav } from './game/gamepadUiNav';
 import {
+  loadGamepadBindings,
   loadKeyBindings,
   loadOptionsPrefs,
+  saveGamepadBindings,
   saveKeyBindings,
   saveOptionsPrefs,
   UserOptionsPrefs,
@@ -21,6 +27,7 @@ import { ensureSpritesInitialized, subscribeSpritesUpdated } from './game/sprite
 import {
   AbilityKey,
   Difficulty,
+  GamepadBindings,
   GamePhase,
   HeroId,
   HeroStatusBadge,
@@ -244,6 +251,12 @@ export default function App() {
   const [fullscreenError, setFullscreenError] = useState('');
   const [fps, setFps] = useState(0);
   const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
+  const [gamepadBindings, setGamepadBindings] = useState<GamepadBindings>(() =>
+    loadGamepadBindings()
+  );
+  const [connectedGamepads, setConnectedGamepads] = useState<string[]>(() =>
+    getConnectedGamepadNames()
+  );
   const [optionsPrefs, setOptionsPrefs] = useState<UserOptionsPrefs>(() => {
     const initial = loadOptionsPrefs();
     syncAudioPrefs(initial);
@@ -262,14 +275,25 @@ export default function App() {
 
   const keyBindingsRef = useRef<KeyBindings>(keyBindings);
   keyBindingsRef.current = keyBindings;
+  const gamepadBindingsRef = useRef<GamepadBindings>(gamepadBindings);
+  gamepadBindingsRef.current = gamepadBindings;
   const optionsPrefsRef = useRef<UserOptionsPrefs>(optionsPrefs);
   optionsPrefsRef.current = optionsPrefs;
   const optionsOpenRef = useRef<boolean>(optionsOpen);
   optionsOpenRef.current = optionsOpen;
+  const shopOpenRef = useRef<boolean>(shopOpen);
+  shopOpenRef.current = shopOpen;
+  const prevGamepadButtonsRef = useRef<Set<number>>(new Set());
+  const pendingGamepadEdgeRef = useRef<Set<number>>(new Set());
 
   const handleUpdateKeyBindings = useCallback((next: KeyBindings) => {
     setKeyBindings(next);
     saveKeyBindings(next);
+  }, []);
+
+  const handleUpdateGamepadBindings = useCallback((next: GamepadBindings) => {
+    setGamepadBindings(next);
+    saveGamepadBindings(next);
   }, []);
 
   const enterFullscreen = useCallback(() => {
@@ -405,6 +429,9 @@ export default function App() {
     }
   }, [syncUiFromEngine, enterFullscreenOnCompactScreen]);
 
+  const handlePauseRef = useRef(handlePause);
+  handlePauseRef.current = handlePause;
+
   const handleCastAbilityFromHud = useCallback((key: AbilityKey) => {
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING') return;
@@ -500,6 +527,39 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', syncFullscreenPreference);
   }, []);
 
+  // Track connected hardware and simulated gamepads
+  useEffect(() => {
+    const refreshPads = () => {
+      setConnectedGamepads(getConnectedGamepadNames());
+    };
+    refreshPads();
+    window.addEventListener('gamepadconnected', refreshPads);
+    window.addEventListener('gamepaddisconnected', refreshPads);
+    return () => {
+      window.removeEventListener('gamepadconnected', refreshPads);
+      window.removeEventListener('gamepaddisconnected', refreshPads);
+    };
+  }, []);
+
+  // Manage Virtual Gamepad Simulator lifecycle (alvaromontoro/gamepad-simulator pattern)
+  useEffect(() => {
+    if (optionsPrefs.gamepadSimulator) {
+      gamepadSimulator.create();
+      gamepadSimulator.connect();
+    } else {
+      gamepadSimulator.disconnect();
+      gamepadSimulator.destroy();
+    }
+    setConnectedGamepads(getConnectedGamepadNames());
+  }, [optionsPrefs.gamepadSimulator]);
+
+  useEffect(() => {
+    return () => {
+      gamepadSimulator.disconnect();
+      gamepadSimulator.destroy();
+    };
+  }, []);
+
   // Prevent default browser context menu across ALL HTML elements
   useEffect(() => {
     const preventContextMenu = (e: MouseEvent) => {
@@ -553,7 +613,51 @@ export default function App() {
     let minimapCtx: CanvasRenderingContext2D | null = null;
 
     const loop = (t: number) => {
-      const { maxFps, vsync } = optionsPrefsRef.current;
+      const opts = optionsPrefsRef.current;
+      const engine = engineRef.current!;
+
+      // Always poll UI navigation and capture button edges at full display cadence so fast clicks aren't skipped
+      const isListeningBind = Boolean(document.querySelector('[data-gamepad-listening="true"]'));
+      const uiHandled = gamepadUiNav.update(t, opts.gamepadEnabled, opts.gamepadDeadzone);
+
+      const gpPollNow = opts.gamepadEnabled
+        ? pollGamepads(opts.gamepadDeadzone, gamepadBindingsRef.current)
+        : null;
+      if (gpPollNow && !isListeningBind) {
+        for (const b of gpPollNow.pressedButtons) {
+          if (!prevGamepadButtonsRef.current.has(b)) {
+            pendingGamepadEdgeRef.current.add(b);
+          }
+        }
+        prevGamepadButtonsRef.current = gpPollNow.pressedButtons;
+      } else {
+        prevGamepadButtonsRef.current = new Set();
+        pendingGamepadEdgeRef.current.clear();
+      }
+
+      const consumeGpButton = (btnIdx: number): boolean => {
+        if (!pendingGamepadEdgeRef.current.has(btnIdx)) return false;
+        pendingGamepadEdgeRef.current.delete(btnIdx);
+        return true;
+      };
+
+      // Handle Pause / Resume & Shop Toggle immediately on edge press
+      if (
+        gpPollNow &&
+        !isListeningBind &&
+        !optionsOpenRef.current &&
+        (engine.phase === 'PLAYING' || engine.phase === 'PAUSED')
+      ) {
+        const gb = gamepadBindingsRef.current;
+        if (consumeGpButton(gb.pause)) {
+          handlePauseRef.current();
+        }
+        if (engine.phase === 'PLAYING' && consumeGpButton(gb.shop)) {
+          setShopOpen((prev) => !prev);
+        }
+      }
+
+      const { maxFps, vsync } = opts;
       const frameInterval = vsync ? 0 : 1000 / maxFps;
       if (frameInterval > 0 && t - lastT < frameInterval - 1) {
         rafId = requestAnimationFrame(loop);
@@ -562,7 +666,6 @@ export default function App() {
 
       const dt = Math.min(0.05, (t - lastT) / 1000);
       lastT = t;
-      const engine = engineRef.current!;
       const { w, h } = viewSizeRef.current;
 
       if (engine.phase === 'PLAYING' && !optionsOpenRef.current) {
@@ -575,6 +678,32 @@ export default function App() {
           left: Boolean(kd[kb.moveLeft]),
           right: Boolean(kd[kb.moveRight]),
         };
+
+        const uiBlocksHeroControls = shopOpenRef.current || uiHandled;
+        if (gpPollNow && !uiBlocksHeroControls) {
+          engine.gamepadMove = gpPollNow.moveVec;
+          engine.gamepadAim = gpPollNow.aimVec;
+
+          const gb = gamepadBindingsRef.current;
+          const p = engine.getPlayer();
+          if (consumeGpButton(gb.abilityQ)) engine.castAbilityFromHud(p, 'Q');
+          if (consumeGpButton(gb.abilityW)) engine.castAbilityFromHud(p, 'W');
+          if (consumeGpButton(gb.abilityE)) engine.castAbilityFromHud(p, 'E');
+          if (consumeGpButton(gb.abilityR)) engine.castAbilityFromHud(p, 'R');
+          if (consumeGpButton(gb.attackMove)) engine.triggerAttackMoveCommand();
+          if (consumeGpButton(gb.stop)) {
+            mouseHoldRef.current.button = null;
+            engine.stopPlayerActions();
+          }
+          if (consumeGpButton(gb.recall)) {
+            mouseHoldRef.current.button = null;
+            engine.startRecall(p);
+          }
+        } else {
+          engine.gamepadMove = null;
+          engine.gamepadAim = null;
+          pendingGamepadEdgeRef.current.clear();
+        }
 
         if (mouseHoldRef.current.button !== null) {
           if (!mouseHoldRef.current.startedOnEnemy || mouseHoldRef.current.dragging) {
@@ -590,7 +719,22 @@ export default function App() {
           }
         }
 
-        if (touchPanRef.current.id === null) {
+        if (
+          gpPollNow?.aimVec &&
+          !uiBlocksHeroControls &&
+          engine.cameraPanEnabled &&
+          touchPanRef.current.id === null
+        ) {
+          const mapScale = getMapScale(w, h);
+          const scale = engine.cameraPanAmount;
+          const targetOx =
+            (gpPollNow.aimVec.dx * Math.min(w * 0.4, Math.min(130, w * 0.16) * scale)) / mapScale;
+          const targetOy =
+            (gpPollNow.aimVec.dy * Math.min(h * 0.38, Math.min(90, h * 0.16) * scale)) / mapScale;
+          const blend = Math.min(1, dt * 8);
+          engine.camLookOffsetX += (targetOx - engine.camLookOffsetX) * blend;
+          engine.camLookOffsetY += (targetOy - engine.camLookOffsetY) * blend;
+        } else if (touchPanRef.current.id === null) {
           engine.camLookOffsetX *= Math.max(0, 1 - dt * 1.4);
           engine.camLookOffsetY *= Math.max(0, 1 - dt * 1.4);
         }
@@ -605,7 +749,10 @@ export default function App() {
       } else {
         engine.keyboardMove = null;
         engine.touchMove = null;
+        engine.gamepadMove = null;
+        engine.gamepadAim = null;
         mouseHoldRef.current.button = null;
+        pendingGamepadEdgeRef.current.clear();
       }
 
       renderGame(ctx, engine, w, h);
@@ -708,7 +855,11 @@ export default function App() {
     const onBlur = () => {
       keysDownRef.current = {};
       mouseHoldRef.current.button = null;
-      if (engineRef.current) engineRef.current.touchMove = null;
+      if (engineRef.current) {
+        engineRef.current.touchMove = null;
+        engineRef.current.gamepadMove = null;
+        engineRef.current.gamepadAim = null;
+      }
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -947,11 +1098,25 @@ export default function App() {
       {optionsOpen && (
         <OptionsModal
           keyBindings={keyBindings}
+          gamepadBindings={gamepadBindings}
           optionsPrefs={optionsPrefs}
+          connectedGamepads={connectedGamepads}
           fullscreenError={fullscreenError}
           onUpdateBindings={handleUpdateKeyBindings}
+          onUpdateGamepadBindings={handleUpdateGamepadBindings}
           onUpdateOptions={handleUpdateOptions}
           onClose={() => setOptionsOpen(false)}
+        />
+      )}
+
+      {optionsPrefs.gamepadSimulator && (
+        <GamepadSimulatorOverlay
+          onDisableSimulator={() =>
+            handleUpdateOptions({
+              ...optionsPrefs,
+              gamepadSimulator: false,
+            })
+          }
         />
       )}
     </div>

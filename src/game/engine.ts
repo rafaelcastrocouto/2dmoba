@@ -183,6 +183,8 @@ export class MobaEngine {
   moveClickPulse: { x: number; y: number; t: number } | null = null;
   keyboardMove: KeyboardMoveState | null = null;
   touchMove: { dx: number; dy: number } | null = null;
+  gamepadMove: { dx: number; dy: number } | null = null;
+  gamepadAim: { dx: number; dy: number } | null = null;
 
   constructor() {
     const built = buildMapObstaclesAndJPS();
@@ -219,6 +221,8 @@ export class MobaEngine {
     this.moveClickPulse = null;
     this.keyboardMove = null;
     this.touchMove = null;
+    this.gamepadMove = null;
+    this.gamepadAim = null;
     this.cameraLocked = true;
     this.camLookOffsetX = 0;
     this.camLookOffsetY = 0;
@@ -933,12 +937,36 @@ export class MobaEngine {
     const ab = HERO_CONFIGS[hero.heroId].abilities[key];
     if (!ab) return;
 
+    // 0. Dedicated right-stick directional aim from gamepad if tilted
+    if (
+      hero.isPlayer &&
+      this.gamepadAim &&
+      ab.range > 0 &&
+      Math.hypot(this.gamepadAim.dx, this.gamepadAim.dy) > 0.25
+    ) {
+      const len = Math.hypot(this.gamepadAim.dx, this.gamepadAim.dy) || 1;
+      this.castAbility(
+        hero,
+        key,
+        hero.x + (this.gamepadAim.dx / len) * Math.max(120, ab.range),
+        hero.y + (this.gamepadAim.dy / len) * Math.max(120, ab.range)
+      );
+      return;
+    }
+
     // 1. Movement skill (W) prefers active joystick / WASD direction
     if (key === 'W' && hero.isPlayer) {
       const km = this.keyboardMove;
       const tm = this.touchMove;
-      const dx = (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) + (tm ? tm.dx : 0);
-      const dy = (km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0) + (tm ? tm.dy : 0);
+      const gm = this.gamepadMove;
+      const dx =
+        (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) +
+        (tm ? tm.dx : 0) +
+        (gm ? gm.dx : 0);
+      const dy =
+        (km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0) +
+        (tm ? tm.dy : 0) +
+        (gm ? gm.dy : 0);
       if (Math.hypot(dx, dy) > 0.1) {
         const len = Math.hypot(dx, dy);
         this.castAbility(
@@ -970,8 +998,15 @@ export class MobaEngine {
     // 3. Fallback to movement direction or facing down lane
     const km = hero.isPlayer ? this.keyboardMove : null;
     const tm = hero.isPlayer ? this.touchMove : null;
-    const dx = (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) + (tm ? tm.dx : 0);
-    const dy = (km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0) + (tm ? tm.dy : 0);
+    const gm = hero.isPlayer ? this.gamepadMove : null;
+    const dx =
+      (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) +
+      (tm ? tm.dx : 0) +
+      (gm ? gm.dx : 0);
+    const dy =
+      (km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0) +
+      (tm ? tm.dy : 0) +
+      (gm ? gm.dy : 0);
     if (Math.hypot(dx, dy) > 0.1) {
       const len = Math.hypot(dx, dy);
       this.castAbility(
@@ -2034,12 +2069,15 @@ export class MobaEngine {
     const st = this.getEffectiveStats(h);
     const km = h.isPlayer ? this.keyboardMove : null;
     const tm = h.isPlayer ? this.touchMove : null;
+    const gm = h.isPlayer ? this.gamepadMove : null;
     const kbDx = km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0;
     const kbDy = km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0;
     const touchDx = tm ? tm.dx : 0;
     const touchDy = tm ? tm.dy : 0;
-    const rawMoveDx = kbDx + touchDx;
-    const rawMoveDy = kbDy + touchDy;
+    const gpDx = gm ? gm.dx : 0;
+    const gpDy = gm ? gm.dy : 0;
+    const rawMoveDx = kbDx + touchDx + gpDx;
+    const rawMoveDy = kbDy + touchDy + gpDy;
     const isDirectMoving = Math.hypot(rawMoveDx, rawMoveDy) > 0.08;
 
     if (h.rootTimer <= 0 && !h.dash && isDirectMoving) {

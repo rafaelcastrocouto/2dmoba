@@ -29,6 +29,19 @@ export type BindableAction =
 
 export type KeyBindings = Record<BindableAction, string>;
 
+export type GamepadAction =
+  | 'attackMove'
+  | 'stop'
+  | 'abilityQ'
+  | 'abilityW'
+  | 'abilityE'
+  | 'abilityR'
+  | 'recall'
+  | 'shop'
+  | 'pause';
+
+export type GamepadBindings = Record<GamepadAction, number>;
+
 export interface Point {
   x: number;
   y: number;

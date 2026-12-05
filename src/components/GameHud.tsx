@@ -392,6 +392,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Fallen Respawn Banner with Buyback */}
       {hud.respawnTimer > 0 && (
         <div
+          data-gamepad-scope="buyback"
           className="rpg-window fixed top-[138px] left-1/2 -translate-x-1/2 z-20 px-5 py-2.5 text-center flex flex-col items-center gap-2 min-w-[220px]"
           onMouseDown={(e) => e.stopPropagation()}
         >
@@ -403,6 +404,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             type="button"
             disabled={!canBuyback}
             onClick={onBuyback}
+            data-gamepad-default="true"
             className="rpg-btn rpg-btn-gold inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-rpg-num whitespace-nowrap"
           >
             {goldCoinSrc && <img src={goldCoinSrc} alt="" className="pixel-img w-3.5 h-3.5" />}
@@ -414,6 +416,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Olympian Forge Shop Drawer */}
       {shopOpen && (
         <div
+          data-gamepad-scope="shop"
           className={`rpg-window hud-shop-drawer fixed ${
             topSwapped ? 'right-2' : 'left-2'
           } z-30 w-[336px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-150px)] flex flex-col p-3`}
@@ -437,6 +440,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <button
               type="button"
               onClick={onToggleShop}
+              data-gamepad-back="true"
               className="rpg-btn px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0"
             >
               Close
@@ -818,7 +822,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Pause Modal */}
       {hud.phase === 'PAUSED' && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
+        <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
           <div className="rpg-window pause-menu-window w-[420px] p-6 text-center">
             <h2 className="font-rpg-title text-[16px] text-[#ffe9b3] m-0">MATCH PAUSED</h2>
             <p className="text-[11px] text-[#bdb1a0] mt-2.5 mb-0">
@@ -828,6 +832,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               <button
                 type="button"
                 onClick={onResume}
+                data-gamepad-default="true"
+                data-gamepad-back="true"
                 className="rpg-btn rpg-btn-gold py-2.5 text-[12px]"
               >
                 Resume Match
@@ -858,7 +864,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Game Over Modal */}
       {hud.phase === 'GAME_OVER' && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
+        <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
           <div className="rpg-window w-[440px] p-6 text-center">
             <p className="text-[11px] text-[#e4ba67] m-0">{hud.endReason}</p>
             <h2 className="font-rpg-title text-[22px] mt-2.5 mb-0 text-[#fff5db]">
@@ -892,6 +898,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               <button
                 type="button"
                 onClick={onRestart}
+                data-gamepad-default="true"
+                data-gamepad-start="true"
                 className="rpg-btn rpg-btn-gold flex-1 py-2.5 text-[12px] whitespace-nowrap"
               >
                 Play Again

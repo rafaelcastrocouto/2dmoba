@@ -1,21 +1,34 @@
 import React, { useEffect, useState } from 'react';
+import { pollGamepads } from '../game/gamepadInput';
 import {
+  DEFAULT_GAMEPAD_BINDINGS,
   DEFAULT_KEYBINDINGS,
   DEFAULT_OPTIONS_PREFS,
+  formatGamepadButton,
   formatKeyLabel,
+  GAMEPAD_BINDING_LIST,
+  GamepadBindingMeta,
   KEYBINDING_LIST,
   KeyBindingMeta,
   UserOptionsPrefs,
 } from '../game/keybindings';
 import { sfx } from '../game/sound';
 import { getSpriteDataUrl } from '../game/sprites';
-import { BindableAction, KeyBindings } from '../game/types';
+import {
+  BindableAction,
+  GamepadAction,
+  GamepadBindings,
+  KeyBindings,
+} from '../game/types';
 
 interface OptionsModalProps {
   keyBindings: KeyBindings;
+  gamepadBindings: GamepadBindings;
   optionsPrefs: UserOptionsPrefs;
+  connectedGamepads: string[];
   fullscreenError: string;
   onUpdateBindings: (next: KeyBindings) => void;
+  onUpdateGamepadBindings: (next: GamepadBindings) => void;
   onUpdateOptions: (next: UserOptionsPrefs) => void;
   onClose: () => void;
 }
@@ -26,24 +39,44 @@ const GROUPS: KeyBindingMeta['group'][] = [
   'Interface',
 ];
 
+const GAMEPAD_GROUPS: GamepadBindingMeta['group'][] = [
+  'Combat & Abilities',
+  'Interface & Utility',
+];
+
 export const OptionsModal: React.FC<OptionsModalProps> = ({
   keyBindings,
+  gamepadBindings,
   optionsPrefs,
+  connectedGamepads,
   fullscreenError,
   onUpdateBindings,
+  onUpdateGamepadBindings,
   onUpdateOptions,
   onClose,
 }) => {
   const [listeningAction, setListeningAction] = useState<BindableAction | null>(null);
+  const [listeningGamepadAction, setListeningGamepadAction] = useState<GamepadAction | null>(null);
   const [notice, setNotice] = useState<string>('');
 
   const soundIconSrc = getSpriteDataUrl(
     optionsPrefs.muted ? 'ui_icon_sound_off' : 'ui_icon_sound_on'
   );
 
+  // Keyboard listener (handles Escape to cancel keyboard or gamepad rebinding, or close modal)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+
+      if (listeningGamepadAction) {
+        if (k === 'escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          setListeningGamepadAction(null);
+          setNotice('Gamepad button rebind cancelled.');
+        }
+        return;
+      }
 
       if (!listeningAction) {
         if (k === 'escape') {
@@ -83,18 +116,81 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
       next[listeningAction] = k;
       onUpdateBindings(next);
+      sfx.uiConfirm();
       setListeningAction(null);
     };
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [listeningAction, keyBindings, onUpdateBindings, onClose]);
+  }, [listeningAction, listeningGamepadAction, keyBindings, onUpdateBindings, onClose]);
+
+  // Gamepad button listener using navigator.getGamepads()
+  useEffect(() => {
+    if (!listeningGamepadAction) return;
+
+    let rafId = 0;
+    const initial = pollGamepads(optionsPrefs.gamepadDeadzone, gamepadBindings);
+    let prevPressed = new Set<number>(initial.pressedButtons);
+
+    const pollBind = () => {
+      const current = pollGamepads(optionsPrefs.gamepadDeadzone, gamepadBindings);
+      let newlyPressed: number | null = null;
+      for (const btnIdx of current.pressedButtons) {
+        if (!prevPressed.has(btnIdx)) {
+          newlyPressed = btnIdx;
+          break;
+        }
+      }
+
+      if (newlyPressed !== null) {
+        const prevButton = gamepadBindings[listeningGamepadAction];
+        const next: GamepadBindings = { ...gamepadBindings };
+        const conflict = GAMEPAD_BINDING_LIST.find(
+          (m) => m.action !== listeningGamepadAction && gamepadBindings[m.action] === newlyPressed
+        );
+
+        if (conflict) {
+          next[conflict.action] = prevButton;
+          setNotice(
+            `Bound ${formatGamepadButton(newlyPressed)} (swapped with ${conflict.label}).`
+          );
+        } else {
+          const currentMeta = GAMEPAD_BINDING_LIST.find(
+            (m) => m.action === listeningGamepadAction
+          );
+          setNotice(
+            `Bound ${currentMeta?.label ?? 'action'} to ${formatGamepadButton(newlyPressed)}.`
+          );
+        }
+
+        next[listeningGamepadAction] = newlyPressed;
+        onUpdateGamepadBindings(next);
+        sfx.uiConfirm();
+        setListeningGamepadAction(null);
+        return;
+      }
+
+      prevPressed = current.pressedButtons;
+      rafId = requestAnimationFrame(pollBind);
+    };
+
+    rafId = requestAnimationFrame(pollBind);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    listeningGamepadAction,
+    gamepadBindings,
+    optionsPrefs.gamepadDeadzone,
+    onUpdateGamepadBindings,
+  ]);
 
   const handleReset = () => {
     setListeningAction(null);
+    setListeningGamepadAction(null);
     onUpdateBindings({ ...DEFAULT_KEYBINDINGS });
+    onUpdateGamepadBindings({ ...DEFAULT_GAMEPAD_BINDINGS });
     onUpdateOptions({ ...DEFAULT_OPTIONS_PREFS });
-    setNotice('Restored default options and keybindings.');
+    setNotice('Restored default options, keybindings, and gamepad button map.');
+    sfx.uiConfirm();
   };
 
   return (
@@ -102,15 +198,17 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0910]/80 p-4 overflow-y-auto"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="rpg-window w-[820px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col">
+      <div
+        data-gamepad-scope="options"
+        data-gamepad-listening={listeningAction || listeningGamepadAction ? 'true' : undefined}
+        className="rpg-window w-[820px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col"
+      >
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
           <div>
             <p className="text-[10px] tracking-widest text-[#c7a76b] m-0">
-              AUDIO · LAYOUT · INPUT
+              AUDIO · LAYOUT · KEYBOARD · JOYSTICK
             </p>
-            <h2
-              className="font-rpg-title text-[18px] text-[#fff5db] mt-1 mb-0"
-            >
+            <h2 className="font-rpg-title text-[18px] text-[#fff5db] mt-1 mb-0">
               OPTIONS
             </h2>
           </div>
@@ -125,6 +223,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              data-gamepad-default="true"
+              data-gamepad-back="true"
               className="rpg-btn rpg-btn-gold px-4 py-2 text-[11px] whitespace-nowrap shrink-0"
             >
               Done
@@ -133,331 +233,451 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto pt-3.5 pr-1">
-        {/* Audio & Corner Layout Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {/* Audio Volume Bars & Mute */}
-          <div className="rpg-well p-3 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between border-b border-[#4d3c2b] pb-1.5">
-              <span className="text-[11px] font-bold text-[#e4ba67]">Sound &amp; Volume</span>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextMuted = !optionsPrefs.muted;
-                  onUpdateOptions({ ...optionsPrefs, muted: nextMuted });
-                  if (!nextMuted) sfx.uiConfirm();
-                }}
-                className={`rpg-btn inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] whitespace-nowrap shrink-0 ${
-                  !optionsPrefs.muted ? 'rpg-btn-gold' : ''
-                }`}
-              >
-                {soundIconSrc && (
-                  <img src={soundIconSrc} alt="" className="pixel-img w-3.5 h-3.5" />
-                )}
-                <span>{optionsPrefs.muted ? 'SFX: Muted' : 'SFX: On'}</span>
-              </button>
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center text-[11px] mb-1">
-                <span className="text-[#e6dccb]">Master Volume</span>
-                <span className="font-rpg-num text-[#fde08a]">
-                  {Math.round(optionsPrefs.masterVolume * 100)}%
-                </span>
+          {/* Audio & Corner Layout Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {/* Audio Volume Bars & Mute */}
+            <div className="rpg-well p-3 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between border-b border-[#4d3c2b] pb-1.5">
+                <span className="text-[11px] font-bold text-[#e4ba67]">Sound &amp; Volume</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMuted = !optionsPrefs.muted;
+                    onUpdateOptions({ ...optionsPrefs, muted: nextMuted });
+                    if (!nextMuted) sfx.uiConfirm();
+                  }}
+                  className={`rpg-btn inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] whitespace-nowrap shrink-0 ${
+                    !optionsPrefs.muted ? 'rpg-btn-gold' : ''
+                  }`}
+                >
+                  {soundIconSrc && (
+                    <img src={soundIconSrc} alt="" className="pixel-img w-3.5 h-3.5" />
+                  )}
+                  <span>{optionsPrefs.muted ? 'SFX: Muted' : 'SFX: On'}</span>
+                </button>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={Math.round(optionsPrefs.masterVolume * 100)}
-                onChange={(e) => {
-                  const val = Number(e.target.value) / 100;
-                  onUpdateOptions({ ...optionsPrefs, masterVolume: val });
-                }}
-                onMouseUp={() => sfx.uiConfirm()}
-                onTouchEnd={() => sfx.uiConfirm()}
-                aria-label="Master Volume"
-                className="rpg-slider"
-              />
-            </div>
 
-            <div>
-              <div className="flex justify-between items-center text-[11px] mb-1">
-                <span className="text-[#e6dccb]">SFX Volume</span>
-                <span className="font-rpg-num text-[#fde08a]">
-                  {Math.round(optionsPrefs.sfxVolume * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={Math.round(optionsPrefs.sfxVolume * 100)}
-                onChange={(e) => {
-                  const val = Number(e.target.value) / 100;
-                  onUpdateOptions({ ...optionsPrefs, sfxVolume: val });
-                }}
-                onMouseUp={() => sfx.uiConfirm()}
-                onTouchEnd={() => sfx.uiConfirm()}
-                aria-label="SFX Volume"
-                className="rpg-slider"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center text-[11px] mb-1">
-                <span className="text-[#e6dccb]">Music Volume</span>
-                <span className="font-rpg-num text-[#b7ab9a] text-[10px]">Coming Soon</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={50}
-                disabled
-                aria-label="Music Volume (Coming Soon)"
-                className="rpg-slider"
-              />
-            </div>
-          </div>
-
-          {/* Top & Bottom HUD Corner Layout + Gameplay Toggles */}
-          <div className="rpg-well p-3 flex flex-col justify-between gap-2">
-            <div className="border-b border-[#4d3c2b] pb-1.5">
-              <span className="text-[11px] font-bold text-[#e4ba67]">
-                HUD &amp; Gameplay
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
-              <div className="text-[11px] min-w-0">
-                <div className="text-[#c7a76b] text-[10px]">Top Row</div>
-                <div className="text-[#fde08a] font-bold truncate">
-                  {optionsPrefs.topSwapped
-                    ? 'Minimap Left · Status Right'
-                    : 'Status Left · Minimap Right'}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateOptions({
-                    ...optionsPrefs,
-                    topSwapped: !optionsPrefs.topSwapped,
-                  });
-                  sfx.uiConfirm();
-                }}
-                className="rpg-btn rpg-btn-gold px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0"
-              >
-                Swap Top
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
-              <div className="text-[11px] min-w-0">
-                <div className="text-[#c7a76b] text-[10px]">Bottom Row</div>
-                <div className="text-[#fde08a] font-bold truncate">
-                  {optionsPrefs.bottomSwapped
-                    ? 'Controls Left · Skills Right'
-                    : 'Skills Left · Controls Right'}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateOptions({
-                    ...optionsPrefs,
-                    bottomSwapped: !optionsPrefs.bottomSwapped,
-                  });
-                  sfx.uiConfirm();
-                }}
-                className="rpg-btn rpg-btn-gold px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0"
-              >
-                Swap Bottom
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
-              <div className="text-[11px] min-w-0">
-                <div className="text-[#c7a76b] text-[10px]">3rd Skill (Trap / Buff / Summon)</div>
-                <div className="text-[#fde08a] font-bold truncate">
-                  Autocast: {optionsPrefs.autoCastE ? 'Enabled' : 'Disabled'}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateOptions({
-                    ...optionsPrefs,
-                    autoCastE: !optionsPrefs.autoCastE,
-                  });
-                  sfx.uiConfirm();
-                }}
-                className={`rpg-btn px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0 ${
-                  optionsPrefs.autoCastE ? 'rpg-btn-gold' : ''
-                }`}
-              >
-                {optionsPrefs.autoCastE ? 'ON' : 'OFF'}
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2">
               <div>
-                <div className="flex justify-between items-center text-[10px] mb-1">
-                  <span className="text-[#c7a76b]">Frame Rate Limit</span>
+                <div className="flex justify-between items-center text-[11px] mb-1">
+                  <span className="text-[#e6dccb]">Master Volume</span>
                   <span className="font-rpg-num text-[#fde08a]">
-                    {optionsPrefs.vsync ? 'Screen Refresh' : `${optionsPrefs.maxFps} FPS`}
+                    {Math.round(optionsPrefs.masterVolume * 100)}%
                   </span>
                 </div>
                 <input
                   type="range"
-                  min={20}
-                  max={144}
-                  step={1}
-                  value={optionsPrefs.maxFps}
-                  disabled={optionsPrefs.vsync}
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(optionsPrefs.masterVolume * 100)}
                   onChange={(e) => {
-                    onUpdateOptions({ ...optionsPrefs, maxFps: Number(e.target.value) });
+                    const val = Number(e.target.value) / 100;
+                    onUpdateOptions({ ...optionsPrefs, masterVolume: val });
                   }}
-                  aria-label="Frame Rate Limit"
+                  onMouseUp={() => sfx.uiConfirm()}
+                  onTouchEnd={() => sfx.uiConfirm()}
+                  aria-label="Master Volume"
                   className="rpg-slider"
                 />
               </div>
 
-              <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
-                <span className="text-[#e6dccb] font-bold">VSync (match screen refresh)</span>
+              <div>
+                <div className="flex justify-between items-center text-[11px] mb-1">
+                  <span className="text-[#e6dccb]">SFX Volume</span>
+                  <span className="font-rpg-num text-[#fde08a]">
+                    {Math.round(optionsPrefs.sfxVolume * 100)}%
+                  </span>
+                </div>
                 <input
-                  type="checkbox"
-                  checked={optionsPrefs.vsync}
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(optionsPrefs.sfxVolume * 100)}
                   onChange={(e) => {
-                    onUpdateOptions({ ...optionsPrefs, vsync: e.target.checked });
-                    sfx.uiConfirm();
+                    const val = Number(e.target.value) / 100;
+                    onUpdateOptions({ ...optionsPrefs, sfxVolume: val });
                   }}
-                  className="rpg-checkbox shrink-0"
+                  onMouseUp={() => sfx.uiConfirm()}
+                  onTouchEnd={() => sfx.uiConfirm()}
+                  aria-label="SFX Volume"
+                  className="rpg-slider"
                 />
-              </label>
+              </div>
 
-              <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
-                <span className="text-[#e6dccb] font-bold">Show FPS below minimap</span>
+              <div>
+                <div className="flex justify-between items-center text-[11px] mb-1">
+                  <span className="text-[#e6dccb]">Music Volume</span>
+                  <span className="font-rpg-num text-[#b7ab9a] text-[10px]">Coming Soon</span>
+                </div>
                 <input
-                  type="checkbox"
-                  checked={optionsPrefs.showFps}
-                  onChange={(e) => {
-                    onUpdateOptions({ ...optionsPrefs, showFps: e.target.checked });
-                    sfx.uiConfirm();
-                  }}
-                  className="rpg-checkbox shrink-0"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={50}
+                  disabled
+                  aria-label="Music Volume (Coming Soon)"
+                  className="rpg-slider"
                 />
-              </label>
+              </div>
+            </div>
 
-              <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
-                <span className="text-[#e6dccb] font-bold">Fullscreen</span>
-                <input
-                  type="checkbox"
-                  checked={optionsPrefs.fullscreen}
-                  onChange={(e) => {
-                    onUpdateOptions({ ...optionsPrefs, fullscreen: e.target.checked });
-                    sfx.uiConfirm();
-                  }}
-                  className="rpg-checkbox shrink-0"
-                />
-              </label>
-              {fullscreenError && (
-                <p className="m-0 text-[9px] text-[#ef9a9a]">{fullscreenError}</p>
-              )}
+            {/* Top & Bottom HUD Corner Layout + Gameplay Toggles */}
+            <div className="rpg-well p-3 flex flex-col justify-between gap-2">
+              <div className="border-b border-[#4d3c2b] pb-1.5">
+                <span className="text-[11px] font-bold text-[#e4ba67]">
+                  HUD &amp; Gameplay
+                </span>
+              </div>
 
-              <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
-                <span className="text-[#e6dccb] font-bold">Camera Pan Movement</span>
-                <input
-                  type="checkbox"
-                  checked={optionsPrefs.cameraPanEnabled}
-                  onChange={(e) => {
+              <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
+                <div className="text-[11px] min-w-0">
+                  <div className="text-[#c7a76b] text-[10px]">Top Row</div>
+                  <div className="text-[#fde08a] font-bold truncate">
+                    {optionsPrefs.topSwapped
+                      ? 'Minimap Left · Status Right'
+                      : 'Status Left · Minimap Right'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
                     onUpdateOptions({
                       ...optionsPrefs,
-                      cameraPanEnabled: e.target.checked,
+                      topSwapped: !optionsPrefs.topSwapped,
                     });
                     sfx.uiConfirm();
                   }}
+                  className="rpg-btn rpg-btn-gold px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0"
+                >
+                  Swap Top
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
+                <div className="text-[11px] min-w-0">
+                  <div className="text-[#c7a76b] text-[10px]">Bottom Row</div>
+                  <div className="text-[#fde08a] font-bold truncate">
+                    {optionsPrefs.bottomSwapped
+                      ? 'Controls Left · Skills Right'
+                      : 'Skills Left · Controls Right'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateOptions({
+                      ...optionsPrefs,
+                      bottomSwapped: !optionsPrefs.bottomSwapped,
+                    });
+                    sfx.uiConfirm();
+                  }}
+                  className="rpg-btn rpg-btn-gold px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0"
+                >
+                  Swap Bottom
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
+                <div className="text-[11px] min-w-0">
+                  <div className="text-[#c7a76b] text-[10px]">3rd Skill (Trap / Buff / Summon)</div>
+                  <div className="text-[#fde08a] font-bold truncate">
+                    Autocast: {optionsPrefs.autoCastE ? 'Enabled' : 'Disabled'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateOptions({
+                      ...optionsPrefs,
+                      autoCastE: !optionsPrefs.autoCastE,
+                    });
+                    sfx.uiConfirm();
+                  }}
+                  className={`rpg-btn px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0 ${
+                    optionsPrefs.autoCastE ? 'rpg-btn-gold' : ''
+                  }`}
+                >
+                  {optionsPrefs.autoCastE ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2">
+                <div>
+                  <div className="flex justify-between items-center text-[10px] mb-1">
+                    <span className="text-[#c7a76b]">Frame Rate Limit</span>
+                    <span className="font-rpg-num text-[#fde08a]">
+                      {optionsPrefs.vsync ? 'Screen Refresh' : `${optionsPrefs.maxFps} FPS`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={20}
+                    max={144}
+                    step={1}
+                    value={optionsPrefs.maxFps}
+                    disabled={optionsPrefs.vsync}
+                    onChange={(e) => {
+                      onUpdateOptions({ ...optionsPrefs, maxFps: Number(e.target.value) });
+                    }}
+                    aria-label="Frame Rate Limit"
+                    className="rpg-slider"
+                  />
+                </div>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                  <span className="text-[#e6dccb] font-bold">VSync (match screen refresh)</span>
+                  <input
+                    type="checkbox"
+                    checked={optionsPrefs.vsync}
+                    onChange={(e) => {
+                      onUpdateOptions({ ...optionsPrefs, vsync: e.target.checked });
+                      sfx.uiConfirm();
+                    }}
+                    className="rpg-checkbox shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                  <span className="text-[#e6dccb] font-bold">Show FPS below minimap</span>
+                  <input
+                    type="checkbox"
+                    checked={optionsPrefs.showFps}
+                    onChange={(e) => {
+                      onUpdateOptions({ ...optionsPrefs, showFps: e.target.checked });
+                      sfx.uiConfirm();
+                    }}
+                    className="rpg-checkbox shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                  <span className="text-[#e6dccb] font-bold">Fullscreen</span>
+                  <input
+                    type="checkbox"
+                    checked={optionsPrefs.fullscreen}
+                    onChange={(e) => {
+                      onUpdateOptions({ ...optionsPrefs, fullscreen: e.target.checked });
+                      sfx.uiConfirm();
+                    }}
+                    className="rpg-checkbox shrink-0"
+                  />
+                </label>
+                {fullscreenError && (
+                  <p className="m-0 text-[9px] text-[#ef9a9a]">{fullscreenError}</p>
+                )}
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                  <span className="text-[#e6dccb] font-bold">Camera Pan Movement</span>
+                  <input
+                    type="checkbox"
+                    checked={optionsPrefs.cameraPanEnabled}
+                    onChange={(e) => {
+                      onUpdateOptions({
+                        ...optionsPrefs,
+                        cameraPanEnabled: e.target.checked,
+                      });
+                      sfx.uiConfirm();
+                    }}
+                    className="rpg-checkbox shrink-0"
+                  />
+                </label>
+
+                <div>
+                  <div className="flex justify-between items-center text-[10px] mb-1">
+                    <span className="text-[#c7a76b]">Camera Pan Distance</span>
+                    <span className="font-rpg-num text-[#fde08a]">
+                      {Math.round(optionsPrefs.cameraPanAmount * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={25}
+                    max={200}
+                    step={25}
+                    disabled={!optionsPrefs.cameraPanEnabled}
+                    value={Math.round(optionsPrefs.cameraPanAmount * 100)}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) / 100;
+                      onUpdateOptions({ ...optionsPrefs, cameraPanAmount: val });
+                    }}
+                    aria-label="Camera Pan Distance"
+                    className="rpg-slider"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Joystick / Gamepad Settings */}
+          <div className="rpg-well p-3 mt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#4d3c2b] pb-1.5 mb-2.5">
+              <span className="text-[11px] font-bold text-[#e4ba67]">
+                Joystick &amp; Gamepad
+              </span>
+              <div className="flex items-center gap-1.5 text-[10px] min-w-0">
+                <span
+                  className={`inline-block w-2 h-2 shrink-0 ${
+                    connectedGamepads.length > 0 ? 'bg-[#4ade80]' : 'bg-[#736478]'
+                  }`}
+                />
+                <span className="text-[#d4c3a2] truncate max-w-[440px]">
+                  {connectedGamepads.length > 0
+                    ? `Connected: ${connectedGamepads.join(', ')}`
+                    : 'No controller detected — plug in gamepad or enable Virtual Simulator'}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+              <label className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 cursor-pointer text-[11px]">
+                <span className="text-[#e6dccb] font-bold">Enable Joystick</span>
+                <input
+                  type="checkbox"
+                  checked={optionsPrefs.gamepadEnabled}
+                  onChange={(e) => {
+                    onUpdateOptions({ ...optionsPrefs, gamepadEnabled: e.target.checked });
+                    sfx.uiConfirm();
+                  }}
                   className="rpg-checkbox shrink-0"
                 />
               </label>
 
-              <div>
+              <label className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 cursor-pointer text-[11px]">
+                <span className="text-[#e6dccb] font-bold">Virtual Simulator</span>
+                <input
+                  type="checkbox"
+                  checked={optionsPrefs.gamepadSimulator}
+                  onChange={(e) => {
+                    onUpdateOptions({ ...optionsPrefs, gamepadSimulator: e.target.checked });
+                    sfx.uiConfirm();
+                  }}
+                  className="rpg-checkbox shrink-0"
+                />
+              </label>
+
+              <div className="bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
                 <div className="flex justify-between items-center text-[10px] mb-1">
-                  <span className="text-[#c7a76b]">Camera Pan Distance</span>
+                  <span className="text-[#c7a76b]">Stick Deadzone</span>
                   <span className="font-rpg-num text-[#fde08a]">
-                    {Math.round(optionsPrefs.cameraPanAmount * 100)}%
+                    {Math.round(optionsPrefs.gamepadDeadzone * 100)}%
                   </span>
                 </div>
                 <input
                   type="range"
-                  min={25}
-                  max={200}
-                  step={25}
-                  disabled={!optionsPrefs.cameraPanEnabled}
-                  value={Math.round(optionsPrefs.cameraPanAmount * 100)}
+                  min={5}
+                  max={45}
+                  step={5}
+                  value={Math.round(optionsPrefs.gamepadDeadzone * 100)}
                   onChange={(e) => {
                     const val = Number(e.target.value) / 100;
-                    onUpdateOptions({ ...optionsPrefs, cameraPanAmount: val });
+                    onUpdateOptions({ ...optionsPrefs, gamepadDeadzone: val });
                   }}
-                  aria-label="Camera Pan Distance"
+                  aria-label="Analog Stick Deadzone"
                   className="rpg-slider"
                 />
               </div>
             </div>
+
+            <p className="mt-2 mb-0 text-[10px] text-[#b7ab9a]">
+              Left Stick or D-Pad moves your hero. Right Stick aims abilities and pans the camera.
+            </p>
           </div>
-        </div>
 
-        {/* Keybind hint bar */}
-        <div className="rpg-well mt-3 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[#d4c3a2]">
-            {listeningAction
-              ? 'Press any key to assign (Esc to cancel)…'
-              : 'Click any key button to rebind. Mouse movement or touch gently pans camera.'}
-          </span>
-          {notice && <span className="text-[#fde08a]">{notice}</span>}
-        </div>
+          {/* Input hint bar */}
+          <div className="rpg-well mt-3 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[#d4c3a2]">
+              {listeningAction
+                ? 'Press any key to assign (Esc to cancel)…'
+                : listeningGamepadAction
+                  ? 'Press any button on your controller or Virtual Simulator (Esc to cancel)…'
+                  : 'Click any key or controller button below to rebind.'}
+            </span>
+            {notice && <span className="text-[#fde08a]">{notice}</span>}
+          </div>
 
-        {/* Keyboard Controls */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
-          {GROUPS.map((group) => {
-            const items = KEYBINDING_LIST.filter((m) => m.group === group);
-            return (
-              <div key={group} className="rpg-well p-3">
-                <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5 mb-2">
-                  {group}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  {items.map((meta) => {
-                    const isListening = listeningAction === meta.action;
-                    return (
-                      <div
-                        key={meta.action}
-                        className="flex items-center justify-between gap-2 text-[11px]"
-                      >
-                        <span className="text-[#e6dccb] truncate">{meta.label}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNotice('');
-                            setListeningAction(isListening ? null : meta.action);
-                          }}
-                          className={`rpg-btn min-w-[82px] px-2 py-1 text-[11px] font-rpg-num whitespace-nowrap shrink-0 ${
-                            isListening ? 'rpg-btn-gold' : ''
-                          }`}
+          {/* Keyboard Controls */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
+            {GROUPS.map((group) => {
+              const items = KEYBINDING_LIST.filter((m) => m.group === group);
+              return (
+                <div key={group} className="rpg-well p-3">
+                  <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5 mb-2">
+                    Keyboard · {group}
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {items.map((meta) => {
+                      const isListening = listeningAction === meta.action;
+                      return (
+                        <div
+                          key={meta.action}
+                          className="flex items-center justify-between gap-2 text-[11px]"
                         >
-                          {isListening ? 'Press…' : formatKeyLabel(keyBindings[meta.action])}
-                        </button>
-                      </div>
-                    );
-                  })}
+                          <span className="text-[#e6dccb] truncate">{meta.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotice('');
+                              setListeningGamepadAction(null);
+                              setListeningAction(isListening ? null : meta.action);
+                            }}
+                            className={`rpg-btn min-w-[82px] px-2 py-1 text-[11px] font-rpg-num whitespace-nowrap shrink-0 ${
+                              isListening ? 'rpg-btn-gold' : ''
+                            }`}
+                          >
+                            {isListening ? 'Press…' : formatKeyLabel(keyBindings[meta.action])}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+
+          {/* Gamepad Button Map */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+            {GAMEPAD_GROUPS.map((group) => {
+              const items = GAMEPAD_BINDING_LIST.filter((m) => m.group === group);
+              return (
+                <div key={group} className="rpg-well p-3">
+                  <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5 mb-2">
+                    Gamepad Map · {group}
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {items.map((meta) => {
+                      const isListening = listeningGamepadAction === meta.action;
+                      return (
+                        <div
+                          key={meta.action}
+                          className="flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <span className="text-[#e6dccb] truncate">{meta.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotice('');
+                              setListeningAction(null);
+                              setListeningGamepadAction(isListening ? null : meta.action);
+                            }}
+                            className={`rpg-btn min-w-[116px] px-2 py-1 text-[11px] font-rpg-num whitespace-nowrap shrink-0 ${
+                              isListening ? 'rpg-btn-gold' : ''
+                            }`}
+                          >
+                            {isListening
+                              ? 'Press Btn…'
+                              : formatGamepadButton(gamepadBindings[meta.action])}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

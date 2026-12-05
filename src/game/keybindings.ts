@@ -1,6 +1,7 @@
-import { BindableAction, KeyBindings } from './types';
+import { BindableAction, GamepadAction, GamepadBindings, KeyBindings } from './types';
 
 const STORAGE_KEY = 'olympus_lane_keybinds_v4';
+const GAMEPAD_STORAGE_KEY = 'olympus_lane_gamepad_v1';
 const PREFS_STORAGE_KEY = 'olympus_lane_options_v4';
 const LEGACY_PREFS_STORAGE_KEYS = [
   'olympus_lane_options_v3',
@@ -22,10 +23,28 @@ export const DEFAULT_KEYBINDINGS: KeyBindings = {
   shop: 'i',
 };
 
+export const DEFAULT_GAMEPAD_BINDINGS: GamepadBindings = {
+  attackMove: 0, // A / Cross
+  abilityQ: 2,   // X / Square
+  abilityW: 3,   // Y / Triangle
+  abilityE: 1,   // B / Circle
+  abilityR: 5,   // RB / R1
+  stop: 4,       // LB / L1
+  recall: 7,     // RT / R2
+  shop: 6,       // LT / L2
+  pause: 9,      // Start / Options
+};
+
 export interface KeyBindingMeta {
   action: BindableAction;
   label: string;
   group: 'Character Movement' | 'Combat & Abilities' | 'Interface';
+}
+
+export interface GamepadBindingMeta {
+  action: GamepadAction;
+  label: string;
+  group: 'Combat & Abilities' | 'Interface & Utility';
 }
 
 export const KEYBINDING_LIST: KeyBindingMeta[] = [
@@ -45,12 +64,28 @@ export const KEYBINDING_LIST: KeyBindingMeta[] = [
   { action: 'shop', label: 'Open Shop', group: 'Interface' },
 ];
 
+export const GAMEPAD_BINDING_LIST: GamepadBindingMeta[] = [
+  { action: 'attackMove', label: 'Attack', group: 'Combat & Abilities' },
+  { action: 'abilityQ', label: 'Ability 1', group: 'Combat & Abilities' },
+  { action: 'abilityW', label: 'Ability 2', group: 'Combat & Abilities' },
+  { action: 'abilityE', label: 'Ability 3', group: 'Combat & Abilities' },
+  { action: 'abilityR', label: 'Ultimate', group: 'Combat & Abilities' },
+  { action: 'stop', label: 'Stop Actions', group: 'Combat & Abilities' },
+
+  { action: 'recall', label: 'Base Teleport', group: 'Interface & Utility' },
+  { action: 'shop', label: 'Open Shop', group: 'Interface & Utility' },
+  { action: 'pause', label: 'Pause Match', group: 'Interface & Utility' },
+];
+
 export interface UserOptionsPrefs {
   topSwapped: boolean; // false => Time/Bars Left, Minimap Right
   bottomSwapped: boolean; // false => Skills Left, Mobile Controls Right
   autoCastE: boolean; // true => automatically cast 3rd skill (trap/buff/summon)
   cameraPanEnabled: boolean; // true => mouse/touch gently pans camera around hero
   cameraPanAmount: number; // 0.25..2.0 multiplier for how far camera pans from hero
+  gamepadEnabled: boolean; // true => poll hardware/simulated controllers
+  gamepadDeadzone: number; // 0.05..0.45 analog stick deadzone
+  gamepadSimulator: boolean; // true => show interactive virtual gamepad simulator
   maxFps: number;
   vsync: boolean;
   showFps: boolean;
@@ -66,6 +101,9 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
   autoCastE: true,
   cameraPanEnabled: true,
   cameraPanAmount: 1.0,
+  gamepadEnabled: true,
+  gamepadDeadzone: 0.18,
+  gamepadSimulator: false,
   maxFps: 30,
   vsync: false,
   showFps: true,
@@ -102,6 +140,18 @@ export function loadOptionsPrefs(): UserOptionsPrefs {
         typeof parsed.cameraPanAmount === 'number'
           ? Math.max(0.25, Math.min(2.0, parsed.cameraPanAmount))
           : DEFAULT_OPTIONS_PREFS.cameraPanAmount,
+      gamepadEnabled:
+        typeof parsed.gamepadEnabled === 'boolean'
+          ? parsed.gamepadEnabled
+          : DEFAULT_OPTIONS_PREFS.gamepadEnabled,
+      gamepadDeadzone:
+        typeof parsed.gamepadDeadzone === 'number' && Number.isFinite(parsed.gamepadDeadzone)
+          ? Math.max(0.05, Math.min(0.45, parsed.gamepadDeadzone))
+          : DEFAULT_OPTIONS_PREFS.gamepadDeadzone,
+      gamepadSimulator:
+        typeof parsed.gamepadSimulator === 'boolean'
+          ? parsed.gamepadSimulator
+          : DEFAULT_OPTIONS_PREFS.gamepadSimulator,
       maxFps:
         !isLegacy && typeof parsed.maxFps === 'number' && Number.isFinite(parsed.maxFps)
           ? Math.max(20, Math.min(144, Math.round(parsed.maxFps)))
@@ -166,6 +216,32 @@ export function saveKeyBindings(bindings: KeyBindings): void {
   }
 }
 
+export function loadGamepadBindings(): GamepadBindings {
+  try {
+    const raw = localStorage.getItem(GAMEPAD_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_GAMEPAD_BINDINGS };
+    const parsed = JSON.parse(raw) as Partial<Record<GamepadAction, number>>;
+    const next: GamepadBindings = { ...DEFAULT_GAMEPAD_BINDINGS };
+    (Object.keys(DEFAULT_GAMEPAD_BINDINGS) as GamepadAction[]).forEach((action) => {
+      const val = parsed[action];
+      if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= 31) {
+        next[action] = val;
+      }
+    });
+    return next;
+  } catch {
+    return { ...DEFAULT_GAMEPAD_BINDINGS };
+  }
+}
+
+export function saveGamepadBindings(bindings: GamepadBindings): void {
+  try {
+    localStorage.setItem(GAMEPAD_STORAGE_KEY, JSON.stringify(bindings));
+  } catch {
+    // ignore storage failures
+  }
+}
+
 export function formatKeyLabel(key: string): string {
   if (key === ' ') return 'Space';
   if (key === 'arrowup') return '↑ Up';
@@ -188,4 +264,29 @@ export function formatKeyShort(key: string): string {
   if (key === 'arrowright') return '→';
   if (key.length === 1) return key.toUpperCase();
   return key.slice(0, 3).toUpperCase();
+}
+
+const GAMEPAD_BUTTON_NAMES: Record<number, string> = {
+  0: 'A / ✕',
+  1: 'B / ○',
+  2: 'X / □',
+  3: 'Y / △',
+  4: 'LB / L1',
+  5: 'RB / R1',
+  6: 'LT / L2',
+  7: 'RT / R2',
+  8: 'Select',
+  9: 'Start',
+  10: 'L3',
+  11: 'R3',
+  12: 'D-Up',
+  13: 'D-Down',
+  14: 'D-Left',
+  15: 'D-Right',
+  16: 'Home',
+};
+
+export function formatGamepadButton(buttonIndex: number): string {
+  const name = GAMEPAD_BUTTON_NAMES[buttonIndex];
+  return name ? `${name} (B${buttonIndex})` : `Btn ${buttonIndex}`;
 }

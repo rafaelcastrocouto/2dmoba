@@ -45,7 +45,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   const heroes = Object.values(HERO_CONFIGS);
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
-      <div className="rpg-window w-[960px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col">
+      <div data-gamepad-scope="screen" className="rpg-window w-[960px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col">
         {/* Sticky Top Header & All Action Buttons */}
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5">
           <div>
@@ -87,6 +87,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
               <button
                 type="button"
                 onClick={onBackToMapSelect}
+                data-gamepad-back="true"
                 className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
               >
                 Back
@@ -94,6 +95,8 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
               <button
                 type="button"
                 onClick={onStartMatch}
+                data-gamepad-default="true"
+                data-gamepad-start="true"
                 className="rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0"
               >
                 Start Match

@@ -15,13 +15,13 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
   onContinue,
 }) => (
   <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
-    <section className="rpg-window w-[760px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col gap-4">
+    <section data-gamepad-scope="screen" className="rpg-window w-[760px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col gap-4">
       <header className="flex items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
         <div>
           <h1 className="font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0">CHOOSE A MAP</h1>
           <p className="text-[11px] text-[#c7baaa] mt-1 mb-0">Select a battlefield before choosing your champion.</p>
         </div>
-        <button type="button" onClick={onBack} className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap">
+        <button type="button" onClick={onBack} data-gamepad-back="true" className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap">
           Back
         </button>
       </header>
@@ -102,6 +102,8 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
           type="button"
           onClick={onContinue}
           disabled={selectedMapId !== MAP_DATA.id}
+          data-gamepad-default="true"
+          data-gamepad-start="true"
           className="rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50"
         >
           Choose Champion

@@ -777,11 +777,13 @@ export function renderGame(
         const isPlayer = h.isPlayer;
         const km = isPlayer ? engine.keyboardMove : null;
         const tm = isPlayer ? engine.touchMove : null;
+        const gm = isPlayer ? engine.gamepadMove : null;
         const isMoving =
           !h.dash &&
           (h.path.length > 0 ||
             Boolean(km && (km.up || km.down || km.left || km.right)) ||
-            Boolean(tm && Math.hypot(tm.dx, tm.dy) > 0.08));
+            Boolean(tm && Math.hypot(tm.dx, tm.dy) > 0.08) ||
+            Boolean(gm && Math.hypot(gm.dx, gm.dy) > 0.08));
 
         let frameSuffix = '_1';
         let lunge = 0;
