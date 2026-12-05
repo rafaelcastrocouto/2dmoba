@@ -1,5 +1,6 @@
 import { HeroConfig, HeroId, ShopItem } from './types';
 import rawMapData from './map.json';
+import { setMapCustomSprites } from './sprites';
 
 import type { FloorDebris, Obstacle, Point } from './types';
 
@@ -84,6 +85,7 @@ export interface MapData {
   propDrawSizes: Record<string, { width: number; height: number }>;
   editorLayers?: MapEditorLayerSettings;
   proceduralObjects?: ProceduralMapObject[];
+  customSprites?: Record<string, string>;
 }
 
 export const DEFAULT_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawMapData)) as MapData;
@@ -130,6 +132,8 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.id = next.id;
   MAP_DATA.name = next.name;
   MAP_DATA.description = next.description;
+  MAP_DATA.customSprites = next.customSprites ? { ...next.customSprites } : undefined;
+  setMapCustomSprites(MAP_DATA.customSprites);
   MAP_DATA.terrain = [...next.terrain];
   MAP_DATA.terrainLegend.splice(
     0,

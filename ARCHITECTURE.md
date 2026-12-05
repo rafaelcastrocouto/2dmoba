@@ -112,6 +112,7 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 ### F. Sprite Atlas Workflow (`scripts/sprite-collection.ts`)
 - `npm run sprites:export` draws every procedural sprite into `src/assets/sprite-collection.png` + `sprite-collection.json`.
 - After pixel-editing the PNG in an external editor, `npm run sprites:update` slices the PNG back out and writes base64 data URLs into `src/game/generatedSprites.ts`, which `ensureSpritesInitialized()` overlays onto the procedural cache at startup.
+- The Map Editor Image Editor can save per-map sprite overrides as PNG data URLs in `MapData.customSprites`; the runtime renderer uses these overrides for that map, and the editor can export the complete sprite atlas.
 
 ### G. Map Editor Layer Model (`src/components/MapEditorMenu.tsx`, `src/game/map.json`)
 - Map data is ordered as pathfinding settings, fixed terrain tiles, the editable lane, obstacles, buildings, and jungle camps. Buildings hold core faction structures and landmark buildings separately from obstacle props.

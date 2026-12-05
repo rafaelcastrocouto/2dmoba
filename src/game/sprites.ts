@@ -51,7 +51,53 @@ export interface RegisteredSpriteMeta {
 // Offscreen sprite canvases & cached data URLs populated once at startup so zero external image requests are needed.
 export const ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
 const DATA_URL_CACHE: Record<string, string> = {};
+const MAP_CUSTOM_ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
 const UPDATE_LISTENERS = new Set<() => void>();
+let mapCustomSpriteGeneration = 0;
+
+export function getSpriteCanvas(key: string): HTMLCanvasElement | undefined {
+  return MAP_CUSTOM_ASSET_CACHE[key] ?? ASSET_CACHE[key];
+}
+
+export function setMapCustomSprites(sprites?: Record<string, string>): void {
+  const generation = ++mapCustomSpriteGeneration;
+  for (const key of Object.keys(MAP_CUSTOM_ASSET_CACHE)) {
+    delete MAP_CUSTOM_ASSET_CACHE[key];
+  }
+  syncCssUiSprites();
+  if (!sprites || typeof Image === 'undefined' || typeof document === 'undefined') return;
+
+  for (const [key, dataUrl] of Object.entries(sprites)) {
+    if (!dataUrl.startsWith('data:image/png;base64,')) {
+      console.error(`Custom sprite "${key}" is not a PNG data URL.`);
+      continue;
+    }
+
+    const image = new Image();
+    image.onload = () => {
+      if (generation !== mapCustomSpriteGeneration) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        console.error(`Could not create a canvas for custom sprite "${key}".`);
+        return;
+      }
+      context.imageSmoothingEnabled = false;
+      context.drawImage(image, 0, 0);
+      MAP_CUSTOM_ASSET_CACHE[key] = canvas;
+      syncCssUiSprites();
+      notifySpritesUpdated();
+    };
+    image.onerror = () => {
+      if (generation === mapCustomSpriteGeneration) {
+        console.error(`Could not load custom sprite "${key}".`);
+      }
+    };
+    image.src = dataUrl;
+  }
+}
 
 export function subscribeSpritesUpdated(listener: () => void): () => void {
   UPDATE_LISTENERS.add(listener);
@@ -1226,6 +1272,8 @@ export function syncCssUiSprites(): void {
 }
 
 function getSpriteDataUrlRaw(key: string): string {
+  const mapCustomSprite = MAP_CUSTOM_ASSET_CACHE[key];
+  if (mapCustomSprite) return mapCustomSprite.toDataURL();
   if (DATA_URL_CACHE[key]) return DATA_URL_CACHE[key];
   const sp = ASSET_CACHE[key];
   if (!sp) return '';

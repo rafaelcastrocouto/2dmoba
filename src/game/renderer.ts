@@ -18,7 +18,7 @@ import {
 import { MobaEngine } from './engine';
 import { getMapScale } from './camera';
 import { dist, pointToSegmentDist } from './pathfinding';
-import { ASSET_CACHE } from './sprites';
+import { getSpriteCanvas } from './sprites';
 
 function terrainHash(c: number, r: number) {
   const value = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
@@ -38,7 +38,7 @@ function drawSprite(
   h: number,
   centered = true
 ) {
-  const sp = ASSET_CACHE[key];
+  const sp = getSpriteCanvas(key);
   if (!sp) return;
   if (centered) ctx.drawImage(sp, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
   else ctx.drawImage(sp, Math.round(x), Math.round(y), w, h);
@@ -660,11 +660,11 @@ export function renderGame(
         if (c.facing < 0) {
           ctx.translate(sp.x + lx, sp.y + ly - bob);
           ctx.scale(-1, 1);
-          drawSprite(ctx, ASSET_CACHE[creepKey] ? creepKey : `creep_${c.kind}`, 0, 0, w, h);
+          drawSprite(ctx, getSpriteCanvas(creepKey) ? creepKey : `creep_${c.kind}`, 0, 0, w, h);
         } else {
           drawSprite(
             ctx,
-            ASSET_CACHE[creepKey] ? creepKey : `creep_${c.kind}`,
+            getSpriteCanvas(creepKey) ? creepKey : `creep_${c.kind}`,
             sp.x + lx,
             sp.y + ly - bob,
             w,
@@ -741,7 +741,7 @@ export function renderGame(
 
         const lx = Math.cos(m.attackAngle) * lunge;
         const ly = Math.sin(m.attackAngle) * lunge;
-        const resolvedMinionKey = ASSET_CACHE[minionKey] ? minionKey : baseMinionKey;
+        const resolvedMinionKey = getSpriteCanvas(minionKey) ? minionKey : baseMinionKey;
 
         // Ground fake shadow for minions
         drawFakeShadow(ctx, sp.x, sp.y + 11, 11, 4, 1.24, 3, 1.5);
@@ -894,7 +894,7 @@ export function renderGame(
 
         const baseHeroKey = `hero_${h.heroId}_${h.team}_1`;
         const spriteKey = `hero_${h.heroId}_${h.team}${frameSuffix}`;
-        const sprite = ASSET_CACHE[spriteKey] || ASSET_CACHE[baseHeroKey];
+        const sprite = getSpriteCanvas(spriteKey) || getSpriteCanvas(baseHeroKey);
         if (sprite) {
           ctx.save();
           if (h.facing < 0) {
@@ -1013,7 +1013,7 @@ export function renderGame(
     else if (p.type === 'orbBlue' || p.type === 'orbRed' || p.type === 'orbPurple') key = p.type;
     else if (p.type === 'soulbolt') key = 'orbPurple';
 
-    const spSprite = ASSET_CACHE[key];
+    const spSprite = getSpriteCanvas(key);
     if (spSprite) {
       const isArrow = p.type === 'arrow' || p.type === 'moonshot';
       const angle = isArrow && p.dx !== undefined && p.dy !== undefined ? Math.atan2(p.dy, p.dx) : 0;
