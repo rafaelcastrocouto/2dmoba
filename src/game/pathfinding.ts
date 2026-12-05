@@ -20,6 +20,11 @@ export function pointToSegmentDist(px: number, py: number, ax: number, ay: numbe
   return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
 }
 
+/**
+ * Spatial index for static circular obstacles (rocks, trees, towers).
+ * Tracks `maxItemRadius` per node so `queryCircle` never misses oversized props whose centers
+ * lie in neighboring quadrants.
+ */
 export class Quadtree<T extends { x: number; y: number; radius?: number }> {
   x: number;
   y: number;
@@ -150,6 +155,10 @@ class MinHeap {
   }
 }
 
+/**
+ * Grid-based Jump Point Search (JPS) pathfinder with octile distance heuristic,
+ * line-of-sight string-pulling, and an 8-directional A* fallback for tight corner edge cases.
+ */
 export class JumpPointFinder {
   cols: number;
   rows: number;
@@ -364,6 +373,7 @@ export class JumpPointFinder {
         }
         pts.reverse();
         if (pts.length > 0 && this.isWalkable(gRaw.c, gRaw.r)) pts[pts.length - 1] = { x: gx, y: gy };
+        // String-pull waypoints using line-of-sight checks so units walk smooth diagonals instead of grid stair-steps
         const sm: Point[] = [];
         let anchor: Point = { x: sx, y: sy };
         for (let i = 0; i < pts.length; i++) {
@@ -397,6 +407,7 @@ export class JumpPointFinder {
       }
     }
 
+    // Fallback to standard 8-way A* if JPS diagonal pruning fails near tight obstacle seams
     const fallbackScore = new Float32Array(total).fill(Infinity);
     const fallbackClosed = new Uint8Array(total);
     const fallbackParent = new Int32Array(total).fill(-1);
@@ -481,6 +492,7 @@ export function buildMapObstaclesAndJPS(): {
     }
   }
 
+  // Inflate blocking radii by heroClearance so pathfinding waypoints keep unit bodies clear of obstacle edges
   for (const obstacle of MAP_DATA.obstacles) {
     if (obstacle.blocksPathfinding) {
       jps.setBlockedCircle(obstacle.x, obstacle.y, obstacle.radius + pathfinding.heroClearance);

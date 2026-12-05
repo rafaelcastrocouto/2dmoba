@@ -1,3 +1,5 @@
+// Normalize zoom by total viewport area (against a 1280x720 baseline) instead of width or height alone
+// so desktop, ultrawide, and mobile viewports see roughly equal tactical battlefield area.
 const REFERENCE_VIEW_AREA = 1280 * 720;
 
 export function getMapScale(viewW: number, viewH: number) {
@@ -5,6 +7,7 @@ export function getMapScale(viewW: number, viewH: number) {
   return Math.sqrt(viewArea / REFERENCE_VIEW_AREA);
 }
 
+/** Converts screen-space pointer coordinates into world coordinates centered around (camX, camY). */
 export function screenToWorld(
   screenX: number,
   screenY: number,

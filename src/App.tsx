@@ -715,7 +715,8 @@ export default function App() {
       const opts = optionsPrefsRef.current;
       const engine = engineRef.current!;
 
-      // Always poll UI navigation and capture button edges at full display cadence so fast clicks aren't skipped
+      // Tier 1 (full display refresh cadence): poll menu UI navigation and buffer gamepad button edges
+      // BEFORE the FPS cap below so quick button taps are never dropped at 30 FPS.
       const isListeningBind = Boolean(document.querySelector('[data-gamepad-listening="true"]'));
       const uiHandled = gamepadUiNav.update(t, opts.gamepadEnabled, opts.gamepadDeadzone);
 
@@ -740,7 +741,7 @@ export default function App() {
         return true;
       };
 
-      // Handle Pause / Resume & Shop Toggle immediately on edge press
+      // Pause / Resume & Shop Toggle respond immediately on edge press
       if (
         gpPollNow &&
         !isListeningBind &&
@@ -756,6 +757,7 @@ export default function App() {
         }
       }
 
+      // Tier 2 (throttled simulation & canvas render): respects user `maxFps` (default 30) unless VSync is enabled
       const { maxFps, vsync } = opts;
       const frameInterval = vsync ? 0 : 1000 / maxFps;
       if (frameInterval > 0 && t - lastT < frameInterval - 1) {
@@ -778,6 +780,7 @@ export default function App() {
           right: Boolean(kd[kb.moveRight]),
         };
 
+        // Suspend in-world gamepad movement/abilities whenever a UI scope (shop, buyback banner, modal) owns focus
         const uiBlocksHeroControls = shopOpenRef.current || uiHandled;
         if (gpPollNow && !uiBlocksHeroControls) {
           engine.gamepadMove = gpPollNow.moveVec;
@@ -840,6 +843,7 @@ export default function App() {
 
         engine.update(dt, w, h);
 
+        // Throttle React HUD snapshot updates (~12.5 Hz) so React reconciles only UI stats, not every engine tick
         hudSyncAccum += dt;
         if (hudSyncAccum >= 0.08 || engine.phase !== 'PLAYING') {
           hudSyncAccum = 0;

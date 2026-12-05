@@ -135,11 +135,17 @@ function stepUnitWithTurn(
   return angleDiff;
 }
 
+/**
+ * React-free, canvas-free MOBA simulation engine.
+ * Owns all mutable match entities, AI behavior, pathfinding, and collision state so
+ * the render loop can stay lightweight and full matches can serialize cleanly to JSON.
+ */
 export class MobaEngine {
   jps: JumpPointFinder;
   obstacles: Obstacle[];
   floorDebris: FloorDebris[];
   quadtree: Quadtree<Obstacle>;
+  // Reused scratch array for Quadtree collision queries to avoid per-frame GC churn
   private obstacleQueryBuffer: Obstacle[] = [];
   private mineProximityTimer = 0;
   private minePresence: { blue: boolean; red: boolean }[] = [];
@@ -547,6 +553,7 @@ export class MobaEngine {
     );
   }
 
+  // Allow fallen players to browse, buy, or sell items during death downtime
   canUseShop(hero: HeroEntity): boolean {
     return hero.respawnTimer > 0 || this.isNearShop(hero);
   }
@@ -619,6 +626,34 @@ export class MobaEngine {
     return Math.round(100 + hero.level * 35 + hero.buybacksUsed * 40);
   }
 
+  // Shared rebirth routine for both natural respawn and buyback: restores full HP & MP
+  // and clears active dashes, recalls, and lingering debuffs so pre-death state never carries over.
+  respawnHeroAtFountain(h: HeroEntity) {
+    const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    h.respawnTimer = 0;
+    h.x = f.x + (h.team === 'blue' ? 85 : -85);
+    h.y = f.y + (h.team === 'blue' ? -65 : 65);
+    h.facing = h.team === 'blue' ? 1 : -1;
+    h.headingAngle = h.team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
+    h.hp = h.maxHp;
+    h.mana = h.maxMana;
+    h.path = [];
+    h.dash = null;
+    h.recallTimer = 0;
+    h.attackTargetId = null;
+    h.attackMoveTarget = null;
+    h.attackInPlace = false;
+    h.poisonStacks = 0;
+    h.poisonTimer = 0;
+    h.poisonTickTimer = 0;
+    h.stunTimer = 0;
+    h.rootTimer = 0;
+    h.slowTimer = 0;
+    h.hitFlash = 0;
+    h.shield = 0;
+    h.shieldTimer = 0;
+  }
+
   buybackPlayer(): boolean {
     if (this.phase !== 'PLAYING') return false;
     const p = this.getPlayer();
@@ -628,21 +663,7 @@ export class MobaEngine {
 
     p.gold -= cost;
     p.buybacksUsed += 1;
-    p.respawnTimer = 0;
-    p.x = BLUE_FOUNTAIN.x + 85;
-    p.y = BLUE_FOUNTAIN.y - 65;
-    p.facing = 1;
-    p.headingAngle = Math.atan2(-1, 1.35);
-    p.hp = p.maxHp;
-    p.mana = p.maxMana;
-    p.path = [];
-    p.attackTargetId = null;
-    p.attackMoveTarget = null;
-    p.poisonStacks = 0;
-    p.poisonTimer = 0;
-    p.stunTimer = 0;
-    p.rootTimer = 0;
-    p.slowTimer = 0;
+    this.respawnHeroAtFountain(p);
 
     sfx.levelUp();
     this.spawnBurst(p.x, p.y, '#fde047', 18);
@@ -1532,12 +1553,15 @@ export class MobaEngine {
       unit.respawnTimer = 5 + unit.level * 1.5;
       unit.poisonStacks = 0;
       unit.poisonTimer = 0;
+      unit.poisonTickTimer = 0;
       unit.slowTimer = 0;
       unit.rootTimer = 0;
       unit.stunTimer = 0;
+      unit.hitFlash = 0;
       unit.shield = 0;
       unit.shieldTimer = 0;
       unit.recallTimer = 0;
+      unit.dash = null;
       unit.path = [];
       unit.attackTargetId = null;
       unit.attackMoveTarget = null;
@@ -2013,19 +2037,12 @@ export class MobaEngine {
   }
 
   updateHero(h: HeroEntity, dt: number) {
-    if (h.hp <= 0 && h.respawnTimer > 0) {
-      h.respawnTimer -= dt;
+    if (h.hp <= 0 || h.respawnTimer > 0) {
+      if (h.respawnTimer > 0) {
+        h.respawnTimer -= dt;
+      }
       if (h.respawnTimer <= 0) {
-        const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-        h.x = f.x + (h.team === 'blue' ? 85 : -85);
-        h.y = f.y + (h.team === 'blue' ? -65 : 65);
-        h.facing = h.team === 'blue' ? 1 : -1;
-        h.headingAngle = h.team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
-        h.mana = h.maxMana;
-        h.path = [];
-        h.attackTargetId = null;
-        h.attackMoveTarget = null;
-        h.attackInPlace = false;
+        this.respawnHeroAtFountain(h);
       }
       return;
     }
@@ -2463,6 +2480,7 @@ export class MobaEngine {
     h.level++;
     h.xpToNext = Math.round(h.xpToNext * 1.25);
     const cfg = HERO_CONFIGS[h.heroId];
+    // Grant +5% max HP and a modest 10% heal instead of a full HP reset so level-ups don't swing duels unfairly
     h.maxHp *= 1.05;
     h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.1);
     h.maxMana += cfg.manaPerLevel;
@@ -3066,6 +3084,7 @@ export class MobaEngine {
   }
 
   exportMatchState(): SerializedMatchState {
+    // Convert Set<string> (`hitIds` on piercing projectiles) into string[] so JSON.stringify preserves it
     const serializedProjectiles: SerializedProjectile[] = this.projectiles.map((p) => {
       const { hitIds, ...rest } = p;
       return {

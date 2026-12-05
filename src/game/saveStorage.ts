@@ -7,6 +7,7 @@ import {
   SerializedMatchState,
 } from './types';
 
+// Versioned localStorage collection storing full match snapshots + lightweight list metadata.
 export const SAVE_STORAGE_KEY = 'olympus_lane_saves_v1';
 export const SAVE_SCHEMA_VERSION = 1 as const;
 
@@ -276,6 +277,10 @@ export function analyzeAndApplyImport(rawJsonText: string): {
   let skippedEqualCount = 0;
   const conflicts: ImportConflict[] = [];
 
+  // Merge policy per save ID:
+  // - New ID -> add
+  // - Matching ID with newer timestamp -> auto-replace local copy
+  // - Matching ID with older timestamp -> queue conflict for explicit user choice in LoadMenu
   for (const incoming of incomingRecords) {
     const current = mapById.get(incoming.id);
     if (!current) {

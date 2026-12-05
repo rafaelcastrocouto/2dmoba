@@ -7,6 +7,10 @@ export interface GamepadPollResult {
   pressedButtons: Set<number>;
 }
 
+/**
+ * Applies a circular deadzone and rescales the remaining magnitude to 0..1
+ * so diagonal stick tilts stay smooth without sudden speed jumps at the threshold.
+ */
 function applyRadialDeadzone(
   rawX: number,
   rawY: number,
@@ -47,7 +51,8 @@ export function pollGamepads(
     return { connectedNames, moveVec: null, aimVec: null, pressedButtons };
   }
 
-  // Track D-pad button indices explicitly bound to combat/interface actions so they don't also double-move
+  // If the user remapped a D-pad direction (buttons 12..15) to an ability/command,
+  // suppress its default directional movement role so pressing that button doesn't also move the hero.
   const dpadBoundToAction = new Set<number>();
   if (bindings) {
     const vals = Object.values(bindings);
@@ -144,6 +149,7 @@ export function pollMenuGamepadState(deadzone: number): GamepadMenuState {
     return { connectedNames, dir: null, pressedButtons };
   }
 
+  // Use a higher threshold than gameplay deadzone so lightly brushed sticks don't skip menu rows
   const navThreshold = Math.max(deadzone, 0.36);
   let dx = 0;
   let dy = 0;

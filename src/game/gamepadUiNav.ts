@@ -1,5 +1,16 @@
 import { MenuNavDir, pollMenuGamepadState } from './gamepadInput';
 
+/**
+ * Spatial Gamepad UI Navigation Contract:
+ * Any interactive menu, modal, or drawer opts in via `data-gamepad-scope="<name>"`.
+ * Only the highest-priority visible scope in `SCOPE_ORDER` owns focus at a time.
+ * Optional element attributes:
+ *  - `data-gamepad-default="true"`   Initial focus target when entering the scope
+ *  - `data-gamepad-back="true"`      Triggered by Gamepad B (button 1)
+ *  - `data-gamepad-start="true"`     Triggered by Gamepad Start (button 9)
+ *  - `data-gamepad-listening="true"` Temporarily pauses nav while capturing a button rebind
+ *  - `data-gamepad-ignore="true"`    Excludes floating overlays (e.g. simulator) from menu focus
+ */
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), input[type="range"]:not(:disabled), input[type="checkbox"]:not(:disabled), [data-gamepad-focusable="true"]';
 
@@ -83,6 +94,8 @@ function pickSpatialCandidate(
   return best;
 }
 
+// React overrides the instance `value` setter on controlled <input> elements; invoking the
+// native HTMLInputElement prototype setter before dispatching `input`/`change` ensures React sees slider steps.
 function stepRangeInput(input: HTMLInputElement, deltaSign: -1 | 1): boolean {
   const min = input.min !== '' ? Number(input.min) : 0;
   const max = input.max !== '' ? Number(input.max) : 100;
@@ -151,6 +164,7 @@ class GamepadUiNavigator {
 
     if (this.wasListening) {
       this.wasListening = false;
+      // Short debounce so the button just pressed to bind an action doesn't also click/close the modal
       this.suppressButtonsUntil = now + 220;
       this.prevPressed = menuState.pressedButtons;
       this.lastDir = null;

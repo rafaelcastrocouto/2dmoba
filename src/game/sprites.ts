@@ -48,6 +48,7 @@ export interface RegisteredSpriteMeta {
   h: number;
 }
 
+// Offscreen sprite canvases & cached data URLs populated once at startup so zero external image requests are needed.
 export const ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
 const DATA_URL_CACHE: Record<string, string> = {};
 const UPDATE_LISTENERS = new Set<() => void>();
@@ -963,6 +964,8 @@ function loadGeneratedImageIntoCache(key: string, dataUrl: string): void {
   img.src = dataUrl;
 }
 
+// Inject generated 9-slice RPG borders and bar textures into CSS custom properties
+// so HTML menus/HUD share the exact same pixel palette and any `sprites:update` overrides.
 export function syncCssUiSprites(): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
@@ -996,6 +999,10 @@ function getSpriteDataUrlRaw(key: string): string {
 
 let initialized = false;
 
+/**
+ * Generates all procedural sprites synchronously into ASSET_CACHE, then asynchronously
+ * overlays any custom pixel edits baked into `generatedSprites.ts` via `npm run sprites:update`.
+ */
 export function ensureSpritesInitialized(): void {
   if (initialized) return;
   initialized = true;

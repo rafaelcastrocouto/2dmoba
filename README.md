@@ -1,4 +1,8 @@
-# ⚔️ Olympus Lane
+# 2DMOBA 
+
+Template for open source in browser MOBA and RTS games.
+
+## ⚔️ Olympus Lane
 
 > **The gods have chosen their champions. The lane is yours to conquer.**
 
@@ -12,7 +16,7 @@ The sprite sheet above contains the game's visual assets that are not defined in
 
 ## 🎮 Play
 
-**[Enter Olympus Lane](https://rafaelcastrocouto.github.io/2dmoba/)**
+**[Play 2dmoba!](https://rafaelcastrocouto.github.io/2dmoba/)**
 
 No installation is needed to play the hosted game. For the best experience, use a modern desktop or mobile browser.
 
@@ -26,7 +30,8 @@ No installation is needed to play the hosted game. For the best experience, use 
 - Three AI difficulty levels: Acolyte, Champion, and Titan.
 - A single-lane battlefield with towers, jungle camps, and capturable gold mines.
 - A tactical HUD with a minimap, hero stats, ability cooldowns, items, and status effects.
-- Keyboard, mouse, and touch controls, with remappable keys and configurable options.
+- Keyboard, mouse, touch, and gamepad controls (including a built-in virtual gamepad simulator), with remappable keys/buttons and configurable options.
+- Match save/load persistence in `localStorage` with JSON export/import.
 - Responsive layouts for both desktop and mobile screens.
 
 ## 🕹️ Controls
@@ -40,9 +45,9 @@ No installation is needed to play the hosted game. For the best experience, use 
 | Open shop | I |
 | Pause / resume | Esc |
 
-Use the Options menu to customize key bindings and gameplay settings. On touch devices, use the on-screen controls.
+Use the Options menu to customize key bindings, gamepad bindings, and gameplay settings. On touch devices, use the on-screen controls.
 
-## 🚀 Build the singleton index.html
+## 🚀 How to build the singleton index.html
 
 ### Requirements
 
@@ -68,20 +73,16 @@ Vite prints the local development URL in the terminal.
 | `npm run sprites:export` | Export the sprite collection. |
 | `npm run sprites:update` | Update the sprite collection. |
 
-## 🏗️ Built with
-
-- React and TypeScript
-- Vite
-- Tailwind CSS
-
 ## 📁 Project map
+
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for a deep dive into the engine, rendering, gamepad UI navigation, sprite pipeline, and save-state design, and [`AGENTS.md`](AGENTS.md) for mandatory build/workflow rules.
 
 ```text
 src/
-├── components/   Menus, options, and the in-game HUD
-├── game/         Game engine, rendering, sprites, and game data
-├── assets/       Project assets
-├── App.tsx       Application state and game loop
+├── components/   Menus, options, save/load screen, and the in-game HUD
+├── game/         Game engine, rendering, pathfinding, gamepad, saves, sprites, and map data
+├── assets/       Exported sprite atlas assets
+├── App.tsx       Application state, input routing, and game loop
 └── index.html    Vite HTML entry point
 ```
 

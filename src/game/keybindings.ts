@@ -104,6 +104,7 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
   gamepadEnabled: true,
   gamepadDeadzone: 0.18,
   gamepadSimulator: false,
+  // 30 FPS default keeps pixel-art frame pacing light on CPU/GPU while leaving higher caps optional
   maxFps: 30,
   vsync: false,
   showFps: true,
@@ -124,6 +125,7 @@ export function loadOptionsPrefs(): UserOptionsPrefs {
       null;
     if (!raw) return { ...DEFAULT_OPTIONS_PREFS };
     const parsed = JSON.parse(raw) as Partial<UserOptionsPrefs>;
+    // When migrating from pre-v4 prefs, adopt the new 30 FPS / non-vsync defaults rather than keeping old 60+ FPS caps
     const isLegacy = currentRaw === null;
     return {
       topSwapped: Boolean(parsed.topSwapped),
