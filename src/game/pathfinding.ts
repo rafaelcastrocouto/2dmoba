@@ -1,20 +1,8 @@
 import {
-  BLUE_FORGE_POS,
-  BLUE_FOUNTAIN,
-  BLUE_TOWER_POS,
-  CELL_SIZE,
-  CENTER_PLAZA,
   GRID_COLS,
   GRID_ROWS,
-  JUNGLE_CAMPS,
-  LANE_END,
-  LANE_START,
-  RED_FORGE_POS,
-  RED_FOUNTAIN,
-  RED_TOWER_POS,
+  MAP_DATA,
   WORLD_HEIGHT,
-  WORLD_TILES_X,
-  WORLD_TILES_Y,
   WORLD_WIDTH,
 } from './constants';
 import { FloorDebris, Obstacle, Point } from './types';
@@ -464,224 +452,54 @@ export class JumpPointFinder {
   }
 }
 
-const HERO_PATH_CLEARANCE = 20;
-
-function hash2d(c: number, r: number): number {
-  const n = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
-
 export function buildMapObstaclesAndJPS(): {
   jps: JumpPointFinder;
   obstacles: Obstacle[];
   floorDebris: FloorDebris[];
 } {
   const jps = new JumpPointFinder(GRID_COLS, GRID_ROWS, WORLD_WIDTH, WORLD_HEIGHT);
-  const obstacles: Obstacle[] = [];
-  const floorDebris: FloorDebris[] = [];
+  const obstacles = MAP_DATA.obstacles.map(
+    ({ blocksPathfinding: _blocksPathfinding, ...obstacle }) => obstacle
+  );
+  const floorDebris = MAP_DATA.floorDebris;
+  const lane = MAP_DATA.lane;
+  const pathfinding = MAP_DATA.pathfinding;
 
-  const isNearImportantArea = (wx: number, wy: number) => {
-    const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
-    if (dLane < 225) return true;
-    if (dist(wx, wy, BLUE_FOUNTAIN.x, BLUE_FOUNTAIN.y) < 235) return true;
-    if (dist(wx, wy, RED_FOUNTAIN.x, RED_FOUNTAIN.y) < 235) return true;
-    if (dist(wx, wy, BLUE_FORGE_POS.x, BLUE_FORGE_POS.y) < 130) return true;
-    if (dist(wx, wy, RED_FORGE_POS.x, RED_FORGE_POS.y) < 130) return true;
-    if (dist(wx, wy, BLUE_TOWER_POS.x, BLUE_TOWER_POS.y) < 140) return true;
-    if (dist(wx, wy, RED_TOWER_POS.x, RED_TOWER_POS.y) < 140) return true;
-    if (dist(wx, wy, CENTER_PLAZA.x, CENTER_PLAZA.y) < 130) return true;
-    for (const camp of JUNGLE_CAMPS) {
-      if (dist(wx, wy, camp.x, camp.y) < 120) return true;
-    }
-    return false;
-  };
-
-  const canPlaceObstacle = (wx: number, wy: number, minGap = 94) => {
-    if (isNearImportantArea(wx, wy)) return false;
-    for (const obs of obstacles) {
-      if (dist(wx, wy, obs.x, obs.y) < minGap) return false;
-    }
-    return true;
-  };
-
-  // Outer forest wall & thick border groves
   for (let r = 0; r < GRID_ROWS; r++) {
     for (let c = 0; c < GRID_COLS; c++) {
-      const { x: wx, y: wy } = jps.gridToWorld(c, r);
-      const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
-      if (dLane > 780 || c === 0 || r === 0 || c === GRID_COLS - 1 || r === GRID_ROWS - 1) {
+      const { x, y } = jps.gridToWorld(c, r);
+      const dLane = pointToSegmentDist(x, y, lane.start.x, lane.start.y, lane.end.x, lane.end.y);
+      if (
+        dLane > pathfinding.laneBoundaryDistance ||
+        c === 0 ||
+        r === 0 ||
+        c === GRID_COLS - 1 ||
+        r === GRID_ROWS - 1
+      ) {
         jps.setBlocked(c, r, true);
       }
     }
   }
 
-  for (let r = 0; r < WORLD_TILES_Y; r++) {
-    for (let c = 0; c < WORLD_TILES_X; c++) {
-      const wx = (c + 0.5) * CELL_SIZE;
-      const wy = (r + 0.5) * CELL_SIZE;
-      const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
-      if (dLane > 785 && dLane < 960 && (c * 13 + r * 7) % 3 === 0) {
-        const h = hash2d(c, r);
-        const kind: Obstacle['kind'] =
-          h < 0.35 ? 'roTree' : h < 0.62 ? 'roCypress' : h < 0.84 ? 'roPine' : 'roBoulder';
-        obstacles.push({ kind, x: wx, y: wy, radius: 24 });
-      }
+  for (const obstacle of MAP_DATA.obstacles) {
+    if (obstacle.blocksPathfinding) {
+      jps.setBlockedCircle(obstacle.x, obstacle.y, obstacle.radius + pathfinding.heroClearance);
     }
   }
 
-  // Curated ancient ruin landmarks & forest groves on both flanks
-  const landmarks: Array<{ kind: Obstacle['kind']; x: number; y: number; radius: number }> = [
-    // Upper-left forest ruins
-    { kind: 'roRuin', x: 1120, y: 1120, radius: 26 },
-    { kind: 'roRuin', x: 1172, y: 1088, radius: 26 },
-    { kind: 'roBrokenPillar', x: 1075, y: 1165, radius: 22 },
-    { kind: 'roCypress', x: 1240, y: 980, radius: 24 },
-    { kind: 'roTree', x: 1390, y: 900, radius: 26 },
-    { kind: 'roRuin', x: 1740, y: 740, radius: 26 },
-    { kind: 'roBrokenPillar', x: 1805, y: 768, radius: 22 },
-    { kind: 'roPine', x: 1960, y: 610, radius: 26 },
-    { kind: 'roTree', x: 2040, y: 540, radius: 26 },
-    { kind: 'roBoulder', x: 860, y: 1290, radius: 24 },
-    { kind: 'roMossRock', x: 925, y: 1245, radius: 22 },
-    { kind: 'roStump', x: 1475, y: 840, radius: 18 },
-    // Lower-right forest ruins
-    { kind: 'roRuin', x: 1520, y: 1620, radius: 26 },
-    { kind: 'roRuin', x: 1572, y: 1588, radius: 26 },
-    { kind: 'roBrokenPillar', x: 1630, y: 1645, radius: 22 },
-    { kind: 'roTree', x: 1860, y: 1470, radius: 26 },
-    { kind: 'roCypress', x: 1920, y: 1410, radius: 24 },
-    { kind: 'roRuin', x: 2140, y: 1250, radius: 26 },
-    { kind: 'roBrokenPillar', x: 2205, y: 1210, radius: 22 },
-    { kind: 'roTree', x: 1210, y: 1840, radius: 26 },
-    { kind: 'roStump', x: 1280, y: 1890, radius: 18 },
-    { kind: 'roBoulder', x: 2380, y: 1060, radius: 24 },
-    { kind: 'roMossRock', x: 2445, y: 1020, radius: 22 },
-    // Base-flank groves
-    { kind: 'roTree', x: 560, y: 1780, radius: 26 },
-    { kind: 'roCypress', x: 630, y: 1690, radius: 24 },
-    { kind: 'roPine', x: 480, y: 1660, radius: 26 },
-    { kind: 'roTree', x: 740, y: 2060, radius: 26 },
-    { kind: 'roBush', x: 820, y: 2020, radius: 18 },
-    { kind: 'roTree', x: 2540, y: 340, radius: 26 },
-    { kind: 'roCypress', x: 2450, y: 410, radius: 24 },
-    { kind: 'roTree', x: 2740, y: 580, radius: 26 },
-    { kind: 'roPine', x: 2670, y: 690, radius: 26 },
-    // Artist-ref tactical buildings: Gold Mines, Watchtowers, Bastions & Arcane Spires
-    { kind: 'goldMine', x: 420, y: 1550, radius: 36 },
-    { kind: 'goldMine', x: 2840, y: 840, radius: 36 },
-    { kind: 'buildingWatchtower', x: 740, y: 1410, radius: 28 },
-    { kind: 'buildingWatchtower', x: 2590, y: 1020, radius: 28 },
-    { kind: 'buildingBastion', x: 540, y: 2140, radius: 34 },
-    { kind: 'buildingBastion', x: 2720, y: 260, radius: 34 },
-    { kind: 'buildingMageTower', x: 1320, y: 970, radius: 28 },
-    { kind: 'buildingMageTower', x: 1990, y: 1340, radius: 28 },
-  ];
-
-  for (const lm of landmarks) {
-    obstacles.push({ kind: lm.kind, x: lm.x, y: lm.y, radius: lm.radius });
-    jps.setBlockedCircle(lm.x, lm.y, lm.radius + HERO_PATH_CLEARANCE);
+  for (const fountain of Object.values(MAP_DATA.structures.fountains)) {
+    jps.setBlockedCircle(
+      fountain.x,
+      fountain.y,
+      fountain.pathfindingRadius + pathfinding.heroClearance
+    );
   }
 
-  // Procedural forest clusters (trees, cypress, pines, boulders, moss rocks, stumps, bushes)
-  // Carefully spaced to form natural glades and winding jungle paths without trapping units
-  for (let r = 2; r < WORLD_TILES_Y - 2; r += 2) {
-    for (let c = 2; c < WORLD_TILES_X - 2; c += 2) {
-      const h = hash2d(c * 3 + 5, r * 5 + 11);
-      const wx = (c + 0.5) * CELL_SIZE + (hash2d(c, r) - 0.5) * 26;
-      const wy = (r + 0.5) * CELL_SIZE + (hash2d(r, c) - 0.5) * 26;
-      const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
-      if (dLane < 250 || dLane > 760) continue;
-
-      // Dense outer forest edge, medium mid-forest groves
-      const densityThreshold = dLane > 540 ? 0.56 : 0.72;
-      if (h > densityThreshold) {
-        const minGap = dLane > 540 ? 84 : 112;
-        if (canPlaceObstacle(wx, wy, minGap)) {
-          const kindRoll = hash2d(c * 7 + 19, r * 11 + 3);
-          let kind: Obstacle['kind'] = 'roTree';
-          let radius = 24;
-          if (kindRoll < 0.24) {
-            kind = 'roTree';
-            radius = 24;
-          } else if (kindRoll < 0.44) {
-            kind = 'roCypress';
-            radius = 22;
-          } else if (kindRoll < 0.6) {
-            kind = 'roPine';
-            radius = 24;
-          } else if (kindRoll < 0.72) {
-            kind = 'roMossRock';
-            radius = 20;
-          } else if (kindRoll < 0.81) {
-            kind = 'roBoulder';
-            radius = 22;
-          } else if (kindRoll < 0.89) {
-            kind = 'roStump';
-            radius = 17;
-          } else if (kindRoll < 0.95) {
-            kind = 'roBrokenPillar';
-            radius = 22;
-          } else {
-            kind = 'roBush';
-            radius = 17;
-          }
-          obstacles.push({ kind, x: wx, y: wy, radius });
-          jps.setBlockedCircle(wx, wy, radius + HERO_PATH_CLEARANCE);
-        }
-      }
-    }
+  for (const tower of Object.values(MAP_DATA.structures.towers)) {
+    jps.setBlockedCircle(tower.x, tower.y, tower.radius + pathfinding.heroClearance);
   }
 
-  // Non-blocking forest floor debris (leaves, pebbles, wildflowers, amphora shards, cracked stone)
-  for (let r = 1; r < WORLD_TILES_Y - 1; r++) {
-    for (let c = 1; c < WORLD_TILES_X - 1; c++) {
-      const h = hash2d(c * 17 + 7, r * 23 + 13);
-      if (h < 0.73) continue;
-      const wx = (c + 0.5) * CELL_SIZE + (hash2d(c + 2, r + 9) - 0.5) * 30;
-      const wy = (r + 0.5) * CELL_SIZE + (hash2d(r + 4, c + 6) - 0.5) * 30;
-      const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
-      if (dLane > 840) continue;
-
-      const roll = hash2d(c * 29, r * 31);
-      let kind: FloorDebris['kind'];
-      if (dLane < 180) {
-        // Road/lane edge stone cracks & shards
-        if (roll < 0.5) kind = 'debrisCracks';
-        else if (roll < 0.85) kind = 'debrisStones';
-        else kind = 'debrisShards';
-      } else {
-        // Forest floor foliage & ancient rubble
-        if (roll < 0.34) kind = 'debrisLeaves';
-        else if (roll < 0.58) kind = 'debrisFlowers';
-        else if (roll < 0.78) kind = 'debrisStones';
-        else if (roll < 0.91) kind = 'debrisShards';
-        else kind = 'debrisCracks';
-      }
-      floorDebris.push({ kind, x: wx, y: wy, size: 18 + Math.floor(roll * 6) });
-    }
-  }
-
-  // Fountains, Forges, and Towers JPS blocking
-  [BLUE_FOUNTAIN, RED_FOUNTAIN].forEach((f) => {
-    const basinRadius = 48;
-    jps.setBlockedCircle(f.x, f.y, basinRadius + HERO_PATH_CLEARANCE);
-  });
-
-  [
-    { team: 'blue' as const, x: BLUE_FORGE_POS.x, y: BLUE_FORGE_POS.y, radius: BLUE_FORGE_POS.radius },
-    { team: 'red' as const, x: RED_FORGE_POS.x, y: RED_FORGE_POS.y, radius: RED_FORGE_POS.radius },
-  ].forEach((fg) => {
-    obstacles.push({ kind: 'forgeBuilding', team: fg.team, x: fg.x, y: fg.y, radius: fg.radius });
-    jps.setBlockedCircle(fg.x, fg.y, fg.radius + HERO_PATH_CLEARANCE);
-  });
-
-  [BLUE_TOWER_POS, RED_TOWER_POS].forEach((tp) => {
-    jps.setBlockedCircle(tp.x, tp.y, 32 + HERO_PATH_CLEARANCE);
-  });
-
-  // Sort obstacles by Y once for clean rendering if needed
   obstacles.sort((a, b) => a.y - b.y);
-
   return { jps, obstacles, floorDebris };
 }
 

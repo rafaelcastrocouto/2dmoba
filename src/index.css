@@ -53,6 +53,11 @@ html {
   border-image-source: var(--ui-window-frame);
   border-image-slice: 10 fill;
   border-image-repeat: stretch;
+  zoom: var(--ui-scale, 1);
+}
+
+.rpg-window .rpg-window {
+  zoom: 1;
 }
 
 .hud-corner-top-left {
@@ -107,6 +112,10 @@ html {
 
 .menu-sticky-header {
   background: #241926;
+}
+
+.hero-select-fullscreen-toggle {
+  display: none;
 }
 
 .start-menu-window {
@@ -489,6 +498,10 @@ html {
 }
 
 @media (max-height: 500px) {
+  .hero-select-fullscreen-toggle {
+    display: inline-flex;
+  }
+
   .hud-status-box,
   .hud-minimap-wrapper {
     zoom: var(--hud-scale, 0.75);

@@ -132,6 +132,7 @@ export default defineConfig(({command}) => {
     build:
       command === 'build'
         ? {
+          chunkSizeWarningLimit: 2048,
             assetsInlineLimit: 100_000_000,
             cssCodeSplit: false,
             rollupOptions: {

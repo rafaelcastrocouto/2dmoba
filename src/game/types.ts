@@ -3,7 +3,14 @@ export type UnitTeam = Team | 'neutral';
 export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus';
 export type AbilityKey = 'Q' | 'W' | 'E' | 'R';
 export type Difficulty = 'acolyte' | 'champion' | 'titan';
-export type GamePhase = 'START_MENU' | 'HERO_SELECT' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+export type GamePhase =
+  | 'START_MENU'
+  | 'MAP_SELECT'
+  | 'MAP_EDITOR'
+  | 'HERO_SELECT'
+  | 'PLAYING'
+  | 'PAUSED'
+  | 'GAME_OVER';
 export type CreepKind = 'wolf' | 'snake' | 'lion';
 
 export type BindableAction =

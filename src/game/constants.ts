@@ -1,34 +1,7 @@
 import { HeroConfig, HeroId, ShopItem } from './types';
+import rawMapData from './map.json';
 
-export const CELL_SIZE = 48;
-export const GAME_SPEED_MULTIPLIER = 0.8;
-export const GRID_COLS = 64;
-export const GRID_ROWS = 64;
-export const WORLD_TILES_X = 68;
-export const WORLD_TILES_Y = 50;
-export const WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
-export const WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
-
-export const LANE_START = { x: 250, y: 2150 };
-export const LANE_END = { x: 3014, y: 250 };
-export const LANE_HALF_WIDTH = 175;
-
-export const BLUE_FOUNTAIN = { x: 265, y: 2135, radius: 125 };
-export const RED_FOUNTAIN = { x: 2999, y: 265, radius: 125 };
-export const BLUE_FORGE_POS = { x: 205, y: 1920, radius: 34 };
-export const RED_FORGE_POS = { x: 3059, y: 480, radius: 34 };
-export const SHOP_INTERACT_RANGE = 320;
-export const MAX_HERO_ITEMS = 4;
-export const BLUE_TOWER_POS = { x: 960, y: 1620 };
-export const RED_TOWER_POS = { x: 2304, y: 780 };
-export const CENTER_PLAZA = { x: 1632, y: 1200 };
-
-export const GOLD_MINE_CAPTURE_RADIUS = 148;
-export const GOLD_MINE_RING_RADIUS = 112;
-export const GOLD_MINE_CAPTURE_TIME = 3.2;
-export const GOLD_MINE_COOLDOWN = 35;
-export const GOLD_MINE_BONUS_GOLD = 150;
-export const GOLD_MINE_BONUS_XP = 80;
+import type { FloorDebris, Obstacle, Point } from './types';
 
 export interface JungleCampDef {
   id: string;
@@ -39,14 +12,71 @@ export interface JungleCampDef {
   count: number;
 }
 
-export const JUNGLE_CAMPS: JungleCampDef[] = [
-  { id: 'camp_nw_wolves', kind: 'wolf', name: 'Forest Wolf', x: 990, y: 980, count: 2 },
-  { id: 'camp_nw_snakes', kind: 'snake', name: 'Grove Viper', x: 1580, y: 690, count: 2 },
-  { id: 'camp_nw_lion', kind: 'lion', name: 'Nemean Lion', x: 1320, y: 580, count: 1 },
-  { id: 'camp_se_wolves', kind: 'wolf', name: 'Forest Wolf', x: 2260, y: 1410, count: 2 },
-  { id: 'camp_se_snakes', kind: 'snake', name: 'Grove Viper', x: 1690, y: 1730, count: 2 },
-  { id: 'camp_se_lion', kind: 'lion', name: 'Nemean Lion', x: 1960, y: 1790, count: 1 },
-];
+interface MapData {
+  version: number;
+  id: string;
+  name: string;
+  description: string;
+  world: { cellSize: number; tilesX: number; tilesY: number };
+  pathfinding: { cellSize: number; laneBoundaryDistance: number; heroClearance: number };
+  goldMine: { captureRadius: number; ringRadius: number };
+  lane: { start: Point; end: Point; halfWidth: number };
+  structures: {
+    fountains: {
+      blue: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
+      red: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
+    };
+    forges: { blue: Point & { radius: number }; red: Point & { radius: number } };
+    towers: { blue: Point & { radius: number }; red: Point & { radius: number } };
+    centerPlaza: Point;
+  };
+  camps: JungleCampDef[];
+  terrain: string[];
+  terrainLegend: {
+    character: string;
+    id: string;
+    pattern: 'random' | 'chess';
+    variants: string[];
+  }[];
+  obstacles: (Obstacle & { blocksPathfinding: boolean })[];
+  floorDebris: FloorDebris[];
+  propDrawSizes: Record<string, { width: number; height: number }>;
+}
+
+export const MAP_DATA = rawMapData as MapData;
+
+export const CELL_SIZE = MAP_DATA.world.cellSize;
+export const GAME_SPEED_MULTIPLIER = 0.8;
+export const WORLD_TILES_X = MAP_DATA.world.tilesX;
+export const WORLD_TILES_Y = MAP_DATA.world.tilesY;
+export const WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
+export const WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
+export const JPF_CELL_SIZE = MAP_DATA.pathfinding.cellSize;
+export const GRID_COLS = Math.round(WORLD_WIDTH / JPF_CELL_SIZE);
+export const GRID_ROWS = Math.round(WORLD_HEIGHT / JPF_CELL_SIZE);
+
+export const LANE_START = MAP_DATA.lane.start;
+export const LANE_END = MAP_DATA.lane.end;
+export const LANE_HALF_WIDTH = MAP_DATA.lane.halfWidth;
+
+export const BLUE_FOUNTAIN = MAP_DATA.structures.fountains.blue;
+export const RED_FOUNTAIN = MAP_DATA.structures.fountains.red;
+export const BLUE_FORGE_POS = MAP_DATA.structures.forges.blue;
+export const RED_FORGE_POS = MAP_DATA.structures.forges.red;
+export const SHOP_INTERACT_RANGE = 320;
+export const MAX_HERO_ITEMS = 4;
+export const BLUE_TOWER_POS = MAP_DATA.structures.towers.blue;
+export const RED_TOWER_POS = MAP_DATA.structures.towers.red;
+export const CENTER_PLAZA = MAP_DATA.structures.centerPlaza;
+
+export const GOLD_MINE_CAPTURE_RADIUS = MAP_DATA.goldMine.captureRadius;
+export const GOLD_MINE_RING_RADIUS = MAP_DATA.goldMine.ringRadius;
+export const GOLD_MINE_CAPTURE_TIME = 3.2;
+export const GOLD_MINE_COOLDOWN = 35;
+export const GOLD_MINE_BONUS_GOLD = 150;
+export const GOLD_MINE_BONUS_XP = 80;
+
+export const JUNGLE_CAMPS = MAP_DATA.camps;
 
 export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
   heracles: {

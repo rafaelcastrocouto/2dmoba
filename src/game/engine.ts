@@ -19,6 +19,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './constants';
+import { getMapScale, screenToWorld } from './camera';
 import { buildMapObstaclesAndJPS, clamp, dist, JumpPointFinder, Quadtree } from './pathfinding';
 import { sfx } from './sound';
 import {
@@ -257,7 +258,7 @@ export class MobaEngine {
         team: 'blue',
         x: BLUE_TOWER_POS.x,
         y: BLUE_TOWER_POS.y,
-        radius: 32,
+        radius: BLUE_TOWER_POS.radius,
         hp: 2200,
         maxHp: 2200,
         ad: 250,
@@ -275,7 +276,7 @@ export class MobaEngine {
         team: 'red',
         x: RED_TOWER_POS.x,
         y: RED_TOWER_POS.y,
-        radius: 32,
+        radius: RED_TOWER_POS.radius,
         hp: 2200,
         maxHp: 2200,
         ad: 250,
@@ -677,33 +678,6 @@ export class MobaEngine {
         e.y = t.y + ny * minDist;
       }
     }
-    const g = this.jps.worldToGrid(e.x, e.y);
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        const cc = g.c + dc;
-        const rr = g.r + dr;
-        if (!this.jps.isWalkable(cc, rr)) {
-          const cell = this.jps.getCellBounds(cc, rr);
-          const minX = cell.left;
-          const maxX = cell.right;
-          const minY = cell.top;
-          const maxY = cell.bottom;
-          const cx = clamp(e.x, minX, maxX);
-          const cy = clamp(e.y, minY, maxY);
-          const dx = e.x - cx;
-          const dy = e.y - cy;
-          const d = Math.hypot(dx, dy);
-          if (d < r) {
-            if (d > 0.0001) {
-              e.x += (dx / d) * (r - d);
-              e.y += (dy / d) * (r - d);
-            } else {
-              e.x += r;
-            }
-          }
-        }
-      }
-    }
     e.x = clamp(e.x, 75, WORLD_WIDTH - 75);
     e.y = clamp(e.y, 75, WORLD_HEIGHT - 75);
   }
@@ -908,9 +882,15 @@ export class MobaEngine {
     const p = this.getPlayer();
     let hovered: CombatEntity | null = null;
     if (this.pointerActive) {
-      const wx = this.pointerScreenX + (this.camX - viewW / 2);
-      const wy = this.pointerScreenY + (this.camY - viewH / 2);
-      hovered = this.findEntityAt(wx, wy);
+      const pointer = screenToWorld(
+        this.pointerScreenX,
+        this.pointerScreenY,
+        this.camX,
+        this.camY,
+        viewW,
+        viewH
+      );
+      hovered = this.findEntityAt(pointer.x, pointer.y);
     }
     this.hoveredTargetId = hovered ? hovered.id : null;
 
@@ -1563,22 +1543,27 @@ export class MobaEngine {
 
   updateCamera(dt: number, viewW = 1280, viewH = 720) {
     const p = this.getPlayer();
+    const mapScale = getMapScale(viewW, viewH);
+    const worldViewW = viewW / mapScale;
+    const worldViewH = viewH / mapScale;
     if (!this.cameraPanEnabled) {
       this.camLookOffsetX = 0;
       this.camLookOffsetY = 0;
     }
     const maxOffsetX = this.cameraPanEnabled
-      ? Math.max(30, Math.min(viewW * 0.4, Math.min(180, viewW * 0.22) * this.cameraPanAmount))
+      ? Math.max(30, Math.min(viewW * 0.4, Math.min(180, viewW * 0.22) * this.cameraPanAmount)) /
+        mapScale
       : 0;
     const maxOffsetY = this.cameraPanEnabled
-      ? Math.max(24, Math.min(viewH * 0.38, Math.min(130, viewH * 0.22) * this.cameraPanAmount))
+      ? Math.max(24, Math.min(viewH * 0.38, Math.min(130, viewH * 0.22) * this.cameraPanAmount)) /
+        mapScale
       : 0;
     const clampedOx = clamp(this.camLookOffsetX, -maxOffsetX, maxOffsetX);
     const clampedOy = clamp(this.camLookOffsetY, -maxOffsetY, maxOffsetY);
-    const minCamX = Math.min(viewW / 2, WORLD_WIDTH / 2);
-    const maxCamX = Math.max(WORLD_WIDTH - viewW / 2, WORLD_WIDTH / 2);
-    const minCamY = Math.min(viewH / 2, WORLD_HEIGHT / 2);
-    const maxCamY = Math.max(WORLD_HEIGHT - viewH / 2, WORLD_HEIGHT / 2);
+    const minCamX = Math.min(worldViewW / 2, WORLD_WIDTH / 2);
+    const maxCamX = Math.max(WORLD_WIDTH - worldViewW / 2, WORLD_WIDTH / 2);
+    const minCamY = Math.min(worldViewH / 2, WORLD_HEIGHT / 2);
+    const maxCamY = Math.max(WORLD_HEIGHT - worldViewH / 2, WORLD_HEIGHT / 2);
     const targetX = clamp(p.x + clampedOx, minCamX, maxCamX);
     const targetY = clamp(p.y + clampedOy, minCamY, maxCamY);
     const maxStep = 900 * dt;
@@ -2163,8 +2148,8 @@ export class MobaEngine {
 
     const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
     if (dist(h.x, h.y, f.x, f.y) <= f.radius) {
-      h.hp = Math.min(h.maxHp, h.hp + 60 * dt);
-      h.mana = Math.min(h.maxMana, h.mana + 30 * dt);
+      h.hp = Math.min(h.maxHp, h.hp + 60 * f.healingMultiplier * dt);
+      h.mana = Math.min(h.maxMana, h.mana + 30 * f.healingMultiplier * dt);
     }
     if (st.hpRegen > 0 && h.hp > 0) {
       h.hp = Math.min(h.maxHp, h.hp + st.hpRegen * dt);

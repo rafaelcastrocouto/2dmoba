@@ -8,6 +8,7 @@ import {
   LANE_END,
   LANE_HALF_WIDTH,
   LANE_START,
+  MAP_DATA,
   RED_FORGE_POS,
   RED_FOUNTAIN,
   WORLD_HEIGHT,
@@ -16,8 +17,18 @@ import {
   WORLD_WIDTH,
 } from './constants';
 import { MobaEngine } from './engine';
-import { dist, pointToSegmentDist } from './pathfinding';
+import { getMapScale } from './camera';
+import { dist } from './pathfinding';
 import { ASSET_CACHE } from './sprites';
+
+const terrainTypesByCharacter = new Map(
+  MAP_DATA.terrainLegend.map((terrain) => [terrain.character, terrain] as const)
+);
+
+function terrainHash(c: number, r: number) {
+  const value = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
+  return value - Math.floor(value);
+}
 
 function worldToScreen(wx: number, wy: number, camX: number, camY: number, viewW: number, viewH: number) {
   return { x: wx - (camX - viewW / 2), y: wy - (camY - viewH / 2) };
@@ -38,21 +49,7 @@ function drawSprite(
   else ctx.drawImage(sp, Math.round(x), Math.round(y), w, h);
 }
 
-const OBSTACLE_DRAW_SIZE: Record<string, [number, number]> = {
-  roTree: [44, 52],
-  roCypress: [34, 58],
-  roPine: [44, 54],
-  roRuin: [34, 38],
-  roBrokenPillar: [40, 26],
-  roBoulder: [34, 30],
-  roMossRock: [36, 30],
-  roStump: [28, 26],
-  roBush: [30, 26],
-  goldMine: [84, 76],
-  buildingWatchtower: [64, 88],
-  buildingBastion: [76, 76],
-  buildingMageTower: [64, 96],
-};
+const OBSTACLE_DRAW_SIZE = MAP_DATA.propDrawSizes;
 
 const CREEP_DRAW_SIZE: Record<'wolf' | 'snake' | 'lion', [number, number]> = {
   wolf: [40, 32],
@@ -197,7 +194,12 @@ export function renderGame(
   viewW: number,
   viewH: number
 ) {
+  const mapScale = getMapScale(viewW, viewH);
   ctx.clearRect(0, 0, viewW, viewH);
+  ctx.save();
+  ctx.scale(mapScale, mapScale);
+  viewW /= mapScale;
+  viewH /= mapScale;
   ctx.fillStyle = '#4f7328';
   ctx.fillRect(0, 0, viewW, viewH);
 
@@ -211,14 +213,25 @@ export function renderGame(
   // Terrain tiles
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
-      const wx = (c + 0.5) * CELL_SIZE;
-      const wy = (r + 0.5) * CELL_SIZE;
-      const sp = worldToScreen(wx, wy, engine.camX, engine.camY, viewW, viewH);
+      const sp = worldToScreen(
+        (c + 0.5) * CELL_SIZE,
+        (r + 0.5) * CELL_SIZE,
+        engine.camX,
+        engine.camY,
+        viewW,
+        viewH
+      );
       if (sp.x < -CELL_SIZE || sp.x > viewW + CELL_SIZE || sp.y < -CELL_SIZE || sp.y > viewH + CELL_SIZE) continue;
-      const dLane = pointToSegmentDist(wx, wy, LANE_START.x, LANE_START.y, LANE_END.x, LANE_END.y);
-      const key =
-        dLane < LANE_HALF_WIDTH ? 'stone' + ((c * 7 + r * 13) % 2) : 'grass' + ((c * 3 + r * 5) % 3);
-      drawSprite(ctx, key, sp.x, sp.y, CELL_SIZE, CELL_SIZE);
+      const character = MAP_DATA.terrain[r][c];
+      const terrainType = terrainTypesByCharacter.get(character);
+      if (!terrainType) throw new Error(`Unknown terrain character "${character}" at (${c}, ${r})`);
+      const variants = [terrainType.id, ...terrainType.variants];
+      const variantIndex =
+        terrainType.pattern === 'chess'
+          ? (c + r) % variants.length
+          : Math.floor(terrainHash(c, r) * variants.length);
+      const tileId = variants[variantIndex];
+      drawSprite(ctx, tileId, sp.x, sp.y, CELL_SIZE, CELL_SIZE);
     }
   }
 
@@ -464,7 +477,7 @@ export function renderGame(
     if (obs.kind === 'forgeBuilding') continue;
     const sp = worldToScreen(obs.x, obs.y, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -120 || sp.x > viewW + 120 || sp.y < -120 || sp.y > viewH + 120) continue;
-    const [w, h] = OBSTACLE_DRAW_SIZE[obs.kind] || [32, 32];
+    const { width: w, height: h } = OBSTACLE_DRAW_SIZE[obs.kind] || { width: 32, height: 32 };
     const isBuilding =
       obs.kind === 'goldMine' ||
       obs.kind === 'buildingWatchtower' ||
@@ -1026,6 +1039,7 @@ export function renderGame(
       engine.moveClickPulse = null;
     }
   }
+  ctx.restore();
 }
 
 export function renderMinimap(
@@ -1034,6 +1048,9 @@ export function renderMinimap(
   viewW: number,
   viewH: number
 ) {
+  const mapScale = getMapScale(viewW, viewH);
+  const worldViewW = viewW / mapScale;
+  const worldViewH = viewH / mapScale;
   mmCtx.fillStyle = '#4f7328';
   mmCtx.fillRect(0, 0, 192, 141);
   const sx = 192 / WORLD_WIDTH;
@@ -1127,7 +1144,7 @@ export function renderMinimap(
   // Camera rect
   mmCtx.strokeStyle = '#f3ead3';
   mmCtx.lineWidth = 1;
-  const vl = (engine.camX - viewW / 2) * sx;
-  const vt = (engine.camY - viewH / 2) * sy;
-  mmCtx.strokeRect(vl, vt, viewW * sx, viewH * sy);
+  const vl = (engine.camX - worldViewW / 2) * sx;
+  const vt = (engine.camY - worldViewH / 2) * sy;
+  mmCtx.strokeRect(vl, vt, worldViewW * sx, worldViewH * sy);
 }

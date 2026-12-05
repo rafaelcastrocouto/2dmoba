@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud, HudSnapshot } from './components/GameHud';
 import { HeroSelectMenu } from './components/HeroSelectMenu';
+import { MapEditorMenu } from './components/MapEditorMenu';
+import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
 import { StartMenu } from './components/StartMenu';
-import { WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
+import { MAP_DATA, WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
+import { getMapScale, screenToWorld } from './game/camera';
 import { MobaEngine } from './game/engine';
 import {
   loadKeyBindings,
@@ -233,6 +236,7 @@ export default function App() {
   });
 
   const [phase, setPhase] = useState<GamePhase>('START_MENU');
+  const [selectedMapId, setSelectedMapId] = useState(MAP_DATA.id);
   const [selectedHero, setSelectedHero] = useState<HeroId>('heracles');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('champion');
   const [shopOpen, setShopOpen] = useState(false);
@@ -349,9 +353,33 @@ export default function App() {
     [selectedHero, selectedDifficulty, syncUiFromEngine, enterFullscreenOnCompactScreen]
   );
 
+  const handleOpenMapSelect = useCallback(() => {
+    const engine = engineRef.current!;
+    engine.phase = 'MAP_SELECT';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [syncUiFromEngine]);
+
+  const handleOpenMapEditor = useCallback(() => {
+    const engine = engineRef.current!;
+    engine.phase = 'MAP_EDITOR';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [syncUiFromEngine]);
+
   const handleOpenHeroSelect = useCallback(() => {
     const engine = engineRef.current!;
     engine.phase = 'HERO_SELECT';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [syncUiFromEngine]);
+
+  const handleBackToMapSelect = useCallback(() => {
+    const engine = engineRef.current!;
+    engine.phase = 'MAP_SELECT';
     setShopOpen(false);
     setOptionsOpen(false);
     syncUiFromEngine();
@@ -499,6 +527,10 @@ export default function App() {
         '--hud-scale',
         String(Math.max(0.3, Math.min(1, (h * 0.25) / 132)))
       );
+      document.documentElement.style.setProperty(
+        '--ui-scale',
+        String(Math.max(1, Math.min(1.2, w / 1000, h / 700)))
+      );
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       canvas.style.width = `${w}px`;
@@ -546,9 +578,15 @@ export default function App() {
 
         if (mouseHoldRef.current.button !== null) {
           if (!mouseHoldRef.current.startedOnEnemy || mouseHoldRef.current.dragging) {
-            const wx = mousePosRef.current.x + (engine.camX - w / 2);
-            const wy = mousePosRef.current.y + (engine.camY - h / 2);
-            engine.followCursor(wx, wy);
+            const target = screenToWorld(
+              mousePosRef.current.x,
+              mousePosRef.current.y,
+              engine.camX,
+              engine.camY,
+              w,
+              h
+            );
+            engine.followCursor(target.x, target.y);
           }
         }
 
@@ -628,17 +666,23 @@ export default function App() {
 
       const p = engine.getPlayer();
       const { w, h } = viewSizeRef.current;
-      const wx = mousePosRef.current.x + (engine.camX - w / 2);
-      const wy = mousePosRef.current.y + (engine.camY - h / 2);
+      const target = screenToWorld(
+        mousePosRef.current.x,
+        mousePosRef.current.y,
+        engine.camX,
+        engine.camY,
+        w,
+        h
+      );
 
       if (key === kb.abilityQ) {
-        engine.castAbility(p, 'Q', wx, wy);
+        engine.castAbility(p, 'Q', target.x, target.y);
       } else if (key === kb.abilityW) {
-        engine.castAbility(p, 'W', wx, wy);
+        engine.castAbility(p, 'W', target.x, target.y);
       } else if (key === kb.abilityE) {
-        engine.castAbility(p, 'E', wx, wy);
+        engine.castAbility(p, 'E', target.x, target.y);
       } else if (key === kb.abilityR) {
-        engine.castAbility(p, 'R', wx, wy);
+        engine.castAbility(p, 'R', target.x, target.y);
       } else if (key === kb.stop && !e.repeat) {
         mouseHoldRef.current.button = null;
         engine.stopPlayerActions();
@@ -700,11 +744,12 @@ export default function App() {
       return;
     }
     const { w, h } = viewSizeRef.current;
+    const mapScale = getMapScale(w, h);
     const normX = ((e.clientX / Math.max(1, w)) - 0.5) * 2;
     const normY = ((e.clientY / Math.max(1, h)) - 0.5) * 2;
     const scale = engine.cameraPanAmount;
-    engine.camLookOffsetX = normX * Math.min(w * 0.4, Math.min(130, w * 0.16) * scale);
-    engine.camLookOffsetY = normY * Math.min(h * 0.38, Math.min(90, h * 0.16) * scale);
+    engine.camLookOffsetX = (normX * Math.min(w * 0.4, Math.min(130, w * 0.16) * scale)) / mapScale;
+    engine.camLookOffsetY = (normY * Math.min(h * 0.38, Math.min(90, h * 0.16) * scale)) / mapScale;
   };
 
   const handleCanvasMouseLeave = () => {
@@ -718,12 +763,15 @@ export default function App() {
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING' || optionsOpen) return;
     const { w, h } = viewSizeRef.current;
-    const wx = e.clientX + (engine.camX - w / 2);
-    const wy = e.clientY + (engine.camY - h / 2);
+    const target = screenToWorld(e.clientX, e.clientY, engine.camX, engine.camY, w, h);
 
     if (e.button === 2 || e.button === 0) {
       if (e.button === 2) e.preventDefault();
-      engine.handleGroundOrAttackClick(wx, wy, e.button === 0 ? engine.attackMovePending : false);
+      engine.handleGroundOrAttackClick(
+        target.x,
+        target.y,
+        e.button === 0 ? engine.attackMovePending : false
+      );
       mouseHoldRef.current = {
         button: e.button,
         startX: e.clientX,
@@ -776,11 +824,18 @@ export default function App() {
       return;
     }
     const { w, h } = viewSizeRef.current;
+    const mapScale = getMapScale(w, h);
     const scale = engine.cameraPanAmount;
-    const maxOx = Math.max(30, Math.min(w * 0.4, Math.min(180, w * 0.22) * scale));
-    const maxOy = Math.max(24, Math.min(h * 0.38, Math.min(130, h * 0.22) * scale));
-    engine.camLookOffsetX = Math.max(-maxOx, Math.min(maxOx, engine.camLookOffsetX - dx * 0.75));
-    engine.camLookOffsetY = Math.max(-maxOy, Math.min(maxOy, engine.camLookOffsetY - dy * 0.75));
+    const maxOx = Math.max(30, Math.min(w * 0.4, Math.min(180, w * 0.22) * scale)) / mapScale;
+    const maxOy = Math.max(24, Math.min(h * 0.38, Math.min(130, h * 0.22) * scale)) / mapScale;
+    engine.camLookOffsetX = Math.max(
+      -maxOx,
+      Math.min(maxOx, engine.camLookOffsetX - (dx / mapScale) * 0.75)
+    );
+    engine.camLookOffsetY = Math.max(
+      -maxOy,
+      Math.min(maxOy, engine.camLookOffsetY - (dy / mapScale) * 0.75)
+    );
   };
 
   const handleCanvasTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
@@ -795,9 +850,8 @@ export default function App() {
 
     if (wasTap && engine.phase === 'PLAYING' && !optionsOpen) {
       const { w, h } = viewSizeRef.current;
-      const wx = touch.clientX + (engine.camX - w / 2);
-      const wy = touch.clientY + (engine.camY - h / 2);
-      engine.handleGroundOrAttackClick(wx, wy, engine.attackMovePending);
+      const target = screenToWorld(touch.clientX, touch.clientY, engine.camX, engine.camY, w, h);
+      engine.handleGroundOrAttackClick(target.x, target.y, engine.attackMovePending);
     }
   };
 
@@ -821,11 +875,23 @@ export default function App() {
 
       {phase === 'START_MENU' && (
         <StartMenu
-          onOpenHeroSelect={handleOpenHeroSelect}
+          onNewGame={handleOpenMapSelect}
+          onOpenMapEditor={handleOpenMapEditor}
           onOpenOptions={() => setOptionsOpen(true)}
           onQuickPlay={() => handleStartMatch(selectedHero, selectedDifficulty)}
         />
       )}
+
+      {phase === 'MAP_SELECT' && (
+        <MapSelectMenu
+          selectedMapId={selectedMapId}
+          onSelectMap={setSelectedMapId}
+          onBack={handleBackToStart}
+          onContinue={handleOpenHeroSelect}
+        />
+      )}
+
+      {phase === 'MAP_EDITOR' && <MapEditorMenu onBack={handleBackToStart} />}
 
       {phase === 'HERO_SELECT' && (
         <HeroSelectMenu
@@ -842,7 +908,7 @@ export default function App() {
               fullscreen: !optionsPrefs.fullscreen,
             })
           }
-          onBackToStart={handleBackToStart}
+          onBackToMapSelect={handleBackToMapSelect}
           onStartMatch={() => handleStartMatch(selectedHero, selectedDifficulty)}
         />
       )}

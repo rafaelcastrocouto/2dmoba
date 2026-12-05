@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { getSpriteDataUrl } from '../game/sprites';
 
 interface StartMenuProps {
-  onOpenHeroSelect: () => void;
+  onNewGame: () => void;
+  onOpenMapEditor: () => void;
   onOpenOptions: () => void;
   onQuickPlay: () => void;
 }
 
 export const StartMenu: React.FC<StartMenuProps> = ({
-  onOpenHeroSelect,
+  onNewGame,
+  onOpenMapEditor,
   onOpenOptions,
   onQuickPlay,
 }) => {
@@ -89,10 +91,10 @@ export const StartMenu: React.FC<StartMenuProps> = ({
         <div className="start-menu-actions flex flex-col items-center justify-center gap-2.5 w-full max-w-[260px]">
           <button
             type="button"
-            onClick={onOpenHeroSelect}
+            onClick={onNewGame}
             className="start-menu-action rpg-btn rpg-btn-gold animate-start-pulse w-full px-6 py-3 text-[13px] whitespace-nowrap"
           >
-            Select Champion
+            New Game
           </button>
           <button
             type="button"
@@ -100,6 +102,13 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             className="start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap"
           >
             Quick Play
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMapEditor}
+            className="start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap"
+          >
+            Map Editor
           </button>
           <button
             type="button"

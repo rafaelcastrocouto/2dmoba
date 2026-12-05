@@ -13,7 +13,7 @@ interface HeroSelectMenuProps {
   onSelectHero: (heroId: HeroId) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
   onToggleFullscreen: () => void;
-  onBackToStart: () => void;
+  onBackToMapSelect: () => void;
   onStartMatch: () => void;
 }
 
@@ -39,7 +39,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   onSelectHero,
   onSelectDifficulty,
   onToggleFullscreen,
-  onBackToStart,
+  onBackToMapSelect,
   onStartMatch,
 }) => {
   const heroes = Object.values(HERO_CONFIGS);
@@ -80,13 +80,13 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
                 type="button"
                 onClick={onToggleFullscreen}
                 aria-pressed={isFullscreen}
-                className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0 sm:hidden"
+                className="hero-select-fullscreen-toggle rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
               >
                 {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               </button>
               <button
                 type="button"
-                onClick={onBackToStart}
+                onClick={onBackToMapSelect}
                 className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
               >
                 Back
