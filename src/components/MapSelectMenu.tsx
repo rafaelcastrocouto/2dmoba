@@ -64,7 +64,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
               strokeWidth={5}
             />
           ))}
-          {Object.values(MAP_DATA.structures.towers).map((tower) => (
+          {Object.values(MAP_DATA.buildings.towers).map((tower) => (
             <rect
               key={`${tower.x}-${tower.y}`}
               x={tower.x - 34}
@@ -76,7 +76,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
               strokeWidth={6}
             />
           ))}
-          {Object.values(MAP_DATA.structures.fountains).map((fountain) => (
+          {Object.values(MAP_DATA.buildings.fountains).map((fountain) => (
             <circle
               key={`${fountain.x}-${fountain.y}`}
               cx={fountain.x}

@@ -272,7 +272,8 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
                 const enemyCfg = HERO_CONFIGS[rec.meta.enemyHeroId];
                 const portraitSrc = getSpriteDataUrl(heroCfg.portrait);
                 const mapLabel =
-                  rec.meta.mapId === MAP_DATA.id ? MAP_DATA.name : rec.meta.mapId;
+                  rec.state.mapData?.name ??
+                  (rec.meta.mapId === MAP_DATA.id ? MAP_DATA.name : rec.meta.mapId);
 
                 return (
                   <div

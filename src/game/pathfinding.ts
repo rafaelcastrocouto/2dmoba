@@ -469,7 +469,7 @@ export function buildMapObstaclesAndJPS(): {
   floorDebris: FloorDebris[];
 } {
   const jps = new JumpPointFinder(GRID_COLS, GRID_ROWS, WORLD_WIDTH, WORLD_HEIGHT);
-  const obstacles = MAP_DATA.obstacles.map(
+  const obstacles = [...MAP_DATA.obstacles, ...MAP_DATA.buildings.landmarks].map(
     ({ blocksPathfinding: _blocksPathfinding, ...obstacle }) => obstacle
   );
   const proceduralBuildingKinds: Record<string, Obstacle['kind']> = {
@@ -512,13 +512,13 @@ export function buildMapObstaclesAndJPS(): {
   }
 
   // Inflate blocking radii by heroClearance so pathfinding waypoints keep unit bodies clear of obstacle edges
-  for (const obstacle of MAP_DATA.obstacles) {
+  for (const obstacle of [...MAP_DATA.obstacles, ...MAP_DATA.buildings.landmarks]) {
     if (obstacle.blocksPathfinding) {
       jps.setBlockedCircle(obstacle.x, obstacle.y, obstacle.radius + pathfinding.heroClearance);
     }
   }
 
-  for (const fountain of Object.values(MAP_DATA.structures.fountains)) {
+  for (const fountain of Object.values(MAP_DATA.buildings.fountains)) {
     jps.setBlockedCircle(
       fountain.x,
       fountain.y,
@@ -526,7 +526,7 @@ export function buildMapObstaclesAndJPS(): {
     );
   }
 
-  for (const tower of Object.values(MAP_DATA.structures.towers)) {
+  for (const tower of Object.values(MAP_DATA.buildings.towers)) {
     jps.setBlockedCircle(tower.x, tower.y, tower.radius + pathfinding.heroClearance);
   }
 

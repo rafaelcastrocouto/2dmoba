@@ -51,7 +51,7 @@ This document explains how **Olympus Lane** is structured and **why** key subsys
     └── game/
         ├── types.ts                 # Shared TypeScript interfaces & save-file schema types
         ├── palette.ts               # Shared 16-bit dark-fantasy color palette (`PAL`)
-        ├── map.json                 # Data-driven battlefield layout, terrain grid, structures, obstacles, camps
+        ├── map.json                 # Data-driven battlefield layout: terrain, lane, obstacles, buildings, camps
         ├── constants.ts             # Map bindings, hero stats, abilities, shop items, balance constants
         ├── camera.ts                # Area-normalized viewport scaling & screen-to-world math
         ├── pathfinding.ts           # Jump Point Search (JPS) + A* fallback + static Quadtree
@@ -108,7 +108,7 @@ This document explains how **Olympus Lane** is structured and **why** key subsys
   - Any floating overlay that should not steal menu focus (like `GamepadSimulatorOverlay`) marks itself with `data-gamepad-ignore="true"`.
 
 ### F. Save / Load & JSON Import Conflict Rules (`src/game/saveStorage.ts`, `src/components/LoadMenu.tsx`)
-- **Snapshot Structure (`SavedMatchRecord`):** Stores lightweight summary `meta` (for fast rendering in `LoadMenu` without parsing full entity arrays) alongside full `SerializedMatchState` (`mapId`, `difficulty`, timers, `nextUid`, camera state, heroes, minions, creeps, towers, gold mines, projectiles, traps, zones, kill feed).
+- **Snapshot Structure (`SavedMatchRecord`):** Stores lightweight summary `meta` (for fast rendering in `LoadMenu` without parsing full entity arrays) alongside full `SerializedMatchState` (`mapId`, `mapData`, difficulty, timers, `nextUid`, camera state, heroes, minions, creeps, towers, gold mines, projectiles, traps, zones, kill feed). Including `mapData` keeps edited/custom maps self-contained in exported saves, and restore applies it before rebuilding navigation.
 - **Serialization Gotchas (`exportMatchState` / `restoreMatchState`):**
   - Piercing projectiles store hit entity IDs in a `Set<string>` (`hitIds`), which does not survive `JSON.stringify`. Export converts `Set` -> `string[]`, and restore rebuilds `new Set(hitIds)`.
   - `restoreMatchState` advances the engine's module-level `uid` counter past `snapshot.nextUid` and any existing minion ID suffixes so newly spawned units after loading never collide with restored IDs.
@@ -120,6 +120,11 @@ This document explains how **Olympus Lane** is structured and **why** key subsys
 ### G. Sprite Atlas Workflow (`scripts/sprite-collection.ts`)
 - `npm run sprites:export` draws every procedural sprite into `src/assets/sprite-collection.png` + `sprite-collection.json`.
 - After pixel-editing the PNG in an external editor, `npm run sprites:update` slices the PNG back out and writes base64 data URLs into `src/game/generatedSprites.ts`, which `ensureSpritesInitialized()` overlays onto the procedural cache at startup.
+
+### H. Map Editor Layer Model (`src/components/MapEditorMenu.tsx`, `src/game/map.json`)
+- Map data is ordered as pathfinding settings, fixed terrain tiles, the editable lane, obstacles, buildings, and jungle camps. Buildings hold core faction structures and landmark buildings separately from obstacle props.
+- The editor selects a layer within its Tiles, Path, or Objects mode. Terrain exposes grass/stone tiles; the lane exposes path paint settings and procedural unit scatter; obstacle, building, and camp layers expose their corresponding object palette.
+- Imported legacy maps using `structures` and building-like obstacle entries are normalized to the current `buildings` and `buildings.landmarks` fields before editing.
 
 ---
 

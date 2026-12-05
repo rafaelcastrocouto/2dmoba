@@ -2,6 +2,8 @@ import {
   BLUE_FORGE_POS,
   BLUE_FOUNTAIN,
   BLUE_TOWER_POS,
+  applyMapData,
+  cloneMapData,
   GOLD_MINE_BONUS_GOLD,
   GOLD_MINE_BONUS_XP,
   GOLD_MINE_CAPTURE_RADIUS,
@@ -3176,6 +3178,7 @@ export class MobaEngine {
 
     return {
       mapId: this.mapId || MAP_DATA.id,
+      mapData: cloneMapData(MAP_DATA),
       difficulty: this.difficulty,
       matchTime: this.matchTime,
       winner: this.winner,
@@ -3204,6 +3207,10 @@ export class MobaEngine {
   }
 
   restoreMatchState(snapshot: SerializedMatchState, targetPhase: GamePhase = 'PLAYING') {
+    if (snapshot.mapData) {
+      applyMapData(snapshot.mapData);
+      this.rebuildMap();
+    }
     this.mapId = snapshot.mapId || MAP_DATA.id;
     this.difficulty = snapshot.difficulty || 'champion';
     this.matchTime = typeof snapshot.matchTime === 'number' ? snapshot.matchTime : 0;

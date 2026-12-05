@@ -62,6 +62,45 @@ function isRecordObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
+function isValidMapDataSnapshot(value: unknown): boolean {
+  if (!isRecordObject(value)) return false;
+  const isPoint = (point: unknown) =>
+    isRecordObject(point) && Number.isFinite(point.x) && Number.isFinite(point.y);
+  const buildings = value.buildings;
+  const lane = value.lane;
+  const pathfinding = value.pathfinding;
+
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    Array.isArray(value.terrain) &&
+    value.terrain.every((row) => typeof row === 'string') &&
+    Array.isArray(value.terrainLegend) &&
+    Array.isArray(value.obstacles) &&
+    Array.isArray(value.camps) &&
+    Array.isArray(value.floorDebris) &&
+    isRecordObject(lane) &&
+    isPoint(lane.start) &&
+    isPoint(lane.end) &&
+    Number.isFinite(lane.halfWidth) &&
+    isRecordObject(pathfinding) &&
+    Number.isFinite(pathfinding.cellSize) &&
+    Number.isFinite(pathfinding.heroClearance) &&
+    isRecordObject(buildings) &&
+    isRecordObject(buildings.fountains) &&
+    isPoint(buildings.fountains.blue) &&
+    isPoint(buildings.fountains.red) &&
+    isRecordObject(buildings.forges) &&
+    isPoint(buildings.forges.blue) &&
+    isPoint(buildings.forges.red) &&
+    isRecordObject(buildings.towers) &&
+    isPoint(buildings.towers.blue) &&
+    isPoint(buildings.towers.red) &&
+    isPoint(buildings.centerPlaza) &&
+    Array.isArray(buildings.landmarks)
+  );
+}
+
 function validateSavedMatchRecord(raw: unknown): SavedMatchRecord | null {
   if (!isRecordObject(raw)) return null;
   if (typeof raw.id !== 'string' || raw.id.trim().length === 0) return null;
@@ -70,6 +109,7 @@ function validateSavedMatchRecord(raw: unknown): SavedMatchRecord | null {
   const state = raw.state;
   const meta = raw.meta;
   if (!isRecordObject(state) || !isRecordObject(meta)) return null;
+  if (state.mapData !== undefined && !isValidMapDataSnapshot(state.mapData)) return null;
   if (!Array.isArray(state.heroes) || state.heroes.length === 0) return null;
   if (!Array.isArray(state.towers)) return null;
   if (!isValidHeroId(meta.playerHeroId) || !isValidHeroId(meta.enemyHeroId)) return null;

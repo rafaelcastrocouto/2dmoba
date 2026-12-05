@@ -1,3 +1,5 @@
+import type { MapData } from './constants';
+
 export type Team = 'blue' | 'red';
 export type UnitTeam = Team | 'neutral';
 export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus';
@@ -437,6 +439,7 @@ export interface SerializedProjectile extends Omit<Projectile, 'hitIds'> {
 
 export interface SerializedMatchState {
   mapId: string;
+  mapData?: MapData;
   difficulty: Difficulty;
   matchTime: number;
   winner: Team | null;

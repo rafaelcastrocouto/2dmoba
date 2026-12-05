@@ -34,6 +34,17 @@ export interface MapEditorLayerSettings {
   };
 }
 
+export interface MapBuildings {
+  fountains: {
+    blue: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
+    red: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
+  };
+  forges: { blue: Point & { radius: number }; red: Point & { radius: number } };
+  towers: { blue: Point & { radius: number }; red: Point & { radius: number } };
+  centerPlaza: Point;
+  landmarks: (Obstacle & { blocksPathfinding: boolean })[];
+}
+
 export interface ProceduralMapObject {
   id: string;
   itemId: string;
@@ -49,18 +60,11 @@ export interface MapData {
   world: { cellSize: number; tilesX: number; tilesY: number };
   pathfinding: { cellSize: number; laneBoundaryDistance: number; heroClearance: number };
   goldMine: { captureRadius: number; ringRadius: number };
-  lane: { start: Point; end: Point; halfWidth: number };
-  structures: {
-    fountains: {
-      blue: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
-      red: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
-    };
-    forges: { blue: Point & { radius: number }; red: Point & { radius: number } };
-    towers: { blue: Point & { radius: number }; red: Point & { radius: number } };
-    centerPlaza: Point;
-  };
-  camps: JungleCampDef[];
   terrain: string[];
+  lane: { start: Point; end: Point; halfWidth: number };
+  buildings: MapBuildings;
+  structures?: Omit<MapBuildings, 'landmarks'> & { landmarks?: MapBuildings['landmarks'] };
+  camps: JungleCampDef[];
   terrainLegend: {
     character: string;
     id: string;
@@ -91,15 +95,15 @@ export const LANE_START = MAP_DATA.lane.start;
 export const LANE_END = MAP_DATA.lane.end;
 export const LANE_HALF_WIDTH = MAP_DATA.lane.halfWidth;
 
-export const BLUE_FOUNTAIN = MAP_DATA.structures.fountains.blue;
-export const RED_FOUNTAIN = MAP_DATA.structures.fountains.red;
-export const BLUE_FORGE_POS = MAP_DATA.structures.forges.blue;
-export const RED_FORGE_POS = MAP_DATA.structures.forges.red;
+export const BLUE_FOUNTAIN = MAP_DATA.buildings.fountains.blue;
+export const RED_FOUNTAIN = MAP_DATA.buildings.fountains.red;
+export const BLUE_FORGE_POS = MAP_DATA.buildings.forges.blue;
+export const RED_FORGE_POS = MAP_DATA.buildings.forges.red;
 export const SHOP_INTERACT_RANGE = 320;
 export const MAX_HERO_ITEMS = 4;
-export const BLUE_TOWER_POS = MAP_DATA.structures.towers.blue;
-export const RED_TOWER_POS = MAP_DATA.structures.towers.red;
-export const CENTER_PLAZA = MAP_DATA.structures.centerPlaza;
+export const BLUE_TOWER_POS = MAP_DATA.buildings.towers.blue;
+export const RED_TOWER_POS = MAP_DATA.buildings.towers.red;
+export const CENTER_PLAZA = MAP_DATA.buildings.centerPlaza;
 
 export const GOLD_MINE_CAPTURE_RADIUS = MAP_DATA.goldMine.captureRadius;
 export const GOLD_MINE_RING_RADIUS = MAP_DATA.goldMine.ringRadius;
@@ -125,19 +129,20 @@ export function applyMapData(next: MapData): void {
     ...next.terrainLegend.map((entry) => ({ ...entry, variants: [...entry.variants] }))
   );
   MAP_DATA.obstacles = next.obstacles.map((o) => ({ ...o }));
+  MAP_DATA.buildings.landmarks = next.buildings.landmarks.map((building) => ({ ...building }));
   MAP_DATA.floorDebris = next.floorDebris.map((d) => ({ ...d }));
   MAP_DATA.editorLayers = next.editorLayers
     ? (JSON.parse(JSON.stringify(next.editorLayers)) as MapEditorLayerSettings)
     : undefined;
   MAP_DATA.proceduralObjects = next.proceduralObjects?.map((item) => ({ ...item }));
   MAP_DATA.camps.splice(0, MAP_DATA.camps.length, ...next.camps.map((c) => ({ ...c })));
-  Object.assign(BLUE_FOUNTAIN, next.structures.fountains.blue);
-  Object.assign(RED_FOUNTAIN, next.structures.fountains.red);
-  Object.assign(BLUE_FORGE_POS, next.structures.forges.blue);
-  Object.assign(RED_FORGE_POS, next.structures.forges.red);
-  Object.assign(BLUE_TOWER_POS, next.structures.towers.blue);
-  Object.assign(RED_TOWER_POS, next.structures.towers.red);
-  Object.assign(CENTER_PLAZA, next.structures.centerPlaza);
+  Object.assign(BLUE_FOUNTAIN, next.buildings.fountains.blue);
+  Object.assign(RED_FOUNTAIN, next.buildings.fountains.red);
+  Object.assign(BLUE_FORGE_POS, next.buildings.forges.blue);
+  Object.assign(RED_FORGE_POS, next.buildings.forges.red);
+  Object.assign(BLUE_TOWER_POS, next.buildings.towers.blue);
+  Object.assign(RED_TOWER_POS, next.buildings.towers.red);
+  Object.assign(CENTER_PLAZA, next.buildings.centerPlaza);
   Object.assign(MAP_DATA.lane.start, next.lane.start);
   Object.assign(MAP_DATA.lane.end, next.lane.end);
   MAP_DATA.lane.halfWidth = next.lane.halfWidth;
