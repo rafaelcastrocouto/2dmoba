@@ -34,7 +34,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
       <section
         data-gamepad-scope="screen"
-        className="rpg-window start-menu-window relative flex flex-col items-center justify-center gap-5 text-center overflow-hidden"
+        className="start-menu-window relative flex flex-col items-center justify-center gap-5 text-center overflow-hidden"
       >
         <div className="start-menu-brand">
           <h1
