@@ -3,6 +3,7 @@ import { getSpriteDataUrl } from '../game/sprites';
 
 interface StartMenuProps {
   onNewGame: () => void;
+  onLoadGame: () => void;
   onOpenMapEditor: () => void;
   onOpenOptions: () => void;
   onQuickPlay: () => void;
@@ -10,6 +11,7 @@ interface StartMenuProps {
 
 export const StartMenu: React.FC<StartMenuProps> = ({
   onNewGame,
+  onLoadGame,
   onOpenMapEditor,
   onOpenOptions,
   onQuickPlay,
@@ -105,6 +107,13 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             className="start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap"
           >
             Quick Play
+          </button>
+          <button
+            type="button"
+            onClick={onLoadGame}
+            className="start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap"
+          >
+            Load Game
           </button>
           <button
             type="button"

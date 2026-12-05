@@ -53,9 +53,11 @@ interface GameHudProps {
   showFps: boolean;
   fps: number;
   keyBindings: KeyBindings;
+  saveNotice: { text: string; isError?: boolean } | null;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   onToggleShop: () => void;
   onOpenOptions: () => void;
+  onSaveGame: () => void;
   onPause: () => void;
   onResume: () => void;
   onRestart: () => void;
@@ -89,9 +91,11 @@ export const GameHud: React.FC<GameHudProps> = ({
   showFps,
   fps,
   keyBindings,
+  saveNotice,
   minimapRef,
   onToggleShop,
   onOpenOptions,
+  onSaveGame,
   onPause,
   onResume,
   onRestart,
@@ -838,6 +842,23 @@ export const GameHud: React.FC<GameHudProps> = ({
               >
                 Resume Match
               </button>
+              <button
+                type="button"
+                onClick={onSaveGame}
+                className="rpg-btn py-2.5 text-[12px]"
+              >
+                Save Game
+              </button>
+              {saveNotice && (
+                <div
+                  role="status"
+                  className={`rpg-well px-3 py-1.5 text-[10px] ${
+                    saveNotice.isError ? 'text-[#fca5a5]' : 'text-[#86efac]'
+                  }`}
+                >
+                  {saveNotice.text}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={onOpenOptions}

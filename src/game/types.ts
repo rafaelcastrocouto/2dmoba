@@ -5,6 +5,7 @@ export type AbilityKey = 'Q' | 'W' | 'E' | 'R';
 export type Difficulty = 'acolyte' | 'champion' | 'titan';
 export type GamePhase =
   | 'START_MENU'
+  | 'LOAD_MENU'
   | 'MAP_SELECT'
   | 'MAP_EDITOR'
   | 'HERO_SELECT'
@@ -429,4 +430,68 @@ export interface HeroStatusBadge {
   kind: 'buff' | 'debuff';
   badgeText?: string;
 }
+
+export interface SerializedProjectile extends Omit<Projectile, 'hitIds'> {
+  hitIds?: string[];
+}
+
+export interface SerializedMatchState {
+  mapId: string;
+  difficulty: Difficulty;
+  matchTime: number;
+  winner: Team | null;
+  endTitle: string;
+  endReason: string;
+  waveTimer: number;
+  passiveGoldTimer: number;
+  aiDecisionTimer: number;
+  killFeedId: number;
+  nextUid: number;
+  camX: number;
+  camY: number;
+  cameraLocked: boolean;
+  autoCastThirdSkill: boolean;
+  mineProximityTimer: number;
+  heroes: HeroEntity[];
+  minions: MinionEntity[];
+  creeps: JungleCreepEntity[];
+  towers: TowerEntity[];
+  goldMines: GoldMineState[];
+  projectiles: SerializedProjectile[];
+  traps: Trap[];
+  zones: Zone[];
+  killFeed: KillFeedItem[];
+}
+
+export interface SavedMatchMeta {
+  mapId: string;
+  difficulty: Difficulty;
+  playerHeroId: HeroId;
+  enemyHeroId: HeroId;
+  matchTime: number;
+  playerLevel: number;
+  kills: number;
+  deaths: number;
+  cs: number;
+  gold: number;
+  blueTowerHp: number;
+  redTowerHp: number;
+}
+
+export interface SavedMatchRecord {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  schemaVersion: 1;
+  meta: SavedMatchMeta;
+  state: SerializedMatchState;
+}
+
+export interface SaveBundleV1 {
+  schemaVersion: 1;
+  exportedAt: string;
+  saves: SavedMatchRecord[];
+}
+
 

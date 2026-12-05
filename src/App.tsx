@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GamepadSimulatorOverlay } from './components/GamepadSimulatorOverlay';
 import { GameHud, HudSnapshot } from './components/GameHud';
 import { HeroSelectMenu } from './components/HeroSelectMenu';
+import { LoadMenu } from './components/LoadMenu';
 import { MapEditorMenu } from './components/MapEditorMenu';
 import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
@@ -22,6 +23,16 @@ import {
   UserOptionsPrefs,
 } from './game/keybindings';
 import { renderGame, renderMinimap } from './game/renderer';
+import {
+  analyzeAndApplyImport,
+  createSavedMatchRecord,
+  deleteSavedMatch,
+  exportSavesToFile,
+  ImportConflict,
+  ImportConflictResolution,
+  loadSavedMatches,
+  resolveImportConflict,
+} from './game/saveStorage';
 import { sfx } from './game/sound';
 import { ensureSpritesInitialized, subscribeSpritesUpdated } from './game/sprites';
 import {
@@ -32,6 +43,7 @@ import {
   HeroId,
   HeroStatusBadge,
   KeyBindings,
+  SavedMatchRecord,
 } from './game/types';
 
 const AUTO_FULLSCREEN_MEDIA_QUERY = '(max-width: 560px), (max-height: 500px)';
@@ -248,6 +260,8 @@ export default function App() {
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('champion');
   const [shopOpen, setShopOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [savedMatches, setSavedMatches] = useState<SavedMatchRecord[]>(() => loadSavedMatches());
+  const [saveNotice, setSaveNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [fullscreenError, setFullscreenError] = useState('');
   const [fps, setFps] = useState(0);
   const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
@@ -370,12 +384,28 @@ export default function App() {
       enterFullscreenOnCompactScreen();
       setShopOpen(false);
       setOptionsOpen(false);
-      engine.startNewMatch(heroId, diff, 'PLAYING');
+      setSaveNotice(null);
+      engine.startNewMatch(heroId, diff, 'PLAYING', selectedMapId);
       engine.updateCamera(0, viewSizeRef.current.w, viewSizeRef.current.h);
       syncUiFromEngine();
     },
-    [selectedHero, selectedDifficulty, syncUiFromEngine, enterFullscreenOnCompactScreen]
+    [
+      selectedHero,
+      selectedDifficulty,
+      selectedMapId,
+      syncUiFromEngine,
+      enterFullscreenOnCompactScreen,
+    ]
   );
+
+  const handleOpenLoadMenu = useCallback(() => {
+    const engine = engineRef.current!;
+    setSavedMatches(loadSavedMatches());
+    engine.phase = 'LOAD_MENU';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [syncUiFromEngine]);
 
   const handleOpenMapSelect = useCallback(() => {
     const engine = engineRef.current!;
@@ -414,6 +444,7 @@ export default function App() {
     engine.phase = 'START_MENU';
     setShopOpen(false);
     setOptionsOpen(false);
+    setSaveNotice(null);
     syncUiFromEngine();
   }, [syncUiFromEngine]);
 
@@ -421,16 +452,84 @@ export default function App() {
     const engine = engineRef.current!;
     if (engine.phase === 'PLAYING') {
       engine.phase = 'PAUSED';
+      setSaveNotice(null);
       syncUiFromEngine();
     } else if (engine.phase === 'PAUSED') {
       enterFullscreenOnCompactScreen();
       engine.phase = 'PLAYING';
+      setSaveNotice(null);
       syncUiFromEngine();
     }
   }, [syncUiFromEngine, enterFullscreenOnCompactScreen]);
 
   const handlePauseRef = useRef(handlePause);
   handlePauseRef.current = handlePause;
+
+  const handleSaveGame = useCallback(() => {
+    const engine = engineRef.current!;
+    const res = createSavedMatchRecord(engine);
+    if (res.ok && res.record && res.saves) {
+      setSavedMatches(res.saves);
+      sfx.uiConfirm();
+      setSaveNotice({ text: `Saved match: ${res.record.name}` });
+    } else {
+      setSaveNotice({
+        text: res.error || 'Could not save match.',
+        isError: true,
+      });
+    }
+  }, []);
+
+  const handleLoadSavedMatch = useCallback(
+    (record: SavedMatchRecord) => {
+      const engine = engineRef.current!;
+      enterFullscreenOnCompactScreen();
+      setShopOpen(false);
+      setOptionsOpen(false);
+      setSaveNotice(null);
+      keysDownRef.current = {};
+      mouseHoldRef.current.button = null;
+
+      engine.restoreMatchState(record.state, 'PLAYING');
+      setSelectedMapId(record.state.mapId || MAP_DATA.id);
+      setSelectedHero(record.meta.playerHeroId);
+      setSelectedDifficulty(record.state.difficulty);
+
+      const nextPrefs = {
+        ...optionsPrefsRef.current,
+        autoCastE: engine.autoCastThirdSkill,
+      };
+      optionsPrefsRef.current = nextPrefs;
+      setOptionsPrefs(nextPrefs);
+      saveOptionsPrefs(nextPrefs);
+
+      engine.updateCamera(0, viewSizeRef.current.w, viewSizeRef.current.h);
+      sfx.uiConfirm();
+      syncUiFromEngine();
+    },
+    [enterFullscreenOnCompactScreen, syncUiFromEngine]
+  );
+
+  const handleDeleteSavedMatch = useCallback((id: string) => {
+    setSavedMatches(deleteSavedMatch(id));
+  }, []);
+
+  const handleImportJson = useCallback((jsonText: string) => {
+    const outcome = analyzeAndApplyImport(jsonText);
+    if (outcome.ok && outcome.result) {
+      setSavedMatches(outcome.result.mergedSaves);
+    }
+    return outcome;
+  }, []);
+
+  const handleResolveImportConflict = useCallback(
+    (conflict: ImportConflict, resolution: ImportConflictResolution) => {
+      const res = resolveImportConflict(conflict, resolution);
+      setSavedMatches(res.saves);
+      return res;
+    },
+    []
+  );
 
   const handleCastAbilityFromHud = useCallback((key: AbilityKey) => {
     const engine = engineRef.current!;
@@ -1027,9 +1126,22 @@ export default function App() {
       {phase === 'START_MENU' && (
         <StartMenu
           onNewGame={handleOpenMapSelect}
+          onLoadGame={handleOpenLoadMenu}
           onOpenMapEditor={handleOpenMapEditor}
           onOpenOptions={() => setOptionsOpen(true)}
           onQuickPlay={() => handleStartMatch(selectedHero, selectedDifficulty)}
+        />
+      )}
+
+      {phase === 'LOAD_MENU' && (
+        <LoadMenu
+          saves={savedMatches}
+          onLoadSave={handleLoadSavedMatch}
+          onDeleteSave={handleDeleteSavedMatch}
+          onExportSaves={exportSavesToFile}
+          onImportJson={handleImportJson}
+          onResolveConflict={handleResolveImportConflict}
+          onBack={handleBackToStart}
         />
       )}
 
@@ -1074,9 +1186,11 @@ export default function App() {
           showFps={optionsPrefs.showFps}
           fps={fps}
           keyBindings={keyBindings}
+          saveNotice={saveNotice}
           minimapRef={minimapRef}
           onToggleShop={() => setShopOpen((prev) => !prev)}
           onOpenOptions={() => setOptionsOpen(true)}
+          onSaveGame={handleSaveGame}
           onPause={handlePause}
           onResume={handlePause}
           onRestart={() => handleStartMatch(selectedHero, selectedDifficulty)}

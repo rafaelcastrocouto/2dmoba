@@ -10,6 +10,7 @@ import {
   GAME_SPEED_MULTIPLIER,
   HERO_CONFIGS,
   JUNGLE_CAMPS,
+  MAP_DATA,
   MAX_HERO_ITEMS,
   RED_FORGE_POS,
   RED_FOUNTAIN,
@@ -42,6 +43,8 @@ import {
   Particle,
   Point,
   Projectile,
+  SerializedMatchState,
+  SerializedProjectile,
   SlashEffect,
   Team,
   TowerEntity,
@@ -141,6 +144,7 @@ export class MobaEngine {
   private mineProximityTimer = 0;
   private minePresence: { blue: boolean; red: boolean }[] = [];
 
+  mapId: string = MAP_DATA.id;
   phase: GamePhase = 'START_MENU';
   difficulty: Difficulty = 'champion';
   matchTime = 0;
@@ -196,7 +200,13 @@ export class MobaEngine {
     this.startNewMatch('heracles', 'champion', 'START_MENU');
   }
 
-  startNewMatch(playerHeroId: HeroId, difficulty: Difficulty, phase: GamePhase = 'PLAYING') {
+  startNewMatch(
+    playerHeroId: HeroId,
+    difficulty: Difficulty,
+    phase: GamePhase = 'PLAYING',
+    mapId: string = MAP_DATA.id
+  ) {
+    this.mapId = mapId || MAP_DATA.id;
     this.difficulty = difficulty;
     this.phase = phase;
     this.matchTime = 0;
@@ -3054,4 +3064,115 @@ export class MobaEngine {
       }
     }
   }
+
+  exportMatchState(): SerializedMatchState {
+    const serializedProjectiles: SerializedProjectile[] = this.projectiles.map((p) => {
+      const { hitIds, ...rest } = p;
+      return {
+        ...JSON.parse(JSON.stringify(rest)),
+        hitIds: hitIds ? Array.from(hitIds) : undefined,
+      };
+    });
+
+    return {
+      mapId: this.mapId || MAP_DATA.id,
+      difficulty: this.difficulty,
+      matchTime: this.matchTime,
+      winner: this.winner,
+      endTitle: this.endTitle,
+      endReason: this.endReason,
+      waveTimer: this.waveTimer,
+      passiveGoldTimer: this.passiveGoldTimer,
+      aiDecisionTimer: this.aiDecisionTimer,
+      killFeedId: this.killFeedId,
+      nextUid: uid,
+      camX: this.camX,
+      camY: this.camY,
+      cameraLocked: this.cameraLocked,
+      autoCastThirdSkill: this.autoCastThirdSkill,
+      mineProximityTimer: this.mineProximityTimer,
+      heroes: JSON.parse(JSON.stringify(this.heroes)) as HeroEntity[],
+      minions: JSON.parse(JSON.stringify(this.minions)) as MinionEntity[],
+      creeps: JSON.parse(JSON.stringify(this.creeps)) as JungleCreepEntity[],
+      towers: JSON.parse(JSON.stringify(this.towers)) as TowerEntity[],
+      goldMines: JSON.parse(JSON.stringify(this.goldMines)) as GoldMineState[],
+      projectiles: serializedProjectiles,
+      traps: JSON.parse(JSON.stringify(this.traps)) as Trap[],
+      zones: JSON.parse(JSON.stringify(this.zones)) as Zone[],
+      killFeed: JSON.parse(JSON.stringify(this.killFeed)) as KillFeedItem[],
+    };
+  }
+
+  restoreMatchState(snapshot: SerializedMatchState, targetPhase: GamePhase = 'PLAYING') {
+    this.mapId = snapshot.mapId || MAP_DATA.id;
+    this.difficulty = snapshot.difficulty || 'champion';
+    this.matchTime = typeof snapshot.matchTime === 'number' ? snapshot.matchTime : 0;
+    this.winner = snapshot.winner ?? null;
+    this.endTitle = snapshot.endTitle || 'VICTORY';
+    this.endReason = snapshot.endReason || '';
+    this.waveTimer = typeof snapshot.waveTimer === 'number' ? snapshot.waveTimer : 2.0;
+    this.passiveGoldTimer =
+      typeof snapshot.passiveGoldTimer === 'number' ? snapshot.passiveGoldTimer : 0;
+    this.aiDecisionTimer =
+      typeof snapshot.aiDecisionTimer === 'number' ? snapshot.aiDecisionTimer : 0;
+    this.killFeedId = typeof snapshot.killFeedId === 'number' ? snapshot.killFeedId : 1;
+    this.mineProximityTimer =
+      typeof snapshot.mineProximityTimer === 'number' ? snapshot.mineProximityTimer : 0.1;
+
+    this.heroes = JSON.parse(JSON.stringify(snapshot.heroes || [])) as HeroEntity[];
+    this.minions = JSON.parse(JSON.stringify(snapshot.minions || [])) as MinionEntity[];
+    this.creeps = JSON.parse(JSON.stringify(snapshot.creeps || [])) as JungleCreepEntity[];
+    this.towers = JSON.parse(JSON.stringify(snapshot.towers || [])) as TowerEntity[];
+    this.goldMines = JSON.parse(JSON.stringify(snapshot.goldMines || [])) as GoldMineState[];
+    this.traps = JSON.parse(JSON.stringify(snapshot.traps || [])) as Trap[];
+    this.zones = JSON.parse(JSON.stringify(snapshot.zones || [])) as Zone[];
+    this.killFeed = JSON.parse(JSON.stringify(snapshot.killFeed || [])) as KillFeedItem[];
+
+    this.projectiles = (snapshot.projectiles || []).map((p) => {
+      const { hitIds, ...rest } = p;
+      const cloned = JSON.parse(JSON.stringify(rest)) as Projectile;
+      if (Array.isArray(hitIds)) {
+        cloned.hitIds = new Set(hitIds);
+      }
+      return cloned;
+    });
+
+    // Advance uid safely past snapshot's counter and any existing generated entity suffixes
+    let maxExistingSuffix = 0;
+    for (const m of this.minions) {
+      const idx = m.id.lastIndexOf('_');
+      if (idx !== -1) {
+        const parsedNum = Number(m.id.slice(idx + 1));
+        if (Number.isFinite(parsedNum)) maxExistingSuffix = Math.max(maxExistingSuffix, parsedNum);
+      }
+    }
+    uid = Math.max(uid, snapshot.nextUid || 1, maxExistingSuffix + 1);
+
+    // Rebuild deterministic navigation/mine lookup and clear transient visual/input buffers
+    this.minePresence = this.goldMines.map(() => ({ blue: false, red: false }));
+    this.slashes = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.attackMovePending = false;
+    this.hoveredTargetId = null;
+    this.predictedTargetId = null;
+    this.moveClickPulse = null;
+    this.keyboardMove = null;
+    this.touchMove = null;
+    this.gamepadMove = null;
+    this.gamepadAim = null;
+
+    this.camX = typeof snapshot.camX === 'number' ? snapshot.camX : BLUE_FOUNTAIN.x;
+    this.camY = typeof snapshot.camY === 'number' ? snapshot.camY : BLUE_FOUNTAIN.y;
+    this.cameraLocked =
+      typeof snapshot.cameraLocked === 'boolean' ? snapshot.cameraLocked : true;
+    this.autoCastThirdSkill =
+      typeof snapshot.autoCastThirdSkill === 'boolean'
+        ? snapshot.autoCastThirdSkill
+        : this.autoCastThirdSkill;
+    this.camLookOffsetX = 0;
+    this.camLookOffsetY = 0;
+    this.phase = targetPhase;
+  }
 }
+
