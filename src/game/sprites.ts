@@ -814,6 +814,242 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 7, 4, 2, '#ffffff');
   });
 
+  // Map Editor & Utility Icons (16x16)
+  makeSprite('ui_icon_select', 'UI & HUD', 16, 16, (cx) => {
+    // Crisp RPG pointer cursor
+    px(cx, 3, 1, 2, 12, PAL.inkDeep);
+    px(cx, 5, 2, 2, 10, PAL.inkDeep);
+    px(cx, 7, 4, 2, 7, PAL.inkDeep);
+    px(cx, 9, 6, 2, 5, PAL.inkDeep);
+    px(cx, 11, 8, 2, 3, PAL.inkDeep);
+    px(cx, 8, 11, 3, 4, PAL.inkDeep);
+    px(cx, 4, 2, 1, 9, PAL.parchment);
+    px(cx, 5, 3, 2, 7, PAL.goldShine);
+    px(cx, 7, 5, 2, 4, PAL.goldBright);
+    px(cx, 9, 7, 2, 2, PAL.goldMid);
+    px(cx, 8, 10, 2, 4, PAL.goldBright);
+  });
+
+  makeSprite('ui_icon_brush', 'UI & HUD', 16, 16, (cx) => {
+    // Diagonal wooden handle, gold ferrule & cyan-tipped bristles
+    for (let i = 0; i < 6; i++) {
+      px(cx, 8 + i - 1, 6 - i - 1, 4, 4, PAL.inkDeep);
+    }
+    for (let i = 0; i < 6; i++) {
+      px(cx, 8 + i, 6 - i, 2, 2, i < 2 ? PAL.goldBright : PAL.barkLight);
+    }
+    px(cx, 3, 7, 6, 6, PAL.inkDeep);
+    px(cx, 2, 10, 5, 5, PAL.inkDeep);
+    px(cx, 4, 8, 4, 4, PAL.cyanBright);
+    px(cx, 3, 11, 4, 3, PAL.cyanHi);
+    px(cx, 3, 12, 2, 2, '#ffffff');
+  });
+
+  makeSprite('ui_icon_fill', 'UI & HUD', 16, 16, (cx) => {
+    // Tilted silver-bronze paint bucket with pouring cyan paint
+    px(cx, 4, 2, 8, 9, PAL.inkDeep);
+    px(cx, 2, 5, 10, 6, PAL.inkDeep);
+    px(cx, 5, 3, 6, 7, PAL.stoneLight);
+    px(cx, 3, 6, 7, 4, PAL.stoneHi);
+    px(cx, 5, 2, 6, 2, PAL.goldBright);
+    // Pouring paint stream & drop
+    px(cx, 11, 7, 3, 6, PAL.inkDeep);
+    px(cx, 12, 8, 2, 4, PAL.cyanBright);
+    px(cx, 11, 13, 3, 2, PAL.cyanHi);
+  });
+
+  makeSprite('ui_icon_eraser', 'UI & HUD', 16, 16, (cx) => {
+    // Two-tone angled eraser block
+    px(cx, 5, 2, 9, 8, PAL.inkDeep);
+    px(cx, 2, 5, 9, 8, PAL.inkDeep);
+    px(cx, 6, 3, 7, 5, PAL.redHi);
+    px(cx, 7, 4, 5, 2, '#ffffff');
+    px(cx, 3, 6, 6, 6, PAL.goldBright);
+    px(cx, 4, 7, 4, 4, PAL.parchment);
+    px(cx, 2, 13, 12, 2, PAL.stoneLight);
+  });
+
+  makeSprite('ui_icon_grid', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 1, 1, 14, 14, PAL.inkDeep);
+    px(cx, 2, 2, 12, 12, PAL.uiBgMid);
+    // Outer frame + 2 vertical + 2 horizontal grid lines
+    px(cx, 2, 2, 12, 1, PAL.goldBright);
+    px(cx, 2, 13, 12, 1, PAL.goldMid);
+    px(cx, 2, 2, 1, 12, PAL.goldBright);
+    px(cx, 13, 2, 1, 12, PAL.goldMid);
+    px(cx, 6, 3, 1, 10, PAL.bronzeLight);
+    px(cx, 10, 3, 1, 10, PAL.bronzeLight);
+    px(cx, 3, 6, 10, 1, PAL.bronzeLight);
+    px(cx, 3, 10, 10, 1, PAL.bronzeLight);
+  });
+
+  makeSprite('ui_icon_layers', 'UI & HUD', 16, 16, (cx) => {
+    // Three stacked isometric map plates
+    px(cx, 2, 9, 12, 5, PAL.inkDeep);
+    px(cx, 3, 10, 10, 3, PAL.bronzeMid);
+    px(cx, 2, 5, 12, 5, PAL.inkDeep);
+    px(cx, 3, 6, 10, 3, PAL.cyanBright);
+    px(cx, 2, 1, 12, 5, PAL.inkDeep);
+    px(cx, 3, 2, 10, 3, PAL.goldShine);
+    px(cx, 4, 2, 6, 1, '#ffffff');
+  });
+
+  makeSprite('ui_icon_undo', 'UI & HUD', 16, 16, (cx) => {
+    // Left-curved gold rewind arrow
+    px(cx, 2, 4, 6, 6, PAL.inkDeep);
+    px(cx, 6, 3, 8, 5, PAL.inkDeep);
+    px(cx, 10, 7, 4, 6, PAL.inkDeep);
+    px(cx, 5, 10, 8, 4, PAL.inkDeep);
+    px(cx, 3, 6, 4, 2, PAL.goldShine);
+    px(cx, 5, 4, 2, 6, PAL.goldBright);
+    px(cx, 7, 4, 6, 3, PAL.goldBright);
+    px(cx, 11, 7, 2, 5, PAL.goldMid);
+    px(cx, 6, 11, 6, 2, PAL.goldMid);
+  });
+
+  makeSprite('ui_icon_redo', 'UI & HUD', 16, 16, (cx) => {
+    // Right-curved gold forward arrow
+    px(cx, 8, 4, 6, 6, PAL.inkDeep);
+    px(cx, 2, 3, 8, 5, PAL.inkDeep);
+    px(cx, 2, 7, 4, 6, PAL.inkDeep);
+    px(cx, 3, 10, 8, 4, PAL.inkDeep);
+    px(cx, 9, 6, 4, 2, PAL.goldShine);
+    px(cx, 9, 4, 2, 6, PAL.goldBright);
+    px(cx, 3, 4, 6, 3, PAL.goldBright);
+    px(cx, 3, 7, 2, 5, PAL.goldMid);
+    px(cx, 4, 11, 6, 2, PAL.goldMid);
+  });
+
+  makeSprite('ui_icon_zoom_in', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 2, 1, 9, 9, PAL.inkDeep);
+    px(cx, 3, 2, 7, 7, PAL.goldBright);
+    px(cx, 4, 3, 5, 5, PAL.cyanDeep);
+    px(cx, 6, 4, 1, 3, PAL.cyanHi);
+    px(cx, 5, 5, 3, 1, PAL.cyanHi);
+    px(cx, 9, 8, 6, 6, PAL.inkDeep);
+    px(cx, 10, 9, 4, 4, PAL.bronzeMid);
+    px(cx, 11, 10, 3, 3, PAL.goldMid);
+  });
+
+  makeSprite('ui_icon_zoom_out', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 2, 1, 9, 9, PAL.inkDeep);
+    px(cx, 3, 2, 7, 7, PAL.goldBright);
+    px(cx, 4, 3, 5, 5, PAL.cyanDeep);
+    px(cx, 5, 5, 3, 1, PAL.cyanHi);
+    px(cx, 9, 8, 6, 6, PAL.inkDeep);
+    px(cx, 10, 9, 4, 4, PAL.bronzeMid);
+    px(cx, 11, 10, 3, 3, PAL.goldMid);
+  });
+
+  makeSprite('ui_icon_save', 'UI & HUD', 16, 16, (cx) => {
+    // Classic 16-bit save diskette in bronze/navy/gold
+    px(cx, 1, 1, 14, 14, PAL.inkDeep);
+    px(cx, 2, 2, 12, 12, PAL.blueMid);
+    px(cx, 4, 2, 7, 5, PAL.stoneHi);
+    px(cx, 8, 3, 2, 3, PAL.inkDeep);
+    px(cx, 4, 9, 8, 5, PAL.parchment);
+    px(cx, 5, 10, 6, 1, PAL.goldMid);
+    px(cx, 5, 12, 6, 1, PAL.stoneMid);
+  });
+
+  makeSprite('ui_icon_load', 'UI & HUD', 16, 16, (cx) => {
+    // Open bronze-gold folder with parchment sheet
+    px(cx, 1, 3, 7, 3, PAL.inkDeep);
+    px(cx, 1, 5, 14, 9, PAL.inkDeep);
+    px(cx, 2, 4, 5, 2, PAL.goldMid);
+    px(cx, 3, 5, 10, 3, PAL.parchment);
+    px(cx, 2, 7, 12, 6, PAL.goldBright);
+    px(cx, 3, 8, 10, 4, PAL.goldMid);
+    px(cx, 3, 8, 10, 1, PAL.goldShine);
+  });
+
+  makeSprite('ui_icon_play', 'UI & HUD', 16, 16, (cx) => {
+    // Emerald & gold play triangle
+    px(cx, 3, 1, 4, 14, PAL.inkDeep);
+    px(cx, 7, 3, 4, 10, PAL.inkDeep);
+    px(cx, 11, 5, 3, 6, PAL.inkDeep);
+    px(cx, 4, 2, 2, 12, PAL.jadeBright);
+    px(cx, 6, 3, 2, 10, PAL.jadeBright);
+    px(cx, 8, 4, 2, 8, PAL.jadeHi);
+    px(cx, 10, 6, 2, 4, PAL.goldShine);
+    px(cx, 12, 7, 1, 2, '#ffffff');
+  });
+
+  makeSprite('ui_icon_trash', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 5, 1, 6, 3, PAL.inkDeep);
+    px(cx, 2, 3, 12, 3, PAL.inkDeep);
+    px(cx, 3, 5, 10, 10, PAL.inkDeep);
+    px(cx, 6, 2, 4, 1, PAL.stoneHi);
+    px(cx, 3, 4, 10, 1, PAL.stoneHi);
+    px(cx, 4, 6, 8, 8, PAL.stoneMid);
+    px(cx, 5, 7, 2, 6, PAL.stoneDark);
+    px(cx, 9, 7, 2, 6, PAL.stoneDark);
+  });
+
+  makeSprite('ui_icon_eye', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 3, 4, 10, 8, PAL.inkDeep);
+    px(cx, 1, 6, 14, 4, PAL.inkDeep);
+    px(cx, 4, 5, 8, 6, PAL.parchment);
+    px(cx, 2, 7, 12, 2, PAL.parchment);
+    px(cx, 6, 6, 4, 4, PAL.cyanBright);
+    px(cx, 7, 7, 2, 2, PAL.inkDeep);
+    px(cx, 7, 6, 1, 1, '#ffffff');
+  });
+
+  makeSprite('ui_icon_mirror', 'UI & HUD', 16, 16, (cx) => {
+    // Vertical gold symmetry axis with mirrored blue & red chevrons
+    px(cx, 7, 1, 2, 14, PAL.inkDeep);
+    px(cx, 7, 2, 2, 12, PAL.goldShine);
+    px(cx, 1, 4, 5, 8, PAL.inkDeep);
+    px(cx, 2, 5, 3, 6, PAL.blueBright);
+    px(cx, 3, 6, 2, 4, PAL.blueHi);
+    px(cx, 10, 4, 5, 8, PAL.inkDeep);
+    px(cx, 11, 5, 3, 6, PAL.redBright);
+    px(cx, 11, 6, 2, 4, PAL.redHi);
+  });
+
+  makeSprite('ui_icon_path', 'UI & HUD', 16, 16, (cx) => {
+    // Curved lane route with two gold waypoints
+    px(cx, 2, 10, 5, 5, PAL.inkDeep);
+    px(cx, 3, 11, 3, 3, PAL.blueBright);
+    px(cx, 9, 1, 5, 5, PAL.inkDeep);
+    px(cx, 10, 2, 3, 3, PAL.redBright);
+    px(cx, 5, 8, 3, 3, PAL.goldShine);
+    px(cx, 7, 6, 3, 3, PAL.goldBright);
+    px(cx, 9, 5, 2, 2, PAL.goldShine);
+  });
+
+  makeSprite('ui_icon_settings', 'UI & HUD', 16, 16, (cx) => {
+    px(cx, 6, 1, 4, 14, PAL.inkDeep);
+    px(cx, 1, 6, 14, 4, PAL.inkDeep);
+    px(cx, 3, 3, 10, 10, PAL.inkDeep);
+    px(cx, 7, 2, 2, 12, PAL.goldBright);
+    px(cx, 2, 7, 12, 2, PAL.goldBright);
+    px(cx, 4, 4, 8, 8, PAL.stoneHi);
+    px(cx, 6, 6, 4, 4, PAL.inkDeep);
+    px(cx, 7, 7, 2, 2, PAL.goldShine);
+  });
+
+  makeSprite('ui_icon_map', 'UI & HUD', 16, 16, (cx) => {
+    // Folded parchment battlefield map with blue-to-red diagonal lane
+    px(cx, 1, 2, 14, 12, PAL.inkDeep);
+    px(cx, 2, 3, 12, 10, PAL.parchment);
+    px(cx, 6, 3, 1, 10, PAL.bronzeLight);
+    px(cx, 10, 3, 1, 10, PAL.bronzeLight);
+    px(cx, 3, 10, 3, 2, PAL.blueBright);
+    px(cx, 6, 8, 4, 2, PAL.earthMid);
+    px(cx, 10, 4, 3, 3, PAL.redBright);
+  });
+
+  makeSprite('ui_icon_flag', 'UI & HUD', 16, 16, (cx) => {
+    // Gold pennant staff + crimson banner
+    px(cx, 3, 1, 3, 14, PAL.inkDeep);
+    px(cx, 5, 2, 9, 7, PAL.inkDeep);
+    px(cx, 4, 2, 1, 12, PAL.goldShine);
+    px(cx, 5, 3, 7, 5, PAL.redBright);
+    px(cx, 6, 4, 5, 2, PAL.goldBright);
+  });
+
   // Hero Buff & Status Icons (16x16)
   makeSprite('ui_buff_might', 'UI & HUD', 16, 16, (cx) => {
     // Golden Nemean star/crest

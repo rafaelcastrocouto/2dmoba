@@ -7,7 +7,7 @@ import { MapEditorMenu } from './components/MapEditorMenu';
 import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
 import { StartMenu } from './components/StartMenu';
-import { MAP_DATA, WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
+import { applyMapData, MAP_DATA, MapData, resetMapData, WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
 import { getMapScale, screenToWorld } from './game/camera';
 import { MobaEngine } from './game/engine';
 import { getConnectedGamepadNames, pollGamepads } from './game/gamepadInput';
@@ -224,6 +224,7 @@ export default function App() {
 
   const mousePosRef = useRef({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
   const viewSizeRef = useRef({ w: window.innerWidth, h: window.innerHeight });
+  const customTestMapRef = useRef<MapData | null>(null);
   const keysDownRef = useRef<Record<string, boolean>>({});
   const mouseHoldRef = useRef<{
     button: number | null;
@@ -379,13 +380,21 @@ export default function App() {
   }, []);
 
   const handleStartMatch = useCallback(
-    (heroId: HeroId = selectedHero, diff: Difficulty = selectedDifficulty) => {
+    (heroId: HeroId = selectedHero, diff: Difficulty = selectedDifficulty, customMap?: MapData) => {
       const engine = engineRef.current!;
+      if (customMap) {
+        customTestMapRef.current = customMap;
+        applyMapData(customMap);
+      } else if (customTestMapRef.current) {
+        applyMapData(customTestMapRef.current);
+      } else {
+        resetMapData();
+      }
       enterFullscreenOnCompactScreen();
       setShopOpen(false);
       setOptionsOpen(false);
       setSaveNotice(null);
-      engine.startNewMatch(heroId, diff, 'PLAYING', selectedMapId);
+      engine.startNewMatch(heroId, diff, 'PLAYING', customMap ? customMap.id : selectedMapId);
       engine.updateCamera(0, viewSizeRef.current.w, viewSizeRef.current.h);
       syncUiFromEngine();
     },
@@ -398,8 +407,18 @@ export default function App() {
     ]
   );
 
+  const handleTestEditorMap = useCallback(
+    (customMap: MapData) => {
+      handleStartMatch(selectedHero, selectedDifficulty, customMap);
+    },
+    [handleStartMatch, selectedHero, selectedDifficulty]
+  );
+
   const handleOpenLoadMenu = useCallback(() => {
     const engine = engineRef.current!;
+    customTestMapRef.current = null;
+    resetMapData();
+    engine.rebuildMap();
     setSavedMatches(loadSavedMatches());
     engine.phase = 'LOAD_MENU';
     setShopOpen(false);
@@ -409,6 +428,9 @@ export default function App() {
 
   const handleOpenMapSelect = useCallback(() => {
     const engine = engineRef.current!;
+    customTestMapRef.current = null;
+    resetMapData();
+    engine.rebuildMap();
     engine.phase = 'MAP_SELECT';
     setShopOpen(false);
     setOptionsOpen(false);
@@ -441,6 +463,9 @@ export default function App() {
 
   const handleBackToStart = useCallback(() => {
     const engine = engineRef.current!;
+    customTestMapRef.current = null;
+    resetMapData();
+    engine.rebuildMap();
     engine.phase = 'START_MENU';
     setShopOpen(false);
     setOptionsOpen(false);
@@ -1158,7 +1183,9 @@ export default function App() {
         />
       )}
 
-      {phase === 'MAP_EDITOR' && <MapEditorMenu onBack={handleBackToStart} />}
+      {phase === 'MAP_EDITOR' && (
+        <MapEditorMenu onBack={handleBackToStart} onTestMap={handleTestEditorMap} />
+      )}
 
       {phase === 'HERO_SELECT' && (
         <HeroSelectMenu

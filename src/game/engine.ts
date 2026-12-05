@@ -206,12 +206,22 @@ export class MobaEngine {
     this.startNewMatch('heracles', 'champion', 'START_MENU');
   }
 
+  rebuildMap() {
+    const built = buildMapObstaclesAndJPS();
+    this.jps = built.jps;
+    this.obstacles = built.obstacles;
+    this.floorDebris = built.floorDebris;
+    this.quadtree = new Quadtree(0, 0, WORLD_WIDTH, WORLD_HEIGHT, 6, 6);
+    for (const obstacle of this.obstacles) this.quadtree.insert(obstacle);
+  }
+
   startNewMatch(
     playerHeroId: HeroId,
     difficulty: Difficulty,
     phase: GamePhase = 'PLAYING',
     mapId: string = MAP_DATA.id
   ) {
+    this.rebuildMap();
     this.mapId = mapId || MAP_DATA.id;
     this.difficulty = difficulty;
     this.phase = phase;

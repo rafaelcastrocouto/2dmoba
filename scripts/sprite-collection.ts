@@ -687,6 +687,52 @@ export class SoftwareCanvas implements SpriteCanvasLike {
 // Function 1: Copy all artwork (game + UI + HUD) into a single sprite sheet
 // ============================================================================
 
+function wrapSpriteKey(key: string, maxChars: number): string[] {
+  // Split on underscores and camelCase boundaries so wrapped labels stay legible
+  const rawSegments = key.split('_');
+  const tokens: string[] = [];
+  rawSegments.forEach((seg, segIdx) => {
+    const camelParts = seg.match(/[A-Z]+(?=[A-Z][a-z]|$)|[A-Z]?[a-z0-9]+|[A-Z0-9]+/g) || [seg];
+    camelParts.forEach((part, partIdx) => {
+      const suffix = segIdx < rawSegments.length - 1 && partIdx === camelParts.length - 1 ? '_' : '';
+      tokens.push(part + suffix);
+    });
+  });
+
+  const lines: string[] = [];
+  let current = '';
+
+  for (const tok of tokens) {
+    if (tok.length > maxChars) {
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      for (let i = 0; i < tok.length; i += maxChars) {
+        const slice = tok.slice(i, i + maxChars);
+        if (slice.length === maxChars && i + maxChars < tok.length) {
+          lines.push(slice);
+        } else {
+          current = slice;
+        }
+      }
+      continue;
+    }
+
+    if (!current) {
+      current = tok;
+    } else if (current.length + tok.length <= maxChars) {
+      current += tok;
+    } else {
+      lines.push(current);
+      current = tok;
+    }
+  }
+
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [key];
+}
+
 export function exportSpriteCollection(
   outputImagePath = DEFAULT_COLLECTION_PNG,
   manifestPath = DEFAULT_COLLECTION_JSON,
@@ -727,68 +773,123 @@ export function exportSpriteCollection(
   ];
 
   const sheetWidth = 1360;
-  const padX = 12;
-  const labelHeight = 12;
-  const rowGap = 14;
-  const sectionHeaderHeight = 22;
+  const targetSheetHeight = 1326;
+  const padX = 10;
+  const cellGapX = 8;
+  const rowGap = 8;
+  const sectionHeaderHeight = 18;
+  const sectionGap = 12;
+  const lineHeight = 8;
+  const labelTopPad = 2;
+  const labelBottomGap = 3;
 
-  const entries: SpriteSheetEntry[] = [];
-  const sectionHeaders: Array<{ title: string; y: number }> = [];
-
-  let cursorY = 12;
-  for (const cat of categories) {
-    const items = Array.from(spritesMap.values()).filter((s) => s.category === cat);
-    if (items.length === 0) continue;
-
-    sectionHeaders.push({ title: cat.toUpperCase(), y: cursorY });
-    cursorY += sectionHeaderHeight + 8;
-
-    let cursorX = padX;
-    let rowMaxH = 0;
-
-    for (const item of items) {
-      const labelW = item.key.length * 6 + 6;
-      const cellW = Math.max(item.w + 8, labelW);
-
-      if (cursorX + cellW + padX > sheetWidth) {
-        cursorX = padX;
-        cursorY += labelHeight + rowMaxH + rowGap;
-        rowMaxH = 0;
-      }
-
-      entries.push({
-        key: item.key,
-        category: item.category,
-        x: cursorX + 2,
-        y: cursorY + labelHeight,
-        w: item.w,
-        h: item.h,
-      });
-
-      cursorX += cellW + 10;
-      if (item.h > rowMaxH) rowMaxH = item.h;
-    }
-
-    cursorY += labelHeight + rowMaxH + 22;
+  interface PackedItem {
+    key: string;
+    category: SpriteCategory;
+    w: number;
+    h: number;
+    lines: string[];
+    cellW: number;
   }
 
-  const sheetHeight = Math.max(256, cursorY + 8);
+  const entries: SpriteSheetEntry[] = [];
+  const itemLinesMap = new Map<string, string[]>();
+  const sectionHeaders: Array<{ title: string; y: number }> = [];
+
+  let cursorY = 10;
+  for (const cat of categories) {
+    const rawItems = Array.from(spritesMap.values()).filter((s) => s.category === cat);
+    if (rawItems.length === 0) continue;
+
+    // Group taller items together first (preserving original relative order within tall/medium/compact tiers)
+    // so short 16px/32px sprites don't share row height with 60px-120px frames/structures.
+    const tierOf = (h: number) => (h >= 60 ? 0 : h >= 36 ? 1 : 2);
+    const items = [...rawItems].sort((a, b) => tierOf(a.h) - tierOf(b.h));
+
+    sectionHeaders.push({ title: cat.toUpperCase(), y: cursorY });
+    cursorY += sectionHeaderHeight + 4;
+
+    // Pre-wrap keys and compute tight cell widths
+    const packedItems: PackedItem[] = items.map((item) => {
+      const minTextW = item.w >= 48 ? item.w + 6 : 56;
+      const maxChars = Math.max(9, Math.floor(minTextW / 6));
+      const lines = wrapSpriteKey(item.key, maxChars);
+      const longestLine = Math.max(...lines.map((l) => l.length));
+      const labelW = longestLine * 6 + 2;
+      const cellW = Math.max(item.w + 4, labelW);
+      return {
+        key: item.key,
+        category: item.category,
+        w: item.w,
+        h: item.h,
+        lines,
+        cellW,
+      };
+    });
+
+    // Partition into rows first so every sprite in a row aligns below the tallest wrapped label block
+    const rows: PackedItem[][] = [];
+    let currentRow: PackedItem[] = [];
+    let rowX = padX;
+
+    for (const item of packedItems) {
+      if (currentRow.length > 0 && rowX + item.cellW + padX > sheetWidth) {
+        rows.push(currentRow);
+        currentRow = [];
+        rowX = padX;
+      }
+      currentRow.push(item);
+      rowX += item.cellW + cellGapX;
+    }
+    if (currentRow.length > 0) rows.push(currentRow);
+
+    for (const row of rows) {
+      const maxLabelLines = Math.max(...row.map((r) => r.lines.length));
+      const rowLabelBlockH = labelTopPad + maxLabelLines * lineHeight + labelBottomGap;
+      const rowMaxSpriteH = Math.max(...row.map((r) => r.h));
+
+      let cxCursor = padX;
+      for (const item of row) {
+        entries.push({
+          key: item.key,
+          category: item.category,
+          x: cxCursor + 2,
+          y: cursorY + rowLabelBlockH,
+          w: item.w,
+          h: item.h,
+        });
+        itemLinesMap.set(item.key, item.lines);
+        cxCursor += item.cellW + cellGapX;
+      }
+
+      cursorY += rowLabelBlockH + rowMaxSpriteH + rowGap;
+    }
+
+    cursorY += sectionGap - rowGap;
+  }
+
+  const usedHeight = cursorY + 8;
+  const sheetHeight = Math.max(targetSheetHeight, usedHeight);
   const sheet = new SoftwareCanvas(sheetWidth, sheetHeight);
   const cx = sheet.getContext();
 
   // Draw section headers & subtle external cell guides (leaving sprite interiors transparent!)
   for (const hdr of sectionHeaders) {
     cx.fillStyle = '#1b1722';
-    cx.fillRect(8, hdr.y, sheetWidth - 16, 16);
+    cx.fillRect(8, hdr.y, sheetWidth - 16, 15);
     cx.fillStyle = '#c49a58';
-    cx.fillRect(8, hdr.y + 15, sheetWidth - 16, 1);
+    cx.fillRect(8, hdr.y + 14, sheetWidth - 16, 1);
     sheet.drawText(hdr.title, 14, hdr.y + 4, '#fde08a', 1);
   }
 
   for (const entry of entries) {
     const item = spritesMap.get(entry.key)!;
-    // Label strictly above the sprite rectangle
-    sheet.drawText(entry.key, entry.x, entry.y - 10, '#cbbda4', 1);
+    const lines = itemLinesMap.get(entry.key) || [entry.key];
+    // Draw wrapped label lines bottom-aligned strictly above the 1px guide border at entry.y - 1
+    for (let li = 0; li < lines.length; li++) {
+      const lineY = entry.y - labelBottomGap - (lines.length - li) * lineHeight;
+      sheet.drawText(lines[li], entry.x - 1, lineY, '#cbbda4', 1);
+    }
     // 1px guide border strictly outside [x, x+w) x [y, y+h)
     cx.strokeStyle = 'rgba(196, 154, 88, 0.55)';
     cx.lineWidth = 1;
@@ -809,7 +910,7 @@ export function exportSpriteCollection(
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   console.log(
-    `Exported ${entries.length} sprites (including UI & HUD) -> ${path.relative(
+    `Exported ${entries.length} sprites (${sheetWidth}x${sheetHeight}, used height ${usedHeight}px) -> ${path.relative(
       process.cwd(),
       outputImagePath
     )}`

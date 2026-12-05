@@ -29,7 +29,6 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   const artemisSrc = getSpriteDataUrl(`hero_artemis_red${idleFrame}`);
   const treeSrc = getSpriteDataUrl('roCypress');
   const dioramaBgSrc = getSpriteDataUrl('ui_diorama_bg');
-  const optionsIconSrc = getSpriteDataUrl('ui_icon_controls');
 
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
@@ -125,10 +124,9 @@ export const StartMenu: React.FC<StartMenuProps> = ({
           <button
             type="button"
             onClick={onOpenOptions}
-            className="start-menu-action rpg-btn inline-flex items-center justify-center gap-1.5 w-full px-5 py-3 text-[12px] whitespace-nowrap"
+            className="start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap"
           >
-            {optionsIconSrc && <img src={optionsIconSrc} alt="" className="pixel-img w-4 h-4" />}
-            <span>Options</span>
+            Options
           </button>
         </div>
       </section>

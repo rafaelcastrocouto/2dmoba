@@ -12,7 +12,7 @@ export interface JungleCampDef {
   count: number;
 }
 
-interface MapData {
+export interface MapData {
   version: number;
   id: string;
   name: string;
@@ -43,6 +43,7 @@ interface MapData {
   propDrawSizes: Record<string, { width: number; height: number }>;
 }
 
+export const DEFAULT_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawMapData)) as MapData;
 export const MAP_DATA = rawMapData as MapData;
 
 export const CELL_SIZE = MAP_DATA.world.cellSize;
@@ -77,6 +78,34 @@ export const GOLD_MINE_BONUS_GOLD = 150;
 export const GOLD_MINE_BONUS_XP = 80;
 
 export const JUNGLE_CAMPS = MAP_DATA.camps;
+
+export function cloneMapData(source: MapData): MapData {
+  return JSON.parse(JSON.stringify(source)) as MapData;
+}
+
+export function applyMapData(next: MapData): void {
+  MAP_DATA.id = next.id;
+  MAP_DATA.name = next.name;
+  MAP_DATA.description = next.description;
+  MAP_DATA.terrain = [...next.terrain];
+  MAP_DATA.obstacles = next.obstacles.map((o) => ({ ...o }));
+  MAP_DATA.floorDebris = next.floorDebris.map((d) => ({ ...d }));
+  MAP_DATA.camps.splice(0, MAP_DATA.camps.length, ...next.camps.map((c) => ({ ...c })));
+  Object.assign(BLUE_FOUNTAIN, next.structures.fountains.blue);
+  Object.assign(RED_FOUNTAIN, next.structures.fountains.red);
+  Object.assign(BLUE_FORGE_POS, next.structures.forges.blue);
+  Object.assign(RED_FORGE_POS, next.structures.forges.red);
+  Object.assign(BLUE_TOWER_POS, next.structures.towers.blue);
+  Object.assign(RED_TOWER_POS, next.structures.towers.red);
+  Object.assign(CENTER_PLAZA, next.structures.centerPlaza);
+  Object.assign(MAP_DATA.lane.start, next.lane.start);
+  Object.assign(MAP_DATA.lane.end, next.lane.end);
+  MAP_DATA.lane.halfWidth = next.lane.halfWidth;
+}
+
+export function resetMapData(): void {
+  applyMapData(DEFAULT_MAP_DATA);
+}
 
 export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
   heracles: {
