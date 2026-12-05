@@ -12,6 +12,35 @@ export interface JungleCampDef {
   count: number;
 }
 
+export type MapPattern = 'random' | 'chess';
+
+export interface MapEditorLayerSettings {
+  tiles: {
+    procedural: boolean;
+    sprites: string[];
+    pattern: MapPattern;
+  };
+  path: {
+    width: number;
+    procedural: boolean;
+    sprites: string[];
+    pattern: MapPattern;
+  };
+  objects: {
+    procedural: boolean;
+    spreadCount: number;
+    unitTypes: string[];
+    pattern: MapPattern;
+  };
+}
+
+export interface ProceduralMapObject {
+  id: string;
+  itemId: string;
+  x: number;
+  y: number;
+}
+
 export interface MapData {
   version: number;
   id: string;
@@ -41,6 +70,8 @@ export interface MapData {
   obstacles: (Obstacle & { blocksPathfinding: boolean })[];
   floorDebris: FloorDebris[];
   propDrawSizes: Record<string, { width: number; height: number }>;
+  editorLayers?: MapEditorLayerSettings;
+  proceduralObjects?: ProceduralMapObject[];
 }
 
 export const DEFAULT_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawMapData)) as MapData;
@@ -88,8 +119,17 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.name = next.name;
   MAP_DATA.description = next.description;
   MAP_DATA.terrain = [...next.terrain];
+  MAP_DATA.terrainLegend.splice(
+    0,
+    MAP_DATA.terrainLegend.length,
+    ...next.terrainLegend.map((entry) => ({ ...entry, variants: [...entry.variants] }))
+  );
   MAP_DATA.obstacles = next.obstacles.map((o) => ({ ...o }));
   MAP_DATA.floorDebris = next.floorDebris.map((d) => ({ ...d }));
+  MAP_DATA.editorLayers = next.editorLayers
+    ? (JSON.parse(JSON.stringify(next.editorLayers)) as MapEditorLayerSettings)
+    : undefined;
+  MAP_DATA.proceduralObjects = next.proceduralObjects?.map((item) => ({ ...item }));
   MAP_DATA.camps.splice(0, MAP_DATA.camps.length, ...next.camps.map((c) => ({ ...c })));
   Object.assign(BLUE_FOUNTAIN, next.structures.fountains.blue);
   Object.assign(RED_FOUNTAIN, next.structures.fountains.red);

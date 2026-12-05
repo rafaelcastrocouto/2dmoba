@@ -6,7 +6,6 @@ import {
   GOLD_MINE_RING_RADIUS,
   JUNGLE_CAMPS,
   LANE_END,
-  LANE_HALF_WIDTH,
   LANE_START,
   MAP_DATA,
   RED_FORGE_POS,
@@ -18,12 +17,8 @@ import {
 } from './constants';
 import { MobaEngine } from './engine';
 import { getMapScale } from './camera';
-import { dist } from './pathfinding';
+import { dist, pointToSegmentDist } from './pathfinding';
 import { ASSET_CACHE } from './sprites';
-
-const terrainTypesByCharacter = new Map(
-  MAP_DATA.terrainLegend.map((terrain) => [terrain.character, terrain] as const)
-);
 
 function terrainHash(c: number, r: number) {
   const value = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
@@ -209,6 +204,9 @@ export function renderGame(
   const c1 = Math.min(WORLD_TILES_X - 1, Math.ceil((left + viewW) / CELL_SIZE));
   const r0 = Math.max(0, Math.floor(top / CELL_SIZE));
   const r1 = Math.min(WORLD_TILES_Y - 1, Math.ceil((top + viewH) / CELL_SIZE));
+  const terrainTypesByCharacter = new Map(
+    MAP_DATA.terrainLegend.map((terrain) => [terrain.character, terrain] as const)
+  );
 
   // Terrain tiles
   for (let r = r0; r <= r1; r++) {
@@ -235,8 +233,38 @@ export function renderGame(
     }
   }
 
+  const pathLayer = MAP_DATA.editorLayers?.path;
+  if (pathLayer && pathLayer.sprites.length > 0) {
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const x = (c + 0.5) * CELL_SIZE;
+        const y = (r + 0.5) * CELL_SIZE;
+        const distanceToLane = pointToSegmentDist(
+          x,
+          y,
+          MAP_DATA.lane.start.x,
+          MAP_DATA.lane.start.y,
+          MAP_DATA.lane.end.x,
+          MAP_DATA.lane.end.y
+        );
+        if (distanceToLane > pathLayer.width / 2) {
+          continue;
+        }
+        const variantIndex = pathLayer.procedural
+          ? pathLayer.pattern === 'chess'
+            ? (c + r) % pathLayer.sprites.length
+            : Math.floor(terrainHash(c, r) * pathLayer.sprites.length)
+          : 0;
+        const sp = worldToScreen(x, y, engine.camX, engine.camY, viewW, viewH);
+        drawSprite(ctx, pathLayer.sprites[variantIndex], sp.x, sp.y, CELL_SIZE, CELL_SIZE);
+      }
+    }
+  }
+
   // Non-blocking forest floor debris (leaves, wildflowers, pebbles, amphora shards, cracks)
   for (const fd of engine.floorDebris) {
+    const enabledTileSprites = MAP_DATA.editorLayers?.tiles.sprites;
+    if (enabledTileSprites && !enabledTileSprites.includes(fd.kind)) continue;
     const sp = worldToScreen(fd.x, fd.y, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -40 || sp.x > viewW + 40 || sp.y < -40 || sp.y > viewH + 40) continue;
     drawSprite(ctx, fd.kind, sp.x, sp.y, fd.size, fd.size);
@@ -1060,7 +1088,7 @@ export function renderMinimap(
 
   // Lane
   mmCtx.strokeStyle = '#8d928b';
-  mmCtx.lineWidth = Math.max(4, LANE_HALF_WIDTH * 2 * sx);
+  mmCtx.lineWidth = Math.max(4, MAP_DATA.lane.halfWidth * 2 * sx);
   mmCtx.beginPath();
   mmCtx.moveTo(LANE_START.x * sx, LANE_START.y * sy);
   mmCtx.lineTo(LANE_END.x * sx, LANE_END.y * sy);

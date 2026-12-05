@@ -63,6 +63,8 @@ interface GameHudProps {
   onRestart: () => void;
   onChangeHero: () => void;
   onMainMenu: () => void;
+  isEditorTest: boolean;
+  onBackToEditor: () => void;
   onCastAbility: (key: AbilityKey) => void;
   onAttackCommand: () => void;
   onStopActions: () => void;
@@ -101,6 +103,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onRestart,
   onChangeHero,
   onMainMenu,
+  isEditorTest,
+  onBackToEditor,
   onCastAbility,
   onAttackCommand,
   onStopActions,
@@ -875,6 +879,15 @@ export const GameHud: React.FC<GameHudProps> = ({
               <button type="button" onClick={onChangeHero} className="rpg-btn py-2.5 text-[12px]">
                 Hero Selection
               </button>
+              {isEditorTest && (
+                <button
+                  type="button"
+                  onClick={onBackToEditor}
+                  className="rpg-btn py-2.5 text-[12px]"
+                >
+                  Back to Editor
+                </button>
+              )}
               <button type="button" onClick={onMainMenu} className="rpg-btn py-2.5 text-[12px]">
                 Main Menu
               </button>

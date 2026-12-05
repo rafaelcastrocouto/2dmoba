@@ -473,6 +473,15 @@ export default function App() {
     syncUiFromEngine();
   }, [syncUiFromEngine]);
 
+  const handleBackToEditor = useCallback(() => {
+    const engine = engineRef.current!;
+    engine.phase = 'MAP_EDITOR';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    setSaveNotice(null);
+    syncUiFromEngine();
+  }, [syncUiFromEngine]);
+
   const handlePause = useCallback(() => {
     const engine = engineRef.current!;
     if (engine.phase === 'PLAYING') {
@@ -1184,7 +1193,11 @@ export default function App() {
       )}
 
       {phase === 'MAP_EDITOR' && (
-        <MapEditorMenu onBack={handleBackToStart} onTestMap={handleTestEditorMap} />
+        <MapEditorMenu
+          onBack={handleBackToStart}
+          onTestMap={handleTestEditorMap}
+          initialMap={customTestMapRef.current}
+        />
       )}
 
       {phase === 'HERO_SELECT' && (
@@ -1227,6 +1240,8 @@ export default function App() {
           onRestart={() => handleStartMatch(selectedHero, selectedDifficulty)}
           onChangeHero={handleOpenHeroSelect}
           onMainMenu={handleBackToStart}
+          isEditorTest={Boolean(customTestMapRef.current)}
+          onBackToEditor={handleBackToEditor}
           onCastAbility={handleCastAbilityFromHud}
           onAttackCommand={handleAttackCommand}
           onStopActions={handleStopActions}

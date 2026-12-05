@@ -4,6 +4,8 @@ import {
   cloneMapData,
   DEFAULT_MAP_DATA,
   MapData,
+  MapEditorLayerSettings,
+  ProceduralMapObject,
   WORLD_HEIGHT,
   WORLD_TILES_X,
   WORLD_TILES_Y,
@@ -15,6 +17,7 @@ import { FloorDebris, Obstacle } from '../game/types';
 interface MapEditorMenuProps {
   onBack: () => void;
   onTestMap: (mapData: MapData) => void;
+  initialMap?: MapData | null;
 }
 
 type EditorToolId = 'select' | 'brush' | 'fill' | 'eraser' | 'path' | 'spawn';
@@ -22,7 +25,7 @@ type AssetTab = 'terrain' | 'props';
 type UnitTab = 'buildings' | 'neutrals' | 'heroes' | 'minions';
 type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral' | 'hero' | 'minion';
 type LayerKey = 'terrain' | 'lane' | 'obstacles' | 'structures' | 'camps';
-type TerrainTilingMode = 'sprites' | 'procedural';
+type EditorLayerMode = 'tiles' | 'path' | 'objects';
 
 interface PaletteItem {
   id: string;
@@ -69,6 +72,13 @@ interface SelectedMapEntity {
   spriteKey?: string;
 }
 
+interface SelectionDrag {
+  x: number;
+  y: number;
+  col: number;
+  row: number;
+}
+
 interface EditorSnapshot {
   paintedTiles: Record<string, string>;
   paintedDebris: Record<string, string>;
@@ -84,7 +94,7 @@ const TOOL_ITEMS: Array<{ id: EditorToolId; label: string; iconKey: string }> = 
   { id: 'brush', label: 'Paint Terrain / Place Object', iconKey: 'ui_icon_brush' },
   { id: 'fill', label: 'Flood Fill Terrain', iconKey: 'ui_icon_fill' },
   { id: 'eraser', label: 'Erase Tile or Object', iconKey: 'ui_icon_eraser' },
-  { id: 'path', label: 'Toggle Lane Path Overlay', iconKey: 'ui_icon_path' },
+  { id: 'path', label: 'Vector Move Lane Path', iconKey: 'ui_icon_path' },
   { id: 'spawn', label: 'Place Spawn / Objective Marker', iconKey: 'ui_icon_flag' },
 ];
 
@@ -153,6 +163,48 @@ const UNIT_ITEMS: PaletteItem[] = [
 const ALL_PALETTE_ITEMS: PaletteItem[] = [...TERRAIN_ITEMS, ...PROP_ITEMS, ...UNIT_ITEMS];
 
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
+  tiles: {
+    procedural: true,
+    sprites: TERRAIN_ITEMS.map((item) => item.id),
+    pattern: 'random',
+  },
+  path: {
+    width: DEFAULT_MAP_DATA.lane.halfWidth * 2,
+    procedural: true,
+    sprites: TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => item.id),
+    pattern: 'chess',
+  },
+  objects: {
+    procedural: false,
+    spreadCount: 12,
+    unitTypes: UNIT_ITEMS.filter((item) => item.paletteKind !== 'building').map((item) => item.id),
+    pattern: 'random',
+  },
+};
+
+function getLayerSettings(mapData?: MapData | null): MapEditorLayerSettings {
+  return {
+    tiles: {
+      ...DEFAULT_LAYER_SETTINGS.tiles,
+      ...mapData?.editorLayers?.tiles,
+      sprites: [...(mapData?.editorLayers?.tiles.sprites ?? DEFAULT_LAYER_SETTINGS.tiles.sprites)],
+    },
+    path: {
+      ...DEFAULT_LAYER_SETTINGS.path,
+      width: mapData?.lane.halfWidth
+        ? mapData.lane.halfWidth * 2
+        : DEFAULT_LAYER_SETTINGS.path.width,
+      ...mapData?.editorLayers?.path,
+      sprites: [...(mapData?.editorLayers?.path.sprites ?? DEFAULT_LAYER_SETTINGS.path.sprites)],
+    },
+    objects: {
+      ...DEFAULT_LAYER_SETTINGS.objects,
+      ...mapData?.editorLayers?.objects,
+      unitTypes: [...(mapData?.editorLayers?.objects.unitTypes ?? DEFAULT_LAYER_SETTINGS.objects.unitTypes)],
+    },
+  };
+}
 
 const EMPTY_SNAPSHOT: EditorSnapshot = {
   paintedTiles: {},
@@ -188,15 +240,94 @@ function swapTeamItem(item: PaletteItem): PaletteItem {
   return item;
 }
 
+function getProceduralMapObjects(
+  mapData: MapData,
+  settings: MapEditorLayerSettings
+): ProceduralMapObject[] {
+  const { objects, path } = settings;
+  const unitTypes = objects.unitTypes.filter((id) => UNIT_ITEMS.some((item) => item.id === id));
+  const count = objects.procedural ? Math.max(0, Math.min(100, Math.floor(objects.spreadCount))) : 0;
+  if (count === 0 || unitTypes.length === 0) return [];
+
+  const dx = mapData.lane.end.x - mapData.lane.start.x;
+  const dy = mapData.lane.end.y - mapData.lane.start.y;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  const normalX = -dy / length;
+  const normalY = dx / length;
+  return Array.from({ length: count }, (_, index) => {
+    const seed = Math.sin((index + 1) * 127.1) * 43758.5453;
+    const randomValue = seed - Math.floor(seed);
+    const positionSeed = Math.sin((index + 5) * 269.5) * 15973.1367;
+    const positionRandom = positionSeed - Math.floor(positionSeed);
+    const unitIndex =
+      objects.pattern === 'chess'
+        ? index % unitTypes.length
+        : Math.floor(randomValue * unitTypes.length);
+    const t =
+      objects.pattern === 'chess'
+        ? (index + 1) / (count + 1)
+        : (index + positionRandom * 0.8) / count;
+    const side =
+      objects.pattern === 'chess'
+        ? index % 2 === 0
+          ? 1
+          : -1
+        : positionRandom < 0.5
+          ? 1
+          : -1;
+    const offset =
+      side *
+      Math.min(
+        path.width / 2,
+        objects.pattern === 'chess' ? 72 : 24 + Math.round(positionRandom * 96)
+      );
+    return {
+      id: `procedural-${index}`,
+      itemId: unitTypes[unitIndex],
+      x: Math.round(mapData.lane.start.x + dx * t + normalX * offset),
+      y: Math.round(mapData.lane.start.y + dy * t + normalY * offset),
+    };
+  });
+}
+
 function isValidMapData(raw: unknown): raw is MapData {
   if (!raw || typeof raw !== 'object') return false;
   const candidate = raw as Partial<MapData>;
+  const layerSettings = candidate.editorLayers;
+  const validPattern = (pattern: unknown) => pattern === 'random' || pattern === 'chess';
+  const validLayers =
+    layerSettings === undefined ||
+    (Array.isArray(layerSettings.tiles?.sprites) &&
+      typeof layerSettings.tiles.procedural === 'boolean' &&
+      validPattern(layerSettings.tiles.pattern) &&
+      Array.isArray(layerSettings.path?.sprites) &&
+      typeof layerSettings.path.width === 'number' &&
+      layerSettings.path.width > 0 &&
+      typeof layerSettings.path.procedural === 'boolean' &&
+      validPattern(layerSettings.path.pattern) &&
+      Array.isArray(layerSettings.objects?.unitTypes) &&
+      typeof layerSettings.objects.procedural === 'boolean' &&
+      Number.isFinite(layerSettings.objects.spreadCount) &&
+      validPattern(layerSettings.objects.pattern));
+  const validProceduralObjects =
+    candidate.proceduralObjects === undefined ||
+    (Array.isArray(candidate.proceduralObjects) &&
+      candidate.proceduralObjects.every(
+        (object) =>
+          typeof object.id === 'string' &&
+          typeof object.itemId === 'string' &&
+          Number.isFinite(object.x) &&
+          Number.isFinite(object.y)
+      ));
   return (
     typeof candidate.name === 'string' &&
     Array.isArray(candidate.terrain) &&
     candidate.terrain.length > 0 &&
+    Array.isArray(candidate.terrainLegend) &&
     Array.isArray(candidate.obstacles) &&
     Array.isArray(candidate.camps) &&
+    validLayers &&
+    validProceduralObjects &&
     Boolean(candidate.structures?.fountains?.blue) &&
     Boolean(candidate.structures?.fountains?.red) &&
     Boolean(candidate.structures?.towers?.blue) &&
@@ -204,8 +335,10 @@ function isValidMapData(raw: unknown): raw is MapData {
   );
 }
 
-export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap }) => {
-  const [baseMap, setBaseMap] = useState<MapData>(() => cloneMapData(DEFAULT_MAP_DATA));
+export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap, initialMap }) => {
+  const [baseMap, setBaseMap] = useState<MapData>(() =>
+    cloneMapData(initialMap ?? DEFAULT_MAP_DATA)
+  );
   const [activeTool, setActiveTool] = useState<EditorToolId>('brush');
   const [assetTab, setAssetTab] = useState<AssetTab>('terrain');
   const [unitTab, setUnitTab] = useState<UnitTab>('buildings');
@@ -213,7 +346,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
   const [showGrid, setShowGrid] = useState(true);
   const [mirrorSymmetry, setMirrorSymmetry] = useState(true);
   const [showLanePath, setShowLanePath] = useState(true);
-  const [terrainTilingMode, setTerrainTilingMode] = useState<TerrainTilingMode>('sprites');
+  const [selectedLayerMode, setSelectedLayerMode] = useState<EditorLayerMode>('tiles');
+  const [layerSettings, setLayerSettings] = useState<MapEditorLayerSettings>(() =>
+    getLayerSettings(initialMap)
+  );
   const [zoomIndex, setZoomIndex] = useState(2); // 100%
   const [layersVisible, setLayersVisible] = useState<Record<LayerKey, boolean>>({
     terrain: true,
@@ -223,22 +359,31 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     camps: true,
   });
   const [hoverCoords, setHoverCoords] = useState<{ x: number; y: number; col: number; row: number } | null>(null);
-  const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity>({
+  const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity>(() => ({
     source: 'structure',
-    title: 'Center Plaza',
-    kind: 'Lane Objective Hub',
-    behavior: 'Map landmark',
-    x: DEFAULT_MAP_DATA.structures.centerPlaza.x,
-    y: DEFAULT_MAP_DATA.structures.centerPlaza.y,
+    title: initialMap?.name ?? 'Center Plaza',
+    kind: initialMap ? 'Loaded Map' : 'Lane Objective Hub',
+    behavior: initialMap ? 'Returned from map test' : 'Map landmark',
+    x: initialMap?.structures.centerPlaza.x ?? DEFAULT_MAP_DATA.structures.centerPlaza.x,
+    y: initialMap?.structures.centerPlaza.y ?? DEFAULT_MAP_DATA.structures.centerPlaza.y,
     radius: 190,
     spriteKey: 'stone0',
-  });
+  }));
+  const [boxSelectedEntities, setBoxSelectedEntities] = useState<SelectedMapEntity[]>([]);
+  const [selectionBox, setSelectionBox] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
 
   const [snapshot, setSnapshot] = useState<EditorSnapshot>(EMPTY_SNAPSHOT);
   const [undoStack, setUndoStack] = useState<EditorSnapshot[]>([]);
   const [redoStack, setRedoStack] = useState<EditorSnapshot[]>([]);
   const isPaintingRef = useRef(false);
   const strokePaintedKeysRef = useRef<Set<string>>(new Set());
+  const draggedLanePointRef = useRef<'start' | 'end' | null>(null);
+  const selectionDragRef = useRef<SelectionDrag | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewportScrollRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 720, h: 520 });
@@ -287,6 +432,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     () => UNIT_ITEMS.filter((item) => item.unitTab === unitTab),
     [unitTab]
   );
+  const proceduralObjects = useMemo(
+    () => getProceduralMapObjects(baseMap, layerSettings),
+    [baseMap, layerSettings]
+  );
 
   const baseStoneCells = useMemo(() => {
     const cells: Array<{ col: number; row: number }> = [];
@@ -317,6 +466,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     ],
     [baseMap, snapshot]
   );
+  const visibleLayerDefs = layerDefs.filter((layer) => {
+    if (selectedLayerMode === 'tiles') return layer.key === 'terrain';
+    if (selectedLayerMode === 'path') return layer.key === 'lane';
+    return layer.key === 'obstacles' || layer.key === 'structures' || layer.key === 'camps';
+  });
 
   const icons = useMemo(
     () => ({
@@ -350,6 +504,24 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
 
   const buildEditedMapData = (): MapData => {
     const out = cloneMapData(baseMap);
+    out.editorLayers = {
+      tiles: { ...layerSettings.tiles, sprites: [...layerSettings.tiles.sprites] },
+      path: { ...layerSettings.path, sprites: [...layerSettings.path.sprites] },
+      objects: { ...layerSettings.objects, unitTypes: [...layerSettings.objects.unitTypes] },
+    };
+    out.lane.halfWidth = layerSettings.path.width / 2;
+    out.proceduralObjects = getProceduralMapObjects(out, layerSettings);
+    out.terrainLegend = out.terrainLegend.map((entry) => {
+      const availableSprites = [entry.id, ...entry.variants];
+      const enabledSprites = availableSprites.filter((sprite) => layerSettings.tiles.sprites.includes(sprite));
+      const variants = enabledSprites.length > 0 ? enabledSprites : [entry.id];
+      return {
+        ...entry,
+        id: variants[0],
+        variants: layerSettings.tiles.procedural ? variants.slice(1) : [],
+        pattern: layerSettings.tiles.pattern,
+      };
+    });
 
     // 1) Merge painted terrain tiles back into MAP_DATA.terrain ('g' vs 'l')
     const terrainChars = out.terrain.map((row) => row.split(''));
@@ -460,6 +632,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
         return;
       }
       setBaseMap(cloneMapData(parsed));
+      setLayerSettings(getLayerSettings(parsed));
       setSnapshot(EMPTY_SNAPSHOT);
       setUndoStack([]);
       setRedoStack([]);
@@ -559,6 +732,24 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     const col = Math.max(0, Math.min(WORLD_TILES_X - 1, Math.floor(x / CELL_SIZE)));
     const row = Math.max(0, Math.min(WORLD_TILES_Y - 1, Math.floor(y / CELL_SIZE)));
     return { x, y, col, row };
+  };
+
+  const inspectTile = (col: number, row: number) => {
+    const key = `${col},${row}`;
+    const tileId = snapshot.paintedTiles[key] ?? getDefaultTileKindFromMap(baseMap, col, row);
+    const debrisId = snapshot.paintedDebris[key];
+    setBoxSelectedEntities([]);
+    setSelectedEntity({
+      source: 'tile',
+      title: `Tile (${col}, ${row})`,
+      kind: debrisId ? `${tileId} + ${debrisId}` : `Terrain (${tileId})`,
+      behavior: `Procedural: ${layerSettings.tiles.procedural ? layerSettings.tiles.pattern : 'off'}`,
+      x: col * CELL_SIZE + CELL_SIZE / 2,
+      y: row * CELL_SIZE + CELL_SIZE / 2,
+      radius: CELL_SIZE / 2,
+      spriteKey: debrisId ?? tileId,
+    });
+    setStatusMessage(`Inspected tile (${col}, ${row}) [${tileId}].`);
   };
 
   const selectPaletteItem = (item: PaletteItem) => {
@@ -738,6 +929,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
 
   const eraseAtPoint = (x: number, y: number, col: number, row: number) => {
     const next = cloneSnapshot(snapshot);
+    const mirroredX = WORLD_WIDTH - x;
+    const mirroredY = WORLD_HEIGHT - y;
+    const mirroredCol = WORLD_TILES_X - 1 - col;
+    const mirroredRow = WORLD_TILES_Y - 1 - row;
+    const hasDistinctMirror = mirrorSymmetry && Math.hypot(mirroredX - x, mirroredY - y) > 12;
 
     const hitPlacedIdx = [...next.placedItems]
       .reverse()
@@ -746,25 +942,40 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
       const realIdx = next.placedItems.length - 1 - hitPlacedIdx;
       const removed = next.placedItems[realIdx];
       next.placedItems.splice(realIdx, 1);
+      if (hasDistinctMirror) {
+        const mirroredIdx = next.placedItems.findIndex(
+          (item) =>
+            Math.hypot(item.x - mirroredX, item.y - mirroredY) <=
+            Math.max(12, Math.min(32, removed.radius * 0.25))
+        );
+        if (mirroredIdx >= 0) next.placedItems.splice(mirroredIdx, 1);
+      }
       commitSnapshot(next);
-      setStatusMessage(`Erased placed ${removed.label} at (${removed.x}, ${removed.y}).`);
+      setStatusMessage(
+        `Erased placed ${removed.label} at (${removed.x}, ${removed.y})${
+          hasDistinctMirror ? ' and its mirrored object' : ''
+        }.`
+      );
       return;
     }
 
     const key = `${col},${row}`;
-    if (next.paintedDebris[key]) {
+    const mirroredKey = `${mirroredCol},${mirroredRow}`;
+    if (next.paintedDebris[key] || (mirrorSymmetry && next.paintedDebris[mirroredKey])) {
       delete next.paintedDebris[key];
-      if (mirrorSymmetry) delete next.paintedDebris[`${WORLD_TILES_X - 1 - col},${WORLD_TILES_Y - 1 - row}`];
+      if (mirrorSymmetry) delete next.paintedDebris[mirroredKey];
       commitSnapshot(next);
-      setStatusMessage(`Erased floor debris at tile (${col}, ${row}).`);
+      setStatusMessage(`Erased floor debris at tile (${col}, ${row})${mirrorSymmetry ? ' + mirrored' : ''}.`);
       return;
     }
 
-    if (next.paintedTiles[key]) {
+    if (next.paintedTiles[key] || (mirrorSymmetry && next.paintedTiles[mirroredKey])) {
       delete next.paintedTiles[key];
-      if (mirrorSymmetry) delete next.paintedTiles[`${WORLD_TILES_X - 1 - col},${WORLD_TILES_Y - 1 - row}`];
+      if (mirrorSymmetry) delete next.paintedTiles[mirroredKey];
       commitSnapshot(next);
-      setStatusMessage(`Reset painted terrain tile (${col}, ${row}) to map default.`);
+      setStatusMessage(
+        `Reset painted terrain tile (${col}, ${row}) to map default${mirrorSymmetry ? ' + mirrored' : ''}.`
+      );
       return;
     }
 
@@ -775,8 +986,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     );
     if (obsIdx >= 0) {
       next.removedObstacleIndices.push(obsIdx);
+      if (hasDistinctMirror) {
+        const obstacle = baseMap.obstacles[obsIdx];
+        const mirroredIdx = baseMap.obstacles.findIndex(
+          (candidate, index) =>
+            index !== obsIdx &&
+            !next.removedObstacleIndices.includes(index) &&
+            Math.hypot(candidate.x - (WORLD_WIDTH - obstacle.x), candidate.y - (WORLD_HEIGHT - obstacle.y)) <=
+              Math.max(24, candidate.radius)
+        );
+        if (mirroredIdx >= 0) next.removedObstacleIndices.push(mirroredIdx);
+      }
       commitSnapshot(next);
-      setStatusMessage(`Erased ${baseMap.obstacles[obsIdx].kind} obstacle.`);
+      setStatusMessage(
+        `Erased ${baseMap.obstacles[obsIdx].kind} obstacle${hasDistinctMirror ? ' and its mirrored obstacle' : ''}.`
+      );
       return;
     }
 
@@ -785,8 +1009,22 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     );
     if (campHit) {
       next.removedCampIds.push(campHit.id);
+      if (hasDistinctMirror) {
+        const mirroredCamp = baseMap.camps.find(
+          (candidate) =>
+            candidate.id !== campHit.id &&
+            !next.removedCampIds.includes(candidate.id) &&
+            Math.hypot(
+              candidate.x - (WORLD_WIDTH - campHit.x),
+              candidate.y - (WORLD_HEIGHT - campHit.y)
+            ) <= 44
+        );
+        if (mirroredCamp) next.removedCampIds.push(mirroredCamp.id);
+      }
       commitSnapshot(next);
-      setStatusMessage(`Erased ${campHit.name} camp.`);
+      setStatusMessage(
+        `Erased ${campHit.name} camp${hasDistinctMirror ? ' and its mirrored camp' : ''}.`
+      );
       return;
     }
 
@@ -794,11 +1032,60 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
   };
 
   const handleDeleteSelected = () => {
+    if (boxSelectedEntities.length > 1) {
+      const next = cloneSnapshot(snapshot);
+      const placedIds = new Set(
+        boxSelectedEntities
+          .filter((entity) => entity.source === 'placed' && entity.id)
+          .map((entity) => entity.id!)
+      );
+      const obstacleIndices = new Set(
+        boxSelectedEntities
+          .filter((entity) => entity.source === 'obstacle' && entity.id)
+          .map((entity) => Number(entity.id))
+          .filter((index) => Number.isInteger(index))
+      );
+      const campIds = new Set(
+        boxSelectedEntities
+          .filter((entity) => entity.source === 'camp' && entity.id)
+          .map((entity) => entity.id!)
+      );
+      const removedCount =
+        next.placedItems.filter((item) => placedIds.has(item.id)).length +
+        [...obstacleIndices].filter((index) => !next.removedObstacleIndices.includes(index)).length +
+        [...campIds].filter((id) => !next.removedCampIds.includes(id)).length;
+      if (removedCount === 0) {
+        setStatusMessage('The selection contains no deletable objects.');
+        return;
+      }
+
+      next.placedItems = next.placedItems.filter((item) => !placedIds.has(item.id));
+      next.removedObstacleIndices.push(
+        ...[...obstacleIndices].filter((index) => !next.removedObstacleIndices.includes(index))
+      );
+      next.removedCampIds.push(...[...campIds].filter((id) => !next.removedCampIds.includes(id)));
+      commitSnapshot(next);
+      setBoxSelectedEntities([]);
+      setSelectedEntity({
+        source: 'tile',
+        title: 'Selection Cleared',
+        kind: 'Editor',
+        behavior: 'Ready',
+        x: 0,
+        y: 0,
+        radius: 24,
+        spriteKey: 'ui_icon_select',
+      });
+      setStatusMessage(`Deleted ${removedCount} selected object${removedCount === 1 ? '' : 's'}.`);
+      return;
+    }
+
     if (!selectedEntity.id) return;
     const next = cloneSnapshot(snapshot);
     if (selectedEntity.source === 'placed') {
       next.placedItems = next.placedItems.filter((p) => p.id !== selectedEntity.id);
       commitSnapshot(next);
+      setBoxSelectedEntities([]);
       setStatusMessage(`Deleted ${selectedEntity.title}.`);
       setSelectedEntity({
         source: 'tile',
@@ -815,12 +1102,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
       if (!Number.isNaN(idx) && !next.removedObstacleIndices.includes(idx)) {
         next.removedObstacleIndices.push(idx);
         commitSnapshot(next);
+        setBoxSelectedEntities([]);
         setStatusMessage(`Removed ${selectedEntity.title}.`);
       }
     } else if (selectedEntity.source === 'camp') {
       if (!next.removedCampIds.includes(selectedEntity.id)) {
         next.removedCampIds.push(selectedEntity.id);
         commitSnapshot(next);
+        setBoxSelectedEntities([]);
         setStatusMessage(`Removed ${selectedEntity.title}.`);
       }
     }
@@ -830,21 +1119,48 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     const { x, y, col, row } = toWorldCoords(e);
     strokePaintedKeysRef.current.clear();
 
+    if (selectedLayerMode === 'path' && activeTool === 'path') {
+      const startDistance = Math.hypot(baseMap.lane.start.x - x, baseMap.lane.start.y - y);
+      const endDistance = Math.hypot(baseMap.lane.end.x - x, baseMap.lane.end.y - y);
+      if (Math.min(startDistance, endDistance) > 48) {
+        setStatusMessage('Drag one of the Vector Move endpoint handles.');
+        return;
+      }
+      draggedLanePointRef.current = startDistance <= endDistance ? 'start' : 'end';
+      setStatusMessage(`Moving lane ${draggedLanePointRef.current} point.`);
+      return;
+    }
+
+    if (selectedLayerMode === 'path' && activeTool !== 'select') {
+      setStatusMessage('Select Vector Move to drag a lane endpoint.');
+      return;
+    }
+
+    if (
+      selectedLayerMode === 'tiles' &&
+      (activeTool === 'spawn' ||
+        (activeTool === 'brush' &&
+          activeBrush.paletteKind !== 'terrain' &&
+          activeBrush.paletteKind !== 'debris'))
+    ) {
+      setStatusMessage('Raster mode paints tile and debris sprites only.');
+      return;
+    }
+
+    if (
+      selectedLayerMode === 'objects' &&
+      (activeTool === 'fill' ||
+        (activeTool === 'brush' &&
+          (activeBrush.paletteKind === 'terrain' || activeBrush.paletteKind === 'debris')))
+    ) {
+      setStatusMessage('Point mode places objects and units only.');
+      return;
+    }
+
     if (activeTool === 'select') {
-      const key = `${col},${row}`;
-      const tileId = snapshot.paintedTiles[key] ?? getDefaultTileKindFromMap(baseMap, col, row);
-      const debrisId = snapshot.paintedDebris[key];
-      setSelectedEntity({
-        source: 'tile',
-        title: `Tile (${col}, ${row})`,
-        kind: debrisId ? `${tileId} + ${debrisId}` : `Terrain (${tileId})`,
-        behavior: `Tiling: ${terrainTilingMode}`,
-        x: col * CELL_SIZE + CELL_SIZE / 2,
-        y: row * CELL_SIZE + CELL_SIZE / 2,
-        radius: CELL_SIZE / 2,
-        spriteKey: debrisId ?? tileId,
-      });
-      setStatusMessage(`Inspected tile (${col}, ${row}) [${tileId}].`);
+      selectionDragRef.current = { x, y, col, row };
+      setSelectionBox({ x1: x, y1: y, x2: x, y2: y });
+      setBoxSelectedEntities([]);
       return;
     }
 
@@ -873,12 +1189,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
       return;
     }
 
-    if (activeTool === 'path') {
-      setShowLanePath((v) => !v);
-      setStatusMessage(`Lane path overlay ${!showLanePath ? 'shown' : 'hidden'}.`);
-      return;
-    }
-
     if (activeBrush.paletteKind === 'terrain' || activeBrush.paletteKind === 'debris') {
       isPaintingRef.current = true;
       paintTileAt(col, row, true);
@@ -890,6 +1200,23 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
   const handleCanvasPointerMove = (e: React.MouseEvent<SVGSVGElement>) => {
     const coords = toWorldCoords(e);
     setHoverCoords(coords);
+    if (draggedLanePointRef.current) {
+      const point = draggedLanePointRef.current;
+      setBaseMap((current) => {
+        const next = cloneMapData(current);
+        next.lane[point] = {
+          x: Math.max(0, Math.min(WORLD_WIDTH, coords.x)),
+          y: Math.max(0, Math.min(WORLD_HEIGHT, coords.y)),
+        };
+        return next;
+      });
+      return;
+    }
+    if (selectionDragRef.current) {
+      const start = selectionDragRef.current;
+      setSelectionBox({ x1: start.x, y1: start.y, x2: coords.x, y2: coords.y });
+      return;
+    }
     if (
       isPaintingRef.current &&
       activeTool === 'brush' &&
@@ -899,8 +1226,177 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     }
   };
 
+  const handleCanvasPointerUp = (e: React.MouseEvent<SVGSVGElement>) => {
+    const start = selectionDragRef.current;
+    if (!start) {
+      stopPainting();
+      return;
+    }
+
+    const end = toWorldCoords(e);
+    selectionDragRef.current = null;
+    setSelectionBox(null);
+    const left = Math.min(start.x, end.x);
+    const right = Math.max(start.x, end.x);
+    const top = Math.min(start.y, end.y);
+    const bottom = Math.max(start.y, end.y);
+    if (right - left < 12 && bottom - top < 12) {
+      inspectTile(start.col, start.row);
+      stopPainting();
+      return;
+    }
+
+    const intersectsSelection = (x: number, y: number, radius = 0) =>
+      x + radius >= left && x - radius <= right && y + radius >= top && y - radius <= bottom;
+    const selected: SelectedMapEntity[] = [];
+
+    if (layersVisible.obstacles) {
+      baseMap.obstacles.forEach((obstacle, index) => {
+        if (
+          snapshot.removedObstacleIndices.includes(index) ||
+          !intersectsSelection(obstacle.x, obstacle.y, obstacle.radius)
+        ) {
+          return;
+        }
+        selected.push({
+          id: String(index),
+          source: 'obstacle',
+          title: obstacle.kind,
+          kind: obstacle.kind === 'goldMine' ? 'Gold Mine' : 'Map Prop',
+          behavior: 'Built-in map obstacle',
+          x: Math.round(obstacle.x),
+          y: Math.round(obstacle.y),
+          radius: obstacle.radius,
+          blocksPathfinding: obstacle.blocksPathfinding,
+          spriteKey: obstacle.kind === 'forgeBuilding' ? 'forgeblue' : obstacle.kind,
+        });
+      });
+    }
+
+    if (layersVisible.camps) {
+      baseMap.camps.forEach((camp) => {
+        if (snapshot.removedCampIds.includes(camp.id) || !intersectsSelection(camp.x, camp.y, 44)) return;
+        selected.push({
+          id: camp.id,
+          source: 'camp',
+          title: camp.name,
+          kind: `Jungle Camp (${camp.count}× ${camp.kind})`,
+          behavior: 'Built-in neutral camp',
+          x: camp.x,
+          y: camp.y,
+          radius: camp.kind === 'lion' ? 36 : 24,
+          spriteKey: `creep_${camp.kind}`,
+        });
+      });
+    }
+
+    if (layersVisible.structures) {
+      (['blue', 'red'] as const).forEach((team) => {
+        const teamLabel = team === 'blue' ? 'Blue' : 'Red';
+        const structures = [
+          {
+            id: `fountain-${team}`,
+            title: `${teamLabel} Fountain`,
+            kind: 'Citadel Spawn',
+            point: baseMap.structures.fountains[team],
+            spriteKey: `fountain${team}`,
+          },
+          {
+            id: `forge-${team}`,
+            title: `${teamLabel} Forge`,
+            kind: 'Item Shop',
+            point: baseMap.structures.forges[team],
+            spriteKey: `forge${team}`,
+          },
+          {
+            id: `tower-${team}`,
+            title: `${teamLabel} Tower`,
+            kind: 'Defense Turret',
+            point: baseMap.structures.towers[team],
+            spriteKey: `tower${team}`,
+          },
+        ];
+        structures.forEach(({ id, title, kind, point, spriteKey }) => {
+          if (!intersectsSelection(point.x, point.y, point.radius ?? 42)) return;
+          selected.push({
+            id,
+            source: 'structure',
+            title,
+            kind,
+            behavior: 'Core map structure',
+            x: point.x,
+            y: point.y,
+            radius: point.radius ?? 42,
+            team,
+            spriteKey,
+          });
+        });
+      });
+    }
+
+    if (
+      layersVisible.lane &&
+      intersectsSelection(baseMap.structures.centerPlaza.x, baseMap.structures.centerPlaza.y, 190)
+    ) {
+      selected.push({
+        source: 'structure',
+        title: 'Center Plaza',
+        kind: 'Lane Objective Hub',
+        behavior: 'Built-in map landmark',
+        x: baseMap.structures.centerPlaza.x,
+        y: baseMap.structures.centerPlaza.y,
+        radius: 190,
+        spriteKey: 'stone0',
+      });
+    }
+
+    snapshot.placedItems.forEach((placed) => {
+      const visible =
+        placed.paletteKind === 'prop'
+          ? layersVisible.obstacles
+          : placed.paletteKind === 'building'
+            ? layersVisible.structures
+            : layersVisible.camps;
+      if (!visible || !intersectsSelection(placed.x, placed.y, Math.max(placed.radius, placed.drawSize / 2))) return;
+      selected.push({
+        id: placed.id,
+        source: 'placed',
+        title: placed.label,
+        kind: placed.kindHint,
+        behavior: 'Placed on map',
+        x: placed.x,
+        y: placed.y,
+        radius: placed.radius,
+        team: placed.team,
+        blocksPathfinding: placed.blocksPathfinding,
+        spriteKey: placed.spriteKey,
+      });
+    });
+
+    setBoxSelectedEntities(selected);
+    if (selected.length > 0) {
+      setSelectedEntity(selected[0]);
+      setStatusMessage(
+        `Selected ${selected.length} object${selected.length === 1 ? '' : 's'} in the selection box.`
+      );
+    } else {
+      setSelectedEntity({
+        source: 'tile',
+        title: 'No Objects Selected',
+        kind: 'Selection',
+        behavior: 'Drag a box around map objects to select them',
+        x: Math.round((left + right) / 2),
+        y: Math.round((top + bottom) / 2),
+        radius: 0,
+      });
+      setStatusMessage('No map objects inside the selection box.');
+    }
+    stopPainting();
+  };
+
   const stopPainting = () => {
     isPaintingRef.current = false;
+    draggedLanePointRef.current = null;
     strokePaintedKeysRef.current.clear();
   };
 
@@ -910,18 +1406,32 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
     }
     if (activeTool !== 'select') return;
     e.stopPropagation();
+    setBoxSelectedEntities([entity]);
     setSelectedEntity(entity);
     setStatusMessage(`Inspecting ${entity.title} (${entity.x}, ${entity.y}).`);
   };
 
+  const isBoxSelected = (source: SelectedMapEntity['source'], id: string | undefined) =>
+    Boolean(id && boxSelectedEntities.some((entity) => entity.source === source && entity.id === id));
+
   const selectedIconUrl = selectedEntity.spriteKey ? getSpriteDataUrl(selectedEntity.spriteKey) : '';
   const canDeleteSelected =
+    boxSelectedEntities.some((entity) =>
+      entity.source === 'placed' || entity.source === 'obstacle' || entity.source === 'camp'
+    ) ||
     selectedEntity.source === 'placed' ||
     selectedEntity.source === 'obstacle' ||
     selectedEntity.source === 'camp';
 
   const paintedTileEntries = Object.entries(snapshot.paintedTiles);
   const paintedDebrisEntries = Object.entries(snapshot.paintedDebris);
+  const grassPreviewId =
+    TERRAIN_ITEMS.find((item) => item.group === 'grass' && layerSettings.tiles.sprites.includes(item.id))?.id ??
+    'grass0';
+  const stonePreviewId =
+    TERRAIN_ITEMS.find((item) => item.group === 'stone' && layerSettings.tiles.sprites.includes(item.id))?.id ??
+    'stone0';
+  const pathPreviewId = layerSettings.path.sprites[0];
 
   const renderPaletteButton = (item: PaletteItem) => {
     const thumb = tileSpriteUrls[item.id];
@@ -949,6 +1459,24 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
         <span className="text-[8px] leading-tight line-clamp-2 w-full">{item.label}</span>
       </button>
     );
+  };
+
+  const toggleLayerSprite = (layer: 'tiles' | 'path', spriteId: string) => {
+    setLayerSettings((current) => {
+      const sprites = current[layer].sprites.includes(spriteId)
+        ? current[layer].sprites.filter((id) => id !== spriteId)
+        : [...current[layer].sprites, spriteId];
+      return { ...current, [layer]: { ...current[layer], sprites } };
+    });
+  };
+
+  const toggleProceduralUnitType = (itemId: string) => {
+    setLayerSettings((current) => {
+      const unitTypes = current.objects.unitTypes.includes(itemId)
+        ? current.objects.unitTypes.filter((id) => id !== itemId)
+        : [...current.objects.unitTypes, itemId];
+      return { ...current, objects: { ...current.objects, unitTypes } };
+    });
   };
 
   return (
@@ -1140,6 +1668,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                   type="button"
                   onClick={() => {
                     setActiveTool(tool.id);
+                    if (tool.id === 'path') setSelectedLayerMode('path');
                     setStatusMessage(`Tool: ${tool.label}`);
                   }}
                   title={tool.label}
@@ -1186,8 +1715,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
           >
             <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#1b1420]/90 border-b border-[#4d3c2b] text-[10px] text-[#d4c3a2] shrink-0">
               <span className="truncate">
-                {activeTool === 'select'
-                  ? 'Click map or object to inspect'
+                {selectedLayerMode === 'path'
+                  ? 'Vector Move: drag a lane endpoint to reshape the path'
+                  : selectedLayerMode === 'objects' && layerSettings.objects.procedural
+                    ? `Point Mode: ${proceduralObjects.length} procedural unit placements previewed`
+                    : activeTool === 'select'
+                  ? 'Click to inspect or drag to box-select objects'
                   : activeTool === 'eraser'
                     ? 'Click any tile, prop, or unit to erase'
                     : activeTool === 'fill'
@@ -1224,13 +1757,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                   onMouseMove={handleCanvasPointerMove}
                   onMouseLeave={() => {
                     setHoverCoords(null);
+                    selectionDragRef.current = null;
+                    setSelectionBox(null);
                     stopPainting();
                   }}
-                  onMouseUp={stopPainting}
+                  onMouseUp={handleCanvasPointerUp}
                   className="w-full h-full block cursor-crosshair"
                 >
                   <defs>
-                    {tileSpriteUrls.grass0 && (
+                    {tileSpriteUrls[grassPreviewId] && (
                       <pattern
                         id="editor-pattern-grass0"
                         width={CELL_SIZE}
@@ -1238,14 +1773,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                         patternUnits="userSpaceOnUse"
                       >
                         <image
-                          href={tileSpriteUrls.grass0}
+                          href={tileSpriteUrls[grassPreviewId]}
                           width={CELL_SIZE}
                           height={CELL_SIZE}
                           preserveAspectRatio="none"
                         />
                       </pattern>
                     )}
-                    {tileSpriteUrls.stone0 && (
+                    {tileSpriteUrls[stonePreviewId] && (
                       <pattern
                         id="editor-pattern-stone0"
                         width={CELL_SIZE}
@@ -1253,7 +1788,22 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                         patternUnits="userSpaceOnUse"
                       >
                         <image
-                          href={tileSpriteUrls.stone0}
+                          href={tileSpriteUrls[stonePreviewId]}
+                          width={CELL_SIZE}
+                          height={CELL_SIZE}
+                          preserveAspectRatio="none"
+                        />
+                      </pattern>
+                    )}
+                    {pathPreviewId && tileSpriteUrls[pathPreviewId] && (
+                      <pattern
+                        id="editor-path-pattern"
+                        width={CELL_SIZE}
+                        height={CELL_SIZE}
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <image
+                          href={tileSpriteUrls[pathPreviewId]}
                           width={CELL_SIZE}
                           height={CELL_SIZE}
                           preserveAspectRatio="none"
@@ -1269,7 +1819,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                         width={WORLD_WIDTH}
                         height={WORLD_HEIGHT}
                         fill={
-                          terrainTilingMode === 'sprites' && tileSpriteUrls.grass0
+                          tileSpriteUrls[grassPreviewId] && layerSettings.tiles.sprites.includes(grassPreviewId)
                             ? 'url(#editor-pattern-grass0)'
                             : '#4a6e25'
                         }
@@ -1285,7 +1835,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                             width={CELL_SIZE}
                             height={CELL_SIZE}
                             fill={
-                              terrainTilingMode === 'sprites' && tileSpriteUrls.stone0
+                              tileSpriteUrls[stonePreviewId] && layerSettings.tiles.sprites.includes(stonePreviewId)
                                 ? 'url(#editor-pattern-stone0)'
                                 : '#7a6a4d'
                             }
@@ -1305,7 +1855,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                       const row = Number(rowStr);
                       const item = ALL_PALETTE_ITEMS.find((p) => p.id === itemId);
                       const spriteUrl = tileSpriteUrls[itemId];
-                      if (terrainTilingMode === 'sprites' && spriteUrl) {
+                      if (layerSettings.tiles.sprites.includes(itemId) && spriteUrl) {
                         return (
                           <image
                             key={`tile-${key}`}
@@ -1338,7 +1888,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                       const row = Number(rowStr);
                       const item = ALL_PALETTE_ITEMS.find((p) => p.id === itemId);
                       const spriteUrl = tileSpriteUrls[itemId];
-                      if (terrainTilingMode === 'sprites' && spriteUrl) {
+                      if (layerSettings.tiles.sprites.includes(itemId) && spriteUrl) {
                         return (
                           <image
                             key={`debris-${key}`}
@@ -1376,14 +1926,45 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                       />
                       {showLanePath && (
                         <>
+                          {layerSettings.path.sprites.length > 0 && (
+                            <path
+                              d={`M ${baseMap.lane.start.x} ${baseMap.lane.start.y} L ${baseMap.lane.end.x} ${baseMap.lane.end.y}`}
+                              fill="none"
+                              stroke={pathPreviewId && tileSpriteUrls[pathPreviewId] ? 'url(#editor-path-pattern)' : '#fbbf24'}
+                              strokeWidth={layerSettings.path.width}
+                              opacity={0.28}
+                            />
+                          )}
                           <path
                             d={`M ${baseMap.lane.start.x} ${baseMap.lane.start.y} L ${baseMap.lane.end.x} ${baseMap.lane.end.y}`}
                             fill="none"
                             stroke="#fbbf24"
-                            strokeWidth={10}
+                            strokeWidth={6}
                             strokeDasharray="36 22"
                             opacity={0.75}
                           />
+                          {[baseMap.lane.start, baseMap.lane.end].map((point, index) => (
+                            <g key={index} pointerEvents="none">
+                              <circle
+                                cx={point.x}
+                                cy={point.y}
+                                r={18}
+                                fill={selectedLayerMode === 'path' ? '#38bdf8' : '#fbbf24'}
+                                stroke="#fff5db"
+                                strokeWidth={4}
+                              />
+                              <text
+                                x={point.x}
+                                y={point.y - 28}
+                                textAnchor="middle"
+                                fill="#fff5db"
+                                fontSize={18}
+                                fontWeight="bold"
+                              >
+                                {index === 0 ? 'START' : 'END'}
+                              </text>
+                            </g>
+                          ))}
                           <circle
                             cx={baseMap.structures.centerPlaza.x}
                             cy={baseMap.structures.centerPlaza.y}
@@ -1638,7 +2219,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                             : layersVisible.camps;
                       if (!visible) return null;
                       const url = getSpriteDataUrl(placed.spriteKey);
-                      const selected = selectedEntity.id === placed.id;
+                      const selected =
+                        selectedEntity.id === placed.id || isBoxSelected('placed', placed.id);
                       return (
                         <g
                           key={placed.id}
@@ -1680,6 +2262,66 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                       );
                     })}
                   </g>
+
+                  {selectedLayerMode === 'objects' && layerSettings.objects.procedural && (
+                    <g pointerEvents="none">
+                      {proceduralObjects.map((placed) => {
+                        const item = UNIT_ITEMS.find((candidate) => candidate.id === placed.itemId);
+                        if (!item) return null;
+                        const url = tileSpriteUrls[item.id];
+                        return (
+                          <g key={placed.id}>
+                            <circle
+                              cx={placed.x}
+                              cy={placed.y}
+                              r={Math.max(14, item.defaultRadius)}
+                              fill={item.previewColor}
+                              fillOpacity={0.45}
+                              stroke="#fff5db"
+                              strokeWidth={3}
+                            />
+                            {url && (
+                              <image
+                                href={url}
+                                x={placed.x - item.drawSize / 2}
+                                y={placed.y - item.drawSize / 2}
+                                width={item.drawSize}
+                                height={item.drawSize}
+                              />
+                            )}
+                          </g>
+                        );
+                      })}
+                    </g>
+                  )}
+
+                  {boxSelectedEntities.map((entity) => (
+                    <circle
+                      key={`${entity.source}-${entity.id}`}
+                      cx={entity.x}
+                      cy={entity.y}
+                      r={Math.max(28, entity.radius + 10)}
+                      fill="none"
+                      stroke="#38bdf8"
+                      strokeWidth={5}
+                      strokeDasharray="10 7"
+                      pointerEvents="none"
+                    />
+                  ))}
+
+                  {selectionBox && (
+                    <rect
+                      x={Math.min(selectionBox.x1, selectionBox.x2)}
+                      y={Math.min(selectionBox.y1, selectionBox.y2)}
+                      width={Math.abs(selectionBox.x2 - selectionBox.x1)}
+                      height={Math.abs(selectionBox.y2 - selectionBox.y1)}
+                      fill="rgba(56, 189, 248, 0.14)"
+                      stroke="#38bdf8"
+                      strokeWidth={3}
+                      strokeDasharray="12 8"
+                      pointerEvents="none"
+                    />
+                  )}
 
                   {/* Hover Tile Reticle */}
                   {hoverCoords && (
@@ -1739,7 +2381,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[11px] text-[#fff5db] truncate">{selectedEntity.title}</div>
+                      <div className="text-[11px] text-[#fff5db] truncate">
+                        {boxSelectedEntities.length > 1
+                          ? `${boxSelectedEntities.length} objects selected`
+                          : selectedEntity.title}
+                      </div>
                       <div className="text-[9px] text-[#c7baaa] truncate">{selectedEntity.kind}</div>
                       <div className="text-[8px] text-[#e6b85f] truncate">{selectedEntity.behavior}</div>
                     </div>
@@ -1774,38 +2420,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                 </div>
               </section>
 
-              {/* 2. Layers */}
+              {/* Layer visibility */}
               <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
-                    {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
-                    <span>LAYERS</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {(['sprites', 'procedural'] as TerrainTilingMode[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          setTerrainTilingMode(mode);
-                          setStatusMessage(
-                            `Terrain layer tiling: ${mode === 'sprites' ? 'Pixel Sprites' : 'Procedural'}`
-                          );
-                        }}
-                        aria-pressed={terrainTilingMode === mode}
-                        title={`Use ${mode} terrain tiling`}
-                        className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize ${
-                          terrainTilingMode === mode ? 'rpg-btn-active' : ''
-                        }`}
-                      >
-                        {mode}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+                  {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
+                  <span>LAYERS</span>
                 </div>
-
                 <div className="flex flex-col gap-1">
-                  {layerDefs.map((layer) => {
+                  {visibleLayerDefs.map((layer) => {
                     const visible = layersVisible[layer.key];
                     return (
                       <button
@@ -1828,12 +2450,279 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap 
                           <span className="truncate">{layer.label}</span>
                         </span>
                         <span className="font-rpg-num text-[9px] text-[#c7baaa] shrink-0">
-                          {layer.key === 'terrain' ? terrainTilingMode : layer.countLabel}
+                          {layer.key === 'terrain'
+                            ? `${layerSettings.tiles.procedural ? layerSettings.tiles.pattern : 'fixed'}`
+                            : layer.key === 'lane'
+                              ? `${layerSettings.path.width}px`
+                              : layer.countLabel}
                         </span>
                       </button>
                     );
                   })}
                 </div>
+              </section>
+
+              {/* Work layer options */}
+              <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+                    {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
+                    <span>WORK LAYER</span>
+                  </div>
+                  <span className="text-[8px] uppercase text-[#7dd3fc]">
+                    {selectedLayerMode === 'tiles'
+                      ? 'Raster'
+                      : selectedLayerMode === 'path'
+                        ? 'Vector Move'
+                        : 'Point'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1">
+                  {([
+                    ['tiles', 'Tiles', 'Raster'],
+                    ['path', 'Path', 'Vector Move'],
+                    ['objects', 'Objects', 'Point'],
+                  ] as const).map(([mode, label, editMode]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLayerMode(mode);
+                        setActiveTool(mode === 'path' ? 'path' : 'brush');
+                        if (mode === 'tiles') {
+                          setSelectedBrushId('stone0');
+                          setAssetTab('terrain');
+                        } else if (mode === 'objects') {
+                          setSelectedBrushId('creep_wolf');
+                          setUnitTab('neutrals');
+                        }
+                        setStatusMessage(`${label} layer selected (${editMode} mode).`);
+                      }}
+                      aria-pressed={selectedLayerMode === mode}
+                      data-gamepad-default={mode === 'tiles' ? 'true' : undefined}
+                      className={`rpg-btn px-1 py-1 text-[8px] ${
+                        selectedLayerMode === mode ? 'rpg-btn-active' : ''
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedLayerMode === 'tiles' && (
+                  <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+                    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+                      <input
+                        type="checkbox"
+                        checked={layerSettings.tiles.procedural}
+                        onChange={(event) =>
+                          setLayerSettings((current) => ({
+                            ...current,
+                            tiles: { ...current.tiles, procedural: event.target.checked },
+                          }))
+                        }
+                        className="rpg-checkbox"
+                      />
+                      Procedural tile variants
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['random', 'chess'] as const).map((pattern) => (
+                      <button
+                        key={pattern}
+                        type="button"
+                        disabled={!layerSettings.tiles.procedural}
+                        onClick={() =>
+                          setLayerSettings((current) => ({
+                            ...current,
+                            tiles: { ...current.tiles, pattern },
+                          }))
+                        }
+                        aria-pressed={layerSettings.tiles.pattern === pattern}
+                        className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
+                          layerSettings.tiles.pattern === pattern ? 'rpg-btn-active' : ''
+                        }`}
+                      >
+                        {pattern}
+                      </button>
+                    ))}
+                    </div>
+                    <div className="max-h-24 overflow-y-auto grid grid-cols-2 gap-x-1 gap-y-0.5">
+                      {TERRAIN_ITEMS.map((item) => (
+                        <label key={item.id} className="flex items-center gap-1 text-[8px] text-[#d4c3a2]">
+                          <input
+                            type="checkbox"
+                            checked={layerSettings.tiles.sprites.includes(item.id)}
+                            onChange={() => toggleLayerSprite('tiles', item.id)}
+                            className="rpg-checkbox"
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedLayerMode === 'path' && (
+                  <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+                    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+                      <input
+                        type="checkbox"
+                        checked={showLanePath}
+                        onChange={(event) => setShowLanePath(event.target.checked)}
+                        className="rpg-checkbox"
+                      />
+                      Show path guide
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-[9px] text-[#ffe9b3]">
+                      <span>Path width</span>
+                      <span className="font-rpg-num">{layerSettings.path.width}px</span>
+                    </label>
+                    <input
+                      type="range"
+                      min="48"
+                      max="900"
+                      step="12"
+                      value={layerSettings.path.width}
+                      onChange={(event) =>
+                        setLayerSettings((current) => ({
+                          ...current,
+                          path: { ...current.path, width: Number(event.target.value) },
+                        }))
+                      }
+                      aria-label="Path width"
+                      className="w-full accent-[#e6b85f]"
+                    />
+                    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+                      <input
+                        type="checkbox"
+                        checked={layerSettings.path.procedural}
+                        onChange={(event) =>
+                          setLayerSettings((current) => ({
+                            ...current,
+                            path: { ...current.path, procedural: event.target.checked },
+                          }))
+                        }
+                        className="rpg-checkbox"
+                      />
+                      Procedural path sprites
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['random', 'chess'] as const).map((pattern) => (
+                        <button
+                          key={pattern}
+                          type="button"
+                          disabled={!layerSettings.path.procedural}
+                          onClick={() =>
+                            setLayerSettings((current) => ({
+                              ...current,
+                              path: { ...current.path, pattern },
+                            }))
+                          }
+                          aria-pressed={layerSettings.path.pattern === pattern}
+                          className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
+                            layerSettings.path.pattern === pattern ? 'rpg-btn-active' : ''
+                          }`}
+                        >
+                          {pattern}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="max-h-20 overflow-y-auto grid grid-cols-2 gap-x-1 gap-y-0.5">
+                      {TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => (
+                        <label key={item.id} className="flex items-center gap-1 text-[8px] text-[#d4c3a2]">
+                          <input
+                            type="checkbox"
+                            checked={layerSettings.path.sprites.includes(item.id)}
+                            onChange={() => toggleLayerSprite('path', item.id)}
+                            className="rpg-checkbox"
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedLayerMode === 'objects' && (
+                  <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+                    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+                      <input
+                        type="checkbox"
+                        checked={layerSettings.objects.procedural}
+                        onChange={(event) =>
+                          setLayerSettings((current) => ({
+                            ...current,
+                            objects: { ...current.objects, procedural: event.target.checked },
+                          }))
+                        }
+                        className="rpg-checkbox"
+                      />
+                      Procedural object spread
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
+                      <span>Units to spread</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={layerSettings.objects.spreadCount}
+                        disabled={!layerSettings.objects.procedural}
+                        onChange={(event) =>
+                          setLayerSettings((current) => ({
+                            ...current,
+                            objects: {
+                              ...current.objects,
+                              spreadCount: Math.max(0, Math.min(100, Number(event.target.value) || 0)),
+                            },
+                          }))
+                        }
+                        className="rpg-well w-14 px-1 py-0.5 text-right text-[9px] disabled:opacity-45"
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['random', 'chess'] as const).map((pattern) => (
+                        <button
+                          key={pattern}
+                          type="button"
+                          disabled={!layerSettings.objects.procedural}
+                          onClick={() =>
+                            setLayerSettings((current) => ({
+                              ...current,
+                              objects: { ...current.objects, pattern },
+                            }))
+                          }
+                          aria-pressed={layerSettings.objects.pattern === pattern}
+                          className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
+                            layerSettings.objects.pattern === pattern ? 'rpg-btn-active' : ''
+                          }`}
+                        >
+                          {pattern}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="max-h-36 overflow-y-auto flex flex-col gap-1">
+                      {(['heroes', 'minions', 'neutrals', 'buildings'] as UnitTab[]).map((tab) => (
+                        <div key={tab}>
+                          <div className="text-[8px] uppercase text-[#b7d68b]">{tab}</div>
+                          {UNIT_ITEMS.filter((item) => item.unitTab === tab).map((item) => (
+                            <label key={item.id} className="flex items-center gap-1 text-[8px] text-[#d4c3a2]">
+                              <input
+                                type="checkbox"
+                                checked={layerSettings.objects.unitTypes.includes(item.id)}
+                                disabled={!layerSettings.objects.procedural}
+                                onChange={() => toggleProceduralUnitType(item.id)}
+                                className="rpg-checkbox"
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
               </section>
             </div>
 

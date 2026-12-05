@@ -43,7 +43,7 @@ This document explains how **Olympus Lane** is structured and **why** key subsys
     │   ├── StartMenu.tsx            # Title screen + Start / Load / Map Editor / Options
     │   ├── LoadMenu.tsx             # Saved matches list, Export All JSON, Import JSON + conflict modal
     │   ├── MapSelectMenu.tsx        # Battlefield selector + live SVG tactical preview from map.json
-    │   ├── MapEditorMenu.tsx        # Placeholder screen pointing to src/game/map.json
+    │   ├── MapEditorMenu.tsx        # Raster/vector/point map editor with per-layer settings and playtest export
     │   ├── HeroSelectMenu.tsx       # Champion & difficulty picker
     │   ├── OptionsModal.tsx         # HUD, camera, FPS, audio, keyboard, and gamepad remapping/simulator
     │   ├── GameHud.tsx              # Desktop + mobile HUD, Shop drawer, Pause/Buyback/Game Over overlays

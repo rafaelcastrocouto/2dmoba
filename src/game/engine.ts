@@ -329,7 +329,22 @@ export class MobaEngine {
   }
 
   spawnJungleCreeps() {
-    for (const camp of JUNGLE_CAMPS) {
+    const proceduralObjects = MAP_DATA.proceduralObjects ?? [];
+    const proceduralCamps = proceduralObjects.flatMap((object) => {
+      const match = /^creep_(wolf|snake|lion)$/.exec(object.itemId);
+      if (!match) return [];
+      const kind = match[1] as CreepKind;
+      return [{
+        id: object.id,
+        kind,
+        name: kind === 'wolf' ? 'Forest Wolf' : kind === 'snake' ? 'Grove Viper' : 'Nemean Lion',
+        x: object.x,
+        y: object.y,
+        count: 1,
+      }];
+    });
+
+    for (const camp of [...JUNGLE_CAMPS, ...proceduralCamps]) {
       for (let i = 0; i < camp.count; i++) {
         const offsetX = camp.count > 1 ? (i === 0 ? -34 : 34) : 0;
         const offsetY = camp.count > 1 ? (i === 0 ? -16 : 18) : 0;
@@ -377,6 +392,62 @@ export class MobaEngine {
           stunTimer: 0,
         });
       }
+    }
+
+    for (const [index, object] of proceduralObjects.entries()) {
+      const heroMatch = /^hero_(heracles|artemis|hades|dionysus)_(blue|red)_1$/.exec(object.itemId);
+      if (heroMatch) {
+        const hero = this.createHero(heroMatch[1] as HeroId, heroMatch[2] as Team, false);
+        hero.id = `hero_procedural_${index}`;
+        hero.x = object.x;
+        hero.y = object.y;
+        const objective = hero.team === 'blue' ? RED_TOWER_POS : BLUE_TOWER_POS;
+        hero.attackMoveTarget = { x: objective.x, y: objective.y };
+        this.setHeroPath(hero, objective.x, objective.y);
+        this.heroes.push(hero);
+        continue;
+      }
+
+      const minionMatch = /^minion_(melee|ranged)_(blue|red)$/.exec(object.itemId);
+      if (!minionMatch) continue;
+      const team = minionMatch[2] as Team;
+      const kind = minionMatch[1] as MinionEntity['kind'];
+      const isRanged = kind === 'ranged';
+      this.minions.push({
+        id: `minion_procedural_${index}`,
+        type: 'minion',
+        kind,
+        team,
+        x: object.x,
+        y: object.y,
+        radius: isRanged ? 11 : 12,
+        facing: team === 'blue' ? 1 : -1,
+        headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
+        turnRate: isRanged ? 6.8 : 6.4,
+        hp: isRanged ? 140 : 200,
+        maxHp: isRanged ? 140 : 200,
+        ad: isRanged ? 22 : 18,
+        armor: isRanged ? 2 : 4,
+        attackSpeed: isRanged ? 0.95 : 1.2,
+        attackCooldown: 0,
+        attackAnimTimer: 0,
+        attackAngle: 0,
+        walkAnimTimer: 0,
+        idleAnimTimer: 0,
+        attackRange: isRanged ? 175 : 50,
+        moveSpeed: isRanged ? 94 : 98,
+        path: [],
+        lastPathGoal: null,
+        attackTargetId: null,
+        hitFlash: 0,
+        poisonStacks: 0,
+        poisonTimer: 0,
+        poisonTickTimer: 0,
+        slowTimer: 0,
+        slowFactor: 0,
+        rootTimer: 0,
+        stunTimer: 0,
+      });
     }
   }
 
