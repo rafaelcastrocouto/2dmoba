@@ -42,7 +42,7 @@ No installation is needed to play the hosted game. For the best experience, use 
 
 Use the Options menu to customize key bindings and gameplay settings. On touch devices, use the on-screen controls.
 
-## 🚀 Run locally
+## 🚀 Build the singleton index.html
 
 ### Requirements
 
