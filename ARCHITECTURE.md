@@ -1,6 +1,6 @@
-# Olympus Lane — Architecture & Implementation Guide
+# Architecture & Implementation Guide
 
-This document explains how **Olympus Lane** is structured and **why** key subsystems are implemented the way they are. It is written for human engineers and AI coding agents picking up the codebase.
+This document explains how **2DMOBA** is structured and **why** key subsystems are implemented the way they are. It is written for human engineers and AI coding agents picking up the codebase.
 
 ---
 
@@ -77,29 +77,21 @@ This document explains how **Olympus Lane** is structured and **why** key subsys
 
 ### A. Game Loop, FPS Cap & Input Polling (`src/App.tsx`)
 - **Default 30 FPS cap (`maxFps: 30`, `vsync: false`):** Intentionally lowers CPU/GPU usage and keeps pixel-art motion crisp and legible on lower-powered devices and mobile browsers. Users can adjust FPS or enable VSync in Options.
-- **`GAME_SPEED_MULTIPLIER = 0.8` (`src/game/constants.ts`):** After tuning the loop to 30 FPS and lightweight rendering, combat/unit movement felt overly frantic at `1.0`. Keeping `0.8` scales simulation `dt` cleanly without rewriting every hero's base speed or projectile velocity.
 - **Two-tier loop cadence:** `gamepadUiNav.update(...)` and `pollGamepads(...)` button-edge detection run at the **top** of `requestAnimationFrame` *before* the FPS cap check (`frameInterval`). Pressed button edges are buffered in `pendingGamepadEdgeRef` until the next simulation step consumes them.
   - **Why:** At 30 FPS (~33ms per frame), quick tap presses on a gamepad could otherwise start and finish between simulation frames and be missed.
 
 ### B. Viewport Scaling & Pixel-Art Rendering (`camera.ts`, `renderer.ts`, `index.css`)
 - **Area-normalized camera scale (`getMapScale`):** Uses `Math.sqrt((viewW * viewH) / (1280 * 720))` rather than fixed zoom or width-only scaling.
   - **Why:** Guarantees mobile screens, portrait/landscape aspect ratios, and 1080p/4K monitors all see an approximately equal tactical area of the lane around their hero.
-- **Crisp pixel-art styling:** Canvas contexts set `imageSmoothingEnabled = false`, and HTML sprites use `.pixel-img`. CSS intentionally avoids heavy drop shadows, blur filters, and unnecessary gradients on panels/buttons so pixel edges stay sharp and browser compositing stays cheap. (HP/MP bars retain subtle gradients/opacity for readability and slower 10s smooth bar transitions.)
+- **Crisp pixel-art styling:** Canvas contexts set `imageSmoothingEnabled = false`, and HTML sprites use `.pixel-img`. CSS intentionally avoids heavy drop shadows, blur filters, and unnecessary gradients on panels/buttons so pixel edges stay sharp and browser compositing stays cheap.
 - **Bounded HUD containers:** Status/buff strips (such as `.hud-mobile-statuses`) and HUD boxes constrain their own widths/wrapping so dynamically appearing buffs/debuffs never push adjacent controls or resize the mobile control box.
 
 ### C. Pathfinding & Collision (`src/game/pathfinding.ts`)
-- **Jump Point Search (`JumpPointFinder`) + A* fallback:** Grid-based JPS with octile heuristic dramatically prunes open-set nodes on open lane terrain, followed by line-of-sight string-pulling smoothing so units walk natural diagonal lines rather than stair-stepping. If JPS fails to reach an edge cell (e.g., unit pushed slightly inside clearance), `findPath` falls back to standard 8-direction A*.
+- **Jump Point Search (`JumpPointFinder`):**  Modeled after `qiao/PathFinding.js` github repository Grid-based JPS with octile heuristic dramatically prunes open-set nodes on open lane terrain, followed by line-of-sight string-pulling smoothing so units walk natural diagonal lines rather than stair-stepping.
 - **Static `Quadtree<Obstacle>` + reusable buffer:** Static rocks, trees, and structures are indexed once in `MobaEngine`'s constructor. `resolveWorldCollisions` passes `this.obstacleQueryBuffer` into `quadtree.queryCircle(...)` and resets `.length = 0` each call to avoid allocating new arrays for every unit on every frame.
 
-### D. Combat, Economy, Level-Up & Rebirth Rules (`src/game/engine.ts`)
-- **Turn-rate commitment (`stepUnitWithTurn`):** Units steer toward their target heading at `turnRate` rad/s and pivot in place for sharp reversals (`> ~66°`) instead of snapping instantaneously, preventing jitter/orbiting around waypoints.
-- **Tower Threat (`ad = 250`, 2x impact relative to early heroes):** Towers strongly punish unescorted dives; `MobaEngine.isPointUnsafeForAi` explicitly steers the AI hero out of untanked tower and enemy fountain ranges.
-- **4-Item Cap & Shop While Dead:** Heroes are capped at `MAX_HERO_ITEMS = 4` items; clicking owned items at the bottom of the shop sells them for 50% gold. `canUseShop(hero)` returns true either near the team fountain/forge **or** while `hero.respawnTimer > 0`, letting fallen players plan builds during downtime.
-- **Level-Up Healing (`levelUp`):** Instead of refilling HP to 100% (which creates unfair mid-fight health swings), leveling up multiplies `maxHp` by `1.05` and heals `10%` of the new `maxHp`, while still refilling `mana = maxMana`.
-- **Unified Hero Rebirth (`respawnHeroAtFountain`):** Both natural respawn (when `respawnTimer <= 0`) and gold buyback (`buybackPlayer`) route through `respawnHeroAtFountain(h)`. It restores `hp = maxHp` **and** `mana = maxMana`, teleports to the team fountain, and clears `dash`, `recallTimer`, pathing, and all debuffs/shields so pre-death state cannot carry over. `onUnitDeath` also clears `unit.dash = null` immediately upon death so a hero killed mid-dash cannot resume dashing when revived.
-
-### E. Gamepad Support, Virtual Simulator & Spatial UI Navigation
-- **Physical + Virtual Parity (`gamepadSimulator.ts`):** Modeled after `alvaromontoro/gamepad-simulator`, the simulator wraps `navigator.getGamepads()` and dispatches real `gamepadconnected` / `gamepaddisconnected` events. The rest of the codebase simply reads `navigator.getGamepads()`.
+### D. Gamepad Support, Virtual Simulator & Spatial UI Navigation
+- **Physical + Virtual Parity (`gamepadSimulator.ts`):** Modeled after `alvaromontoro/gamepad-simulator` github repository, the simulator wraps `navigator.getGamepads()` and dispatches real `gamepadconnected` / `gamepaddisconnected` events. The rest of the codebase simply reads `navigator.getGamepads()`.
 - **D-pad Conflict Guard (`gamepadInput.ts`):** Left stick and D-pad both drive hero movement by default, *unless* a D-pad button (indices `12–15`) is explicitly bound to an action in `GamepadBindings` (`dpadBoundToAction`), preventing double-triggering.
 - **DOM-Driven Spatial UI Navigation (`gamepadUiNav.ts`):** Every interactive menu, modal, drawer, and overlay declares `data-gamepad-scope="<name>"`.
   - Priority order (`SCOPE_ORDER`): `options` > `shop` > `modal` > `screen` > `buyback`. Only the highest-priority visible scope receives focus and button actions (`A`/0 = click focused element, `B`/1 = click `[data-gamepad-back="true"]`, `Start`/9 = click `[data-gamepad-start="true"]`).
@@ -107,7 +99,7 @@ This document explains how **Olympus Lane** is structured and **why** key subsys
   - Listening for a new key/button in `OptionsModal` sets `data-gamepad-listening="true"`, which pauses `gamepadUiNav` and adds a 220ms `suppressButtonsUntil` debounce afterward so the newly bound button doesn't immediately trigger a menu click.
   - Any floating overlay that should not steal menu focus (like `GamepadSimulatorOverlay`) marks itself with `data-gamepad-ignore="true"`.
 
-### F. Save / Load & JSON Import Conflict Rules (`src/game/saveStorage.ts`, `src/components/LoadMenu.tsx`)
+### E. Save / Load & JSON Import Conflict Rules (`src/game/saveStorage.ts`, `src/components/LoadMenu.tsx`)
 - **Snapshot Structure (`SavedMatchRecord`):** Stores lightweight summary `meta` (for fast rendering in `LoadMenu` without parsing full entity arrays) alongside full `SerializedMatchState` (`mapId`, `mapData`, difficulty, timers, `nextUid`, camera state, heroes, minions, creeps, towers, gold mines, projectiles, traps, zones, kill feed). Including `mapData` keeps edited/custom maps self-contained in exported saves, and restore applies it before rebuilding navigation.
 - **Serialization Gotchas (`exportMatchState` / `restoreMatchState`):**
   - Piercing projectiles store hit entity IDs in a `Set<string>` (`hitIds`), which does not survive `JSON.stringify`. Export converts `Set` -> `string[]`, and restore rebuilds `new Set(hitIds)`.
@@ -117,14 +109,13 @@ This document explains how **Olympus Lane** is structured and **why** key subsys
   - **Matching `id` & newer `updatedAt`:** Automatically replaces the older local save.
   - **Matching `id` & older `updatedAt`:** Queued as an `ImportConflict`; `LoadMenu` prompts the user inside the app to choose **Keep Existing**, **Replace with Older**, or **Import as Copy**.
 
-### G. Sprite Atlas Workflow (`scripts/sprite-collection.ts`)
+### F. Sprite Atlas Workflow (`scripts/sprite-collection.ts`)
 - `npm run sprites:export` draws every procedural sprite into `src/assets/sprite-collection.png` + `sprite-collection.json`.
 - After pixel-editing the PNG in an external editor, `npm run sprites:update` slices the PNG back out and writes base64 data URLs into `src/game/generatedSprites.ts`, which `ensureSpritesInitialized()` overlays onto the procedural cache at startup.
 
-### H. Map Editor Layer Model (`src/components/MapEditorMenu.tsx`, `src/game/map.json`)
+### G. Map Editor Layer Model (`src/components/MapEditorMenu.tsx`, `src/game/map.json`)
 - Map data is ordered as pathfinding settings, fixed terrain tiles, the editable lane, obstacles, buildings, and jungle camps. Buildings hold core faction structures and landmark buildings separately from obstacle props.
 - The editor selects a layer within its Tiles, Path, or Objects mode. Terrain exposes grass/stone tiles; the lane exposes path paint settings and procedural unit scatter; obstacle, building, and camp layers expose their corresponding object palette.
-- Imported legacy maps using `structures` and building-like obstacle entries are normalized to the current `buildings` and `buildings.landmarks` fields before editing.
 
 ---
 
