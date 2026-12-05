@@ -115,7 +115,7 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 
 ### G. Map Editor Layer Model (`src/components/MapEditorMenu.tsx`, `src/game/map.json`)
 - Map data is ordered as pathfinding settings, fixed terrain tiles, the editable lane, obstacles, buildings, and jungle camps. Buildings hold core faction structures and landmark buildings separately from obstacle props.
-- The editor selects a layer within its Tiles, Path, or Objects mode. Terrain exposes grass/stone tiles; the lane exposes path paint settings and procedural unit scatter; obstacle, building, and camp layers expose their corresponding object palette.
+- The editor has Tiles, Paths, Props, and Units modes. Terrain is split into Grass and Lane layers, separate from the vector Path layer; each terrain layer has independent procedural settings and tile variants, while Paths, Props, and Units expose their corresponding editable layers and palettes.
 
 ---
 

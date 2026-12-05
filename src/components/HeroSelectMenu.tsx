@@ -45,7 +45,10 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   const heroes = Object.values(HERO_CONFIGS);
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
-      <div data-gamepad-scope="screen" className="rpg-window w-[960px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col">
+      <div
+        data-gamepad-scope="screen"
+        className="rpg-window hero-select-window p-5 flex flex-col overflow-hidden"
+      >
         {/* Sticky Top Header & All Action Buttons */}
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5">
           <div>

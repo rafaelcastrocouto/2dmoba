@@ -4841,7 +4841,7 @@
     {
       "character": "l",
       "id": "stone0",
-      "pattern": "random",
+      "pattern": "chess",
       "variants": [
         "stone1"
       ]
@@ -4862,7 +4862,17 @@
         "debrisShards",
         "debrisCracks"
       ],
-      "pattern": "random"
+      "pattern": "random",
+      "grass": {
+        "procedural": true,
+        "sprites": ["grass0", "grass1", "grass2"],
+        "pattern": "random"
+      },
+      "lane": {
+        "procedural": true,
+        "sprites": ["stone0", "stone1"],
+        "pattern": "chess"
+      }
     },
     "path": {
       "width": 350,

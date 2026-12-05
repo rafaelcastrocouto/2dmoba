@@ -14,11 +14,19 @@ export interface JungleCampDef {
 
 export type MapPattern = 'random' | 'chess';
 
+export interface MapTerrainTileLayerSettings {
+  procedural: boolean;
+  sprites: string[];
+  pattern: MapPattern;
+}
+
 export interface MapEditorLayerSettings {
   tiles: {
     procedural: boolean;
     sprites: string[];
     pattern: MapPattern;
+    grass: MapTerrainTileLayerSettings;
+    lane: MapTerrainTileLayerSettings;
   };
   path: {
     width: number;

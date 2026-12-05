@@ -21,6 +21,7 @@ import {
   MapBuildings,
   MapData,
   MapEditorLayerSettings,
+  MapTerrainTileLayerSettings,
   ProceduralMapObject,
   WORLD_HEIGHT,
   WORLD_TILES_X,
@@ -50,7 +51,7 @@ type EditorToolId =
 type AssetTab = 'terrain' | 'props';
 type UnitTab = 'props' | 'buildings' | 'neutrals' | 'heroes' | 'minions';
 type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral' | 'hero' | 'minion';
-type LayerKey = 'terrain' | 'lane' | 'obstacles' | 'buildings' | 'camps';
+type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
 type EditorLayerMode = 'tiles' | 'path' | 'objects';
 type EditorMode = 'tiles' | 'paths' | 'props' | 'units';
 type EditorPanel = 'objects' | 'image' | 'actions' | null;
@@ -181,6 +182,9 @@ const UNIT_ITEMS: PaletteItem[] = [
 ];
 
 const ALL_PALETTE_ITEMS: PaletteItem[] = [...TERRAIN_ITEMS, ...PROP_ITEMS, ...UNIT_ITEMS];
+const TILE_MODE_ITEMS = TERRAIN_ITEMS
+  .filter((item) => item.id === 'grass0' || item.id === 'stone0')
+  .map((item) => ({ ...item, label: item.id === 'stone0' ? 'Lane' : 'Grass' }));
 
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
@@ -188,6 +192,16 @@ const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
     procedural: true,
     sprites: TERRAIN_ITEMS.map((item) => item.id),
     pattern: 'random',
+    grass: {
+      procedural: true,
+      sprites: ['grass0', 'grass1', 'grass2'],
+      pattern: 'random',
+    },
+    lane: {
+      procedural: true,
+      sprites: ['stone0', 'stone1'],
+      pattern: 'chess',
+    },
   },
   path: {
     width: DEFAULT_MAP_DATA.lane.halfWidth * 2,
@@ -204,11 +218,38 @@ const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
 };
 
 function getLayerSettings(mapData?: MapData | null): MapEditorLayerSettings {
+  const getTerrainSettings = (
+    kind: 'grass' | 'lane',
+    defaults: MapTerrainTileLayerSettings
+  ): MapTerrainTileLayerSettings => {
+    const saved = mapData?.editorLayers?.tiles?.[kind];
+    if (saved) return { ...saved, sprites: [...saved.sprites] };
+    const character = kind === 'grass' ? 'g' : 'l';
+    const legend = mapData?.terrainLegend.find((entry) => entry.character === character);
+    if (legend) {
+      return {
+        procedural: legend.variants.length > 0,
+        sprites: [legend.id, ...legend.variants],
+        pattern: legend.pattern,
+      };
+    }
+    const legacy = mapData?.editorLayers?.tiles;
+    const groupIds = kind === 'grass' ? ['grass0', 'grass1', 'grass2'] : ['stone0', 'stone1'];
+    const legacySprites = legacy?.sprites.filter((id) => groupIds.includes(id));
+    return {
+      ...defaults,
+      procedural: legacy?.procedural ?? defaults.procedural,
+      sprites: legacySprites?.length ? [...legacySprites] : [...defaults.sprites],
+      pattern: legacy?.pattern ?? defaults.pattern,
+    };
+  };
   return {
     tiles: {
       ...DEFAULT_LAYER_SETTINGS.tiles,
       ...mapData?.editorLayers?.tiles,
       sprites: [...(mapData?.editorLayers?.tiles.sprites ?? DEFAULT_LAYER_SETTINGS.tiles.sprites)],
+      grass: getTerrainSettings('grass', DEFAULT_LAYER_SETTINGS.tiles.grass),
+      lane: getTerrainSettings('lane', DEFAULT_LAYER_SETTINGS.tiles.lane),
     },
     path: {
       ...DEFAULT_LAYER_SETTINGS.path,
@@ -318,11 +359,20 @@ function isValidMapData(raw: unknown): raw is MapData {
   const buildings = candidate.buildings ?? candidate.structures;
   const layerSettings = candidate.editorLayers;
   const validPattern = (pattern: unknown) => pattern === 'random' || pattern === 'chess';
+  const validTileSettings = (settings: unknown) =>
+    settings === undefined ||
+    (Boolean(settings) &&
+      typeof settings === 'object' &&
+      Array.isArray((settings as MapTerrainTileLayerSettings).sprites) &&
+      typeof (settings as MapTerrainTileLayerSettings).procedural === 'boolean' &&
+      validPattern((settings as MapTerrainTileLayerSettings).pattern));
   const validLayers =
     layerSettings === undefined ||
     (Array.isArray(layerSettings.tiles?.sprites) &&
       typeof layerSettings.tiles.procedural === 'boolean' &&
       validPattern(layerSettings.tiles.pattern) &&
+      validTileSettings(layerSettings.tiles.grass) &&
+      validTileSettings(layerSettings.tiles.lane) &&
       Array.isArray(layerSettings.path?.sprites) &&
       typeof layerSettings.path.width === 'number' &&
       layerSettings.path.width > 0 &&
@@ -422,7 +472,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const [activeTool, setActiveTool] = useState<EditorToolId>('brush');
   const [assetTab, setAssetTab] = useState<AssetTab>('terrain');
   const [unitTab, setUnitTab] = useState<UnitTab>('buildings');
-  const [selectedBrushId, setSelectedBrushId] = useState<string>('stone0');
+  const [selectedBrushId, setSelectedBrushId] = useState<string>('grass0');
   const [showGrid, setShowGrid] = useState(true);
   const [mirrorSymmetry, setMirrorSymmetry] = useState(true);
   const [showLanePath, setShowLanePath] = useState(true);
@@ -446,6 +496,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const [zoomIndex, setZoomIndex] = useState(2); // 100%
   const [layersVisible, setLayersVisible] = useState<Record<LayerKey, boolean>>({
     terrain: true,
+    terrainLane: true,
     lane: true,
     obstacles: true,
     buildings: true,
@@ -468,6 +519,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     y1: number;
     x2: number;
     y2: number;
+  } | null>(null);
+  const [selectedTileArea, setSelectedTileArea] = useState<{
+    col1: number;
+    row1: number;
+    col2: number;
+    row2: number;
   } | null>(null);
 
   const [snapshot, setSnapshot] = useState<EditorSnapshot>(EMPTY_SNAPSHOT);
@@ -514,8 +571,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   }, [viewportSize, zoom]);
 
   const activeBrush = useMemo(
-    () => ALL_PALETTE_ITEMS.find((item) => item.id === selectedBrushId) ?? TERRAIN_ITEMS[0],
-    [selectedBrushId]
+    () => {
+      const item = ALL_PALETTE_ITEMS.find((candidate) => candidate.id === selectedBrushId) ?? TERRAIN_ITEMS[0];
+      return editorMode === 'tiles' && item.paletteKind === 'terrain'
+        ? { ...item, label: item.id.startsWith('stone') ? 'Lane' : 'Grass' }
+        : item;
+    },
+    [editorMode, selectedBrushId]
   );
 
   const grassTerrainItems = useMemo(() => TERRAIN_ITEMS.filter((i) => i.group === 'grass'), []);
@@ -554,8 +616,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
 
   const layerDefs = useMemo<Array<{ key: LayerKey; label: string; countLabel: string }>>(
     () => [
-      { key: 'terrain', label: 'Terrain Tiles', countLabel: `${WORLD_TILES_X}×${WORLD_TILES_Y}` },
-      { key: 'lane', label: 'Lane', countLabel: `${baseMap.lane.halfWidth * 2}px` },
+      { key: 'terrain', label: 'Grass', countLabel: `${WORLD_TILES_X}×${WORLD_TILES_Y}` },
+      { key: 'terrainLane', label: 'Lane', countLabel: `${baseStoneCells.length} tiles` },
+      { key: 'lane', label: 'Path', countLabel: `${baseMap.lane.halfWidth * 2}px` },
       {
         key: 'obstacles',
         label: 'Props & Ruins',
@@ -574,12 +637,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     ],
     [baseMap, snapshot]
   );
-  const visibleLayerDefs = layerDefs.filter((layer) => {
-    if (editorMode === 'tiles') return layer.key === 'terrain';
-    if (editorMode === 'paths') return layer.key === 'lane';
-    if (editorMode === 'props') return layer.key === 'obstacles';
-    return layer.key === 'buildings' || layer.key === 'camps';
-  });
+  const visibleLayerDefs = layerDefs;
+  const isLayerEditable = (key: LayerKey) => {
+    if (editorMode === 'tiles') return key === 'terrain' || key === 'terrainLane';
+    if (editorMode === 'paths') return key === 'lane';
+    if (editorMode === 'props') return key === 'obstacles';
+    return key === 'buildings' || key === 'camps';
+  };
 
   const icons = useMemo(
     () => ({
@@ -614,7 +678,26 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const buildEditedMapData = (): MapData => {
     const out = cloneMapData(baseMap);
     out.editorLayers = {
-      tiles: { ...layerSettings.tiles, sprites: [...layerSettings.tiles.sprites] },
+      tiles: {
+        ...layerSettings.tiles,
+        procedural: layerSettings.tiles.grass.procedural,
+        pattern: layerSettings.tiles.grass.pattern,
+        sprites: [
+          ...new Set([
+            ...layerSettings.tiles.sprites,
+            ...layerSettings.tiles.grass.sprites,
+            ...layerSettings.tiles.lane.sprites,
+          ]),
+        ],
+        grass: {
+          ...layerSettings.tiles.grass,
+          sprites: [...layerSettings.tiles.grass.sprites],
+        },
+        lane: {
+          ...layerSettings.tiles.lane,
+          sprites: [...layerSettings.tiles.lane.sprites],
+        },
+      },
       path: { ...layerSettings.path, sprites: [...layerSettings.path.sprites] },
       objects: { ...layerSettings.objects, unitTypes: [...layerSettings.objects.unitTypes] },
     };
@@ -624,14 +707,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       out.propDrawSizes[itemId] = { width: override.drawSize, height: override.drawSize };
     }
     out.terrainLegend = out.terrainLegend.map((entry) => {
-      const availableSprites = [entry.id, ...entry.variants];
-      const enabledSprites = availableSprites.filter((sprite) => layerSettings.tiles.sprites.includes(sprite));
-      const variants = enabledSprites.length > 0 ? enabledSprites : [entry.id];
+      const terrainSettings =
+        entry.character === 'l' ? layerSettings.tiles.lane : layerSettings.tiles.grass;
+      const group = entry.character === 'l' ? 'stone' : 'grass';
+      const fallbackSprite = TERRAIN_ITEMS.find((item) => item.group === group)?.id ?? entry.id;
+      const variants = terrainSettings.sprites.filter((sprite) =>
+        TERRAIN_ITEMS.some((item) => item.id === sprite && item.group === group)
+      );
+      const enabledSprites = variants.length > 0 ? variants : [fallbackSprite];
       return {
         ...entry,
-        id: variants[0],
-        variants: layerSettings.tiles.procedural ? variants.slice(1) : [],
-        pattern: layerSettings.tiles.pattern,
+        id: enabledSprites[0],
+        variants: terrainSettings.procedural ? enabledSprites.slice(1) : [],
+        pattern: terrainSettings.pattern,
       };
     });
 
@@ -849,6 +937,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const selectEditorMode = (mode: EditorMode) => {
     setEditorMode(mode);
     setPathDraftStart(null);
+    setSelectedTileArea(null);
     setActiveTool(mode === 'paths' ? 'path' : 'select');
     if (mode === 'tiles') {
       setSelectedLayerMode('tiles');
@@ -876,10 +965,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
 
   const selectLayer = (key: LayerKey) => {
     setSelectedLayerKey(key);
-    if (key === 'terrain') {
+    setSelectedTileArea(null);
+    if (key === 'terrain' || key === 'terrainLane') {
       setEditorMode('tiles');
       setSelectedLayerMode('tiles');
-      setSelectedBrushId('grass0');
+      setSelectedBrushId(key === 'terrainLane' ? 'stone0' : 'grass0');
       setActiveTool('brush');
       setAssetTab('terrain');
     } else if (key === 'lane') {
@@ -1019,7 +1109,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       source: 'tile',
       title: `Tile (${col}, ${row})`,
       kind: debrisId ? `${tileId} + ${debrisId}` : `Terrain (${tileId})`,
-      behavior: `Procedural: ${layerSettings.tiles.procedural ? layerSettings.tiles.pattern : 'off'}`,
+      behavior: `Procedural: ${
+        tileId.startsWith('stone')
+          ? layerSettings.tiles.lane.procedural
+            ? layerSettings.tiles.lane.pattern
+            : 'off'
+          : layerSettings.tiles.grass.procedural
+            ? layerSettings.tiles.grass.pattern
+            : 'off'
+      }`,
       x: col * CELL_SIZE + CELL_SIZE / 2,
       y: row * CELL_SIZE + CELL_SIZE / 2,
       radius: CELL_SIZE / 2,
@@ -1095,12 +1193,18 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     strokePaintedKeysRef.current.add(tileKey);
 
     const next = cloneSnapshot(snapshot);
+    const tileId =
+      editorMode === 'tiles'
+        ? selectedLayerKey === 'terrainLane'
+          ? 'stone0'
+          : 'grass0'
+        : activeBrush.id;
     const applyAt = (c: number, r: number) => {
       const k = `${c},${r}`;
-      if (activeBrush.paletteKind === 'debris') {
+      if (editorMode !== 'tiles' && activeBrush.paletteKind === 'debris') {
         next.paintedDebris[k] = activeBrush.id;
       } else {
-        next.paintedTiles[k] = activeBrush.id;
+        next.paintedTiles[k] = tileId;
       }
     };
 
@@ -1118,6 +1222,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     }
 
     setSelectedEntity({
+      id: tileKey,
       source: 'tile',
       title: `${activeBrush.label} (${col}, ${row})`,
       kind: activeBrush.kindHint,
@@ -1161,9 +1266,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       const currentKind = next.paintedTiles[k] ?? getDefaultTileKindFromMap(baseMap, c, r);
       if (currentKind !== targetKind) continue;
 
-      next.paintedTiles[k] = activeBrush.id;
+      const tileId = selectedLayerKey === 'terrainLane' ? 'stone0' : 'grass0';
+      next.paintedTiles[k] = tileId;
       if (mirrorSymmetry) {
-        next.paintedTiles[`${WORLD_TILES_X - 1 - c},${WORLD_TILES_Y - 1 - r}`] = activeBrush.id;
+        next.paintedTiles[`${WORLD_TILES_X - 1 - c},${WORLD_TILES_Y - 1 - r}`] =
+          tileId;
       }
       filledCount++;
 
@@ -1175,6 +1282,34 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
 
     commitSnapshot(next);
     setStatusMessage(`Flood filled ${filledCount} tile(s) with ${activeBrush.label}.`);
+  };
+
+  const applyTileArea = (clear: boolean) => {
+    if (!selectedTileArea) return;
+    const next = cloneSnapshot(snapshot);
+    const tileId = selectedLayerKey === 'terrainLane' ? 'stone0' : 'grass0';
+    const applyAt = (col: number, row: number) => {
+      const key = `${col},${row}`;
+      if (clear) {
+        delete next.paintedTiles[key];
+        delete next.paintedDebris[key];
+      } else {
+        next.paintedTiles[key] = tileId;
+        delete next.paintedDebris[key];
+      }
+    };
+    for (let row = selectedTileArea.row1; row <= selectedTileArea.row2; row++) {
+      for (let col = selectedTileArea.col1; col <= selectedTileArea.col2; col++) {
+        applyAt(col, row);
+        if (mirrorSymmetry) {
+          applyAt(WORLD_TILES_X - 1 - col, WORLD_TILES_Y - 1 - row);
+        }
+      }
+    }
+    commitSnapshot(next);
+    setStatusMessage(
+      `${clear ? 'Cleared' : `Filled with ${tileId === 'stone0' ? 'Lane' : 'Grass'}`} selected tile area.`
+    );
   };
 
   const placeObjectAt = (x: number, y: number, overrideItem?: PaletteItem) => {
@@ -1565,6 +1700,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     if (activeTool === 'select') {
       selectionDragRef.current = { x, y, col, row };
       setSelectionBox({ x1: x, y1: y, x2: x, y2: y });
+      if (editorMode === 'tiles') setSelectedTileArea(null);
       setBoxSelectedEntities([]);
       return;
     }
@@ -1645,6 +1781,25 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     const right = Math.max(start.x, end.x);
     const top = Math.min(start.y, end.y);
     const bottom = Math.max(start.y, end.y);
+    if (editorMode === 'tiles') {
+      if (right - left < 12 && bottom - top < 12) {
+        inspectTile(start.col, start.row);
+      } else {
+        setSelectedTileArea({
+          col1: Math.min(start.col, end.col),
+          row1: Math.min(start.row, end.row),
+          col2: Math.max(start.col, end.col),
+          row2: Math.max(start.row, end.row),
+        });
+        setBoxSelectedEntities([]);
+        setStatusMessage(
+          `Selected tile area: ${Math.abs(end.col - start.col) + 1} × ${Math.abs(end.row - start.row) + 1}.`
+        );
+      }
+      stopPainting();
+      return;
+    }
+
     if (right - left < 12 && bottom - top < 12) {
       inspectTile(start.col, start.row);
       stopPainting();
@@ -1858,10 +2013,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const paintedTileEntries = Object.entries(snapshot.paintedTiles);
   const paintedDebrisEntries = Object.entries(snapshot.paintedDebris);
   const grassPreviewId =
-    TERRAIN_ITEMS.find((item) => item.group === 'grass' && layerSettings.tiles.sprites.includes(item.id))?.id ??
+    TERRAIN_ITEMS.find((item) => item.group === 'grass' && layerSettings.tiles.grass.sprites.includes(item.id))?.id ??
     'grass0';
   const stonePreviewId =
-    TERRAIN_ITEMS.find((item) => item.group === 'stone' && layerSettings.tiles.sprites.includes(item.id))?.id ??
+    TERRAIN_ITEMS.find((item) => item.group === 'stone' && layerSettings.tiles.lane.sprites.includes(item.id))?.id ??
     'stone0';
   const pathPreviewId = layerSettings.path.sprites[0];
 
@@ -1898,12 +2053,50 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     );
   };
 
-  const toggleLayerSprite = (layer: 'tiles' | 'path', spriteId: string) => {
+  const renderTerrainVariant = (item: PaletteItem, layer: 'grass' | 'lane') => {
+    const checked = layerSettings.tiles[layer].sprites.includes(item.id);
+    return (
+      <label
+        key={item.id}
+        className={`rpg-btn p-1 flex flex-col items-center gap-1 text-center cursor-pointer ${
+          checked ? 'rpg-btn-active' : ''
+        }`}
+        title={`${item.label} ${checked ? 'included in' : 'excluded from'} procedural ${layer} tiles`}
+      >
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={() => toggleLayerSprite(layer, item.id)}
+          aria-label={`${item.label} procedural tile`}
+          className="rpg-checkbox"
+        />
+        <span className="rpg-well w-8 h-8 flex items-center justify-center overflow-hidden">
+          <img
+            src={tileSpriteUrls[item.id]}
+            alt=""
+            className="pixel-img max-w-[26px] max-h-[26px] object-contain"
+          />
+        </span>
+        <span className="text-[8px] leading-tight line-clamp-2 w-full">{item.label}</span>
+      </label>
+    );
+  };
+
+  const toggleLayerSprite = (layer: 'grass' | 'lane' | 'path', spriteId: string) => {
     setLayerSettings((current) => {
-      const sprites = current[layer].sprites.includes(spriteId)
-        ? current[layer].sprites.filter((id) => id !== spriteId)
-        : [...current[layer].sprites, spriteId];
-      return { ...current, [layer]: { ...current[layer], sprites } };
+      if (layer === 'path') {
+        const sprites = current.path.sprites.includes(spriteId)
+          ? current.path.sprites.filter((id) => id !== spriteId)
+          : [...current.path.sprites, spriteId];
+        return { ...current, path: { ...current.path, sprites } };
+      }
+      const sprites = current.tiles[layer].sprites.includes(spriteId)
+        ? current.tiles[layer].sprites.filter((id) => id !== spriteId)
+        : [...current.tiles[layer].sprites, spriteId];
+      return {
+        ...current,
+        tiles: { ...current.tiles, [layer]: { ...current.tiles[layer], sprites } },
+      };
     });
   };
 
@@ -1945,7 +2138,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
           { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
           { id: 'brush' as const, label: 'Paint', icon: <Paintbrush size={16} /> },
           { id: 'fill' as const, label: 'Fill', icon: <PaintBucket size={16} /> },
-          { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
         ]
       : editorMode === 'paths'
         ? [
@@ -1963,6 +2155,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
 
   const objectEditorItem =
     ALL_PALETTE_ITEMS.find((item) => item.id === objectEditorItemId) ?? PROP_ITEMS[0];
+  const activeTerrainLayer = selectedLayerKey === 'terrainLane' ? 'lane' : 'grass';
+  const activeTerrainSettings = layerSettings.tiles[activeTerrainLayer];
 
   return (
     <div
@@ -1979,7 +2173,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
 
       <section
         data-gamepad-scope="screen"
-        className="rpg-window w-[1240px] max-w-[98vw] h-[94dvh] max-h-[94dvh] p-2.5 sm:p-3 flex flex-col gap-2 overflow-hidden"
+        className="rpg-window map-editor-window p-2.5 sm:p-3 flex flex-col gap-2 overflow-hidden"
       >
         {/* Top Editor Toolbar */}
         <header className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#4d3c2b] pb-2 shrink-0">
@@ -1995,7 +2189,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div
+            role="toolbar"
+            aria-label="Secondary bar"
+            className="order-3 flex flex-wrap items-center gap-1"
+          >
             {([
               ['tiles', 'Tiles', <Box size={15} />],
               ['paths', 'Paths', <Route size={15} />],
@@ -2094,7 +2292,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            role="toolbar"
+            aria-label="Topbar"
+            className="order-2 flex flex-wrap items-center gap-1.5"
+          >
             <button
               type="button"
               onClick={handleUndo}
@@ -2117,7 +2319,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
               {icons.redo && <img src={icons.redo} alt="" className="pixel-img w-3.5 h-3.5" />}
               <span className="hidden sm:inline">Redo</span>
             </button>
-
             <button
               type="button"
               onClick={() => {
@@ -2244,7 +2445,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
           >
             <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#1b1420]/90 border-b border-[#4d3c2b] text-[10px] text-[#d4c3a2] shrink-0">
               <span className="truncate">
-                {selectedLayerMode === 'path'
+                {editorMode === 'tiles' && activeTool === 'select'
+                  ? 'Drag a rectangle to select tiles; click a tile to inspect it'
+                  : selectedLayerMode === 'path'
                   ? 'Vector Move: drag a lane endpoint to reshape the path'
                   : selectedLayerMode === 'objects' && layerSettings.objects.procedural
                     ? `Point Mode: ${proceduralObjects.length} procedural unit placements previewed`
@@ -2265,6 +2468,34 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
                   : `${WORLD_WIDTH} × ${WORLD_HEIGHT}`}
               </span>
+              {editorMode === 'tiles' && selectedTileArea && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => applyTileArea(false)}
+                    title={`Fill selected tiles with ${activeBrush.label}`}
+                    className="rpg-btn px-1.5 py-1 text-[8px]"
+                  >
+                    Fill area
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyTileArea(true)}
+                    title="Clear selected tile overrides"
+                    className="rpg-btn px-1.5 py-1 text-[8px]"
+                  >
+                    Clear area
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTileArea(null)}
+                    aria-label="Clear tile selection"
+                    className="rpg-btn w-6 h-6 flex items-center justify-center"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
             </div>
 
             <div
@@ -2342,49 +2573,53 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   </defs>
 
                   {/* Base Terrain Layer (Sprites vs Procedural tiling) */}
-                  {layersVisible.terrain ? (
-                    <>
-                      <rect
-                        width={WORLD_WIDTH}
-                        height={WORLD_HEIGHT}
-                        fill={
-                          tileSpriteUrls[grassPreviewId] && layerSettings.tiles.sprites.includes(grassPreviewId)
-                            ? 'url(#editor-pattern-grass0)'
-                            : '#4a6e25'
-                        }
-                      />
-                      {/* Render baseMap stone cells ('l') unless overridden */}
-                      {baseStoneCells.map(({ col, row }) => {
-                        if (snapshot.paintedTiles[`${col},${row}`]) return null;
-                        return (
-                          <rect
-                            key={`base-l-${col}-${row}`}
-                            x={col * CELL_SIZE}
-                            y={row * CELL_SIZE}
-                            width={CELL_SIZE}
-                            height={CELL_SIZE}
-                            fill={
-                              tileSpriteUrls[stonePreviewId] && layerSettings.tiles.sprites.includes(stonePreviewId)
-                                ? 'url(#editor-pattern-stone0)'
-                                : '#7a6a4d'
-                            }
-                          />
-                        );
-                      })}
-                    </>
-                  ) : (
-                    <rect width={WORLD_WIDTH} height={WORLD_HEIGHT} fill="#1b2019" />
-                  )}
+                  <rect
+                    width={WORLD_WIDTH}
+                    height={WORLD_HEIGHT}
+                    fill={
+                      layersVisible.terrain &&
+                      tileSpriteUrls[grassPreviewId] &&
+                      layerSettings.tiles.grass.sprites.includes(grassPreviewId)
+                        ? 'url(#editor-pattern-grass0)'
+                        : layersVisible.terrain
+                          ? '#4a6e25'
+                          : '#1b2019'
+                    }
+                  />
+                  {layersVisible.terrainLane &&
+                    baseStoneCells.map(({ col, row }) => {
+                      if (snapshot.paintedTiles[`${col},${row}`]) return null;
+                      return (
+                        <rect
+                          key={`base-l-${col}-${row}`}
+                          x={col * CELL_SIZE}
+                          y={row * CELL_SIZE}
+                          width={CELL_SIZE}
+                          height={CELL_SIZE}
+                          fill={
+                            tileSpriteUrls[stonePreviewId] &&
+                            layerSettings.tiles.lane.sprites.includes(stonePreviewId)
+                              ? 'url(#editor-pattern-stone0)'
+                              : '#7a6a4d'
+                          }
+                        />
+                      );
+                    })}
 
                   {/* Painted Terrain Tiles */}
-                  {layersVisible.terrain &&
-                    paintedTileEntries.map(([key, itemId]) => {
+                  {paintedTileEntries.map(([key, itemId]) => {
                       const [colStr, rowStr] = key.split(',');
                       const col = Number(colStr);
                       const row = Number(rowStr);
                       const item = ALL_PALETTE_ITEMS.find((p) => p.id === itemId);
-                      const spriteUrl = tileSpriteUrls[itemId];
-                      if (layerSettings.tiles.sprites.includes(itemId) && spriteUrl) {
+                      const laneTile = itemId.startsWith('stone');
+                      if (laneTile ? !layersVisible.terrainLane : !layersVisible.terrain) return null;
+                      const previewId = laneTile ? stonePreviewId : grassPreviewId;
+                      const spriteUrl = tileSpriteUrls[previewId];
+                      const enabledSprites = laneTile
+                        ? layerSettings.tiles.lane.sprites
+                        : layerSettings.tiles.grass.sprites;
+                      if (enabledSprites.includes(previewId) && spriteUrl) {
                         return (
                           <image
                             key={`tile-${key}`}
@@ -2404,7 +2639,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                           y={row * CELL_SIZE}
                           width={CELL_SIZE}
                           height={CELL_SIZE}
-                          fill={item?.previewColor ?? '#567e2c'}
+                          fill={laneTile ? '#7a6a4d' : item?.previewColor ?? '#4a6e25'}
                         />
                       );
                     })}
@@ -2519,7 +2754,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   )}
 
                   {/* Optional Terrain Grid */}
-                  {showGrid && layersVisible.terrain && (
+                  {showGrid && (layersVisible.terrain || layersVisible.terrainLane) && (
                     <g opacity={0.28} pointerEvents="none">
                       {Array.from({ length: WORLD_TILES_X + 1 }, (_, i) => (
                         <line
@@ -2874,6 +3109,20 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     />
                   ))}
 
+                  {editorMode === 'tiles' && selectedTileArea && (
+                    <rect
+                      x={selectedTileArea.col1 * CELL_SIZE}
+                      y={selectedTileArea.row1 * CELL_SIZE}
+                      width={(selectedTileArea.col2 - selectedTileArea.col1 + 1) * CELL_SIZE}
+                      height={(selectedTileArea.row2 - selectedTileArea.row1 + 1) * CELL_SIZE}
+                      fill="rgba(56, 189, 248, 0.18)"
+                      stroke="#38bdf8"
+                      strokeWidth={6}
+                      strokeDasharray="18 10"
+                      pointerEvents="none"
+                    />
+                  )}
+
                   {selectionBox && (
                     <rect
                       x={Math.min(selectionBox.x1, selectionBox.x2)}
@@ -2971,7 +3220,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                         onChange={(event) => updateSelectedTile(event.target.value)}
                         className="rpg-well max-w-36 px-1 py-1 text-[9px]"
                       >
-                        {TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => (
+                        {TILE_MODE_ITEMS.map((item) => (
                           <option key={item.id} value={item.id}>{item.label}</option>
                         ))}
                       </select>
@@ -3055,17 +3304,20 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                 <div className="flex flex-col gap-1">
                   {visibleLayerDefs.map((layer) => {
                     const visible = layersVisible[layer.key];
+                    const editable = isLayerEditable(layer.key);
                     return (
                       <div
                         key={layer.key}
                         className={`flex items-center gap-1 ${
                           selectedLayerKey === layer.key ? 'ring-1 ring-[#e6b85f]' : ''
-                        }`}
+                        } ${editable ? '' : 'opacity-50'}`}
                       >
                         <button
                           type="button"
                           onClick={() => selectLayer(layer.key)}
+                          disabled={!editable}
                           aria-pressed={selectedLayerKey === layer.key}
+                          title={editable ? `Edit ${layer.label}` : `${layer.label} is not editable in ${editorMode} mode`}
                           className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-2 ${
                             visible ? '' : 'opacity-55'
                           } ${selectedLayerKey === layer.key ? 'rpg-btn-active' : ''}`}
@@ -3073,7 +3325,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                           <span className="truncate">{layer.label}</span>
                           <span className="font-rpg-num text-[9px] text-[#c7baaa] shrink-0">
                             {layer.key === 'terrain'
-                              ? `${layerSettings.tiles.procedural ? layerSettings.tiles.pattern : 'fixed'}`
+                              ? `${layerSettings.tiles.grass.procedural ? layerSettings.tiles.grass.pattern : 'fixed'}`
+                              : layer.key === 'terrainLane'
+                                ? `${layerSettings.tiles.lane.procedural ? layerSettings.tiles.lane.pattern : 'fixed'}`
                               : layer.key === 'lane'
                                 ? `${layerSettings.path.width}px`
                                 : layer.countLabel}
@@ -3109,55 +3363,55 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
                 </div>
 
-                {selectedLayerMode === 'tiles' && (
+                {selectedLayerMode === 'tiles' &&
+                  (selectedLayerKey === 'terrain' || selectedLayerKey === 'terrainLane') && (
                   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
                     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
                       <input
                         type="checkbox"
-                        checked={layerSettings.tiles.procedural}
+                        checked={activeTerrainSettings.procedural}
                         onChange={(event) =>
                           setLayerSettings((current) => ({
                             ...current,
-                            tiles: { ...current.tiles, procedural: event.target.checked },
+                            tiles: {
+                              ...current.tiles,
+                              [activeTerrainLayer]: {
+                                ...current.tiles[activeTerrainLayer],
+                                procedural: event.target.checked,
+                              },
+                            },
                           }))
                         }
                         className="rpg-checkbox"
                       />
-                      Procedural tile variants
+                      Procedural {activeTerrainLayer} tiles
                     </label>
                     <div className="grid grid-cols-2 gap-1">
                       {(['random', 'chess'] as const).map((pattern) => (
                       <button
                         key={pattern}
                         type="button"
-                        disabled={!layerSettings.tiles.procedural}
+                        disabled={!activeTerrainSettings.procedural}
                         onClick={() =>
                           setLayerSettings((current) => ({
                             ...current,
-                            tiles: { ...current.tiles, pattern },
+                            tiles: {
+                              ...current.tiles,
+                              [activeTerrainLayer]: {
+                                ...current.tiles[activeTerrainLayer],
+                                pattern,
+                              },
+                            },
                           }))
                         }
-                        aria-pressed={layerSettings.tiles.pattern === pattern}
+                        aria-pressed={activeTerrainSettings.pattern === pattern}
                         className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
-                          layerSettings.tiles.pattern === pattern ? 'rpg-btn-active' : ''
+                          activeTerrainSettings.pattern === pattern ? 'rpg-btn-active' : ''
                         }`}
                       >
                         {pattern}
                       </button>
                     ))}
-                    </div>
-                    <div className="max-h-24 overflow-y-auto grid grid-cols-2 gap-x-1 gap-y-0.5">
-                      {TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => (
-                        <label key={item.id} className="flex items-center gap-1 text-[8px] text-[#d4c3a2]">
-                          <input
-                            type="checkbox"
-                            checked={layerSettings.tiles.sprites.includes(item.id)}
-                            onChange={() => toggleLayerSprite('tiles', item.id)}
-                            className="rpg-checkbox"
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </label>
-                      ))}
                     </div>
                   </div>
                 )}
@@ -3412,17 +3666,33 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             {/* Sub-column B: Asset Palette + Units Palette */}
             <div className="border-t border-[#4d3c2b] pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-2.5 flex flex-col gap-3">
               {/* 3. Tile palette */}
-              {(selectedLayerKey === 'terrain' || selectedLayerKey === 'lane') && (
+              {(selectedLayerKey === 'terrain' ||
+                selectedLayerKey === 'terrainLane' ||
+                selectedLayerKey === 'lane') && (
               <section className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] text-[#ffe9b3] tracking-wider">
-                    {selectedLayerKey === 'terrain' ? 'TILE PALETTE' : 'PATH PAINT'}
+                    {editorMode === 'tiles'
+                      ? `${selectedLayerKey === 'terrainLane' ? 'LANE' : 'GRASS'} PALETTE`
+                      : 'PATH PAINT'}
                   </span>
                   <span className="text-[8px] text-[#c7baaa]">
-                    {assetTab === 'terrain' ? 'Grass · Stone' : 'Props'}
+                    {editorMode === 'tiles'
+                      ? 'Procedural sprites'
+                      : assetTab === 'terrain'
+                        ? 'Grass · Stone'
+                        : 'Props'}
                   </span>
                 </div>
                 <div className="flex flex-col gap-2 rpg-well p-1.5">
+                  {editorMode === 'tiles' ? (
+                    <div className={`grid ${selectedLayerKey === 'terrainLane' ? 'grid-cols-2' : 'grid-cols-3'} gap-1`}>
+                      {(selectedLayerKey === 'terrainLane' ? stoneTerrainItems : grassTerrainItems).map((item) =>
+                        renderTerrainVariant(item, selectedLayerKey === 'terrainLane' ? 'lane' : 'grass')
+                      )}
+                    </div>
+                  ) : (
+                    <>
                   <div>
                     <div className="text-[8px] text-[#b7d68b] tracking-wider mb-1">GRASS</div>
                     <div className="grid grid-cols-3 gap-1">
@@ -3435,12 +3705,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                       {stoneTerrainItems.map(renderPaletteButton)}
                     </div>
                   </div>
+                    </>
+                  )}
                 </div>
               </section>
               )}
 
               {/* 4. Unit / object palette */}
-              {selectedLayerKey !== 'terrain' && (
+              {selectedLayerKey !== 'terrain' && selectedLayerKey !== 'terrainLane' && (
               <section className={`${selectedLayerKey === 'lane' ? 'border-t border-[#4d3c2b] pt-2.5' : ''} flex flex-col gap-1.5`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] text-[#ffe9b3] tracking-wider">UNITS PALETTE</span>

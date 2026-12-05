@@ -60,6 +60,24 @@ html {
   zoom: 1;
 }
 
+.hero-select-window {
+  width: 960px;
+  max-width: 96vw;
+  max-width: calc(96vw / var(--ui-scale, 1));
+  max-height: 94dvh;
+  max-height: calc(94dvh / var(--ui-scale, 1));
+}
+
+.map-editor-window {
+  width: 1240px;
+  height: 94dvh;
+  height: calc(94dvh / var(--ui-scale, 1));
+  max-width: 96vw;
+  max-width: calc(96vw / var(--ui-scale, 1));
+  max-height: 94dvh;
+  max-height: calc(94dvh / var(--ui-scale, 1));
+}
+
 .hud-corner-top-left {
   top: -8px;
   left: -8px;

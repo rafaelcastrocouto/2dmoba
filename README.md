@@ -78,6 +78,7 @@ Vite prints the local development URL in the terminal.
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for a deep dive into the engine, rendering, gamepad UI navigation, sprite pipeline, and save-state design, and [`AGENTS.md`](AGENTS.md) for mandatory build/workflow rules.
 
 ```text
+index.html        Standalone root singleton (automatically generated)
 src/
 ├── components/   Menus, options, save/load screen, and the in-game HUD
 ├── game/         Game engine, rendering, pathfinding, gamepad, saves, sprites, and map data
