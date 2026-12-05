@@ -1,5 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Box,
+  Eraser,
+  Image as ImageIcon,
+  Minus,
+  MousePointer2,
+  Paintbrush,
+  PaintBucket,
+  Plus,
+  Route,
+  Trees,
+  Users,
+  Workflow,
+  X,
+} from 'lucide-react';
+import {
   CELL_SIZE,
   cloneMapData,
   DEFAULT_MAP_DATA,
@@ -21,12 +36,24 @@ interface MapEditorMenuProps {
   initialMap?: MapData | null;
 }
 
-type EditorToolId = 'select' | 'brush' | 'fill' | 'eraser' | 'path' | 'spawn';
+type EditorToolId =
+  | 'select'
+  | 'brush'
+  | 'fill'
+  | 'eraser'
+  | 'path'
+  | 'addPoint'
+  | 'erasePath'
+  | 'erasePoint'
+  | 'add'
+  | 'spawn';
 type AssetTab = 'terrain' | 'props';
 type UnitTab = 'props' | 'buildings' | 'neutrals' | 'heroes' | 'minions';
 type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral' | 'hero' | 'minion';
 type LayerKey = 'terrain' | 'lane' | 'obstacles' | 'buildings' | 'camps';
 type EditorLayerMode = 'tiles' | 'path' | 'objects';
+type EditorMode = 'tiles' | 'paths' | 'props' | 'units';
+type EditorPanel = 'objects' | 'image' | 'actions' | null;
 
 interface PaletteItem {
   id: string;
@@ -90,15 +117,6 @@ interface EditorSnapshot {
 }
 
 const EDITOR_MAP_STORAGE_KEY = 'olympus_lane_editor_map_v1';
-
-const TOOL_ITEMS: Array<{ id: EditorToolId; label: string; iconKey: string }> = [
-  { id: 'select', label: 'Select / Inspect', iconKey: 'ui_icon_select' },
-  { id: 'brush', label: 'Paint Terrain / Place Object', iconKey: 'ui_icon_brush' },
-  { id: 'fill', label: 'Flood Fill Terrain', iconKey: 'ui_icon_fill' },
-  { id: 'eraser', label: 'Erase Tile or Object', iconKey: 'ui_icon_eraser' },
-  { id: 'path', label: 'Vector Move Lane Path', iconKey: 'ui_icon_path' },
-  { id: 'spawn', label: 'Place Spawn / Objective Marker', iconKey: 'ui_icon_flag' },
-];
 
 const TERRAIN_ITEMS: PaletteItem[] = [
   { id: 'grass0', label: 'Meadow', spriteKey: 'grass0', group: 'grass', paletteKind: 'terrain', assetTab: 'terrain', kindHint: 'Grass Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#567e2c' },
@@ -409,6 +427,18 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const [mirrorSymmetry, setMirrorSymmetry] = useState(true);
   const [showLanePath, setShowLanePath] = useState(true);
   const [selectedLayerMode, setSelectedLayerMode] = useState<EditorLayerMode>('tiles');
+  const [editorMode, setEditorMode] = useState<EditorMode>('tiles');
+  const [editorPanel, setEditorPanel] = useState<EditorPanel>(null);
+  const [objectOverrides, setObjectOverrides] = useState<
+    Record<string, { label: string; radius: number; drawSize: number }>
+  >({});
+  const [objectEditorItemId, setObjectEditorItemId] = useState('roTree');
+  const [imageColor, setImageColor] = useState('#f4d35e');
+  const [imagePixels, setImagePixels] = useState<Record<string, string>>({});
+  const [actionRows, setActionRows] = useState([
+    { event: 'Map starts', condition: 'Always', action: 'Show message' },
+  ]);
+  const [pathDraftStart, setPathDraftStart] = useState<{ x: number; y: number } | null>(null);
   const [selectedLayerKey, setSelectedLayerKey] = useState<LayerKey>('terrain');
   const [layerSettings, setLayerSettings] = useState<MapEditorLayerSettings>(() =>
     getLayerSettings(initialMap)
@@ -493,6 +523,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const visibleUnitItems = useMemo(
     () => {
       if (selectedLayerKey === 'obstacles') return PROP_ITEMS;
+      if (editorMode === 'units') {
+        return UNIT_ITEMS.filter((item) => item.unitTab === unitTab);
+      }
       if (selectedLayerKey === 'buildings') {
         return UNIT_ITEMS.filter((item) => item.paletteKind === 'building');
       }
@@ -501,7 +534,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       }
       return UNIT_ITEMS.filter((item) => item.unitTab === unitTab && item.paletteKind !== 'building');
     },
-    [selectedLayerKey, unitTab]
+    [editorMode, selectedLayerKey, unitTab]
   );
   const proceduralObjects = useMemo(
     () => getProceduralMapObjects(baseMap, layerSettings),
@@ -542,9 +575,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     [baseMap, snapshot]
   );
   const visibleLayerDefs = layerDefs.filter((layer) => {
-    if (selectedLayerMode === 'tiles') return layer.key === 'terrain';
-    if (selectedLayerMode === 'path') return layer.key === 'lane';
-    return layer.key === 'obstacles' || layer.key === 'buildings' || layer.key === 'camps';
+    if (editorMode === 'tiles') return layer.key === 'terrain';
+    if (editorMode === 'paths') return layer.key === 'lane';
+    if (editorMode === 'props') return layer.key === 'obstacles';
+    return layer.key === 'buildings' || layer.key === 'camps';
   });
 
   const icons = useMemo(
@@ -586,6 +620,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     };
     out.lane.halfWidth = layerSettings.path.width / 2;
     out.proceduralObjects = getProceduralMapObjects(out, layerSettings);
+    for (const [itemId, override] of Object.entries(objectOverrides)) {
+      out.propDrawSizes[itemId] = { width: override.drawSize, height: override.drawSize };
+    }
     out.terrainLegend = out.terrainLegend.map((entry) => {
       const availableSprites = [entry.id, ...entry.variants];
       const enabledSprites = availableSprites.filter((sprite) => layerSettings.tiles.sprites.includes(sprite));
@@ -657,6 +694,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
         });
       }
     }
+    out.proceduralObjects.push(
+      ...snapshot.placedItems
+        .filter((placed) => placed.paletteKind === 'hero' || placed.paletteKind === 'minion')
+        .map(({ id, itemId, x, y }) => ({ id, itemId, x, y }))
+    );
 
     // 3) Merge painted floor debris
     for (const [key, debrisKind] of Object.entries(snapshot.paintedDebris)) {
@@ -804,19 +846,50 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     });
   };
 
+  const selectEditorMode = (mode: EditorMode) => {
+    setEditorMode(mode);
+    setPathDraftStart(null);
+    setActiveTool(mode === 'paths' ? 'path' : 'select');
+    if (mode === 'tiles') {
+      setSelectedLayerMode('tiles');
+      setSelectedLayerKey('terrain');
+      setSelectedBrushId('grass0');
+      setAssetTab('terrain');
+    } else if (mode === 'paths') {
+      setSelectedLayerMode('path');
+      setSelectedLayerKey('lane');
+      setSelectedBrushId('stone0');
+    } else if (mode === 'props') {
+      setSelectedLayerMode('objects');
+      setSelectedLayerKey('obstacles');
+      setSelectedBrushId('roTree');
+      setUnitTab('props');
+    } else {
+      setSelectedLayerMode('objects');
+      setSelectedLayerKey('buildings');
+      setSelectedBrushId('buildingWatchtower');
+      setUnitTab('buildings');
+    }
+    setBoxSelectedEntities([]);
+    setStatusMessage(`${mode[0].toUpperCase()}${mode.slice(1)} mode selected.`);
+  };
+
   const selectLayer = (key: LayerKey) => {
     setSelectedLayerKey(key);
     if (key === 'terrain') {
+      setEditorMode('tiles');
       setSelectedLayerMode('tiles');
       setSelectedBrushId('grass0');
       setActiveTool('brush');
       setAssetTab('terrain');
     } else if (key === 'lane') {
+      setEditorMode('paths');
       setSelectedLayerMode('path');
       setSelectedBrushId('stone0');
       setActiveTool('path');
       setUnitTab('heroes');
     } else {
+      setEditorMode(key === 'obstacles' ? 'props' : 'units');
       setSelectedLayerMode('objects');
       setActiveTool('brush');
       setUnitTab(key === 'obstacles' ? 'props' : key === 'buildings' ? 'buildings' : 'neutrals');
@@ -824,6 +897,105 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     }
     setBoxSelectedEntities([]);
     setStatusMessage(`Selected ${layerDefs.find((layer) => layer.key === key)?.label} layer.`);
+  };
+
+  const updateSelectedProperty = (
+    property: 'x' | 'y' | 'radius' | 'blocksPathfinding',
+    value: number | boolean
+  ) => {
+    setSelectedEntity((current) => ({
+      ...current,
+      [property]: value,
+    }));
+
+    if (property === 'blocksPathfinding' && typeof value === 'boolean') {
+      if (selectedEntity.source === 'placed' && selectedEntity.id) {
+        const next = cloneSnapshot(snapshot);
+        next.placedItems = next.placedItems.map((item) =>
+          item.id === selectedEntity.id ? { ...item, blocksPathfinding: value } : item
+        );
+        commitSnapshot(next);
+      } else if (
+        (selectedEntity.source === 'obstacle' || selectedEntity.source === 'building') &&
+        selectedEntity.id
+      ) {
+        const index = Number(selectedEntity.id);
+        setBaseMap((current) => {
+          const next = cloneMapData(current);
+          const collection =
+            selectedEntity.source === 'obstacle' ? next.obstacles : next.buildings.landmarks;
+          if (collection[index]) collection[index] = { ...collection[index], blocksPathfinding: value };
+          return next;
+        });
+      }
+      return;
+    }
+
+    if (typeof value !== 'number') return;
+    const boundedValue =
+      property === 'radius'
+        ? Math.max(1, Math.min(500, value))
+        : Math.max(0, Math.min(property === 'x' ? WORLD_WIDTH : WORLD_HEIGHT, value));
+    setSelectedEntity((current) => ({ ...current, [property]: boundedValue }));
+
+    if (selectedEntity.source === 'placed' && selectedEntity.id) {
+      const next = cloneSnapshot(snapshot);
+      next.placedItems = next.placedItems.map((item) =>
+        item.id === selectedEntity.id ? { ...item, [property]: boundedValue } : item
+      );
+      commitSnapshot(next);
+      return;
+    }
+
+    const selectedId = selectedEntity.id;
+    if (!selectedId) {
+      if (
+        selectedEntity.source === 'structure' &&
+        (property === 'x' || property === 'y')
+      ) {
+        setBaseMap((current) => {
+          const next = cloneMapData(current);
+          next.buildings.centerPlaza[property] = boundedValue;
+          return next;
+        });
+      }
+      return;
+    }
+    const index = Number(selectedId);
+    setBaseMap((current) => {
+      const next = cloneMapData(current);
+      if (selectedEntity.source === 'obstacle' && next.obstacles[index]) {
+        next.obstacles[index] = { ...next.obstacles[index], [property]: boundedValue };
+      } else if (selectedEntity.source === 'building' && next.buildings.landmarks[index]) {
+        next.buildings.landmarks[index] = { ...next.buildings.landmarks[index], [property]: boundedValue };
+      } else if (
+        selectedEntity.source === 'camp' &&
+        (property === 'x' || property === 'y')
+      ) {
+        next.camps = next.camps.map((camp) =>
+          camp.id === selectedId ? { ...camp, [property]: boundedValue } : camp
+        );
+      } else if (selectedEntity.source === 'structure') {
+        const [part, team] = selectedId.split('-');
+        if (
+          (part === 'fountain' || part === 'forge' || part === 'tower') &&
+          (team === 'blue' || team === 'red')
+        ) {
+          const collection =
+            part === 'fountain'
+              ? next.buildings.fountains
+              : part === 'forge'
+                ? next.buildings.forges
+                : next.buildings.towers;
+          if (property === 'x' || property === 'y') {
+            collection[team][property] = boundedValue;
+          } else if (property === 'radius') {
+            collection[team].radius = boundedValue;
+          }
+        }
+      }
+      return next;
+    });
   };
 
   const toWorldCoords = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -843,6 +1015,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     const debrisId = snapshot.paintedDebris[key];
     setBoxSelectedEntities([]);
     setSelectedEntity({
+      id: key,
       source: 'tile',
       title: `Tile (${col}, ${row})`,
       kind: debrisId ? `${tileId} + ${debrisId}` : `Terrain (${tileId})`,
@@ -853,6 +1026,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       spriteKey: debrisId ?? tileId,
     });
     setStatusMessage(`Inspected tile (${col}, ${row}) [${tileId}].`);
+  };
+
+  const updateSelectedTile = (itemId: string) => {
+    if (selectedEntity.source !== 'tile' || !selectedEntity.id) return;
+    const next = cloneSnapshot(snapshot);
+    next.paintedTiles[selectedEntity.id] = itemId;
+    commitSnapshot(next);
+    const item = TERRAIN_ITEMS.find((candidate) => candidate.id === itemId) ?? TERRAIN_ITEMS[0];
+    setSelectedEntity((current) => ({
+      ...current,
+      title: `Tile (${selectedEntity.id})`,
+      kind: `Terrain (${item.id})`,
+      spriteKey: item.spriteKey,
+    }));
+    setStatusMessage(`Set tile ${selectedEntity.id} to ${item.label}.`);
   };
 
   const selectPaletteItem = (item: PaletteItem) => {
@@ -997,14 +1185,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     const placed: PlacedMapItem = {
       id: `placed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       itemId: item.id,
-      label: item.label,
+      label: objectOverrides[item.id]?.label ?? item.label,
       kindHint: item.kindHint,
       paletteKind: item.paletteKind,
       spriteKey: item.spriteKey,
       x,
       y,
-      radius: item.defaultRadius,
-      drawSize: item.drawSize,
+      radius: objectOverrides[item.id]?.radius ?? item.defaultRadius,
+      drawSize: objectOverrides[item.id]?.drawSize ?? item.drawSize,
       color: item.previewColor,
       team: item.team,
       blocksPathfinding: item.paletteKind === 'prop' || item.paletteKind === 'building',
@@ -1025,8 +1213,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
           spriteKey: mirroredItem.spriteKey,
           x: mx,
           y: my,
-          radius: mirroredItem.defaultRadius,
-          drawSize: mirroredItem.drawSize,
+          radius: objectOverrides[mirroredItem.id]?.radius ?? mirroredItem.defaultRadius,
+          drawSize: objectOverrides[mirroredItem.id]?.drawSize ?? mirroredItem.drawSize,
           color: mirroredItem.previewColor,
           team: mirroredItem.team,
           blocksPathfinding: mirroredItem.paletteKind === 'prop' || mirroredItem.paletteKind === 'building',
@@ -1290,11 +1478,62 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     const { x, y, col, row } = toWorldCoords(e);
     strokePaintedKeysRef.current.clear();
 
+    if (selectedLayerMode === 'path' && activeTool === 'erasePath') {
+      setShowLanePath(false);
+      setStatusMessage('Lane path guide hidden. Use the path visibility toggle to restore it.');
+      return;
+    }
+
+    if (selectedLayerMode === 'path' && activeTool === 'erasePoint') {
+      const point = Math.hypot(baseMap.lane.start.x - x, baseMap.lane.start.y - y) <=
+        Math.hypot(baseMap.lane.end.x - x, baseMap.lane.end.y - y)
+        ? 'start'
+        : 'end';
+      setBaseMap((current) => {
+        const next = cloneMapData(current);
+        next.lane[point] = { ...DEFAULT_MAP_DATA.lane[point] };
+        return next;
+      });
+      setStatusMessage(`Reset lane ${point} point to its map default.`);
+      return;
+    }
+
+    if (selectedLayerMode === 'path' && activeTool === 'addPoint') {
+      const point = Math.hypot(baseMap.lane.start.x - x, baseMap.lane.start.y - y) <=
+        Math.hypot(baseMap.lane.end.x - x, baseMap.lane.end.y - y)
+        ? 'start'
+        : 'end';
+      setBaseMap((current) => {
+        const next = cloneMapData(current);
+        next.lane[point] = { x, y };
+        return next;
+      });
+      setStatusMessage(`Moved lane ${point} point to (${x}, ${y}).`);
+      return;
+    }
+
     if (selectedLayerMode === 'path' && activeTool === 'path') {
+      if (pathDraftStart) {
+        setBaseMap((current) => {
+          const next = cloneMapData(current);
+          next.lane.start = pathDraftStart;
+          next.lane.end = { x, y };
+          return next;
+        });
+        setPathDraftStart(null);
+        setStatusMessage(`Created lane path from (${pathDraftStart.x}, ${pathDraftStart.y}) to (${x}, ${y}).`);
+        return;
+      }
       const startDistance = Math.hypot(baseMap.lane.start.x - x, baseMap.lane.start.y - y);
       const endDistance = Math.hypot(baseMap.lane.end.x - x, baseMap.lane.end.y - y);
       if (Math.min(startDistance, endDistance) > 48) {
-        setStatusMessage('Drag one of the Vector Move endpoint handles.');
+        setBaseMap((current) => {
+          const next = cloneMapData(current);
+          next.lane.start = { x, y };
+          return next;
+        });
+        setPathDraftStart({ x, y });
+        setStatusMessage(`Path start set at (${x}, ${y}); click again to place the end point.`);
         return;
       }
       draggedLanePointRef.current = startDistance <= endDistance ? 'start' : 'end';
@@ -1677,6 +1916,54 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     });
   };
 
+  const handleExportImage = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      setStatusMessage('Could not export the image: canvas rendering is unavailable.');
+      return;
+    }
+    context.fillStyle = '#28232d';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    for (const [key, color] of Object.entries(imagePixels)) {
+      const [x, y] = key.split(',').map(Number);
+      context.fillStyle = color;
+      context.fillRect(x, y, 1, 1);
+    }
+    const link = document.createElement('a');
+    link.href = canvas.toDataURL('image/png');
+    link.download = 'custom-sprite.png';
+    link.click();
+    setStatusMessage('Exported custom-sprite.png.');
+  };
+
+  const toolItems =
+    editorMode === 'tiles'
+      ? [
+          { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+          { id: 'brush' as const, label: 'Paint', icon: <Paintbrush size={16} /> },
+          { id: 'fill' as const, label: 'Fill', icon: <PaintBucket size={16} /> },
+          { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
+        ]
+      : editorMode === 'paths'
+        ? [
+            { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+            { id: 'path' as const, label: 'Add path', icon: <Route size={16} /> },
+            { id: 'addPoint' as const, label: 'Add point', icon: <Plus size={16} /> },
+            { id: 'erasePath' as const, label: 'Erase path', icon: <Eraser size={16} /> },
+            { id: 'erasePoint' as const, label: 'Erase point', icon: <X size={16} /> },
+          ]
+        : [
+            { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+            { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
+            { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
+          ];
+
+  const objectEditorItem =
+    ALL_PALETTE_ITEMS.find((item) => item.id === objectEditorItemId) ?? PROP_ITEMS[0];
+
   return (
     <div
       className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/80 p-2 sm:p-4 overflow-hidden"
@@ -1706,6 +1993,105 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                 {baseMap.name} · {WORLD_TILES_X}×{WORLD_TILES_Y} tiles ({WORLD_WIDTH}×{WORLD_HEIGHT}px)
               </p>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {([
+              ['tiles', 'Tiles', <Box size={15} />],
+              ['paths', 'Paths', <Route size={15} />],
+              ['props', 'Props', <Trees size={15} />],
+              ['units', 'Units', <Users size={15} />],
+            ] as const).map(([mode, label, icon]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => selectEditorMode(mode)}
+                aria-pressed={editorMode === mode}
+                title={`${label} mode`}
+                data-gamepad-default={mode === 'tiles' ? 'true' : undefined}
+                className={`rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1 ${
+                  editorMode === mode ? 'rpg-btn-active' : ''
+                }`}
+              >
+                {icon}
+                <span>{label}</span>
+              </button>
+            ))}
+
+            <div className="h-7 border-l border-[#6b5237] mx-1" />
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                disabled={zoomIndex === 0}
+                aria-label="Zoom out"
+                title="Zoom out"
+                className="rpg-btn px-1.5 py-1.5 disabled:opacity-45"
+              >
+                <Minus size={14} />
+              </button>
+              <input
+                type="number"
+                min="50"
+                max="300"
+                step="25"
+                value={Math.round(zoom * 100)}
+                onChange={(event) => {
+                  const percentage = Number(event.target.value);
+                  if (!Number.isFinite(percentage)) return;
+                  const closestIndex = ZOOM_LEVELS.reduce(
+                    (closest, level, index) =>
+                      Math.abs(level * 100 - percentage) <
+                      Math.abs(ZOOM_LEVELS[closest] * 100 - percentage)
+                        ? index
+                        : closest,
+                    0
+                  );
+                  setZoomIndex(closestIndex);
+                }}
+                aria-label="Zoom percentage"
+                title="Zoom percentage"
+                className="rpg-well px-1 py-1 font-rpg-num text-[10px] text-[#ffe9b3] w-14 text-center"
+              />
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                disabled={zoomIndex === ZOOM_LEVELS.length - 1}
+                aria-label="Zoom in"
+                title="Zoom in"
+                className="rpg-btn px-1.5 py-1.5 disabled:opacity-45"
+              >
+                <Plus size={14} />
+              </button>
+            </div>
+            <div className="h-7 border-l border-[#6b5237] mx-1" />
+            <button
+              type="button"
+              onClick={() => setEditorPanel('objects')}
+              title="Open object editor"
+              className="rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1"
+            >
+              <Trees size={15} />
+              <span className="hidden xl:inline">Object editor</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditorPanel('image')}
+              title="Open image editor"
+              className="rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1"
+            >
+              <ImageIcon size={15} />
+              <span className="hidden xl:inline">Image editor</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditorPanel('actions')}
+              title="Open action editor"
+              className="rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1"
+            >
+              <Workflow size={15} />
+              <span className="hidden xl:inline">Action editor</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1762,40 +2148,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
               <span>Mirror</span>
             </button>
 
-            <div className="flex items-center gap-1 px-0.5">
-              <button
-                type="button"
-                onClick={handleZoomOut}
-                disabled={zoomIndex === 0}
-                aria-label="Zoom out"
-                title="Zoom Out"
-                className="rpg-btn px-1.5 py-1.5 disabled:opacity-45"
-              >
-                {icons.zoomOut && <img src={icons.zoomOut} alt="" className="pixel-img w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setZoomIndex(2);
-                  setStatusMessage('Zoom reset to 100%.');
-                }}
-                title="Reset zoom to 100%"
-                className="rpg-btn px-1.5 py-1 font-rpg-num text-[10px] text-[#ffe9b3] w-11 text-center"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                disabled={zoomIndex === ZOOM_LEVELS.length - 1}
-                aria-label="Zoom in"
-                title="Zoom In"
-                className="rpg-btn px-1.5 py-1.5 disabled:opacity-45"
-              >
-                {icons.zoomIn && <img src={icons.zoomIn} alt="" className="pixel-img w-3.5 h-3.5" />}
-              </button>
-            </div>
-
             <button
               type="button"
               onClick={() => {
@@ -1851,14 +2203,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
         </header>
 
         {/* Responsive 3-Column Workspace */}
-        <div className="flex-1 min-h-0 grid grid-cols-[64px_minmax(0,1fr)] lg:grid-cols-[64px_minmax(0,1fr)_312px] gap-2 overflow-y-auto lg:overflow-hidden content-start lg:content-stretch pr-0.5 lg:pr-0">
+        <div className="flex-1 min-h-0 grid grid-cols-[48px_minmax(0,1fr)] lg:grid-cols-[48px_minmax(0,1fr)_312px] gap-2 overflow-y-auto lg:overflow-hidden content-start lg:content-stretch pr-0.5 lg:pr-0">
           {/* Box 1: Icon-only Vertical Toolbox (no horizontal scrollbar) */}
           <aside
             aria-label="Map editor tools"
             className="rpg-panel w-full p-1.5 flex flex-col items-center gap-1.5 min-h-[300px] sm:min-h-[380px] lg:min-h-0 lg:h-full overflow-y-auto overflow-x-hidden"
           >
-            {TOOL_ITEMS.map((tool) => {
-              const iconSrc = getSpriteDataUrl(tool.iconKey);
+            {toolItems.map((tool) => {
               const active = activeTool === tool.id;
               return (
                 <button
@@ -1866,7 +2217,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   type="button"
                   onClick={() => {
                     setActiveTool(tool.id);
-                    if (tool.id === 'path') {
+                    if (tool.id === 'path' || tool.id === 'addPoint' || tool.id === 'erasePath' || tool.id === 'erasePoint') {
                       setSelectedLayerMode('path');
                       setSelectedLayerKey('lane');
                     }
@@ -1875,38 +2226,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   title={tool.label}
                   aria-label={tool.label}
                   aria-pressed={active}
-                  data-gamepad-default={tool.id === 'brush' ? 'true' : undefined}
+                  data-gamepad-default={tool.id === (editorMode === 'tiles' ? 'brush' : editorMode === 'paths' ? 'path' : 'select') ? 'true' : undefined}
                   className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
                     active ? 'rpg-btn-active' : ''
                   }`}
                 >
-                  {iconSrc && <img src={iconSrc} alt="" className="pixel-img w-4 h-4" />}
+                  {tool.icon}
                 </button>
               );
             })}
-
-            <div className="w-6 border-t border-[#4d3c2b] my-0.5 shrink-0" />
-
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              disabled={zoomIndex === ZOOM_LEVELS.length - 1}
-              title="Zoom In"
-              aria-label="Zoom In"
-              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 disabled:opacity-45"
-            >
-              {icons.zoomIn && <img src={icons.zoomIn} alt="" className="pixel-img w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              disabled={zoomIndex === 0}
-              title="Zoom Out"
-              aria-label="Zoom Out"
-              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 disabled:opacity-45"
-            >
-              {icons.zoomOut && <img src={icons.zoomOut} alt="" className="pixel-img w-4 h-4" />}
-            </button>
           </aside>
 
           {/* Center: Interactive Battlefield Map Viewport */}
@@ -2587,11 +2915,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             {/* Sub-column A: Inspector + Layers */}
             <div className="flex flex-col gap-3">
               {/* 1. Inspector */}
-              <section className="flex flex-col gap-1.5">
+              <section className="order-2 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
                     {icons.settings && <img src={icons.settings} alt="" className="pixel-img w-3.5 h-3.5" />}
-                    <span>INSPECTOR</span>
+                    <span>PROPERTIES</span>
                   </div>
                   {canDeleteSelected && (
                     <button
@@ -2628,17 +2956,71 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[9px] text-[#d4c3a2] border-t border-[#3b2d22] pt-1.5">
-                    <span>World X / Y:</span>
-                    <span className="font-rpg-num text-right text-[#ffe9b3]">
-                      {selectedEntity.x}, {selectedEntity.y}
-                    </span>
-                    <span>Tile Col / Row:</span>
+                  {selectedEntity.source === 'tile' && (
+                    <label className="text-[9px] text-[#d4c3a2] flex items-center justify-between gap-2 border-t border-[#3b2d22] pt-1.5">
+                      Terrain tile
+                      <select
+                        value={
+                          (selectedEntity.id && snapshot.paintedTiles[selectedEntity.id]) ??
+                          getDefaultTileKindFromMap(
+                            baseMap,
+                            Number(selectedEntity.id?.split(',')[0] ?? 0),
+                            Number(selectedEntity.id?.split(',')[1] ?? 0)
+                          )
+                        }
+                        onChange={(event) => updateSelectedTile(event.target.value)}
+                        className="rpg-well max-w-36 px-1 py-1 text-[9px]"
+                      >
+                        {TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => (
+                          <option key={item.id} value={item.id}>{item.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <div className="grid grid-cols-2 items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2] border-t border-[#3b2d22] pt-1.5">
+                    <label htmlFor="selected-x">World X</label>
+                    <input
+                      id="selected-x"
+                      type="number"
+                      min="0"
+                      max={WORLD_WIDTH}
+                      value={selectedEntity.x}
+                      disabled={boxSelectedEntities.length > 1 || selectedEntity.source === 'tile'}
+                      onChange={(event) => updateSelectedProperty('x', Number(event.target.value))}
+                      className="rpg-well w-full px-1 py-0.5 text-right font-rpg-num text-[#ffe9b3] disabled:opacity-50"
+                    />
+                    <label htmlFor="selected-y">World Y</label>
+                    <input
+                      id="selected-y"
+                      type="number"
+                      min="0"
+                      max={WORLD_HEIGHT}
+                      value={selectedEntity.y}
+                      disabled={boxSelectedEntities.length > 1 || selectedEntity.source === 'tile'}
+                      onChange={(event) => updateSelectedProperty('y', Number(event.target.value))}
+                      className="rpg-well w-full px-1 py-0.5 text-right font-rpg-num text-[#ffe9b3] disabled:opacity-50"
+                    />
+                    <span>Tile Col / Row</span>
                     <span className="font-rpg-num text-right text-[#ffe9b3]">
                       {Math.floor(selectedEntity.x / CELL_SIZE)}, {Math.floor(selectedEntity.y / CELL_SIZE)}
                     </span>
-                    <span>Radius:</span>
-                    <span className="font-rpg-num text-right text-[#ffe9b3]">{selectedEntity.radius}px</span>
+                    <label htmlFor="selected-radius">Radius</label>
+                    <input
+                      id="selected-radius"
+                      type="number"
+                      min="1"
+                      max="500"
+                      value={selectedEntity.radius}
+                      disabled={
+                        boxSelectedEntities.length > 1 ||
+                        selectedEntity.source === 'camp' ||
+                        (selectedEntity.source === 'structure' && !selectedEntity.id) ||
+                        selectedEntity.source === 'tile'
+                      }
+                      onChange={(event) => updateSelectedProperty('radius', Number(event.target.value))}
+                      className="rpg-well w-full px-1 py-0.5 text-right font-rpg-num text-[#ffe9b3] disabled:opacity-50"
+                    />
                     {selectedEntity.team && (
                       <>
                         <span>Team:</span>
@@ -2648,9 +3030,16 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     {selectedEntity.blocksPathfinding !== undefined && (
                       <>
                         <span>Blocks Path:</span>
-                        <span className="text-right text-[#ffe9b3]">
-                          {selectedEntity.blocksPathfinding ? 'Yes' : 'No'}
-                        </span>
+                        <input
+                          type="checkbox"
+                          checked={selectedEntity.blocksPathfinding}
+                          disabled={boxSelectedEntities.length > 1}
+                          onChange={(event) =>
+                            updateSelectedProperty('blocksPathfinding', event.target.checked)
+                          }
+                          aria-label="Blocks pathfinding"
+                          className="justify-self-end accent-[#e6b85f]"
+                        />
                       </>
                     )}
                   </div>
@@ -2658,7 +3047,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
               </section>
 
               {/* Layer visibility */}
-              <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+              <section className="order-1 border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
                 <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
                   {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
                   <span>LAYERS</span>
@@ -2711,77 +3100,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                 </div>
               </section>
 
-              {/* Work layer options */}
-              <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+              <section className="order-3 border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
                     {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
-                    <span>WORK LAYER</span>
+                    <span>LAYER OPTIONS</span>
                   </div>
-                  <span className="text-[8px] uppercase text-[#7dd3fc]">
-                    {selectedLayerMode === 'tiles'
-                      ? 'Raster'
-                      : selectedLayerMode === 'path'
-                        ? 'Vector Move'
-                        : 'Point'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-1">
-                  {([
-                    ['tiles', 'Tiles', 'Raster'],
-                    ['path', 'Path', 'Vector Move'],
-                    ['objects', 'Objects', 'Point'],
-                  ] as const).map(([mode, label, editMode]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => {
-                        setSelectedLayerMode(mode);
-                        setActiveTool(mode === 'path' ? 'path' : 'brush');
-                        setSelectedLayerKey(
-                          mode === 'tiles'
-                            ? 'terrain'
-                            : mode === 'path'
-                              ? 'lane'
-                              : selectedLayerKey === 'terrain' || selectedLayerKey === 'lane'
-                                ? 'obstacles'
-                                : selectedLayerKey
-                        );
-                        if (mode === 'tiles') {
-                          setSelectedBrushId('stone0');
-                          setAssetTab('terrain');
-                        } else if (mode === 'objects') {
-                          const objectKey =
-                            selectedLayerKey === 'terrain' || selectedLayerKey === 'lane'
-                              ? 'obstacles'
-                              : selectedLayerKey;
-                          setSelectedBrushId(
-                            objectKey === 'obstacles'
-                              ? 'roTree'
-                              : objectKey === 'buildings'
-                                ? 'buildingWatchtower'
-                                : 'creep_wolf'
-                          );
-                          setUnitTab(
-                            objectKey === 'obstacles'
-                              ? 'props'
-                              : objectKey === 'buildings'
-                                ? 'buildings'
-                                : 'neutrals'
-                          );
-                        }
-                        setStatusMessage(`${label} layer selected (${editMode} mode).`);
-                      }}
-                      aria-pressed={selectedLayerMode === mode}
-                      data-gamepad-default={mode === 'tiles' ? 'true' : undefined}
-                      className={`rpg-btn px-1 py-1 text-[8px] ${
-                        selectedLayerMode === mode ? 'rpg-btn-active' : ''
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
                 </div>
 
                 {selectedLayerMode === 'tiles' && (
@@ -2989,7 +3314,20 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   </div>
                 )}
 
-                {selectedLayerMode === 'objects' && (
+                {editorMode === 'props' && (
+                  <div className="rpg-well p-2 text-[8px] text-[#c7baaa] flex flex-col gap-2">
+                    <span>Props are placed individually. Edit prop defaults in the Object Editor.</span>
+                    <button
+                      type="button"
+                      onClick={() => setEditorPanel('objects')}
+                      className="rpg-btn self-start px-2 py-1 text-[8px]"
+                    >
+                      Open Object Editor
+                    </button>
+                  </div>
+                )}
+
+                {editorMode === 'units' && selectedLayerMode === 'objects' && (
                   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
                     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
                       <input
@@ -3111,13 +3449,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   </span>
                 </div>
 
-                {selectedLayerKey === 'lane' && (
-                  <div className="grid grid-cols-3 gap-1">
-                    {(['heroes', 'minions', 'neutrals'] as UnitTab[]).map((tab) => (
+                {(selectedLayerKey === 'lane' || editorMode === 'units') && (
+                  <div className={`grid ${editorMode === 'units' ? 'grid-cols-4' : 'grid-cols-3'} gap-1`}>
+                    {(editorMode === 'units'
+                      ? ['heroes', 'minions', 'neutrals', 'buildings']
+                      : ['heroes', 'minions', 'neutrals']
+                    ).map((tab) => (
                       <button
                         key={tab}
                         type="button"
-                        onClick={() => setUnitTab(tab)}
+                        onClick={() => {
+                          setUnitTab(tab as UnitTab);
+                          if (editorMode === 'units') {
+                            setSelectedLayerKey(tab === 'buildings' ? 'buildings' : 'camps');
+                          }
+                        }}
                         aria-pressed={unitTab === tab}
                         className={`rpg-btn px-1 py-1 text-[8px] capitalize truncate ${
                           unitTab === tab ? 'rpg-btn-active' : ''
@@ -3137,6 +3483,235 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             </div>
           </aside>
         </div>
+
+        {editorPanel && (
+          <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#08060b]/80 p-3">
+            <section
+              data-gamepad-scope="modal"
+              className="rpg-window w-[620px] max-w-[94vw] max-h-[90dvh] overflow-auto p-4 flex flex-col gap-3"
+            >
+              <header className="flex items-center justify-between gap-3 border-b border-[#4d3c2b] pb-2">
+                <h2 className="font-rpg-title text-[12px] text-[#fff5db] m-0">
+                  {editorPanel === 'objects'
+                    ? 'OBJECT EDITOR'
+                    : editorPanel === 'image'
+                      ? 'IMAGE EDITOR'
+                      : 'ACTION EDITOR'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditorPanel(null)}
+                  data-gamepad-back="true"
+                  data-gamepad-default="true"
+                  aria-label="Close editor"
+                  className="rpg-btn w-8 h-8 flex items-center justify-center"
+                >
+                  <X size={16} />
+                </button>
+              </header>
+
+              {editorPanel === 'objects' && (
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                  <div className="flex flex-col gap-2">
+                    <label className="text-[9px] text-[#ffe9b3] flex flex-col gap-1">
+                      Object / unit
+                      <select
+                        value={objectEditorItemId}
+                        onChange={(event) => setObjectEditorItemId(event.target.value)}
+                        className="rpg-well p-2 text-[10px]"
+                      >
+                        <optgroup label="Props">
+                          {PROP_ITEMS.map((item) => (
+                            <option key={item.id} value={item.id}>{item.label}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Units and buildings">
+                          {UNIT_ITEMS.map((item) => (
+                            <option key={item.id} value={item.id}>{item.label}</option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </label>
+                    <label className="text-[9px] text-[#ffe9b3] flex flex-col gap-1">
+                      Display name
+                      <input
+                        value={objectOverrides[objectEditorItem.id]?.label ?? objectEditorItem.label}
+                        onChange={(event) =>
+                          setObjectOverrides((current) => ({
+                            ...current,
+                            [objectEditorItem.id]: {
+                              label: event.target.value,
+                              radius: current[objectEditorItem.id]?.radius ?? objectEditorItem.defaultRadius,
+                              drawSize: current[objectEditorItem.id]?.drawSize ?? objectEditorItem.drawSize,
+                            },
+                          }))
+                        }
+                        className="rpg-well p-2 text-[10px]"
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {([
+                        ['Collision radius', 'radius', objectEditorItem.defaultRadius],
+                        ['Sprite size', 'drawSize', objectEditorItem.drawSize],
+                      ] as const).map(([label, property, defaultValue]) => (
+                        <label key={property} className="text-[9px] text-[#ffe9b3] flex flex-col gap-1">
+                          {label}
+                          <input
+                            type="number"
+                            min="1"
+                            max="500"
+                            value={objectOverrides[objectEditorItem.id]?.[property] ?? defaultValue}
+                            onChange={(event) =>
+                              setObjectOverrides((current) => ({
+                                ...current,
+                                [objectEditorItem.id]: {
+                                  label: current[objectEditorItem.id]?.label ?? objectEditorItem.label,
+                                  radius: property === 'radius'
+                                    ? Math.max(1, Number(event.target.value) || 1)
+                                    : current[objectEditorItem.id]?.radius ?? objectEditorItem.defaultRadius,
+                                  drawSize: property === 'drawSize'
+                                    ? Math.max(1, Number(event.target.value) || 1)
+                                    : current[objectEditorItem.id]?.drawSize ?? objectEditorItem.drawSize,
+                                },
+                              }))
+                            }
+                            className="rpg-well p-2 text-right text-[10px] font-rpg-num"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-[8px] text-[#c7baaa] m-0">
+                      These values are used for new placements in this editor session.
+                    </p>
+                  </div>
+                  <div className="rpg-well min-h-36 flex items-center justify-center">
+                    <img
+                      src={tileSpriteUrls[objectEditorItem.id]}
+                      alt={objectEditorItem.label}
+                      className="pixel-img max-w-32 max-h-32 object-contain"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {editorPanel === 'image' && (
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_150px]">
+                  <div
+                    className="rpg-well p-2 grid aspect-square max-w-[420px] w-full mx-auto"
+                    style={{ gridTemplateColumns: 'repeat(16, minmax(0, 1fr))' }}
+                  >
+                    {Array.from({ length: 256 }, (_, index) => {
+                      const key = `${index % 16},${Math.floor(index / 16)}`;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-label={`Pixel ${key}`}
+                          onClick={() =>
+                            setImagePixels((current) => ({ ...current, [key]: imageColor }))
+                          }
+                          className="min-w-0 aspect-square border border-[#2b2130]"
+                          style={{ backgroundColor: imagePixels[key] ?? '#28232d' }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <span className="text-[9px] text-[#ffe9b3]">PALETTE</span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {['#f4d35e', '#ee964b', '#f95738', '#8d3f66', '#6c4a8f', '#4b78a8', '#55a078', '#a8c66c', '#f5ebd1', '#28232d'].map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setImageColor(color)}
+                          aria-label={`Select ${color}`}
+                          aria-pressed={imageColor === color}
+                          className={`w-7 h-7 border-2 ${imageColor === color ? 'border-white' : 'border-[#4d3c2b]'}`}
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </div>
+                    <label className="text-[8px] text-[#c7baaa] flex items-center gap-2">
+                      Custom color
+                      <input type="color" value={imageColor} onChange={(event) => setImageColor(event.target.value)} />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setImagePixels({})}
+                      className="rpg-btn px-2 py-1 text-[9px]"
+                    >
+                      Clear canvas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportImage}
+                      className="rpg-btn rpg-btn-gold px-2 py-1 text-[9px]"
+                    >
+                      Export PNG
+                    </button>
+                    <p className="text-[8px] text-[#c7baaa] m-0">
+                      16 × 16 pixel canvas prototype. Click a palette color, then paint pixels.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {editorPanel === 'actions' && (
+                <div className="flex flex-col gap-2">
+                  <div className="text-[8px] text-[#c7baaa]">
+                    Trigger prototype — these rules are visual mockups and are not connected to gameplay yet.
+                  </div>
+                  {actionRows.map((row, index) => (
+                    <div key={index} className="rpg-well p-2 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_30px] items-end">
+                      {([
+                        ['Event', 'event', ['Map starts', 'Unit enters region', 'Timer expires', 'Unit dies']],
+                        ['Condition', 'condition', ['Always', 'Unit belongs to team', 'Region is occupied', 'Timer is active']],
+                        ['Action', 'action', ['Show message', 'Create unit', 'Play sound', 'Set variable']],
+                      ] as const).map(([label, property, options]) => (
+                        <label key={property} className="text-[8px] text-[#ffe9b3] flex flex-col gap-1">
+                          {label}
+                          <select
+                            value={row[property]}
+                            onChange={(event) =>
+                              setActionRows((current) =>
+                                current.map((item, rowIndex) =>
+                                  rowIndex === index ? { ...item, [property]: event.target.value } : item
+                                )
+                              )
+                            }
+                            className="rpg-well p-1 text-[8px]"
+                          >
+                            {options.map((option) => <option key={option}>{option}</option>)}
+                          </select>
+                        </label>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setActionRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}
+                        aria-label="Remove trigger row"
+                        disabled={actionRows.length === 1}
+                        className="rpg-btn w-7 h-7 flex items-center justify-center disabled:opacity-40"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setActionRows((current) => [...current, {
+                      event: 'Map starts',
+                      condition: 'Always',
+                      action: 'Show message',
+                    }])}
+                    className="rpg-btn self-start px-2 py-1.5 text-[9px] inline-flex items-center gap-1"
+                  >
+                    <Plus size={13} /> Add trigger
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
 
         {/* Bottom Status Bar */}
         <footer className="rpg-well px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#d4c3a2] shrink-0">
