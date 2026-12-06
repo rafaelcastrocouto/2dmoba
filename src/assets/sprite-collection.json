@@ -998,15 +998,15 @@
     {
       "key": "ui_diorama_bg",
       "category": "UI & HUD",
-      "x": 12,
-      "y": 998,
-      "w": 180,
-      "h": 60
+      "x": 11,
+      "y": 997,
+      "w": 336,
+      "h": 189
     },
     {
       "key": "ui_window_frame",
       "category": "UI & HUD",
-      "x": 204,
+      "x": 366,
       "y": 998,
       "w": 48,
       "h": 48
@@ -1014,7 +1014,7 @@
     {
       "key": "ui_panel_frame",
       "category": "UI & HUD",
-      "x": 264,
+      "x": 426,
       "y": 998,
       "w": 36,
       "h": 36
@@ -1022,7 +1022,7 @@
     {
       "key": "ui_panel_selected",
       "category": "UI & HUD",
-      "x": 328,
+      "x": 490,
       "y": 998,
       "w": 36,
       "h": 36
@@ -1030,7 +1030,7 @@
     {
       "key": "ui_skill_frame",
       "category": "UI & HUD",
-      "x": 392,
+      "x": 554,
       "y": 998,
       "w": 48,
       "h": 48
@@ -1038,7 +1038,7 @@
     {
       "key": "ui_well_frame",
       "category": "UI & HUD",
-      "x": 456,
+      "x": 618,
       "y": 998,
       "w": 24,
       "h": 24
@@ -1046,7 +1046,7 @@
     {
       "key": "ui_btn_normal",
       "category": "UI & HUD",
-      "x": 514,
+      "x": 676,
       "y": 998,
       "w": 32,
       "h": 24
@@ -1054,7 +1054,7 @@
     {
       "key": "ui_btn_gold",
       "category": "UI & HUD",
-      "x": 566,
+      "x": 728,
       "y": 998,
       "w": 32,
       "h": 24
@@ -1062,7 +1062,7 @@
     {
       "key": "ui_bar_hp",
       "category": "UI & HUD",
-      "x": 618,
+      "x": 780,
       "y": 998,
       "w": 64,
       "h": 14
@@ -1070,7 +1070,7 @@
     {
       "key": "ui_bar_mp",
       "category": "UI & HUD",
-      "x": 694,
+      "x": 856,
       "y": 998,
       "w": 64,
       "h": 12
@@ -1078,7 +1078,7 @@
     {
       "key": "ui_bar_tower_blue",
       "category": "UI & HUD",
-      "x": 770,
+      "x": 932,
       "y": 998,
       "w": 48,
       "h": 10
@@ -1086,7 +1086,7 @@
     {
       "key": "ui_bar_tower_red",
       "category": "UI & HUD",
-      "x": 830,
+      "x": 992,
       "y": 998,
       "w": 48,
       "h": 10
@@ -1094,56 +1094,56 @@
     {
       "key": "ui_badge_hp",
       "category": "UI & HUD",
-      "x": 894,
-      "y": 998,
+      "x": 370,
+      "y": 1163,
       "w": 18,
       "h": 18
     },
     {
       "key": "ui_badge_mp",
       "category": "UI & HUD",
-      "x": 958,
-      "y": 998,
+      "x": 434,
+      "y": 1163,
       "w": 18,
       "h": 18
     },
     {
       "key": "ui_badge_tower_blue",
       "category": "UI & HUD",
-      "x": 1022,
-      "y": 998,
+      "x": 498,
+      "y": 1163,
       "w": 16,
       "h": 16
     },
     {
       "key": "ui_badge_tower_red",
       "category": "UI & HUD",
-      "x": 1086,
-      "y": 998,
+      "x": 562,
+      "y": 1163,
       "w": 16,
       "h": 16
     },
     {
       "key": "ui_icon_shop",
       "category": "UI & HUD",
-      "x": 1150,
-      "y": 998,
+      "x": 626,
+      "y": 1163,
       "w": 16,
       "h": 16
     },
     {
       "key": "ui_icon_lock",
       "category": "UI & HUD",
-      "x": 1208,
-      "y": 998,
+      "x": 684,
+      "y": 1163,
       "w": 16,
       "h": 16
     },
     {
       "key": "ui_icon_unlock",
       "category": "UI & HUD",
-      "x": 1266,
-      "y": 998,
+      "x": 742,
+      "y": 1163,
       "w": 16,
       "h": 16
     },
@@ -1151,7 +1151,7 @@
       "key": "ui_icon_sound_on",
       "category": "UI & HUD",
       "x": 12,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1159,7 +1159,7 @@
       "key": "ui_icon_sound_off",
       "category": "UI & HUD",
       "x": 70,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1167,7 +1167,7 @@
       "key": "ui_icon_pause",
       "category": "UI & HUD",
       "x": 134,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1175,7 +1175,7 @@
       "key": "ui_icon_recall",
       "category": "UI & HUD",
       "x": 192,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1183,7 +1183,7 @@
       "key": "ui_icon_controls",
       "category": "UI & HUD",
       "x": 250,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1191,7 +1191,7 @@
       "key": "ui_icon_attack",
       "category": "UI & HUD",
       "x": 308,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1199,7 +1199,7 @@
       "key": "ui_icon_stop",
       "category": "UI & HUD",
       "x": 366,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1207,7 +1207,7 @@
       "key": "ui_icon_select",
       "category": "UI & HUD",
       "x": 424,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1215,7 +1215,7 @@
       "key": "ui_icon_brush",
       "category": "UI & HUD",
       "x": 482,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1223,7 +1223,7 @@
       "key": "ui_icon_fill",
       "category": "UI & HUD",
       "x": 540,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1231,7 +1231,7 @@
       "key": "ui_icon_eraser",
       "category": "UI & HUD",
       "x": 598,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1239,7 +1239,7 @@
       "key": "ui_icon_grid",
       "category": "UI & HUD",
       "x": 656,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1247,7 +1247,7 @@
       "key": "ui_icon_layers",
       "category": "UI & HUD",
       "x": 714,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1255,7 +1255,7 @@
       "key": "ui_icon_undo",
       "category": "UI & HUD",
       "x": 772,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1263,7 +1263,7 @@
       "key": "ui_icon_redo",
       "category": "UI & HUD",
       "x": 830,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1271,7 +1271,7 @@
       "key": "ui_icon_zoom_in",
       "category": "UI & HUD",
       "x": 888,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1279,7 +1279,7 @@
       "key": "ui_icon_zoom_out",
       "category": "UI & HUD",
       "x": 946,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1287,7 +1287,7 @@
       "key": "ui_icon_save",
       "category": "UI & HUD",
       "x": 1004,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1295,7 +1295,7 @@
       "key": "ui_icon_load",
       "category": "UI & HUD",
       "x": 1062,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1303,7 +1303,7 @@
       "key": "ui_icon_play",
       "category": "UI & HUD",
       "x": 1120,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1311,7 +1311,7 @@
       "key": "ui_icon_trash",
       "category": "UI & HUD",
       "x": 1178,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1319,7 +1319,7 @@
       "key": "ui_icon_eye",
       "category": "UI & HUD",
       "x": 1236,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1327,7 +1327,7 @@
       "key": "ui_icon_mirror",
       "category": "UI & HUD",
       "x": 1294,
-      "y": 1087,
+      "y": 1221,
       "w": 16,
       "h": 16
     },
@@ -1335,7 +1335,7 @@
       "key": "ui_icon_path",
       "category": "UI & HUD",
       "x": 12,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1343,7 +1343,7 @@
       "key": "ui_icon_settings",
       "category": "UI & HUD",
       "x": 70,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1351,7 +1351,7 @@
       "key": "ui_icon_map",
       "category": "UI & HUD",
       "x": 128,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1359,7 +1359,7 @@
       "key": "ui_icon_flag",
       "category": "UI & HUD",
       "x": 186,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1367,7 +1367,7 @@
       "key": "ui_buff_might",
       "category": "UI & HUD",
       "x": 244,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1375,7 +1375,7 @@
       "key": "ui_buff_shield",
       "category": "UI & HUD",
       "x": 302,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1383,7 +1383,7 @@
       "key": "ui_buff_speed",
       "category": "UI & HUD",
       "x": 360,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1391,7 +1391,7 @@
       "key": "ui_buff_stack",
       "category": "UI & HUD",
       "x": 418,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1399,7 +1399,7 @@
       "key": "ui_status_stun",
       "category": "UI & HUD",
       "x": 476,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1407,7 +1407,7 @@
       "key": "ui_status_root",
       "category": "UI & HUD",
       "x": 528,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1415,7 +1415,7 @@
       "key": "ui_status_slow",
       "category": "UI & HUD",
       "x": 580,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     },
@@ -1423,7 +1423,7 @@
       "key": "ui_status_poison",
       "category": "UI & HUD",
       "x": 632,
-      "y": 1140,
+      "y": 1274,
       "w": 16,
       "h": 16
     }

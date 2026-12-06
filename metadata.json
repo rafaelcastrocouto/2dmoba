@@ -1,6 +1,6 @@
 {
-  "name": "Olympus Lane",
-  "description": "90s pixel-art single-lane Greek mythology MOBA.",
+  "name": "2dmoba",
+  "description": "Template for open source in browser MOBA and RTS games.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

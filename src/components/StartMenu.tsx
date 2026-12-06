@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { getSpriteDataUrl } from '../game/sprites';
+import React from 'react';
 
 interface StartMenuProps {
   onNewGame: () => void;
@@ -16,25 +15,11 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   onOpenOptions,
   onQuickPlay,
 }) => {
-  const [idleFrame, setIdleFrame] = useState<'_1' | '_idle2'>('_1');
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setIdleFrame((prev) => (prev === '_1' ? '_idle2' : '_1'));
-    }, 450);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const heraclesSrc = getSpriteDataUrl(`hero_heracles_blue${idleFrame}`);
-  const artemisSrc = getSpriteDataUrl(`hero_artemis_red${idleFrame}`);
-  const treeSrc = getSpriteDataUrl('roCypress');
-  const dioramaBgSrc = getSpriteDataUrl('ui_diorama_bg');
-
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(12,9,16,0.58)_0%,rgba(12,9,16,0.18)_70%)] p-4 overflow-y-auto">
       <section
         data-gamepad-scope="screen"
-        className="start-menu-window relative flex flex-col items-center justify-center gap-5 text-center overflow-hidden"
+        className="start-menu-window relative flex flex-col items-center justify-center gap-6 text-center overflow-hidden"
       >
         <div className="start-menu-brand">
           <h1
@@ -44,49 +29,9 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             <br />
             <span className="text-[#e6b85f]">LANE</span>
           </h1>
-          <p className="start-menu-tagline text-[11px] tracking-wider text-[#d4c3a2] mt-3 mb-0">
+          <p className="start-menu-tagline text-[11px] tracking-wider text-[#efe2c6] mt-3 mb-0 drop-shadow-[0_2px_2px_rgba(12,9,16,0.95)]">
             Four Champions · Conquer Gold Mines · Shatter the Rival Citadel
           </p>
-        </div>
-
-        {/* Pixel diorama backed by ui_diorama_bg sprite */}
-        <div className="start-menu-diorama rpg-well relative w-full max-w-[540px] h-[160px] my-3 overflow-hidden">
-          {dioramaBgSrc && (
-            <img
-              src={dioramaBgSrc}
-              alt="Mount Olympus diorama backdrop"
-              className="pixel-img absolute inset-0 w-full h-full object-fill"
-            />
-          )}
-          {treeSrc && (
-            <>
-              <img
-                src={treeSrc}
-                alt="Olympian cypress"
-                className="start-menu-tree pixel-img absolute bottom-9 left-8 h-16 w-auto"
-              />
-              <img
-                src={treeSrc}
-                alt="Olympian cypress"
-                className="start-menu-tree pixel-img absolute bottom-9 right-8 h-16 w-auto"
-              />
-            </>
-          )}
-          {heraclesSrc && (
-            <img
-              src={heraclesSrc}
-              alt="Heracles"
-              className="start-menu-hero pixel-img animate-hero-idle absolute bottom-3 left-[22%] w-16 h-[72px]"
-            />
-          )}
-          {artemisSrc && (
-            <img
-              src={artemisSrc}
-              alt="Artemis"
-              className="start-menu-hero pixel-img animate-hero-idle absolute bottom-3 right-[22%] w-16 h-[72px]"
-              style={{ transform: 'scaleX(-1)', animationDelay: '0.5s' }}
-            />
-          )}
         </div>
 
         {/* Vertical start menu actions */}

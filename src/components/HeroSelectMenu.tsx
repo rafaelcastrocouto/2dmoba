@@ -44,7 +44,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
 }) => {
   const heroes = Object.values(HERO_CONFIGS);
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
       <div
         data-gamepad-scope="screen"
         className="rpg-window hero-select-window p-5 flex flex-col overflow-hidden"

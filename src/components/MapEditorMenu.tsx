@@ -54,8 +54,8 @@ type UnitTab = 'props' | 'buildings' | 'neutrals' | 'heroes' | 'minions';
 type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral' | 'hero' | 'minion';
 type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
 type EditorLayerMode = 'tiles' | 'path' | 'objects';
-type EditorMode = 'tiles' | 'paths' | 'props' | 'units';
-type EditorPanel = 'objects' | 'image' | 'actions' | null;
+type EditorMode = 'image' | 'tiles' | 'paths' | 'props' | 'units';
+type EditorPanel = 'objects' | 'actions' | null;
 
 interface PaletteItem {
   id: string;
@@ -510,8 +510,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   );
   const [imageSpriteSearch, setImageSpriteSearch] = useState('');
   const [imageColor, setImageColor] = useState('#f4d35e');
-  const [imageEraser, setImageEraser] = useState(false);
   const [imageReady, setImageReady] = useState(false);
+  const [imageReloadNonce, setImageReloadNonce] = useState(0);
+  const [hoverImagePixel, setHoverImagePixel] = useState<{ x: number; y: number } | null>(null);
+  const [inspectedPixel, setInspectedPixel] = useState<{
+    x: number;
+    y: number;
+    color: string;
+    alpha: number;
+  } | null>(null);
   const [actionRows, setActionRows] = useState([
     { event: 'Map starts', condition: 'Always', action: 'Show message' },
   ]);
@@ -563,7 +570,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const selectionDragRef = useRef<SelectionDrag | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const imageDraftsRef = useRef<Record<string, string>>({});
+  const imageStrokeDirtyRef = useRef(false);
+  const latestCustomSpritesRef = useRef(customSprites);
+  latestCustomSpritesRef.current = customSprites;
+  const viewportMainRef = useRef<HTMLElement | null>(null);
   const viewportScrollRef = useRef<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 720, h: 520 });
 
@@ -573,13 +583,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const selectedImageSprite = SPRITE_COLLECTION.sprites.find(
     (sprite) => sprite.key === selectedImageSpriteKey
   );
-  const imagePreviewScale = selectedImageSprite
-    ? Math.min(
-        12,
-        420 / selectedImageSprite.w,
-        420 / selectedImageSprite.h
-      )
-    : 1;
 
   useEffect(() => {
     const el = viewportScrollRef.current;
@@ -597,10 +600,32 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   }, []);
 
   useEffect(() => {
-    if (editorPanel !== 'image' || !selectedImageSprite) return;
+    const el = viewportMainRef.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 1 : -1;
+      setZoomIndex((current) => {
+        const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, current + delta));
+        if (next !== current) {
+          setStatusMessage(`Zoom: ${Math.round(ZOOM_LEVELS[next] * 100)}%`);
+        }
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  useEffect(() => {
+    if (editorMode !== 'image' || !selectedImageSprite) return;
     const canvas = imageCanvasRef.current;
     if (!canvas) return;
     setImageReady(false);
+    imageStrokeDirtyRef.current = false;
+    setHoverImagePixel(null);
+    setInspectedPixel(null);
     canvas.width = selectedImageSprite.w;
     canvas.height = selectedImageSprite.h;
     const context = canvas.getContext('2d');
@@ -621,17 +646,29 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       setStatusMessage(`Could not load sprite "${selectedImageSprite.key}".`);
     };
     image.src =
-      imageDraftsRef.current[selectedImageSprite.key] ??
-      customSprites[selectedImageSprite.key] ??
+      latestCustomSpritesRef.current[selectedImageSprite.key] ??
       getSpriteDataUrl(selectedImageSprite.key);
 
     return () => {
       image.onload = null;
       image.onerror = null;
     };
-  }, [editorPanel, selectedImageSpriteKey, customSprites]);
+  }, [editorMode, selectedImageSprite, imageReloadNonce]);
 
   const zoom = ZOOM_LEVELS[zoomIndex];
+
+  const { imageDisplayW, imageDisplayH } = useMemo(() => {
+    if (!selectedImageSprite) return { imageDisplayW: 256, imageDisplayH: 256 };
+    const pad = 40;
+    const availW = Math.max(160, viewportSize.w - pad);
+    const availH = Math.max(140, viewportSize.h - pad);
+    const baseFit = Math.min(availW / selectedImageSprite.w, availH / selectedImageSprite.h);
+    const baseScale = Math.max(1, Math.min(12, baseFit * 0.75));
+    return {
+      imageDisplayW: Math.max(32, Math.round(selectedImageSprite.w * baseScale * zoom)),
+      imageDisplayH: Math.max(32, Math.round(selectedImageSprite.h * baseScale * zoom)),
+    };
+  }, [selectedImageSprite, viewportSize, zoom]);
 
   const { displayW, displayH } = useMemo(() => {
     const pad = 20;
@@ -713,6 +750,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   );
   const visibleLayerDefs = layerDefs;
   const isLayerEditable = (key: LayerKey) => {
+    if (editorMode === 'image') return false;
     if (editorMode === 'tiles') return key === 'terrain' || key === 'terrainLane';
     if (editorMode === 'paths') return key === 'lane';
     if (editorMode === 'props') return key === 'obstacles';
@@ -957,7 +995,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       setBaseMap(cloneMapData(normalized));
       setLayerSettings(getLayerSettings(normalized));
       setCustomSprites({ ...normalized.customSprites });
-      imageDraftsRef.current = {};
+      setImageReloadNonce((n) => n + 1);
       setSnapshot(EMPTY_SNAPSHOT);
       setUndoStack([]);
       setRedoStack([]);
@@ -1035,13 +1073,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     });
   };
 
-  const handleWheelZoom = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    if (e.deltaY < 0) handleZoomIn();
-    else handleZoomOut();
-  };
-
   const toggleLayer = (key: LayerKey) => {
     setLayersVisible((prev) => {
       const next = !prev[key];
@@ -1054,6 +1085,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     setEditorMode(mode);
     setPathDraftStart(null);
     setSelectedTileArea(null);
+    setBoxSelectedEntities([]);
+    if (mode === 'image') {
+      setActiveTool('brush');
+      setStatusMessage('Image mode selected. All sprite edits auto-save to this map.');
+      return;
+    }
     setActiveTool(mode === 'paths' ? 'path' : 'select');
     if (mode === 'tiles') {
       setSelectedLayerMode('tiles');
@@ -1075,7 +1112,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
       setSelectedBrushId('buildingWatchtower');
       setUnitTab('buildings');
     }
-    setBoxSelectedEntities([]);
     setStatusMessage(`${mode[0].toUpperCase()}${mode.slice(1)} mode selected.`);
   };
 
@@ -2113,7 +2149,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const isBoxSelected = (source: SelectedMapEntity['source'], id: string | undefined) =>
     Boolean(id && boxSelectedEntities.some((entity) => entity.source === source && entity.id === id));
 
-  const selectedIconUrl = selectedEntity.spriteKey ? getSpriteDataUrl(selectedEntity.spriteKey) : '';
+  const selectedIconUrl = selectedEntity.spriteKey
+    ? tileSpriteUrls[selectedEntity.spriteKey] ?? getSpriteDataUrl(selectedEntity.spriteKey)
+    : '';
   const canDeleteSelected =
     boxSelectedEntities.some((entity) =>
       entity.source === 'placed' ||
@@ -2225,15 +2263,37 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     });
   };
 
-  const captureImageDraft = (): string | null => {
+  const rgbToHex = (r: number, g: number, b: number) =>
+    `#${[r, g, b].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+
+  const getCanvasPixelCoords = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = event.currentTarget;
+    const bounds = canvas.getBoundingClientRect();
+    const x = Math.max(
+      0,
+      Math.min(
+        canvas.width - 1,
+        Math.floor(((event.clientX - bounds.left) / Math.max(1, bounds.width)) * canvas.width)
+      )
+    );
+    const y = Math.max(
+      0,
+      Math.min(
+        canvas.height - 1,
+        Math.floor(((event.clientY - bounds.top) / Math.max(1, bounds.height)) * canvas.height)
+      )
+    );
+    return { canvas, x, y };
+  };
+
+  const commitImageEdit = (statusText?: string) => {
     const canvas = imageCanvasRef.current;
     if (!canvas || !selectedImageSprite || !imageReady) return null;
     try {
       const dataUrl = canvas.toDataURL('image/png');
-      imageDraftsRef.current = {
-        ...imageDraftsRef.current,
-        [selectedImageSprite.key]: dataUrl,
-      };
+      imageStrokeDirtyRef.current = false;
+      setCustomSprites((current) => ({ ...current, [selectedImageSprite.key]: dataUrl }));
+      setStatusMessage(statusText ?? `Auto-saved "${selectedImageSprite.key}" to map.`);
       return dataUrl;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -2242,38 +2302,91 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     }
   };
 
-  const paintImagePixel = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const applyImageToolAt = (event: React.PointerEvent<HTMLCanvasElement>, isPointerDown: boolean) => {
     if (!selectedImageSprite || !imageReady) return;
-    if (event.type === 'pointermove' && (event.buttons & 1) === 0) return;
-    const canvas = event.currentTarget;
-    const bounds = canvas.getBoundingClientRect();
-    const x = Math.floor(((event.clientX - bounds.left) / bounds.width) * canvas.width);
-    const y = Math.floor(((event.clientY - bounds.top) / bounds.height) * canvas.height);
-    if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return;
+    const { canvas, x, y } = getCanvasPixelCoords(event);
+    setHoverImagePixel({ x, y });
+    const isPressed = isPointerDown || (event.buttons & 1) !== 0;
+    if (!isPressed) return;
     const context = canvas.getContext('2d');
     if (!context) {
-      setStatusMessage('Could not paint sprite: canvas rendering is unavailable.');
+      setStatusMessage('Could not edit sprite: canvas rendering is unavailable.');
       return;
     }
-    if (imageEraser) {
+
+    if (activeTool === 'select') {
+      const [r, g, b, alpha] = context.getImageData(x, y, 1, 1).data;
+      const hex = rgbToHex(r, g, b);
+      setInspectedPixel({ x, y, color: hex, alpha });
+      if (alpha > 0) {
+        setImageColor(hex);
+        setStatusMessage(`Picked ${hex} at pixel (${x}, ${y}).`);
+      } else {
+        setStatusMessage(`Selected transparent pixel (${x}, ${y}).`);
+      }
+      event.preventDefault();
+      return;
+    }
+
+    if (activeTool === 'eraser') {
       context.clearRect(x, y, 1, 1);
     } else {
       context.fillStyle = imageColor;
       context.fillRect(x, y, 1, 1);
     }
+    imageStrokeDirtyRef.current = true;
     event.preventDefault();
   };
 
-  const handleSaveImageSprite = () => {
-    const dataUrl = captureImageDraft();
-    if (!dataUrl || !selectedImageSprite) return;
-    setCustomSprites((current) => ({ ...current, [selectedImageSprite.key]: dataUrl }));
-    setStatusMessage(`Saved "${selectedImageSprite.key}" to this map. Save the map to include it in JSON.`);
+  const handleImagePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!selectedImageSprite || !imageReady) return;
+    if (activeTool !== 'select') {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    applyImageToolAt(event, true);
+  };
+
+  const handleImagePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    applyImageToolAt(event, false);
+  };
+
+  const handleImagePointerUp = () => {
+    if (imageStrokeDirtyRef.current) {
+      commitImageEdit();
+    }
+  };
+
+  const handleClearImageSprite = () => {
+    const canvas = imageCanvasRef.current;
+    if (!canvas || !selectedImageSprite || !imageReady) return;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      setStatusMessage('Could not clear sprite: canvas rendering is unavailable.');
+      return;
+    }
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    commitImageEdit(`Cleared "${selectedImageSprite.key}" and saved to map.`);
+  };
+
+  const handleRevertImageSprite = () => {
+    if (!selectedImageSprite || !customSprites[selectedImageSprite.key]) return;
+    setCustomSprites((current) => {
+      const next = { ...current };
+      delete next[selectedImageSprite.key];
+      return next;
+    });
+    setImageReloadNonce((n) => n + 1);
+    setStatusMessage(`Reverted "${selectedImageSprite.key}" to default sprite.`);
   };
 
   const handleExportImage = () => {
-    const dataUrl = captureImageDraft();
-    if (!dataUrl || !selectedImageSprite) return;
+    if (!selectedImageSprite || !imageReady) return;
+    const dataUrl = imageStrokeDirtyRef.current
+      ? commitImageEdit()
+      : imageCanvasRef.current?.toDataURL('image/png') ??
+        customSprites[selectedImageSprite.key] ??
+        getSpriteDataUrl(selectedImageSprite.key);
+    if (!dataUrl) return;
     const link = document.createElement('a');
     link.href = dataUrl;
     link.download = `${selectedImageSprite.key}.png`;
@@ -2282,9 +2395,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   };
 
   const handleExportSpriteCollection = async () => {
-    const currentSprite = captureImageDraft();
-    if (!currentSprite || !selectedImageSprite) return;
-    const overrides = { ...customSprites, ...imageDraftsRef.current };
+    if (!selectedImageSprite || !imageReady) return;
+    const currentSprite = imageStrokeDirtyRef.current ? commitImageEdit() : null;
+    const overrides = currentSprite
+      ? { ...customSprites, [selectedImageSprite.key]: currentSprite }
+      : { ...customSprites };
     const customImages = new Map<string, HTMLImageElement>();
     try {
       await Promise.all(
@@ -2347,25 +2462,31 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   };
 
   const toolItems =
-    editorMode === 'tiles'
+    editorMode === 'image'
       ? [
           { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
-          { id: 'brush' as const, label: 'Paint', icon: <Paintbrush size={16} /> },
-          { id: 'fill' as const, label: 'Fill', icon: <PaintBucket size={16} /> },
+          { id: 'brush' as const, label: 'Draw', icon: <Paintbrush size={16} /> },
+          { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
         ]
-      : editorMode === 'paths'
+      : editorMode === 'tiles'
         ? [
             { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
-            { id: 'path' as const, label: 'Add path', icon: <Route size={16} /> },
-            { id: 'addPoint' as const, label: 'Add point', icon: <Plus size={16} /> },
-            { id: 'erasePath' as const, label: 'Erase path', icon: <Eraser size={16} /> },
-            { id: 'erasePoint' as const, label: 'Erase point', icon: <X size={16} /> },
+            { id: 'brush' as const, label: 'Paint', icon: <Paintbrush size={16} /> },
+            { id: 'fill' as const, label: 'Fill', icon: <PaintBucket size={16} /> },
           ]
-        : [
-            { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
-            { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
-            { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
-          ];
+        : editorMode === 'paths'
+          ? [
+              { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+              { id: 'path' as const, label: 'Add path', icon: <Route size={16} /> },
+              { id: 'addPoint' as const, label: 'Add point', icon: <Plus size={16} /> },
+              { id: 'erasePath' as const, label: 'Erase path', icon: <Eraser size={16} /> },
+              { id: 'erasePoint' as const, label: 'Erase point', icon: <X size={16} /> },
+            ]
+          : [
+              { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+              { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
+              { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
+            ];
 
   const objectEditorItem =
     ALL_PALETTE_ITEMS.find((item) => item.id === objectEditorItemId) ?? PROP_ITEMS[0];
@@ -2374,7 +2495,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
 
   return (
     <div
-      className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/80 p-2 sm:p-4 overflow-hidden"
+      className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-2 sm:p-4 overflow-hidden"
       onMouseUp={stopPainting}
     >
       <input
@@ -2409,6 +2530,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             className="order-3 flex flex-wrap items-center gap-1"
           >
             {([
+              ['image', 'Image', <ImageIcon size={15} />],
               ['tiles', 'Tiles', <Box size={15} />],
               ['paths', 'Paths', <Route size={15} />],
               ['props', 'Props', <Trees size={15} />],
@@ -2485,15 +2607,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             >
               <Trees size={15} />
               <span className="hidden xl:inline">Object editor</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditorPanel('image')}
-              title="Open image editor"
-              className="rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1"
-            >
-              <ImageIcon size={15} />
-              <span className="hidden xl:inline">Image editor</span>
             </button>
             <button
               type="button"
@@ -2641,7 +2754,16 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   title={tool.label}
                   aria-label={tool.label}
                   aria-pressed={active}
-                  data-gamepad-default={tool.id === (editorMode === 'tiles' ? 'brush' : editorMode === 'paths' ? 'path' : 'select') ? 'true' : undefined}
+                  data-gamepad-default={
+                    tool.id ===
+                    (editorMode === 'tiles' || editorMode === 'image'
+                      ? 'brush'
+                      : editorMode === 'paths'
+                        ? 'path'
+                        : 'select')
+                      ? 'true'
+                      : undefined
+                  }
                   className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
                     active ? 'rpg-btn-active' : ''
                   }`}
@@ -2652,35 +2774,47 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             })}
           </aside>
 
-          {/* Center: Interactive Battlefield Map Viewport */}
+          {/* Center: Interactive Battlefield Map / Sprite Viewport */}
           <main
-            onWheel={handleWheelZoom}
+            ref={viewportMainRef}
             className="rpg-well relative min-h-[300px] sm:min-h-[380px] lg:min-h-0 lg:h-full flex flex-col overflow-hidden bg-[#151c10]"
           >
             <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#1b1420]/90 border-b border-[#4d3c2b] text-[10px] text-[#d4c3a2] shrink-0">
               <span className="truncate">
-                {editorMode === 'tiles' && activeTool === 'select'
-                  ? 'Drag a rectangle to select tiles; click a tile to inspect it'
-                  : selectedLayerMode === 'path'
-                  ? 'Vector Move: drag a lane endpoint to reshape the path'
-                  : selectedLayerMode === 'objects' && layerSettings.objects.procedural
-                    ? `Point Mode: ${proceduralObjects.length} procedural unit placements previewed`
-                    : activeTool === 'select'
-                  ? 'Click to inspect or drag to box-select objects'
-                  : activeTool === 'eraser'
-                    ? 'Click any tile, prop, or unit to erase'
-                    : activeTool === 'fill'
-                      ? `Click terrain to flood fill (${activeBrush.label})`
-                      : activeTool === 'spawn'
-                        ? 'Click map to place spawn / objective marker'
-                        : activeBrush.paletteKind === 'terrain' || activeBrush.paletteKind === 'debris'
-                          ? `Click or drag to paint ${activeBrush.label}`
-                          : `Click map to place ${activeBrush.label}`}
+                {editorMode === 'image'
+                  ? activeTool === 'select'
+                    ? `Click a pixel to inspect and pick color (${selectedImageSprite?.key ?? 'sprite'})`
+                    : activeTool === 'eraser'
+                      ? `Click or drag pixels to erase · auto-saved to map`
+                      : `Click or drag pixels to draw (${imageColor}) · auto-saved to map`
+                  : editorMode === 'tiles' && activeTool === 'select'
+                    ? 'Drag a rectangle to select tiles; click a tile to inspect it'
+                    : selectedLayerMode === 'path'
+                      ? 'Vector Move: drag a lane endpoint to reshape the path'
+                      : selectedLayerMode === 'objects' && layerSettings.objects.procedural
+                        ? `Point Mode: ${proceduralObjects.length} procedural unit placements previewed`
+                        : activeTool === 'select'
+                          ? 'Click to inspect or drag to box-select objects'
+                          : activeTool === 'eraser'
+                            ? 'Click any tile, prop, or unit to erase'
+                            : activeTool === 'fill'
+                              ? `Click terrain to flood fill (${activeBrush.label})`
+                              : activeTool === 'spawn'
+                                ? 'Click map to place spawn / objective marker'
+                                : activeBrush.paletteKind === 'terrain' || activeBrush.paletteKind === 'debris'
+                                  ? `Click or drag to paint ${activeBrush.label}`
+                                  : `Click map to place ${activeBrush.label}`}
               </span>
               <span className="font-rpg-num text-[#ffe9b3] whitespace-nowrap ml-2">
-                {hoverCoords
-                  ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
-                  : `${WORLD_WIDTH} × ${WORLD_HEIGHT}`}
+                {editorMode === 'image'
+                  ? selectedImageSprite
+                    ? hoverImagePixel
+                      ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
+                      : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
+                    : 'No sprite'
+                  : hoverCoords
+                    ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
+                    : `${WORLD_WIDTH} × ${WORLD_HEIGHT}`}
               </span>
               {editorMode === 'tiles' && selectedTileArea && (
                 <div className="flex items-center gap-1 shrink-0">
@@ -2716,6 +2850,99 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
               ref={viewportScrollRef}
               className="flex-1 min-h-0 overflow-auto p-2.5 flex"
             >
+              {editorMode === 'image' ? (
+                <div
+                  style={{
+                    width: `${imageDisplayW}px`,
+                    height: `${imageDisplayH}px`,
+                  }}
+                  className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38] bg-[#1e1722]"
+                >
+                  {selectedImageSprite && (
+                    <>
+                      <svg
+                        viewBox={`0 0 ${selectedImageSprite.w} ${selectedImageSprite.h}`}
+                        preserveAspectRatio="none"
+                        className="absolute inset-0 w-full h-full pointer-events-none"
+                      >
+                        <defs>
+                          <pattern id="image-checker" width="2" height="2" patternUnits="userSpaceOnUse">
+                            <rect x="0" y="0" width="1" height="1" fill="#2a2230" />
+                            <rect x="1" y="0" width="1" height="1" fill="#1e1824" />
+                            <rect x="0" y="1" width="1" height="1" fill="#1e1824" />
+                            <rect x="1" y="1" width="1" height="1" fill="#2a2230" />
+                          </pattern>
+                        </defs>
+                        <rect width={selectedImageSprite.w} height={selectedImageSprite.h} fill="url(#image-checker)" />
+                      </svg>
+                      <canvas
+                        ref={imageCanvasRef}
+                        aria-label={`Pixel editor for ${selectedImageSprite.key}`}
+                        onPointerDown={handleImagePointerDown}
+                        onPointerMove={handleImagePointerMove}
+                        onPointerUp={handleImagePointerUp}
+                        onPointerCancel={handleImagePointerUp}
+                        onPointerLeave={() => {
+                          setHoverImagePixel(null);
+                          if (imageStrokeDirtyRef.current) {
+                            commitImageEdit();
+                          }
+                        }}
+                        className="pixel-img relative z-10 w-full h-full block touch-none cursor-crosshair"
+                      />
+                      <svg
+                        viewBox={`0 0 ${selectedImageSprite.w} ${selectedImageSprite.h}`}
+                        preserveAspectRatio="none"
+                        className="absolute inset-0 z-20 w-full h-full pointer-events-none"
+                      >
+                        {showGrid && selectedImageSprite.w <= 96 && selectedImageSprite.h <= 96 && (
+                          <g opacity={0.28}>
+                            {Array.from({ length: selectedImageSprite.w + 1 }, (_, gx) => (
+                              <line
+                                key={`px-${gx}`}
+                                x1={gx}
+                                y1={0}
+                                x2={gx}
+                                y2={selectedImageSprite.h}
+                                stroke="#d4c3a2"
+                                strokeWidth={0.05}
+                              />
+                            ))}
+                            {Array.from({ length: selectedImageSprite.h + 1 }, (_, gy) => (
+                              <line
+                                key={`py-${gy}`}
+                                x1={0}
+                                y1={gy}
+                                x2={selectedImageSprite.w}
+                                y2={gy}
+                                stroke="#d4c3a2"
+                                strokeWidth={0.05}
+                              />
+                            ))}
+                          </g>
+                        )}
+                        {hoverImagePixel && (
+                          <rect
+                            x={hoverImagePixel.x}
+                            y={hoverImagePixel.y}
+                            width={1}
+                            height={1}
+                            fill="none"
+                            stroke={
+                              activeTool === 'eraser'
+                                ? '#f87171'
+                                : activeTool === 'select'
+                                  ? '#38bdf8'
+                                  : '#fde047'
+                            }
+                            strokeWidth={0.12}
+                          />
+                        )}
+                      </svg>
+                    </>
+                  )}
+                </div>
+              ) : (
               <div
                 style={{
                   width: `${displayW}px`,
@@ -3336,6 +3563,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   )}
                 </svg>
               </div>
+              )}
             </div>
           </main>
 
@@ -3350,7 +3578,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     {icons.settings && <img src={icons.settings} alt="" className="pixel-img w-3.5 h-3.5" />}
                     <span>PROPERTIES</span>
                   </div>
-                  {canDeleteSelected && (
+                  {editorMode !== 'image' && canDeleteSelected && (
                     <button
                       type="button"
                       onClick={handleDeleteSelected}
@@ -3363,6 +3591,66 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   )}
                 </div>
 
+                {editorMode === 'image' ? (
+                  <div className="rpg-well p-2 flex flex-col gap-1.5 text-[10px]">
+                    {selectedImageSprite ? (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
+                            <img
+                              src={customSprites[selectedImageSprite.key] ?? getSpriteDataUrl(selectedImageSprite.key)}
+                              alt={selectedImageSprite.key}
+                              className="pixel-img max-w-8 max-h-8 object-contain"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[10px] text-[#fff5db] truncate">{selectedImageSprite.key}</div>
+                            <div className="text-[9px] text-[#c7baaa] truncate">{selectedImageSprite.category}</div>
+                            <div className="text-[8px] text-[#e6b85f] truncate">
+                              {customSprites[selectedImageSprite.key]
+                                ? 'Edited · Auto-saved to map'
+                                : 'Default sprite'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2] border-t border-[#3b2d22] pt-1.5">
+                          <span>Dimensions</span>
+                          <span className="font-rpg-num text-right text-[#ffe9b3]">
+                            {selectedImageSprite.w} × {selectedImageSprite.h} px
+                          </span>
+                          <span>Active color</span>
+                          <span className="font-rpg-num text-right text-[#ffe9b3] inline-flex items-center justify-end gap-1.5">
+                            <span
+                              className="w-3 h-3 border border-[#4d3c2b] inline-block"
+                              style={{ backgroundColor: imageColor }}
+                            />
+                            {imageColor.toUpperCase()}
+                          </span>
+                          <span>Pixel</span>
+                          <span className="font-rpg-num text-right text-[#ffe9b3]">
+                            {hoverImagePixel
+                              ? `${hoverImagePixel.x}, ${hoverImagePixel.y}`
+                              : inspectedPixel
+                                ? `${inspectedPixel.x}, ${inspectedPixel.y}`
+                                : '—'}
+                          </span>
+                          {inspectedPixel && (
+                            <>
+                              <span>Picked RGBA</span>
+                              <span className="font-rpg-num text-right text-[#ffe9b3]">
+                                {inspectedPixel.alpha === 0
+                                  ? 'Transparent'
+                                  : `${inspectedPixel.color.toUpperCase()} (${inspectedPixel.alpha})`}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-[9px] text-[#c7baaa]">Select a sprite from the collection.</div>
+                    )}
+                  </div>
+                ) : (
                 <div className="rpg-well p-2 flex flex-col gap-1.5 text-[10px]">
                   <div className="flex items-center gap-2">
                     <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
@@ -3473,6 +3761,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     )}
                   </div>
                 </div>
+                )}
               </section>
 
               {/* Layer visibility */}
@@ -3542,7 +3831,50 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
                 </div>
 
-                {selectedLayerMode === 'tiles' &&
+                {editorMode === 'image' && (
+                  <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+                    <p className="text-[8px] text-[#c7baaa] m-0">
+                      Every stroke automatically saves into this map’s custom sprites.
+                    </p>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        onClick={handleClearImageSprite}
+                        disabled={!imageReady}
+                        className="rpg-btn px-1.5 py-1 text-[8px] disabled:opacity-45"
+                      >
+                        Clear sprite
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRevertImageSprite}
+                        disabled={!imageReady || !selectedImageSprite || !customSprites[selectedImageSprite.key]}
+                        className="rpg-btn px-1.5 py-1 text-[8px] disabled:opacity-45"
+                      >
+                        Revert default
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportImage}
+                        disabled={!imageReady}
+                        className="rpg-btn px-1.5 py-1 text-[8px] disabled:opacity-45"
+                      >
+                        Export PNG
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExportSpriteCollection()}
+                        disabled={!imageReady}
+                        className="rpg-btn px-1.5 py-1 text-[8px] disabled:opacity-45"
+                      >
+                        Export Sheet
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {editorMode !== 'image' &&
+                  selectedLayerMode === 'tiles' &&
                   (selectedLayerKey === 'terrain' || selectedLayerKey === 'terrainLane') && (
                   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
                     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
@@ -3595,7 +3927,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   </div>
                 )}
 
-                {selectedLayerMode === 'path' && (
+                {editorMode !== 'image' && selectedLayerMode === 'path' && (
                   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
                     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
                       <input
@@ -3842,8 +4174,126 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
               </section>
             </div>
 
-            {/* Sub-column B: Asset Palette + Units Palette */}
+            {/* Sub-column B: Palette Box */}
             <div className="border-t border-[#4d3c2b] pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-2.5 flex flex-col gap-3">
+              {editorMode === 'image' ? (
+                <>
+                  <section className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#ffe9b3] tracking-wider">COLOR PALETTE</span>
+                      <span className="font-rpg-num text-[8px] text-[#c7baaa]">{imageColor.toUpperCase()}</span>
+                    </div>
+                    <div className="rpg-well p-1.5 flex flex-col gap-2">
+                      <div className="grid grid-cols-6 gap-1">
+                        {[
+                          '#f4d35e',
+                          '#ee964b',
+                          '#f95738',
+                          '#8d3f66',
+                          '#6c4a8f',
+                          '#4b78a8',
+                          '#55a078',
+                          '#a8c66c',
+                          '#f5ebd1',
+                          '#28232d',
+                          '#ffffff',
+                          '#000000',
+                        ].map((color) => (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => {
+                              setImageColor(color);
+                              if (activeTool !== 'brush') setActiveTool('brush');
+                            }}
+                            aria-label={`Select ${color}`}
+                            aria-pressed={imageColor === color && activeTool === 'brush'}
+                            className={`w-full h-6 border-2 ${
+                              imageColor === color && activeTool === 'brush'
+                                ? 'border-white'
+                                : 'border-[#4d3c2b]'
+                            }`}
+                            style={{ backgroundColor: color }}
+                          />
+                        ))}
+                      </div>
+                      <label className="text-[8px] text-[#d4c3a2] flex items-center justify-between gap-2 border-t border-[#3b2d22] pt-1.5">
+                        <span>Custom color</span>
+                        <input
+                          type="color"
+                          value={imageColor}
+                          onChange={(event) => {
+                            setImageColor(event.target.value);
+                            if (activeTool !== 'brush') setActiveTool('brush');
+                          }}
+                          className="h-6 w-12 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  </section>
+
+                  <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5 min-h-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-[#ffe9b3] tracking-wider">SPRITE COLLECTION</span>
+                      <span className="font-rpg-num text-[8px] text-[#c7baaa]">
+                        {SPRITE_COLLECTION.sprites.length} sprites
+                      </span>
+                    </div>
+                    <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+                      <input
+                        type="search"
+                        value={imageSpriteSearch}
+                        onChange={(event) => setImageSpriteSearch(event.target.value)}
+                        placeholder="Filter sprites"
+                        aria-label="Filter sprites"
+                        className="rpg-well w-full px-1.5 py-1 text-[9px]"
+                      />
+                      <div className="max-h-64 min-h-32 overflow-y-auto flex flex-col gap-1 pr-0.5">
+                        {SPRITE_COLLECTION.sprites
+                          .filter((sprite) =>
+                            `${sprite.key} ${sprite.category}`
+                              .toLowerCase()
+                              .includes(imageSpriteSearch.toLowerCase())
+                          )
+                          .map((sprite) => {
+                            const edited = Boolean(customSprites[sprite.key]);
+                            return (
+                              <button
+                                key={sprite.key}
+                                type="button"
+                                onClick={() => setSelectedImageSpriteKey(sprite.key)}
+                                aria-pressed={selectedImageSpriteKey === sprite.key}
+                                title={`${sprite.key} (${sprite.w} × ${sprite.h})`}
+                                className={`rpg-btn min-w-0 px-1.5 py-1 flex items-center gap-1.5 text-left shrink-0 ${
+                                  selectedImageSpriteKey === sprite.key ? 'rpg-btn-active' : ''
+                                }`}
+                              >
+                                <img
+                                  src={customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key)}
+                                  alt=""
+                                  className="pixel-img w-7 h-7 shrink-0 object-contain"
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[8px]">{sprite.key}</span>
+                                  <span className="block truncate text-[7px] text-[#c7baaa]">
+                                    {sprite.category} · {sprite.w}×{sprite.h}
+                                  </span>
+                                </span>
+                                {edited && (
+                                  <span
+                                    title="Edited in this map"
+                                    className="w-2 h-2 rounded-full bg-[#f4d35e] shrink-0"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  </section>
+                </>
+              ) : (
+                <>
               {/* 3. Tile palette */}
               {(selectedLayerKey === 'terrain' ||
                 selectedLayerKey === 'terrainLane' ||
@@ -3928,6 +4378,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                 </div>
               </section>
               )}
+                </>
+              )}
             </div>
           </aside>
         </div>
@@ -3940,11 +4392,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             >
               <header className="flex items-center justify-between gap-3 border-b border-[#4d3c2b] pb-2">
                 <h2 className="font-rpg-title text-[12px] text-[#fff5db] m-0">
-                  {editorPanel === 'objects'
-                    ? 'OBJECT EDITOR'
-                    : editorPanel === 'image'
-                      ? 'IMAGE EDITOR'
-                      : 'ACTION EDITOR'}
+                  {editorPanel === 'objects' ? 'OBJECT EDITOR' : 'ACTION EDITOR'}
                 </h2>
                 <button
                   type="button"
@@ -4042,170 +4490,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                 </div>
               )}
 
-              {editorPanel === 'image' && (
-                <div className="grid min-h-0 gap-3 md:grid-cols-[180px_minmax(0,1fr)_150px]">
-                  <aside className="rpg-well p-1.5 flex min-h-0 flex-col gap-1.5">
-                    <label className="text-[8px] text-[#ffe9b3] flex flex-col gap-1">
-                      SPRITE COLLECTION
-                      <input
-                        type="search"
-                        value={imageSpriteSearch}
-                        onChange={(event) => setImageSpriteSearch(event.target.value)}
-                        placeholder="Filter sprites"
-                        className="rpg-well w-full px-1.5 py-1 text-[9px]"
-                      />
-                    </label>
-                    <div className="max-h-[48dvh] min-h-36 overflow-y-auto flex flex-col gap-0.5">
-                      {SPRITE_COLLECTION.sprites
-                        .filter((sprite) =>
-                          `${sprite.key} ${sprite.category}`
-                            .toLowerCase()
-                            .includes(imageSpriteSearch.toLowerCase())
-                        )
-                        .map((sprite) => (
-                          <button
-                            key={sprite.key}
-                            type="button"
-                            onClick={() => setSelectedImageSpriteKey(sprite.key)}
-                            aria-pressed={selectedImageSpriteKey === sprite.key}
-                            title={`${sprite.key} (${sprite.w} × ${sprite.h})`}
-                            className={`rpg-btn min-w-0 px-1 py-1 flex items-center gap-1.5 text-left ${
-                              selectedImageSpriteKey === sprite.key ? 'rpg-btn-active' : ''
-                            }`}
-                          >
-                            <img
-                              src={customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key)}
-                              alt=""
-                              className="pixel-img w-7 h-7 shrink-0 object-contain"
-                            />
-                            <span className="min-w-0">
-                              <span className="block truncate text-[8px]">{sprite.key}</span>
-                              <span className="block truncate text-[7px] text-[#c7baaa]">
-                                {sprite.category}
-                              </span>
-                            </span>
-                          </button>
-                        ))}
-                    </div>
-                  </aside>
-
-                  <div className="rpg-well p-2 flex min-h-[220px] items-center justify-center overflow-auto">
-                    {selectedImageSprite && (
-                      <canvas
-                        ref={imageCanvasRef}
-                        aria-label={`Pixel editor for ${selectedImageSprite.key}`}
-                        onPointerDown={(event) => {
-                          event.currentTarget.setPointerCapture(event.pointerId);
-                          paintImagePixel(event);
-                        }}
-                        onPointerMove={paintImagePixel}
-                        onPointerUp={captureImageDraft}
-                        onPointerCancel={captureImageDraft}
-                        className="pixel-img max-w-full max-h-[50dvh] border border-[#a77b43] touch-none"
-                        style={{
-                          width: `${selectedImageSprite.w * imagePreviewScale}px`,
-                          height: `${selectedImageSprite.h * imagePreviewScale}px`,
-                          imageRendering: 'pixelated',
-                        }}
-                      />
-                    )}
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-[9px] text-[#ffe9b3]">PALETTE</span>
-                      {selectedImageSprite && (
-                        <span className="text-[7px] text-[#c7baaa] break-all">
-                          {selectedImageSprite.key} · {selectedImageSprite.w} × {selectedImageSprite.h}
-                        </span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-4 gap-1">
-                      {['#f4d35e', '#ee964b', '#f95738', '#8d3f66', '#6c4a8f', '#4b78a8', '#55a078', '#a8c66c', '#f5ebd1', '#28232d'].map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          onClick={() => {
-                            setImageColor(color);
-                            setImageEraser(false);
-                          }}
-                          aria-label={`Select ${color}`}
-                          aria-pressed={imageColor === color && !imageEraser}
-                          className={`w-7 h-7 border-2 ${
-                            imageColor === color && !imageEraser ? 'border-white' : 'border-[#4d3c2b]'
-                          }`}
-                          style={{ backgroundColor: color }}
-                        />
-                      ))}
-                    </div>
-                    <label className="text-[8px] text-[#c7baaa] flex items-center gap-2">
-                      Custom color
-                      <input
-                        type="color"
-                        value={imageColor}
-                        onChange={(event) => {
-                          setImageColor(event.target.value);
-                          setImageEraser(false);
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setImageEraser((current) => !current)}
-                      aria-pressed={imageEraser}
-                      className={`rpg-btn px-2 py-1 text-[9px] ${imageEraser ? 'rpg-btn-active' : ''}`}
-                    >
-                      Eraser
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const canvas = imageCanvasRef.current;
-                        if (!canvas) return;
-                        const context = canvas.getContext('2d');
-                        if (!context) {
-                          setStatusMessage('Could not clear sprite: canvas rendering is unavailable.');
-                          return;
-                        }
-                        context.clearRect(0, 0, canvas.width, canvas.height);
-                        captureImageDraft();
-                      }}
-                      disabled={!imageReady}
-                      className="rpg-btn px-2 py-1 text-[9px] disabled:opacity-45"
-                    >
-                      Clear sprite
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveImageSprite}
-                      disabled={!imageReady}
-                      className="rpg-btn rpg-btn-gold px-2 py-1 text-[9px] disabled:opacity-45"
-                    >
-                      Save to Map
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleExportImage}
-                      disabled={!imageReady}
-                      className="rpg-btn px-2 py-1 text-[9px] disabled:opacity-45"
-                    >
-                      Export Sprite PNG
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleExportSpriteCollection()}
-                      disabled={!imageReady}
-                      className="rpg-btn px-2 py-1 text-[9px] disabled:opacity-45"
-                    >
-                      Export All Sprites PNG
-                    </button>
-                    <p className="text-[8px] text-[#c7baaa] m-0">
-                      Paint a selected collection sprite. Save to Map embeds the edited PNG in this map’s JSON.
-                    </p>
-                  </div>
-                </div>
-              )}
-
               {editorPanel === 'actions' && (
                 <div className="flex flex-col gap-2">
                   <div className="text-[8px] text-[#c7baaa]">
@@ -4267,8 +4551,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
         <footer className="rpg-well px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#d4c3a2] shrink-0">
           <span className="truncate text-[#ffe9b3]">{statusMessage}</span>
           <span className="font-rpg-num text-[9px] text-[#b7ab9a] whitespace-nowrap">
-            TOOL: {activeTool.toUpperCase()} · ACTIVE: {activeBrush.label.toUpperCase()} · TILES:{' '}
-            {paintedTileEntries.length} · OBJECTS: {snapshot.placedItems.length}
+            {editorMode === 'image'
+              ? `TOOL: ${activeTool === 'brush' ? 'DRAW' : activeTool === 'eraser' ? 'ERASE' : 'SELECT'} · SPRITE: ${(selectedImageSprite?.key ?? 'NONE').toUpperCase()} · EDITED: ${Object.keys(customSprites).length}`
+              : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${paintedTileEntries.length} · OBJECTS: ${snapshot.placedItems.length}`}
           </span>
         </footer>
       </section>

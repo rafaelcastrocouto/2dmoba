@@ -34,7 +34,11 @@ import {
   resolveImportConflict,
 } from './game/saveStorage';
 import { sfx } from './game/sound';
-import { ensureSpritesInitialized, subscribeSpritesUpdated } from './game/sprites';
+import {
+  ensureSpritesInitialized,
+  getSpriteDataUrl,
+  subscribeSpritesUpdated,
+} from './game/sprites';
 import {
   AbilityKey,
   Difficulty,
@@ -1143,6 +1147,14 @@ export default function App() {
     }
   };
 
+  const isOutOfMatchMenu =
+    phase === 'START_MENU' ||
+    phase === 'LOAD_MENU' ||
+    phase === 'MAP_SELECT' ||
+    phase === 'MAP_EDITOR' ||
+    phase === 'HERO_SELECT';
+  const dioramaBgSrc = isOutOfMatchMenu ? getSpriteDataUrl('ui_diorama_bg') : '';
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
@@ -1160,6 +1172,22 @@ export default function App() {
         onContextMenu={(e) => e.preventDefault()}
         className="block w-screen h-screen cursor-crosshair touch-none"
       />
+
+      {isOutOfMatchMenu && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-10 pointer-events-none overflow-hidden bg-[#14101a]"
+        >
+          {dioramaBgSrc && (
+            <img
+              src={dioramaBgSrc}
+              alt=""
+              className="pixel-img w-full h-full object-cover object-center"
+            />
+          )}
+          <div className="absolute inset-0 bg-[#0c0910]/25" />
+        </div>
+      )}
 
       {phase === 'START_MENU' && (
         <StartMenu

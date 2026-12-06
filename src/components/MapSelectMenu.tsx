@@ -14,7 +14,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
   onBack,
   onContinue,
 }) => (
-  <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
+  <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
     <section data-gamepad-scope="screen" className="rpg-window w-[760px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col gap-4">
       <header className="flex items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
         <div>

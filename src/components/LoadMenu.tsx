@@ -172,7 +172,7 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/75 p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
       <section
         data-gamepad-scope="screen"
         className="rpg-window w-[860px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col"
