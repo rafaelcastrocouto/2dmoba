@@ -75,6 +75,13 @@ export interface DebrisLegendEntry {
   size: number;
 }
 
+export interface MapPath {
+  id: string;
+  name: string;
+  points: Point[];
+  closed?: boolean;
+}
+
 export interface MapData {
   version: number;
   id: string;
@@ -85,6 +92,7 @@ export interface MapData {
   goldMine: { captureRadius: number; ringRadius: number };
   terrain: string[];
   lane: { start: Point; end: Point; halfWidth: number };
+  paths?: MapPath[];
   buildings: MapBuildings;
   structures?: Omit<MapBuildings, 'landmarks'> & { landmarks?: MapBuildings['landmarks'] };
   camps: JungleCampDef[];
@@ -248,6 +256,28 @@ export function getMapDebris(mapData: MapData): FloorDebris[] {
     return expanded;
   }
   return (mapData.floorDebris ?? []).map((d) => ({ ...d }));
+}
+
+export function getMapPaths(mapData: MapData): MapPath[] {
+  if (Array.isArray(mapData.paths)) {
+    return mapData.paths.map((path) => ({
+      id: path.id,
+      name: path.name,
+      points: path.points.map((pt) => ({ x: pt.x, y: pt.y })),
+      closed: Boolean(path.closed),
+    }));
+  }
+  return [
+    {
+      id: 'mid-lane',
+      name: 'Mid Lane',
+      points: [
+        { x: mapData.lane.start.x, y: mapData.lane.start.y },
+        { x: mapData.lane.end.x, y: mapData.lane.end.y },
+      ],
+      closed: false,
+    },
+  ];
 }
 
 export function encodeMapProps(
