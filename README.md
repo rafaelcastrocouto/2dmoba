@@ -9,7 +9,7 @@ Template for open source in browser MOBA and RTS games.
 A 90s-inspired pixel-art, single-player MOBA set in Greek mythology. Choose a hero, battle an AI rival, capture gold mines, and push through the opposing defenses to destroy the enemy citadel.
 
 <p align="center">
-  <img src="src/assets/sprite_collection.png" alt="pixel-art sprite collection" width="100%">
+  <img src="src/assets/sprite-collection.png" alt="pixel-art sprite collection" width="100%">
 </p>
 
 The sprite sheet above contains the game's visual assets that are not defined in CSS, including characters, terrain, structures, icons, UI frames, and the diorama backdrop.
