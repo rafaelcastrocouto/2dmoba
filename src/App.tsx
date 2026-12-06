@@ -7,7 +7,13 @@ import { MapEditorMenu } from './components/MapEditorMenu';
 import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
 import { StartMenu } from './components/StartMenu';
-import { applyMapData, MAP_DATA, MapData, resetMapData, WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
+import { applyMapData, MAP_DATA, MapData, WORLD_HEIGHT, WORLD_WIDTH } from './game/constants';
+import {
+  deleteCustomInGameMap,
+  getInGameMapById,
+  getInGameMaps,
+  InGameMapEntry,
+} from './game/mapStorage';
 import { getMapScale, screenToWorld } from './game/camera';
 import { MobaEngine } from './game/engine';
 import { getConnectedGamepadNames, pollGamepads } from './game/gamepadInput';
@@ -260,6 +266,7 @@ export default function App() {
   });
 
   const [phase, setPhase] = useState<GamePhase>('START_MENU');
+  const [inGameMaps, setInGameMaps] = useState<InGameMapEntry[]>(() => getInGameMaps());
   const [selectedMapId, setSelectedMapId] = useState(MAP_DATA.id);
   const [selectedHero, setSelectedHero] = useState<HeroId>('heracles');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('champion');
@@ -392,7 +399,7 @@ export default function App() {
       } else if (customTestMapRef.current) {
         applyMapData(customTestMapRef.current);
       } else {
-        resetMapData();
+        applyMapData(getInGameMapById(selectedMapId));
       }
       enterFullscreenOnCompactScreen();
       setShopOpen(false);
@@ -421,7 +428,7 @@ export default function App() {
   const handleOpenLoadMenu = useCallback(() => {
     const engine = engineRef.current!;
     customTestMapRef.current = null;
-    resetMapData();
+    applyMapData(getInGameMapById('single-lane'));
     engine.rebuildMap();
     setSavedMatches(loadSavedMatches());
     engine.phase = 'LOAD_MENU';
@@ -433,13 +440,19 @@ export default function App() {
   const handleOpenMapSelect = useCallback(() => {
     const engine = engineRef.current!;
     customTestMapRef.current = null;
-    resetMapData();
+    const maps = getInGameMaps();
+    setInGameMaps(maps);
+    const activeId = maps.some((entry) => entry.mapData.id === selectedMapId)
+      ? selectedMapId
+      : maps[0]?.mapData.id ?? 'single-lane';
+    setSelectedMapId(activeId);
+    applyMapData(getInGameMapById(activeId));
     engine.rebuildMap();
     engine.phase = 'MAP_SELECT';
     setShopOpen(false);
     setOptionsOpen(false);
     syncUiFromEngine();
-  }, [syncUiFromEngine]);
+  }, [selectedMapId, syncUiFromEngine]);
 
   const handleOpenMapEditor = useCallback(() => {
     const engine = engineRef.current!;
@@ -459,23 +472,36 @@ export default function App() {
 
   const handleBackToMapSelect = useCallback(() => {
     const engine = engineRef.current!;
+    setInGameMaps(getInGameMaps());
     engine.phase = 'MAP_SELECT';
     setShopOpen(false);
     setOptionsOpen(false);
     syncUiFromEngine();
   }, [syncUiFromEngine]);
 
+  const handleDeleteCustomMap = useCallback(
+    (mapId: string) => {
+      const nextMaps = deleteCustomInGameMap(mapId);
+      setInGameMaps(nextMaps);
+      if (selectedMapId === mapId) {
+        setSelectedMapId(nextMaps[0]?.mapData.id ?? 'single-lane');
+      }
+    },
+    [selectedMapId]
+  );
+
   const handleBackToStart = useCallback(() => {
     const engine = engineRef.current!;
     customTestMapRef.current = null;
-    resetMapData();
+    setInGameMaps(getInGameMaps());
+    applyMapData(getInGameMapById(selectedMapId));
     engine.rebuildMap();
     engine.phase = 'START_MENU';
     setShopOpen(false);
     setOptionsOpen(false);
     setSaveNotice(null);
     syncUiFromEngine();
-  }, [syncUiFromEngine]);
+  }, [selectedMapId, syncUiFromEngine]);
 
   const handleBackToEditor = useCallback(() => {
     const engine = engineRef.current!;
@@ -1213,8 +1239,10 @@ export default function App() {
 
       {phase === 'MAP_SELECT' && (
         <MapSelectMenu
+          maps={inGameMaps}
           selectedMapId={selectedMapId}
           onSelectMap={setSelectedMapId}
+          onDeleteCustomMap={handleDeleteCustomMap}
           onBack={handleBackToStart}
           onContinue={handleOpenHeroSelect}
         />

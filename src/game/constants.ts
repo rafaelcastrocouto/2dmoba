@@ -1,4 +1,5 @@
 import { HeroConfig, HeroId, ShopItem } from './types';
+import rawEmptyMapData from './emptyMap.json';
 import rawMapData from './map.json';
 import { setMapCustomSprites } from './sprites';
 
@@ -61,6 +62,19 @@ export interface ProceduralMapObject {
   y: number;
 }
 
+export interface PropsLegendEntry {
+  character: string;
+  id: Obstacle['kind'];
+  radius: number;
+  blocksPathfinding: boolean;
+}
+
+export interface DebrisLegendEntry {
+  character: string;
+  id: FloorDebris['kind'];
+  size: number;
+}
+
 export interface MapData {
   version: number;
   id: string;
@@ -80,8 +94,12 @@ export interface MapData {
     pattern: 'random' | 'chess';
     variants: string[];
   }[];
-  obstacles: (Obstacle & { blocksPathfinding: boolean })[];
-  floorDebris: FloorDebris[];
+  props?: string[];
+  propsLegend?: PropsLegendEntry[];
+  debris?: string[];
+  debrisLegend?: DebrisLegendEntry[];
+  obstacles?: (Obstacle & { blocksPathfinding: boolean })[];
+  floorDebris?: FloorDebris[];
   propDrawSizes: Record<string, { width: number; height: number }>;
   editorLayers?: MapEditorLayerSettings;
   proceduralObjects?: ProceduralMapObject[];
@@ -89,6 +107,8 @@ export interface MapData {
 }
 
 export const DEFAULT_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawMapData)) as MapData;
+export const EMPTY_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawEmptyMapData)) as MapData;
+export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, EMPTY_MAP_DATA];
 export const MAP_DATA = rawMapData as MapData;
 
 export const CELL_SIZE = MAP_DATA.world.cellSize;
@@ -124,6 +144,235 @@ export const GOLD_MINE_BONUS_XP = 80;
 
 export const JUNGLE_CAMPS = MAP_DATA.camps;
 
+export const DEFAULT_PROPS_LEGEND: PropsLegendEntry[] = [
+  { character: 'T', id: 'roTree', radius: 24, blocksPathfinding: true },
+  { character: 'C', id: 'roCypress', radius: 22, blocksPathfinding: true },
+  { character: 'P', id: 'roPine', radius: 24, blocksPathfinding: true },
+  { character: 'B', id: 'roBoulder', radius: 22, blocksPathfinding: true },
+  { character: 'M', id: 'roMossRock', radius: 20, blocksPathfinding: true },
+  { character: 'R', id: 'roRuin', radius: 26, blocksPathfinding: true },
+  { character: 'I', id: 'roBrokenPillar', radius: 22, blocksPathfinding: true },
+  { character: 'S', id: 'roStump', radius: 17, blocksPathfinding: true },
+  { character: 'U', id: 'roBush', radius: 17, blocksPathfinding: true },
+];
+
+export const DEFAULT_DEBRIS_LEGEND: DebrisLegendEntry[] = [
+  { character: 'l', id: 'debrisLeaves', size: 19 },
+  { character: 'f', id: 'debrisFlowers', size: 20 },
+  { character: 's', id: 'debrisStones', size: 22 },
+  { character: 'a', id: 'debrisShards', size: 22 },
+  { character: 'c', id: 'debrisCracks', size: 21 },
+];
+
+const LEGEND_CHAR_POOL =
+  'TCPBMRISUtcpbmrisuLFAClfacadefghijkmnopqvwxyzABDEFGHJKNOPQVWXYZ0123456789';
+
+function findNearestEmptyGridCell(
+  grid: string[][],
+  targetCol: number,
+  targetRow: number,
+  tilesX: number,
+  tilesY: number
+): [number, number] | null {
+  if (grid[targetRow]?.[targetCol] === '.') return [targetCol, targetRow];
+  const maxRadius = Math.max(tilesX, tilesY);
+  for (let rad = 1; rad <= maxRadius; rad++) {
+    const candidates: Array<{ c: number; r: number; distSq: number }> = [];
+    const rMin = Math.max(0, targetRow - rad);
+    const rMax = Math.min(tilesY - 1, targetRow + rad);
+    const cMin = Math.max(0, targetCol - rad);
+    const cMax = Math.min(tilesX - 1, targetCol + rad);
+    for (let r = rMin; r <= rMax; r++) {
+      for (let c = cMin; c <= cMax; c++) {
+        if (Math.max(Math.abs(c - targetCol), Math.abs(r - targetRow)) !== rad) continue;
+        if (grid[r][c] !== '.') continue;
+        const dc = c - targetCol;
+        const dr = r - targetRow;
+        candidates.push({ c, r, distSq: dc * dc + dr * dr });
+      }
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => a.distSq - b.distSq);
+      return [candidates[0].c, candidates[0].r];
+    }
+  }
+  return null;
+}
+
+export function getMapObstacles(mapData: MapData): (Obstacle & { blocksPathfinding: boolean })[] {
+  if (Array.isArray(mapData.props) && Array.isArray(mapData.propsLegend)) {
+    const cellSize = mapData.world?.cellSize || CELL_SIZE;
+    const byChar = new Map(mapData.propsLegend.map((entry) => [entry.character, entry] as const));
+    const expanded: (Obstacle & { blocksPathfinding: boolean })[] = [];
+    for (let r = 0; r < mapData.props.length; r++) {
+      const row = mapData.props[r];
+      for (let c = 0; c < row.length; c++) {
+        const ch = row[c];
+        if (ch === '.' || ch === ' ') continue;
+        const entry = byChar.get(ch);
+        if (!entry) continue;
+        expanded.push({
+          kind: entry.id,
+          x: (c + 0.5) * cellSize,
+          y: (r + 0.5) * cellSize,
+          radius: entry.radius,
+          blocksPathfinding: entry.blocksPathfinding,
+        });
+      }
+    }
+    return expanded;
+  }
+  return (mapData.obstacles ?? []).map((o) => ({ ...o }));
+}
+
+export function getMapDebris(mapData: MapData): FloorDebris[] {
+  if (Array.isArray(mapData.debris) && Array.isArray(mapData.debrisLegend)) {
+    const cellSize = mapData.world?.cellSize || CELL_SIZE;
+    const byChar = new Map(mapData.debrisLegend.map((entry) => [entry.character, entry] as const));
+    const expanded: FloorDebris[] = [];
+    for (let r = 0; r < mapData.debris.length; r++) {
+      const row = mapData.debris[r];
+      for (let c = 0; c < row.length; c++) {
+        const ch = row[c];
+        if (ch === '.' || ch === ' ') continue;
+        const entry = byChar.get(ch);
+        if (!entry) continue;
+        expanded.push({
+          kind: entry.id,
+          x: (c + 0.5) * cellSize,
+          y: (r + 0.5) * cellSize,
+          size: entry.size,
+        });
+      }
+    }
+    return expanded;
+  }
+  return (mapData.floorDebris ?? []).map((d) => ({ ...d }));
+}
+
+export function encodeMapProps(
+  obstacles: Array<Obstacle & { blocksPathfinding: boolean }>,
+  world: { cellSize: number; tilesX: number; tilesY: number },
+  existingLegend?: PropsLegendEntry[]
+): { props: string[]; propsLegend: PropsLegendEntry[] } {
+  const { cellSize, tilesX, tilesY } = world;
+  const grid = Array.from({ length: tilesY }, () => Array.from({ length: tilesX }, () => '.'));
+  const legend: PropsLegendEntry[] = (
+    existingLegend && existingLegend.length > 0 ? existingLegend : DEFAULT_PROPS_LEGEND
+  ).map((entry) => ({ ...entry }));
+  for (const def of DEFAULT_PROPS_LEGEND) {
+    if (!legend.some((e) => e.character === def.character)) {
+      legend.push({ ...def });
+    }
+  }
+  const usedChars = new Set<string>(['.', ' ']);
+  for (const entry of legend) usedChars.add(entry.character);
+
+  const allocChar = (preferred?: string): string => {
+    if (preferred && !usedChars.has(preferred)) {
+      usedChars.add(preferred);
+      return preferred;
+    }
+    for (const ch of LEGEND_CHAR_POOL) {
+      if (!usedChars.has(ch)) {
+        usedChars.add(ch);
+        return ch;
+      }
+    }
+    return '?';
+  };
+
+  const activeChars = new Set<string>(DEFAULT_PROPS_LEGEND.map((d) => d.character));
+  for (const obs of obstacles) {
+    let entry = legend.find(
+      (e) =>
+        e.id === obs.kind &&
+        e.radius === obs.radius &&
+        e.blocksPathfinding === obs.blocksPathfinding
+    );
+    if (!entry) {
+      const def = DEFAULT_PROPS_LEGEND.find((d) => d.id === obs.kind);
+      const preferred =
+        def && !obs.blocksPathfinding ? def.character.toLowerCase() : undefined;
+      entry = {
+        character: allocChar(preferred),
+        id: obs.kind,
+        radius: obs.radius,
+        blocksPathfinding: obs.blocksPathfinding,
+      };
+      legend.push(entry);
+    }
+    const targetCol = Math.max(0, Math.min(tilesX - 1, Math.floor(obs.x / cellSize)));
+    const targetRow = Math.max(0, Math.min(tilesY - 1, Math.floor(obs.y / cellSize)));
+    const spot = findNearestEmptyGridCell(grid, targetCol, targetRow, tilesX, tilesY);
+    if (spot) {
+      grid[spot[1]][spot[0]] = entry.character;
+      activeChars.add(entry.character);
+    }
+  }
+
+  return {
+    props: grid.map((row) => row.join('')),
+    propsLegend: legend.filter((entry) => activeChars.has(entry.character)),
+  };
+}
+
+export function encodeMapDebris(
+  debrisList: FloorDebris[],
+  world: { cellSize: number; tilesX: number; tilesY: number },
+  existingLegend?: DebrisLegendEntry[]
+): { debris: string[]; debrisLegend: DebrisLegendEntry[] } {
+  const { cellSize, tilesX, tilesY } = world;
+  const grid = Array.from({ length: tilesY }, () => Array.from({ length: tilesX }, () => '.'));
+  const legend: DebrisLegendEntry[] = (
+    existingLegend && existingLegend.length > 0 ? existingLegend : DEFAULT_DEBRIS_LEGEND
+  ).map((entry) => ({ ...entry }));
+  for (const def of DEFAULT_DEBRIS_LEGEND) {
+    if (!legend.some((e) => e.character === def.character)) {
+      legend.push({ ...def });
+    }
+  }
+  const usedChars = new Set<string>(['.', ' ']);
+  for (const entry of legend) usedChars.add(entry.character);
+
+  const allocChar = (): string => {
+    for (const ch of LEGEND_CHAR_POOL) {
+      if (!usedChars.has(ch)) {
+        usedChars.add(ch);
+        return ch;
+      }
+    }
+    return '?';
+  };
+
+  const activeChars = new Set<string>(DEFAULT_DEBRIS_LEGEND.map((d) => d.character));
+  for (const item of debrisList) {
+    let entry =
+      legend.find((e) => e.id === item.kind && e.size === item.size) ??
+      legend.find((e) => e.id === item.kind);
+    if (!entry) {
+      entry = {
+        character: allocChar(),
+        id: item.kind,
+        size: item.size || 20,
+      };
+      legend.push(entry);
+    }
+    const targetCol = Math.max(0, Math.min(tilesX - 1, Math.floor(item.x / cellSize)));
+    const targetRow = Math.max(0, Math.min(tilesY - 1, Math.floor(item.y / cellSize)));
+    const spot = findNearestEmptyGridCell(grid, targetCol, targetRow, tilesX, tilesY);
+    if (spot) {
+      grid[spot[1]][spot[0]] = entry.character;
+      activeChars.add(entry.character);
+    }
+  }
+
+  return {
+    debris: grid.map((row) => row.join('')),
+    debrisLegend: legend.filter((entry) => activeChars.has(entry.character)),
+  };
+}
+
 export function cloneMapData(source: MapData): MapData {
   return JSON.parse(JSON.stringify(source)) as MapData;
 }
@@ -140,9 +389,17 @@ export function applyMapData(next: MapData): void {
     MAP_DATA.terrainLegend.length,
     ...next.terrainLegend.map((entry) => ({ ...entry, variants: [...entry.variants] }))
   );
-  MAP_DATA.obstacles = next.obstacles.map((o) => ({ ...o }));
+  MAP_DATA.props = next.props ? [...next.props] : undefined;
+  MAP_DATA.propsLegend = next.propsLegend
+    ? next.propsLegend.map((entry) => ({ ...entry }))
+    : undefined;
+  MAP_DATA.debris = next.debris ? [...next.debris] : undefined;
+  MAP_DATA.debrisLegend = next.debrisLegend
+    ? next.debrisLegend.map((entry) => ({ ...entry }))
+    : undefined;
+  MAP_DATA.obstacles = next.obstacles ? next.obstacles.map((o) => ({ ...o })) : undefined;
+  MAP_DATA.floorDebris = next.floorDebris ? next.floorDebris.map((d) => ({ ...d })) : undefined;
   MAP_DATA.buildings.landmarks = next.buildings.landmarks.map((building) => ({ ...building }));
-  MAP_DATA.floorDebris = next.floorDebris.map((d) => ({ ...d }));
   MAP_DATA.editorLayers = next.editorLayers
     ? (JSON.parse(JSON.stringify(next.editorLayers)) as MapEditorLayerSettings)
     : undefined;

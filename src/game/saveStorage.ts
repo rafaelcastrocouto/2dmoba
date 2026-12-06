@@ -70,15 +70,26 @@ function isValidMapDataSnapshot(value: unknown): boolean {
   const lane = value.lane;
   const pathfinding = value.pathfinding;
 
+  const hasProps =
+    (Array.isArray(value.props) &&
+      value.props.every((row) => typeof row === 'string') &&
+      Array.isArray(value.propsLegend)) ||
+    Array.isArray(value.obstacles);
+  const hasDebris =
+    (Array.isArray(value.debris) &&
+      value.debris.every((row) => typeof row === 'string') &&
+      Array.isArray(value.debrisLegend)) ||
+    Array.isArray(value.floorDebris);
+
   return (
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
     Array.isArray(value.terrain) &&
     value.terrain.every((row) => typeof row === 'string') &&
     Array.isArray(value.terrainLegend) &&
-    Array.isArray(value.obstacles) &&
+    hasProps &&
+    hasDebris &&
     Array.isArray(value.camps) &&
-    Array.isArray(value.floorDebris) &&
     isRecordObject(lane) &&
     isPoint(lane.start) &&
     isPoint(lane.end) &&

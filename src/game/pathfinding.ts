@@ -1,4 +1,6 @@
 import {
+  getMapDebris,
+  getMapObstacles,
   GRID_COLS,
   GRID_ROWS,
   MAP_DATA,
@@ -469,7 +471,8 @@ export function buildMapObstaclesAndJPS(): {
   floorDebris: FloorDebris[];
 } {
   const jps = new JumpPointFinder(GRID_COLS, GRID_ROWS, WORLD_WIDTH, WORLD_HEIGHT);
-  const obstacles = [...MAP_DATA.obstacles, ...MAP_DATA.buildings.landmarks].map(
+  const mapObstacles = getMapObstacles(MAP_DATA);
+  const obstacles = [...mapObstacles, ...MAP_DATA.buildings.landmarks].map(
     ({ blocksPathfinding: _blocksPathfinding, ...obstacle }) => obstacle
   );
   const proceduralBuildingKinds: Record<string, Obstacle['kind']> = {
@@ -491,7 +494,7 @@ export function buildMapObstaclesAndJPS(): {
     obstacles.push({ kind, x: object.x, y: object.y, radius });
     jps.setBlockedCircle(object.x, object.y, radius + MAP_DATA.pathfinding.heroClearance);
   }
-  const floorDebris = MAP_DATA.floorDebris;
+  const floorDebris = getMapDebris(MAP_DATA);
   const lane = MAP_DATA.lane;
   const pathfinding = MAP_DATA.pathfinding;
 
@@ -512,7 +515,7 @@ export function buildMapObstaclesAndJPS(): {
   }
 
   // Inflate blocking radii by heroClearance so pathfinding waypoints keep unit bodies clear of obstacle edges
-  for (const obstacle of [...MAP_DATA.obstacles, ...MAP_DATA.buildings.landmarks]) {
+  for (const obstacle of [...mapObstacles, ...MAP_DATA.buildings.landmarks]) {
     if (obstacle.blocksPathfinding) {
       jps.setBlockedCircle(obstacle.x, obstacle.y, obstacle.radius + pathfinding.heroClearance);
     }
@@ -528,6 +531,10 @@ export function buildMapObstaclesAndJPS(): {
 
   for (const tower of Object.values(MAP_DATA.buildings.towers)) {
     jps.setBlockedCircle(tower.x, tower.y, tower.radius + pathfinding.heroClearance);
+  }
+
+  for (const forge of Object.values(MAP_DATA.buildings.forges)) {
+    jps.setBlockedCircle(forge.x, forge.y, (forge.radius || 34) + pathfinding.heroClearance);
   }
 
   obstacles.sort((a, b) => a.y - b.y);

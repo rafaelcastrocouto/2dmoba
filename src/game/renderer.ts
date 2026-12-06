@@ -407,23 +407,25 @@ export function renderGame(
   }
 
   // Lane curb subtle earth/stone border (replaces stark dashed line)
-  ctx.save();
-  ctx.strokeStyle = 'rgba(72, 75, 72, 0.35)';
-  ctx.lineWidth = 4;
-  ctx.setLineDash([14, 10]);
-  const l1a = worldToScreen(LANE_START.x - 100, LANE_START.y - 30, engine.camX, engine.camY, viewW, viewH);
-  const l1b = worldToScreen(LANE_END.x - 100, LANE_END.y - 30, engine.camX, engine.camY, viewW, viewH);
-  ctx.beginPath();
-  ctx.moveTo(l1a.x, l1a.y);
-  ctx.lineTo(l1b.x, l1b.y);
-  ctx.stroke();
-  const l2a = worldToScreen(LANE_START.x + 100, LANE_START.y + 30, engine.camX, engine.camY, viewW, viewH);
-  const l2b = worldToScreen(LANE_END.x + 100, LANE_END.y + 30, engine.camX, engine.camY, viewW, viewH);
-  ctx.beginPath();
-  ctx.moveTo(l2a.x, l2a.y);
-  ctx.lineTo(l2b.x, l2b.y);
-  ctx.stroke();
-  ctx.restore();
+  if (!pathLayer || pathLayer.sprites.length > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(72, 75, 72, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([14, 10]);
+    const l1a = worldToScreen(LANE_START.x - 100, LANE_START.y - 30, engine.camX, engine.camY, viewW, viewH);
+    const l1b = worldToScreen(LANE_END.x - 100, LANE_END.y - 30, engine.camX, engine.camY, viewW, viewH);
+    ctx.beginPath();
+    ctx.moveTo(l1a.x, l1a.y);
+    ctx.lineTo(l1b.x, l1b.y);
+    ctx.stroke();
+    const l2a = worldToScreen(LANE_START.x + 100, LANE_START.y + 30, engine.camX, engine.camY, viewW, viewH);
+    const l2b = worldToScreen(LANE_END.x + 100, LANE_END.y + 30, engine.camX, engine.camY, viewW, viewH);
+    ctx.beginPath();
+    ctx.moveTo(l2a.x, l2a.y);
+    ctx.lineTo(l2b.x, l2b.y);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Fountains & Forges
   for (const f of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
@@ -443,13 +445,6 @@ export function renderGame(
       ctx.restore();
       drawFakeShadow(ctx, sp.x, sp.y + 8, 44, 26, 1.14, 7, 4);
       drawSprite(ctx, f === BLUE_FOUNTAIN ? 'fountainblue' : 'fountainred', sp.x, sp.y, 96, 96);
-    }
-
-    const forge = f === BLUE_FOUNTAIN ? BLUE_FORGE_POS : RED_FORGE_POS;
-    const fsp = worldToScreen(forge.x, forge.y, engine.camX, engine.camY, viewW, viewH);
-    if (fsp.x >= -40 && fsp.x <= viewW + 40 && fsp.y >= -40 && fsp.y <= viewH + 40) {
-      drawFakeShadow(ctx, fsp.x, fsp.y + 24, 26, 9, 1.32, 8, 3);
-      drawSprite(ctx, f === BLUE_FOUNTAIN ? 'forgeblue' : 'forgered', fsp.x, fsp.y, 56, 68);
     }
   }
 
@@ -501,12 +496,32 @@ export function renderGame(
   type DrawItem = { sortY: number; draw: () => void };
   const drawables: DrawItem[] = [];
 
+  for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
+    const fsp = worldToScreen(forge.x, forge.y, engine.camX, engine.camY, viewW, viewH);
+    if (fsp.x < -60 || fsp.x > viewW + 60 || fsp.y < -60 || fsp.y > viewH + 60) continue;
+    drawables.push({
+      sortY: forge.y + 10,
+      draw: () => {
+        drawFakeShadow(ctx, fsp.x, fsp.y + 24, 26, 9, 1.32, 8, 3);
+        drawSprite(ctx, forge === BLUE_FORGE_POS ? 'forgeblue' : 'forgered', fsp.x, fsp.y, 56, 68);
+      },
+    });
+  }
+
   for (const obs of engine.obstacles) {
-    if (obs.kind === 'forgeBuilding') continue;
     const sp = worldToScreen(obs.x, obs.y, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -120 || sp.x > viewW + 120 || sp.y < -120 || sp.y > viewH + 120) continue;
-    const { width: w, height: h } = OBSTACLE_DRAW_SIZE[obs.kind] || { width: 32, height: 32 };
+    const isForgeBuilding = obs.kind === 'forgeBuilding';
+    const { width: w, height: h } = isForgeBuilding
+      ? { width: 56, height: 68 }
+      : OBSTACLE_DRAW_SIZE[obs.kind] || { width: 32, height: 32 };
+    const spriteKey = isForgeBuilding
+      ? obs.team === 'red'
+        ? 'forgered'
+        : 'forgeblue'
+      : obs.kind;
     const isBuilding =
+      isForgeBuilding ||
       obs.kind === 'goldMine' ||
       obs.kind === 'buildingWatchtower' ||
       obs.kind === 'buildingBastion' ||
@@ -514,12 +529,14 @@ export function renderGame(
     drawables.push({
       sortY: isBuilding ? obs.y + 10 : obs.y,
       draw: () => {
-        if (isBuilding) {
+        if (isForgeBuilding) {
+          drawFakeShadow(ctx, sp.x, sp.y + 24, 26, 9, 1.32, 8, 3);
+        } else if (isBuilding) {
           drawFakeShadow(ctx, sp.x, sp.y + h * 0.34, w * 0.4, 10, 1.35, 9, 3);
         } else {
           drawFakeShadow(ctx, sp.x, sp.y + h * 0.34, w * 0.36, 6, 1.25, 5, 2);
         }
-        drawSprite(ctx, obs.kind, sp.x, sp.y, w, h);
+        drawSprite(ctx, spriteKey, sp.x, sp.y, w, h);
         if (obs.kind === 'goldMine') {
           const pulse = 0.22 + 0.08 * Math.sin(engine.matchTime * 4.2);
           ctx.fillStyle = `rgba(250, 224, 140, ${pulse.toFixed(2)})`;
@@ -1096,8 +1113,10 @@ export function renderMinimap(
 
   // Trees/debris & tactical building markers on minimap
   for (const obs of engine.obstacles) {
-    if (obs.kind === 'forgeBuilding') continue;
-    if (obs.kind === 'goldMine') {
+    if (obs.kind === 'forgeBuilding') {
+      mmCtx.fillStyle = obs.team === 'red' ? '#f87171' : '#60a5fa';
+      mmCtx.fillRect(obs.x * sx - 2.5, obs.y * sy - 2.5, 5, 5);
+    } else if (obs.kind === 'goldMine') {
       continue;
     } else if (
       obs.kind === 'buildingWatchtower' ||
@@ -1137,12 +1156,16 @@ export function renderMinimap(
     mmCtx.fill();
   }
 
-  // Fountains
+  // Fountains & Forges
   for (const f of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
     mmCtx.fillStyle = f === BLUE_FOUNTAIN ? '#3b82f6' : '#ef4444';
     mmCtx.beginPath();
     mmCtx.arc(f.x * sx, f.y * sy, 5, 0, Math.PI * 2);
     mmCtx.fill();
+  }
+  for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
+    mmCtx.fillStyle = forge === BLUE_FORGE_POS ? '#60a5fa' : '#f87171';
+    mmCtx.fillRect(forge.x * sx - 2.5, forge.y * sy - 2.5, 5, 5);
   }
 
   // Towers

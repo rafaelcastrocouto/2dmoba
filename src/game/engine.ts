@@ -630,9 +630,17 @@ export class MobaEngine {
   isNearShop(hero: HeroEntity): boolean {
     const fountain = hero.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
     const forge = hero.team === 'blue' ? BLUE_FORGE_POS : RED_FORGE_POS;
-    return (
+    if (
       dist(hero.x, hero.y, fountain.x, fountain.y) <= SHOP_INTERACT_RANGE ||
       dist(hero.x, hero.y, forge.x, forge.y) <= SHOP_INTERACT_RANGE
+    ) {
+      return true;
+    }
+    return this.obstacles.some(
+      (obs) =>
+        obs.kind === 'forgeBuilding' &&
+        (!obs.team || obs.team === hero.team) &&
+        dist(hero.x, hero.y, obs.x, obs.y) <= SHOP_INTERACT_RANGE
     );
   }
 
@@ -781,6 +789,18 @@ export class MobaEngine {
         const ny = d > 0.0001 ? dy / d : 0;
         e.x = fountain.x + nx * minDist;
         e.y = fountain.y + ny * minDist;
+      }
+    }
+    for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
+      const minDist = r + (forge.radius || 34);
+      const dx = e.x - forge.x;
+      const dy = e.y - forge.y;
+      const d = Math.hypot(dx, dy);
+      if (d < minDist) {
+        const nx = d > 0.0001 ? dx / d : 1;
+        const ny = d > 0.0001 ? dy / d : 0;
+        e.x = forge.x + nx * minDist;
+        e.y = forge.y + ny * minDist;
       }
     }
     for (const t of this.towers) {
