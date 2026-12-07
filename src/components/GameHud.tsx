@@ -863,15 +863,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {saveNotice.text}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={onOpenOptions}
-                className="rpg-btn inline-flex items-center justify-center gap-1.5 py-2.5 text-[12px]"
-              >
-                {optionsIconSrc && (
-                  <img src={optionsIconSrc} alt="" className="pixel-img w-3.5 h-3.5" />
-                )}
-                <span>Options</span>
+              <button type="button" onClick={onOpenOptions} className="rpg-btn py-2.5 text-[12px]">
+                Options
               </button>
               <button type="button" onClick={onRestart} className="rpg-btn py-2.5 text-[12px]">
                 Restart Match
