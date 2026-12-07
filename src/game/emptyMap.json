@@ -9,7 +9,7 @@
     "tilesY": 50
   },
   "pathfinding": {
-    "cellSize": 32,
+    "cellSize": 48,
     "laneBoundaryDistance": 2500,
     "heroClearance": 20
   },

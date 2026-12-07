@@ -73,7 +73,7 @@ function singleFileBuildPlugin(): Plugin {
         }
       }
 
-      // Remove external bundled module script, modulepreload, and local stylesheet link tags (keep Google Fonts)
+      // Remove external bundled module script, modulepreload, and local stylesheet link tags
       html = html.replace(/<script\b[^>]*type=["']module["'][^>]*>\s*<\/script>\s*/gi, '');
       html = html.replace(
         /<link\b[^>]*rel=["'](?:stylesheet|modulepreload)["'][^>]*href=["']\.?\/assets\/[^"']*["'][^>]*>\s*/gi,

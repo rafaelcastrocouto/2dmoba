@@ -11,7 +11,11 @@ import {
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../game/constants';
-import { pointToSegmentDist } from '../../game/pathfinding';
+import {
+  JumpPointFinder,
+  pointToSegmentDist,
+  VectorFlowField,
+} from '../../game/pathfinding';
 import {
   cloneSnapshot,
   EditorLayerMode,
@@ -513,22 +517,78 @@ export const PathPropertiesSection: React.FC<PathPropertiesSectionProps> = ({
   </div>
 );
 
+export interface FlowFieldPreviewData {
+  field: VectorFlowField;
+  shaftsD: string;
+  headsD: string;
+}
+
+export function buildFlowFieldArrowPaths(
+  field: VectorFlowField,
+  jps: JumpPointFinder
+): FlowFieldPreviewData {
+  const shafts: string[] = [];
+  const heads: string[] = [];
+  const halfLen = Math.min(field.cellWidth, field.cellHeight) * 0.27;
+  const headBack = halfLen * 0.62;
+  const headWing = halfLen * 0.45;
+
+  for (let r = 0; r < field.rows; r++) {
+    for (let c = 0; c < field.cols; c++) {
+      if (!jps.isWalkable(c, r)) continue;
+      const idx = r * field.cols + c;
+      if (field.distances[idx] <= 0) continue;
+      const vx = field.dirX[idx];
+      const vy = field.dirY[idx];
+      if (vx === 0 && vy === 0) continue;
+
+      const cx = (c + 0.5) * field.cellWidth;
+      const cy = (r + 0.5) * field.cellHeight;
+      const sx = (cx - vx * halfLen).toFixed(1);
+      const sy = (cy - vy * halfLen).toFixed(1);
+      const tx = cx + vx * halfLen;
+      const ty = cy + vy * halfLen;
+      const txStr = tx.toFixed(1);
+      const tyStr = ty.toFixed(1);
+      const bx = tx - vx * headBack;
+      const by = ty - vy * headBack;
+      const w1x = (bx - vy * headWing).toFixed(1);
+      const w1y = (by + vx * headWing).toFixed(1);
+      const w2x = (bx + vy * headWing).toFixed(1);
+      const w2y = (by - vx * headWing).toFixed(1);
+
+      shafts.push(`M${sx} ${sy}L${txStr} ${tyStr}`);
+      heads.push(`M${w1x} ${w1y}L${txStr} ${tyStr}L${w2x} ${w2y}`);
+    }
+  }
+
+  return {
+    field,
+    shaftsD: shafts.join(''),
+    headsD: heads.join(''),
+  };
+}
+
 interface PathLayerOptionsProps {
   showLanePath: boolean;
   hidePathLines: boolean;
   showPathRegions: boolean;
+  showFlowArrows: boolean;
   onShowLanePathChange: (val: boolean) => void;
   onHidePathLinesChange: (val: boolean) => void;
   onShowPathRegionsChange: (val: boolean) => void;
+  onShowFlowArrowsChange: (val: boolean) => void;
 }
 
 export const PathLayerOptions: React.FC<PathLayerOptionsProps> = ({
   showLanePath,
   hidePathLines,
   showPathRegions,
+  showFlowArrows,
   onShowLanePathChange,
   onHidePathLinesChange,
   onShowPathRegionsChange,
+  onShowFlowArrowsChange,
 }) => (
   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
@@ -557,6 +617,15 @@ export const PathLayerOptions: React.FC<PathLayerOptionsProps> = ({
         className="rpg-checkbox"
       />
       Show regions
+    </label>
+    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+      <input
+        type="checkbox"
+        checked={showFlowArrows}
+        onChange={(event) => onShowFlowArrowsChange(event.target.checked)}
+        className="rpg-checkbox"
+      />
+      Show flow arrows
     </label>
   </div>
 );
@@ -760,6 +829,8 @@ interface PathSvgLayerProps {
   showPathRegions: boolean;
   showLanePath: boolean;
   hidePathLines: boolean;
+  showFlowArrows: boolean;
+  flowFieldPreview: FlowFieldPreviewData | null;
   layerSettings: MapEditorLayerSettings;
   pathPreviewId: string | undefined;
   tileSpriteUrls: Record<string, string>;
@@ -778,6 +849,8 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
   showPathRegions,
   showLanePath,
   hidePathLines,
+  showFlowArrows,
+  flowFieldPreview,
   layerSettings,
   pathPreviewId,
   tileSpriteUrls,
@@ -800,6 +873,34 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
       strokeDasharray="18 12"
       opacity={0.7}
     />
+    {showFlowArrows && flowFieldPreview && (
+      <g pointerEvents="none" opacity={0.82}>
+        <path
+          d={flowFieldPreview.shaftsD}
+          fill="none"
+          stroke="#38bdf8"
+          strokeWidth={2.5}
+          strokeLinecap="round"
+        />
+        <path
+          d={flowFieldPreview.headsD}
+          fill="none"
+          stroke="#e0f2fe"
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle
+          cx={flowFieldPreview.field.targetX}
+          cy={flowFieldPreview.field.targetY}
+          r={34}
+          fill="rgba(56, 189, 248, 0.14)"
+          stroke="#38bdf8"
+          strokeWidth={4}
+          strokeDasharray="10 8"
+        />
+      </g>
+    )}
     {showPathRegions &&
       mapPaths.map((path) => {
         if (!path.closed || path.points.length < 3) return null;

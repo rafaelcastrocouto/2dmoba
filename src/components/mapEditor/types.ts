@@ -8,15 +8,19 @@ import {
   getMapDebris,
   getMapObstacles,
   getMapPaths,
+  HERO_CONFIGS,
   MapBuildings,
+  MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
   MapPath,
   MapTerrainTileLayerSettings,
+  MapUnitOverride,
+  MapUnitStats,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../game/constants';
-import { FloorDebris, Obstacle } from '../../game/types';
+import { FloorDebris, HeroId, Obstacle } from '../../game/types';
 
 export type EditorToolId =
   | 'select'
@@ -29,7 +33,7 @@ export type EditorToolId =
   | 'add'
   | 'spawn';
 export type AssetTab = 'terrain' | 'props';
-export type UnitTab = 'props' | 'buildings' | 'neutrals' | 'heroes' | 'minions';
+export type UnitTab = 'props' | 'debris' | 'buildings' | 'neutrals' | 'heroes' | 'minions';
 export type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral' | 'hero' | 'minion';
 export type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
 export type EditorLayerMode = 'tiles' | 'path' | 'objects';
@@ -69,12 +73,14 @@ export interface PlacedMapItem {
 
 export interface SelectedMapEntity {
   id?: string;
+  itemId?: string;
   source?:
     | 'placed'
     | 'obstacle'
     | 'building'
     | 'camp'
     | 'structure'
+    | 'debris'
     | 'tile'
     | 'palette'
     | 'path'
@@ -111,6 +117,8 @@ export interface ObjectOverride {
   label: string;
   radius: number;
   drawSize: number;
+  spriteKey?: string;
+  stats?: MapUnitStats;
 }
 
 export interface ActionRow {
@@ -178,6 +186,10 @@ export const UNIT_ITEMS: PaletteItem[] = [
   { id: 'minion_ranged_red', label: 'Red Ranged', spriteKey: 'minion_ranged_red', paletteKind: 'minion', unitTab: 'minions', team: 'red', kindHint: 'Red Lane Minion', defaultRadius: 16, drawSize: 54, previewColor: '#f87171' },
 ];
 
+export const DEBRIS_ITEMS: PaletteItem[] = TERRAIN_ITEMS
+  .filter((item) => item.paletteKind === 'debris')
+  .map((item) => ({ ...item, unitTab: 'debris' as const }));
+
 export const ALL_PALETTE_ITEMS: PaletteItem[] = [...TERRAIN_ITEMS, ...PROP_ITEMS, ...UNIT_ITEMS];
 export const TILE_MODE_ITEMS = TERRAIN_ITEMS
   .filter((item) => item.id === 'grass0' || item.id === 'stone0')
@@ -188,6 +200,159 @@ export const TERRAIN_SPRITE_IDS = new Set(
 export const SPRITE_COLLECTION_KEYS = new Set(
   SPRITE_COLLECTION.sprites.map((sprite) => sprite.key)
 );
+
+export function customUnitDefToPaletteItem(def: MapCustomUnitDef): PaletteItem {
+  return {
+    id: def.id,
+    label: def.label,
+    spriteKey: def.spriteKey,
+    paletteKind: def.paletteKind,
+    unitTab: def.unitTab,
+    kindHint: def.kindHint,
+    defaultRadius: def.defaultRadius,
+    drawSize: def.drawSize,
+    previewColor: def.previewColor,
+    team: def.team,
+  };
+}
+
+export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
+  if (item.paletteKind === 'hero') {
+    const heroMatch = /^hero_(heracles|artemis|hades|dionysus)_/.exec(item.id);
+    const heroId: HeroId = (heroMatch?.[1] as HeroId | undefined) ?? 'heracles';
+    const cfg = HERO_CONFIGS[heroId];
+    return {
+      hp: cfg.baseHp,
+      mana: cfg.baseMana,
+      manaPerLevel: cfg.manaPerLevel,
+      ad: cfg.baseAd,
+      adPerLevel: cfg.adPerLevel,
+      armor: cfg.armor,
+      attackRange: cfg.attackRange,
+      attackSpeed: cfg.attackSpeed,
+      moveSpeed: cfg.moveSpeed,
+      turnRate: cfg.turnRate,
+      rangeType: cfg.rangeType,
+      team: item.team ?? 'blue',
+    };
+  }
+  if (item.paletteKind === 'minion') {
+    const isRanged = item.id.includes('ranged');
+    return {
+      hp: isRanged ? 140 : 200,
+      ad: isRanged ? 22 : 18,
+      armor: isRanged ? 2 : 4,
+      attackRange: isRanged ? 175 : 50,
+      attackSpeed: isRanged ? 0.95 : 1.2,
+      moveSpeed: isRanged ? 94 : 98,
+      turnRate: isRanged ? 6.8 : 6.4,
+      rangeType: isRanged ? 'Ranged' : 'Melee',
+      team: item.team ?? 'blue',
+    };
+  }
+  if (item.paletteKind === 'neutral') {
+    if (item.id === 'creep_snake') {
+      return {
+        hp: 210,
+        ad: 18,
+        armor: 4,
+        attackRange: 62,
+        attackSpeed: 1.05,
+        moveSpeed: 118,
+        turnRate: 6.8,
+        rangeType: 'Melee',
+        team: 'neutral',
+        respawnDuration: 30,
+        goldReward: 40,
+        xpReward: 50,
+      };
+    }
+    if (item.id === 'creep_lion') {
+      return {
+        hp: 540,
+        ad: 30,
+        armor: 14,
+        attackRange: 56,
+        attackSpeed: 0.95,
+        moveSpeed: 132,
+        turnRate: 5.0,
+        rangeType: 'Melee',
+        team: 'neutral',
+        respawnDuration: 45,
+        goldReward: 95,
+        xpReward: 110,
+      };
+    }
+    return {
+      hp: 240,
+      ad: 16,
+      armor: 6,
+      attackRange: 44,
+      attackSpeed: 1.25,
+      moveSpeed: 145,
+      turnRate: 8.2,
+      rangeType: 'Melee',
+      team: 'neutral',
+      respawnDuration: 30,
+      goldReward: 35,
+      xpReward: 45,
+    };
+  }
+  if (item.paletteKind === 'building') {
+    if (item.id.startsWith('tower')) {
+      return {
+        hp: 2200,
+        ad: 250,
+        armor: 20,
+        attackRange: 318,
+        attackSpeed: 0.9,
+        team: item.team ?? 'neutral',
+        blocksPathfinding: true,
+      };
+    }
+    if (item.id.startsWith('fountain')) {
+      return {
+        healingMultiplier: 2,
+        healRadius: 150,
+        team: item.team ?? 'blue',
+        blocksPathfinding: true,
+      };
+    }
+    return {
+      hp: 1500,
+      ad: 0,
+      armor: 15,
+      attackRange: 0,
+      attackSpeed: 0,
+      team: item.team ?? 'neutral',
+      blocksPathfinding: true,
+    };
+  }
+  if (item.paletteKind === 'prop') {
+    return { blocksPathfinding: true };
+  }
+  return { blocksPathfinding: false };
+}
+
+export function hydrateObjectOverridesFromMap(
+  mapData: MapData | null | undefined,
+  paletteItems: PaletteItem[]
+): Record<string, ObjectOverride> {
+  const result: Record<string, ObjectOverride> = {};
+  if (!mapData?.unitOverrides) return result;
+  for (const [itemId, raw] of Object.entries(mapData.unitOverrides)) {
+    const item = paletteItems.find((candidate) => candidate.id === itemId);
+    const { label, spriteKey, drawSize, ...stats } = raw;
+    result[itemId] = {
+      label: label ?? item?.label ?? itemId,
+      radius: item?.defaultRadius ?? 24,
+      drawSize: drawSize ?? item?.drawSize ?? 64,
+      spriteKey: spriteKey ?? item?.spriteKey,
+      stats: Object.keys(stats).length > 0 ? { ...stats } : undefined,
+    };
+  }
+  return result;
+}
 
 export const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 
@@ -475,13 +640,29 @@ export function serializeEditedMapData(params: {
   customSprites: Record<string, string>;
   layerSettings: MapEditorLayerSettings;
   objectOverrides: Record<string, ObjectOverride>;
+  customUnits?: MapCustomUnitDef[];
+  removedPaletteUnitIds?: string[];
   snapshot: EditorSnapshot;
   getProceduralObjects: (mapData: MapData, settings: MapEditorLayerSettings) => MapData['proceduralObjects'];
 }): MapData {
-  const { baseMap, customSprites, layerSettings, objectOverrides, snapshot, getProceduralObjects } =
-    params;
+  const {
+    baseMap,
+    customSprites,
+    layerSettings,
+    objectOverrides,
+    customUnits,
+    removedPaletteUnitIds,
+    snapshot,
+    getProceduralObjects,
+  } = params;
   const out = cloneMapData(baseMap);
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
+  out.customUnits =
+    customUnits && customUnits.length > 0 ? customUnits.map((unit) => ({ ...unit })) : undefined;
+  out.removedPaletteUnitIds =
+    removedPaletteUnitIds && removedPaletteUnitIds.length > 0
+      ? [...removedPaletteUnitIds]
+      : undefined;
   out.editorLayers = {
     tiles: {
       ...layerSettings.tiles,
@@ -509,9 +690,28 @@ export function serializeEditedMapData(params: {
   syncLaneFromPaths(out, getMapPaths(baseMap));
   out.lane.halfWidth = layerSettings.path.width / 2;
   out.proceduralObjects = getProceduralObjects(out, layerSettings) ?? [];
+
+  const serializedOverrides: Record<string, MapUnitOverride> = {};
   for (const [itemId, override] of Object.entries(objectOverrides)) {
     out.propDrawSizes[itemId] = { width: override.drawSize, height: override.drawSize };
+    const entry: MapUnitOverride = {
+      ...(override.stats ?? {}),
+      label: override.label,
+      drawSize: override.drawSize,
+    };
+    if (override.spriteKey) entry.spriteKey = override.spriteKey;
+    serializedOverrides[itemId] = entry;
   }
+  out.unitOverrides = Object.keys(serializedOverrides).length > 0 ? serializedOverrides : undefined;
+  if (objectOverrides.fountainblue?.stats?.healingMultiplier !== undefined) {
+    out.buildings.fountains.blue.healingMultiplier =
+      objectOverrides.fountainblue.stats.healingMultiplier;
+  }
+  if (objectOverrides.fountainred?.stats?.healingMultiplier !== undefined) {
+    out.buildings.fountains.red.healingMultiplier =
+      objectOverrides.fountainred.stats.healingMultiplier;
+  }
+
   out.terrainLegend = out.terrainLegend.map((entry) => {
     const terrainSettings =
       entry.character === 'l' ? layerSettings.tiles.lane : layerSettings.tiles.grass;
@@ -577,7 +777,9 @@ export function serializeEditedMapData(params: {
         blocksPathfinding: placed.blocksPathfinding,
       });
     } else if (placed.paletteKind === 'neutral') {
-      const kind = placed.itemId.replace('creep_', '') as 'wolf' | 'snake' | 'lion';
+      const rawKind = placed.itemId.replace('creep_', '');
+      const kind: 'wolf' | 'snake' | 'lion' =
+        rawKind === 'wolf' || rawKind === 'snake' || rawKind === 'lion' ? rawKind : 'wolf';
       out.camps.push({
         id: placed.id,
         kind,
@@ -604,7 +806,8 @@ export function serializeEditedMapData(params: {
   for (const fd of out.floorDebris ?? []) {
     const c = Math.max(0, Math.min(out.world.tilesX - 1, Math.floor(fd.x / CELL_SIZE)));
     const r = Math.max(0, Math.min(out.world.tilesY - 1, Math.floor(fd.y / CELL_SIZE)));
-    debrisByTile.set(`${c},${r}`, fd);
+    const overrideSize = objectOverrides[fd.kind]?.drawSize;
+    debrisByTile.set(`${c},${r}`, overrideSize ? { ...fd, size: overrideSize } : fd);
   }
   for (const [key, debrisKind] of Object.entries(snapshot.paintedDebris)) {
     if (!debrisKind) {
@@ -618,7 +821,7 @@ export function serializeEditedMapData(params: {
       kind: debrisKind as FloorDebris['kind'],
       x: c * CELL_SIZE + CELL_SIZE / 2,
       y: r * CELL_SIZE + CELL_SIZE / 2,
-      size: 20,
+      size: objectOverrides[debrisKind]?.drawSize ?? 20,
     });
   }
   const encodedDebris = encodeMapDebris(

@@ -8,6 +8,7 @@ import {
   LANE_END,
   LANE_START,
   MAP_DATA,
+  RECALL_DURATION,
   RED_FORGE_POS,
   RED_FOUNTAIN,
   WORLD_HEIGHT,
@@ -978,7 +979,7 @@ export function renderGame(
           ctx.strokeStyle = 'rgba(147,197,253,0.8)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y, 26 * (1 - h.recallTimer / 4) + 10, 0, Math.PI * 2);
+          ctx.arc(sp.x, sp.y, 26 * (1 - h.recallTimer / RECALL_DURATION) + 10, 0, Math.PI * 2);
           ctx.stroke();
         }
       },

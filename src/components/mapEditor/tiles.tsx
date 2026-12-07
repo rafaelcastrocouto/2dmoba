@@ -413,14 +413,14 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
       );
     })}
 
-    {layersVisible.terrain &&
+    {(layersVisible.terrain || layersVisible.obstacles) &&
       paintedDebrisEntries.map(([key, itemId]) => {
         const [colStr, rowStr] = key.split(',');
         const col = Number(colStr);
         const row = Number(rowStr);
         const item = ALL_PALETTE_ITEMS.find((p) => p.id === itemId);
         const spriteUrl = tileSpriteUrls[itemId];
-        if (layerSettings.tiles.sprites.includes(itemId) && spriteUrl) {
+        if (spriteUrl) {
           return (
             <image
               key={`debris-${key}`}

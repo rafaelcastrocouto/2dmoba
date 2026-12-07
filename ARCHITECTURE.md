@@ -54,7 +54,7 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
         ├── map.json                 # Data-driven battlefield layout: terrain, lane, obstacles, buildings, camps
         ├── constants.ts             # Map bindings, hero stats, abilities, shop items, balance constants
         ├── camera.ts                # Area-normalized viewport scaling & screen-to-world math
-        ├── pathfinding.ts           # Jump Point Search (JPS) + A* fallback + static Quadtree
+        ├── pathfinding.ts           # Jump Point Search (JPS), lane Vector Flow Fields + cached static Quadtree
         ├── engine.ts                # Core MOBA simulation, AI logic, combat, shop, respawn, save/restore
         ├── renderer.ts              # 2D canvas world & minimap renderer (`imageSmoothingEnabled = false`)
         ├── sprites.ts               # Procedural sprite bootstrap, cache, generated overlay, CSS var injection
@@ -87,8 +87,9 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 - **Bounded HUD containers:** Status/buff strips (such as `.hud-mobile-statuses`) and HUD boxes constrain their own widths/wrapping so dynamically appearing buffs/debuffs never push adjacent controls or resize the mobile control box.
 
 ### C. Pathfinding & Collision (`src/game/pathfinding.ts`)
-- **Jump Point Search (`JumpPointFinder`):**  Modeled after `qiao/PathFinding.js` github repository Grid-based JPS with octile heuristic dramatically prunes open-set nodes on open lane terrain, followed by line-of-sight string-pulling smoothing so units walk natural diagonal lines rather than stair-stepping.
-- **Static `Quadtree<Obstacle>` + reusable buffer:** Static rocks, trees, and structures are indexed once in `MobaEngine`'s constructor. `resolveWorldCollisions` passes `this.obstacleQueryBuffer` into `quadtree.queryCircle(...)` and resets `.length = 0` each call to avoid allocating new arrays for every unit on every frame.
+- **Jump Point Search (`JumpPointFinder`):** Modeled after `qiao/PathFinding.js` github repository Grid-based JPS with octile heuristic dramatically prunes open-set nodes on open lane terrain for heroes, followed by line-of-sight string-pulling smoothing so units walk natural diagonal lines rather than stair-stepping.
+- **Lane Vector Flow Fields (`VectorFlowField`):** On map load/rebuild before match start, `buildLaneFlowFields` runs one backward BFS pass from each point of every lane path in `MAP_DATA` and caches a per-cell directional vector field (`dirX`, `dirY`). Lane minions steer in O(1) per frame from the cached field instead of computing per-minion paths to lane objectives.
+- **Rectangular static grid collision & circular unit collision (`JumpPointFinder.resolveCircleCollision`, `MobaEngine.resolveUnitCollisions`):** Static props, landmarks, buildings, and lane boundaries are stamped directly as rectangular blocked tiles on `jps.grid`. `resolveWorldCollisions` resolves each moving circular unit against the rectangular blocked cells of `jps.grid` (separating flat tile faces before convex corners so units glide smoothly along multi-tile walls without seam snagging), while `resolveUnitCollisions` keeps circular collision exclusively for moving units (heroes, minions, creeps).
 
 ### D. Gamepad Support, Virtual Simulator & Spatial UI Navigation
 - **Physical + Virtual Parity (`gamepadSimulator.ts`):** Modeled after `alvaromontoro/gamepad-simulator` github repository, the simulator wraps `navigator.getGamepads()` and dispatches real `gamepadconnected` / `gamepaddisconnected` events. The rest of the codebase simply reads `navigator.getGamepads()`.

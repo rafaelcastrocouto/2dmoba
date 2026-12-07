@@ -3,7 +3,10 @@ import {
   BLUE_FOUNTAIN,
   BLUE_TOWER_POS,
   applyMapData,
+  CELL_SIZE,
   cloneMapData,
+  DEFAULT_RANGE,
+  getMapPaths,
   GOLD_MINE_BONUS_GOLD,
   GOLD_MINE_BONUS_XP,
   GOLD_MINE_CAPTURE_RADIUS,
@@ -11,9 +14,14 @@ import {
   GOLD_MINE_COOLDOWN,
   GAME_SPEED_MULTIPLIER,
   HERO_CONFIGS,
+  HERO_RADIUS,
   JUNGLE_CAMPS,
   MAP_DATA,
+  type MapPath,
   MAX_HERO_ITEMS,
+  MELEE_RANGE,
+  MINION_RADIUS,
+  RECALL_DURATION,
   RED_FORGE_POS,
   RED_FOUNTAIN,
   RED_TOWER_POS,
@@ -23,7 +31,15 @@ import {
   WORLD_WIDTH,
 } from './constants';
 import { getMapScale, screenToWorld } from './camera';
-import { buildMapObstaclesAndJPS, clamp, dist, JumpPointFinder, Quadtree } from './pathfinding';
+import {
+  buildMapObstaclesAndJPS,
+  clamp,
+  dist,
+  JumpPointFinder,
+  pointToSegmentDist,
+  resolveLaneId,
+  VectorFlowField,
+} from './pathfinding';
 import { sfx } from './sound';
 import {
   AbilityKey,
@@ -51,6 +67,7 @@ import {
   Team,
   TowerEntity,
   Trap,
+  UnitLane,
   Zone,
 } from './types';
 
@@ -146,9 +163,7 @@ export class MobaEngine {
   jps: JumpPointFinder;
   obstacles: Obstacle[];
   floorDebris: FloorDebris[];
-  quadtree: Quadtree<Obstacle>;
-  // Reused scratch array for Quadtree collision queries to avoid per-frame GC churn
-  private obstacleQueryBuffer: Obstacle[] = [];
+  laneFlowFields: Map<UnitLane, VectorFlowField[]>;
   private mineProximityTimer = 0;
   private minePresence: { blue: boolean; red: boolean }[] = [];
 
@@ -203,8 +218,7 @@ export class MobaEngine {
     this.jps = built.jps;
     this.obstacles = built.obstacles;
     this.floorDebris = built.floorDebris;
-    this.quadtree = new Quadtree(0, 0, WORLD_WIDTH, WORLD_HEIGHT, 6, 6);
-    for (const obstacle of this.obstacles) this.quadtree.insert(obstacle);
+    this.laneFlowFields = built.laneFlowFields;
     this.startNewMatch('heracles', 'champion', 'START_MENU');
   }
 
@@ -213,8 +227,7 @@ export class MobaEngine {
     this.jps = built.jps;
     this.obstacles = built.obstacles;
     this.floorDebris = built.floorDebris;
-    this.quadtree = new Quadtree(0, 0, WORLD_WIDTH, WORLD_HEIGHT, 6, 6);
-    for (const obstacle of this.obstacles) this.quadtree.insert(obstacle);
+    this.laneFlowFields = built.laneFlowFields;
   }
 
   startNewMatch(
@@ -284,19 +297,24 @@ export class MobaEngine {
       this.createHero(enemyHeroId, 'red', false),
     ];
 
+    const blueTowerOv = MAP_DATA.unitOverrides?.towerblue;
+    const redTowerOv = MAP_DATA.unitOverrides?.towerred;
+    const blueTowerHp = blueTowerOv?.hp ?? 2200;
+    const redTowerHp = redTowerOv?.hp ?? 2200;
     this.towers = [
       {
         id: 'tower_blue',
         team: 'blue',
+        lane: this.resolveNearestLane(BLUE_TOWER_POS.x, BLUE_TOWER_POS.y),
         x: BLUE_TOWER_POS.x,
         y: BLUE_TOWER_POS.y,
         radius: BLUE_TOWER_POS.radius,
-        hp: 2200,
-        maxHp: 2200,
-        ad: 250,
-        armor: 20,
-        attackSpeed: 0.9,
-        range: 318,
+        hp: blueTowerHp,
+        maxHp: blueTowerHp,
+        ad: blueTowerOv?.ad ?? 250,
+        armor: blueTowerOv?.armor ?? 20,
+        attackSpeed: blueTowerOv?.attackSpeed ?? 0.9,
+        range: blueTowerOv?.attackRange ?? 318,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -306,15 +324,16 @@ export class MobaEngine {
       {
         id: 'tower_red',
         team: 'red',
+        lane: this.resolveNearestLane(RED_TOWER_POS.x, RED_TOWER_POS.y),
         x: RED_TOWER_POS.x,
         y: RED_TOWER_POS.y,
         radius: RED_TOWER_POS.radius,
-        hp: 2200,
-        maxHp: 2200,
-        ad: 250,
-        armor: 20,
-        attackSpeed: 0.9,
-        range: 318,
+        hp: redTowerHp,
+        maxHp: redTowerHp,
+        ad: redTowerOv?.ad ?? 250,
+        armor: redTowerOv?.armor ?? 20,
+        attackSpeed: redTowerOv?.attackSpeed ?? 0.9,
+        range: redTowerOv?.attackRange ?? 318,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -359,6 +378,7 @@ export class MobaEngine {
           kind: camp.kind,
           name: camp.name,
           team: 'neutral',
+          lane: this.resolveNearestLane(hx, hy),
           x: hx,
           y: hy,
           homeX: hx,
@@ -398,11 +418,22 @@ export class MobaEngine {
 
     for (const [index, object] of proceduralObjects.entries()) {
       const heroMatch = /^hero_(heracles|artemis|hades|dionysus)_(blue|red)_1$/.exec(object.itemId);
-      if (heroMatch) {
-        const hero = this.createHero(heroMatch[1] as HeroId, heroMatch[2] as Team, false);
+      const customDef = MAP_DATA.customUnits?.find((unit) => unit.id === object.itemId);
+      const unitOv = MAP_DATA.unitOverrides?.[object.itemId];
+
+      if (heroMatch || customDef?.paletteKind === 'hero') {
+        const heroId = (heroMatch ? heroMatch[1] : 'heracles') as HeroId;
+        const rawTeam = heroMatch
+          ? heroMatch[2]
+          : unitOv?.team === 'red'
+            ? 'red'
+            : customDef?.team ?? 'blue';
+        const team: Team = rawTeam === 'red' ? 'red' : 'blue';
+        const hero = this.createHero(heroId, team, false, object.itemId);
         hero.id = `hero_procedural_${index}`;
         hero.x = object.x;
         hero.y = object.y;
+        hero.lane = this.resolveNearestLane(hero.x, hero.y);
         const objective = hero.team === 'blue' ? RED_TOWER_POS : BLUE_TOWER_POS;
         hero.attackMoveTarget = { x: objective.x, y: objective.y };
         this.setHeroPath(hero, objective.x, objective.y);
@@ -411,33 +442,45 @@ export class MobaEngine {
       }
 
       const minionMatch = /^minion_(melee|ranged)_(blue|red)$/.exec(object.itemId);
-      if (!minionMatch) continue;
-      const team = minionMatch[2] as Team;
-      const kind = minionMatch[1] as MinionEntity['kind'];
+      if (!minionMatch && customDef?.paletteKind !== 'minion') continue;
+      const rawTeam = minionMatch
+        ? minionMatch[2]
+        : unitOv?.team === 'red'
+          ? 'red'
+          : customDef?.team ?? 'blue';
+      const team: Team = rawTeam === 'red' ? 'red' : 'blue';
+      const kind: MinionEntity['kind'] = minionMatch
+        ? (minionMatch[1] as MinionEntity['kind'])
+        : unitOv?.rangeType === 'Ranged'
+          ? 'ranged'
+          : 'melee';
       const isRanged = kind === 'ranged';
-      this.minions.push({
+      const mOv = unitOv ?? MAP_DATA.unitOverrides?.[`minion_${kind}_${team}`];
+      const mHp = mOv?.hp ?? (isRanged ? 140 : 200);
+      const minion: MinionEntity = {
         id: `minion_procedural_${index}`,
         type: 'minion',
         kind,
         team,
+        lane: this.resolveNearestLane(object.x, object.y),
         x: object.x,
         y: object.y,
-        radius: isRanged ? 11 : 12,
+        radius: MINION_RADIUS,
         facing: team === 'blue' ? 1 : -1,
         headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
-        turnRate: isRanged ? 6.8 : 6.4,
-        hp: isRanged ? 140 : 200,
-        maxHp: isRanged ? 140 : 200,
-        ad: isRanged ? 22 : 18,
-        armor: isRanged ? 2 : 4,
-        attackSpeed: isRanged ? 0.95 : 1.2,
+        turnRate: mOv?.turnRate ?? (isRanged ? 6.8 : 6.4),
+        hp: mHp,
+        maxHp: mHp,
+        ad: mOv?.ad ?? (isRanged ? 22 : 18),
+        armor: mOv?.armor ?? (isRanged ? 2 : 4),
+        attackSpeed: mOv?.attackSpeed ?? (isRanged ? 0.95 : 1.2),
         attackCooldown: 0,
         attackAnimTimer: 0,
         attackAngle: 0,
         walkAnimTimer: 0,
         idleAnimTimer: 0,
-        attackRange: isRanged ? 175 : 50,
-        moveSpeed: isRanged ? 94 : 98,
+        attackRange: mOv?.attackRange ?? (isRanged ? 175 : 50),
+        moveSpeed: mOv?.moveSpeed ?? (isRanged ? 94 : 98),
         path: [],
         lastPathGoal: null,
         attackTargetId: null,
@@ -449,81 +492,106 @@ export class MobaEngine {
         slowFactor: 0,
         rootTimer: 0,
         stunTimer: 0,
-      });
+      };
+      this.assignMinionLanePath(minion);
+      this.minions.push(minion);
     }
   }
 
   getCreepTemplate(kind: CreepKind) {
-    if (kind === 'wolf') {
-      return {
-        hp: 240,
-        ad: 16,
-        armor: 6,
-        attackSpeed: 1.25,
-        attackRange: 44,
-        moveSpeed: 145,
-        turnRate: 8.2,
-        radius: 16,
-        respawnDuration: 30,
-        goldReward: 35,
-        xpReward: 45,
-      };
-    }
-    if (kind === 'snake') {
-      return {
-        hp: 210,
-        ad: 18,
-        armor: 4,
-        attackSpeed: 1.05,
-        attackRange: 62,
-        moveSpeed: 118,
-        turnRate: 6.8,
-        radius: 15,
-        respawnDuration: 30,
-        goldReward: 40,
-        xpReward: 50,
-      };
-    }
+    const base =
+      kind === 'wolf'
+        ? {
+            hp: 240,
+            ad: 16,
+            armor: 6,
+            attackSpeed: 1.25,
+            attackRange: 44,
+            moveSpeed: 145,
+            turnRate: 8.2,
+            radius: 16,
+            respawnDuration: 30,
+            goldReward: 35,
+            xpReward: 45,
+          }
+        : kind === 'snake'
+          ? {
+              hp: 210,
+              ad: 18,
+              armor: 4,
+              attackSpeed: 1.05,
+              attackRange: 62,
+              moveSpeed: 118,
+              turnRate: 6.8,
+              radius: 15,
+              respawnDuration: 30,
+              goldReward: 40,
+              xpReward: 50,
+            }
+          : {
+              hp: 540,
+              ad: 30,
+              armor: 14,
+              attackSpeed: 0.95,
+              attackRange: 56,
+              moveSpeed: 132,
+              turnRate: 5.0,
+              radius: 24,
+              respawnDuration: 45,
+              goldReward: 95,
+              xpReward: 110,
+            };
+    const ov = MAP_DATA.unitOverrides?.[`creep_${kind}`];
+    if (!ov) return base;
     return {
-      hp: 540,
-      ad: 30,
-      armor: 14,
-      attackSpeed: 0.95,
-      attackRange: 56,
-      moveSpeed: 132,
-      turnRate: 5.0,
-      radius: 24,
-      respawnDuration: 45,
-      goldReward: 95,
-      xpReward: 110,
+      ...base,
+      hp: ov.hp ?? base.hp,
+      ad: ov.ad ?? base.ad,
+      armor: ov.armor ?? base.armor,
+      attackSpeed: ov.attackSpeed ?? base.attackSpeed,
+      attackRange: ov.attackRange ?? base.attackRange,
+      moveSpeed: ov.moveSpeed ?? base.moveSpeed,
+      turnRate: ov.turnRate ?? base.turnRate,
+      respawnDuration: ov.respawnDuration ?? base.respawnDuration,
+      goldReward: ov.goldReward ?? base.goldReward,
+      xpReward: ov.xpReward ?? base.xpReward,
     };
   }
 
-  createHero(heroId: HeroId, team: Team, isPlayer: boolean): HeroEntity {
+  createHero(heroId: HeroId, team: Team, isPlayer: boolean, overrideKey?: string): HeroEntity {
     const cfg = HERO_CONFIGS[heroId];
+    const ov =
+      (overrideKey ? MAP_DATA.unitOverrides?.[overrideKey] : undefined) ??
+      MAP_DATA.unitOverrides?.[`hero_${heroId}_${team}_1`];
+    const baseHp = ov?.hp ?? cfg.baseHp;
+    const baseMana = ov?.mana ?? cfg.baseMana;
     const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-    const sx = team === 'blue' ? f.x + 85 : f.x - 85;
-    const sy = team === 'blue' ? f.y - 65 : f.y + 65;
+    const spawnPos = this.clampWalkable(
+      team === 'blue' ? f.x + 85 : f.x - 85,
+      team === 'blue' ? f.y - 65 : f.y + 65,
+      HERO_RADIUS
+    );
 
     return {
       id: 'hero_' + team,
       heroId,
       team,
+      lane: this.resolveNearestLane(spawnPos.x, spawnPos.y),
       isPlayer,
-      x: sx,
-      y: sy,
+      x: spawnPos.x,
+      y: spawnPos.y,
       vx: 0,
       vy: 0,
-      radius: 20,
+      radius: HERO_RADIUS,
       facing: team === 'blue' ? 1 : -1,
       headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
-      turnRate: cfg.turnRate,
-      hp: cfg.baseHp,
-      maxHp: cfg.baseHp,
+      turnRate: ov?.turnRate ?? cfg.turnRate,
+      hp: baseHp,
+      maxHp: baseHp,
       shield: 0,
       shieldTimer: 0,
-      mana: cfg.baseMana,
-      maxMana: cfg.baseMana,
+      mana: baseMana,
+      maxMana: baseMana,
       level: 1,
       xp: 0,
       xpToNext: 120,
@@ -533,11 +601,11 @@ export class MobaEngine {
       deaths: 0,
       cs: 0,
       towerDamage: 0,
-      ad: cfg.baseAd,
-      attackSpeed: cfg.attackSpeed,
-      moveSpeed: cfg.moveSpeed,
-      armor: cfg.armor,
-      attackRange: cfg.attackRange,
+      ad: ov?.ad ?? cfg.baseAd,
+      attackSpeed: ov?.attackSpeed ?? cfg.attackSpeed,
+      moveSpeed: ov?.moveSpeed ?? cfg.moveSpeed,
+      armor: ov?.armor ?? cfg.armor,
+      attackRange: ov?.attackRange ?? cfg.attackRange,
       cdr: 0,
       manaRegen: 4.8,
       items: [],
@@ -721,9 +789,14 @@ export class MobaEngine {
   // and clears active dashes, recalls, and lingering debuffs so pre-death state never carries over.
   respawnHeroAtFountain(h: HeroEntity) {
     const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    const spawnPos = this.clampWalkable(
+      f.x + (h.team === 'blue' ? 85 : -85),
+      f.y + (h.team === 'blue' ? -65 : 65),
+      h.radius || HERO_RADIUS
+    );
     h.respawnTimer = 0;
-    h.x = f.x + (h.team === 'blue' ? 85 : -85);
-    h.y = f.y + (h.team === 'blue' ? -65 : 65);
+    h.x = spawnPos.x;
+    h.y = spawnPos.y;
     h.facing = h.team === 'blue' ? 1 : -1;
     h.headingAngle = h.team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
     h.hp = h.maxHp;
@@ -764,60 +837,8 @@ export class MobaEngine {
   }
 
   resolveWorldCollisions(e: { x: number; y: number; radius?: number }) {
-    const r = e.radius || 16;
-    this.obstacleQueryBuffer.length = 0;
-    const nearbyObstacles = this.quadtree.queryCircle(e.x, e.y, r, this.obstacleQueryBuffer);
-    for (const obs of nearbyObstacles) {
-      const minDist = r + (obs.radius || 24);
-      const dx = e.x - obs.x;
-      const dy = e.y - obs.y;
-      const d = Math.hypot(dx, dy);
-      if (d < minDist) {
-        const nx = d > 0.0001 ? dx / d : 1;
-        const ny = d > 0.0001 ? dy / d : 0;
-        e.x = obs.x + nx * minDist;
-        e.y = obs.y + ny * minDist;
-      }
-    }
-    for (const fountain of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
-      const minDist = r + 48;
-      const dx = e.x - fountain.x;
-      const dy = e.y - fountain.y;
-      const d = Math.hypot(dx, dy);
-      if (d < minDist) {
-        const nx = d > 0.0001 ? dx / d : 1;
-        const ny = d > 0.0001 ? dy / d : 0;
-        e.x = fountain.x + nx * minDist;
-        e.y = fountain.y + ny * minDist;
-      }
-    }
-    for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
-      const minDist = r + (forge.radius || 34);
-      const dx = e.x - forge.x;
-      const dy = e.y - forge.y;
-      const d = Math.hypot(dx, dy);
-      if (d < minDist) {
-        const nx = d > 0.0001 ? dx / d : 1;
-        const ny = d > 0.0001 ? dy / d : 0;
-        e.x = forge.x + nx * minDist;
-        e.y = forge.y + ny * minDist;
-      }
-    }
-    for (const t of this.towers) {
-      if (t.hp <= 0) continue;
-      const minDist = r + t.radius * 0.85;
-      const dx = e.x - t.x;
-      const dy = e.y - t.y;
-      const d = Math.hypot(dx, dy);
-      if (d < minDist) {
-        const nx = d > 0.0001 ? dx / d : 1;
-        const ny = d > 0.0001 ? dy / d : 0;
-        e.x = t.x + nx * minDist;
-        e.y = t.y + ny * minDist;
-      }
-    }
-    e.x = clamp(e.x, 75, WORLD_WIDTH - 75);
-    e.y = clamp(e.y, 75, WORLD_HEIGHT - 75);
+    const r = e.radius || HERO_RADIUS;
+    this.jps.resolveCircleCollision(e, r);
   }
 
   getMinionWaypoint(minion: MinionEntity, target: CombatEntity): Point {
@@ -826,56 +847,244 @@ export class MobaEngine {
     const distanceSq = dx * dx + dy * dy;
     if (distanceSq === 0) return { x: target.x, y: target.y };
 
-    this.obstacleQueryBuffer.length = 0;
-    const candidates = this.quadtree.queryCircle(
-      (minion.x + target.x) / 2,
-      (minion.y + target.y) / 2,
-      Math.sqrt(distanceSq) / 2 + minion.radius,
-      this.obstacleQueryBuffer
-    );
     const distance = Math.sqrt(distanceSq);
     const ux = dx / distance;
     const uy = dy / distance;
-    let blockingObstacle: Obstacle | null = null;
-    let blockingT = Infinity;
+    const cellStep = Math.min(this.jps.cellWidth, this.jps.cellHeight);
+    const maxRayDist = isTower(target)
+      ? Math.max(0, distance - target.radius - cellStep * 0.5)
+      : distance;
+    const steps = Math.max(1, Math.ceil(maxRayDist / (cellStep * 0.25)));
 
-    for (const obstacle of candidates) {
-      const projection = (obstacle.x - minion.x) * ux + (obstacle.y - minion.y) * uy;
-      if (projection <= 0 || projection >= distance) continue;
-      const nearestX = minion.x + ux * projection;
-      const nearestY = minion.y + uy * projection;
-      const offsetX = obstacle.x - nearestX;
-      const offsetY = obstacle.y - nearestY;
-      const clearance = minion.radius + obstacle.radius + 12;
-      if (offsetX * offsetX + offsetY * offsetY >= clearance * clearance) continue;
-      if (projection < blockingT) {
-        blockingObstacle = obstacle;
-        blockingT = projection;
+    let blockedCol = -1;
+    let blockedRow = -1;
+    let prev = this.jps.worldToGrid(minion.x, minion.y);
+
+    for (let i = 1; i <= steps; i++) {
+      const rayDist = (maxRayDist * i) / steps;
+      const g = this.jps.worldToGrid(minion.x + ux * rayDist, minion.y + uy * rayDist);
+      if (!this.jps.isWalkable(g.c, g.r)) {
+        blockedCol = g.c;
+        blockedRow = g.r;
+        break;
+      }
+      if (g.c !== prev.c && g.r !== prev.r) {
+        if (!this.jps.isWalkable(prev.c, g.r)) {
+          blockedCol = prev.c;
+          blockedRow = g.r;
+          break;
+        }
+        if (!this.jps.isWalkable(g.c, prev.r)) {
+          blockedCol = g.c;
+          blockedRow = prev.r;
+          break;
+        }
+      }
+      prev = g;
+    }
+
+    if (blockedCol === -1) return { x: target.x, y: target.y };
+
+    const bounds = this.jps.getCellBounds(blockedCol, blockedRow);
+    const pad = minion.radius + 8;
+    const candidates: Point[] = [
+      { x: bounds.left - pad, y: bounds.top - pad },
+      { x: bounds.right + pad, y: bounds.top - pad },
+      { x: bounds.left - pad, y: bounds.bottom + pad },
+      { x: bounds.right + pad, y: bounds.bottom + pad },
+    ];
+
+    const centerX = (bounds.left + bounds.right) * 0.5;
+    const centerY = (bounds.top + bounds.bottom) * 0.5;
+    for (const side of [1, -1] as const) {
+      const sideOffset = cellStep * 0.5 + pad;
+      candidates.push({
+        x: centerX - uy * side * sideOffset,
+        y: centerY + ux * side * sideOffset,
+      });
+    }
+
+    let bestPoint: Point | null = null;
+    let bestScore = Infinity;
+    for (const cand of candidates) {
+      const g = this.jps.worldToGrid(cand.x, cand.y);
+      if (!this.jps.isWalkable(g.c, g.r)) continue;
+      const resolved = { x: cand.x, y: cand.y };
+      this.jps.resolveCircleCollision(resolved, minion.radius);
+      const score = dist(minion.x, minion.y, resolved.x, resolved.y) + dist(resolved.x, resolved.y, target.x, target.y);
+      if (score < bestScore) {
+        bestScore = score;
+        bestPoint = resolved;
       }
     }
 
-    if (!blockingObstacle) return { x: target.x, y: target.y };
+    if (bestPoint) return bestPoint;
 
-    const sideOfPath =
-      dx * (blockingObstacle.y - minion.y) - dy * (blockingObstacle.x - minion.x);
-    const side = sideOfPath === 0 ? (minion.team === 'blue' ? 1 : -1) : sideOfPath > 0 ? -1 : 1;
-    const offset = minion.radius + blockingObstacle.radius + 12;
-    return {
-      x: clamp(blockingObstacle.x - uy * side * offset, 75, WORLD_WIDTH - 75),
-      y: clamp(blockingObstacle.y + ux * side * offset, 75, WORLD_HEIGHT - 75),
-    };
-  }
-
-  clampWalkable(wx: number, wy: number): Point {
-    const x = clamp(wx, 75, WORLD_WIDTH - 75);
-    const y = clamp(wy, 75, WORLD_HEIGHT - 75);
-    const g = this.jps.worldToGrid(x, y);
-    if (this.jps.isWalkable(g.c, g.r)) return { x, y };
-    const nw = this.jps.findNearestWalkable(g.c, g.r);
+    const nw = this.jps.findNearestWalkable(blockedCol, blockedRow);
     return this.jps.gridToWorld(nw.c, nw.r);
   }
 
+  private getLanePaths(): MapPath[] {
+    const all = getMapPaths(MAP_DATA);
+    const open = all.filter((p) => !p.closed && p.points.length >= 2);
+    return open.length > 0 ? open : all.filter((p) => p.points.length > 0);
+  }
+
+  private resolvePathLaneKey(path: MapPath): UnitLane {
+    const resolved = resolveLaneId(path);
+    if (this.laneFlowFields.has(resolved)) return resolved;
+    if (this.laneFlowFields.has(path.id)) return path.id;
+    return resolved;
+  }
+
+  private resolveNearestLane(x: number, y: number): UnitLane {
+    const paths = this.getLanePaths();
+    if (paths.length === 0) return 'mid';
+    let bestPath = paths[0];
+    let bestDist = Infinity;
+    for (const path of paths) {
+      if (path.points.length === 1) {
+        const d = dist(x, y, path.points[0].x, path.points[0].y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestPath = path;
+        }
+        continue;
+      }
+      for (let i = 0; i < path.points.length - 1; i++) {
+        const a = path.points[i];
+        const b = path.points[i + 1];
+        const d = pointToSegmentDist(x, y, a.x, a.y, b.x, b.y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestPath = path;
+        }
+      }
+    }
+    return this.resolvePathLaneKey(bestPath);
+  }
+
+  private resolveMinionLaneForward(path: MapPath, team: Team): boolean {
+    if (path.points.length <= 1) return true;
+    const first = path.points[0];
+    const last = path.points[path.points.length - 1];
+    const blueStartsFirst =
+      dist(first.x, first.y, BLUE_FOUNTAIN.x, BLUE_FOUNTAIN.y) +
+        dist(last.x, last.y, RED_FOUNTAIN.x, RED_FOUNTAIN.y) <=
+      dist(first.x, first.y, RED_FOUNTAIN.x, RED_FOUNTAIN.y) +
+        dist(last.x, last.y, BLUE_FOUNTAIN.x, BLUE_FOUNTAIN.y);
+    return team === 'blue' ? blueStartsFirst : !blueStartsFirst;
+  }
+
+  private assignMinionLanePath(m: MinionEntity, preferredPathId?: string) {
+    const paths = this.getLanePaths();
+    if (paths.length === 0) {
+      m.lane = m.lane || 'mid';
+      return;
+    }
+
+    let chosen = preferredPathId
+      ? paths.find((p) => p.id === preferredPathId || this.resolvePathLaneKey(p) === preferredPathId)
+      : m.lane
+        ? paths.find((p) => p.id === m.lane || this.resolvePathLaneKey(p) === m.lane)
+        : undefined;
+    if (!chosen) {
+      let bestDist = Infinity;
+      for (const path of paths) {
+        if (path.points.length === 1) {
+          const d = dist(m.x, m.y, path.points[0].x, path.points[0].y);
+          if (d < bestDist) {
+            bestDist = d;
+            chosen = path;
+          }
+          continue;
+        }
+        for (let i = 0; i < path.points.length - 1; i++) {
+          const a = path.points[i];
+          const b = path.points[i + 1];
+          const d = pointToSegmentDist(m.x, m.y, a.x, a.y, b.x, b.y);
+          if (d < bestDist) {
+            bestDist = d;
+            chosen = path;
+          }
+        }
+      }
+    }
+    if (!chosen) chosen = paths[0];
+
+    const forward = this.resolveMinionLaneForward(chosen, m.team);
+    let pointIndex = 0;
+    if (chosen.points.length > 1) {
+      let bestSegIdx = 0;
+      let bestSegDist = Infinity;
+      for (let i = 0; i < chosen.points.length - 1; i++) {
+        const a = chosen.points[i];
+        const b = chosen.points[i + 1];
+        const d = pointToSegmentDist(m.x, m.y, a.x, a.y, b.x, b.y);
+        if (d < bestSegDist) {
+          bestSegDist = d;
+          bestSegIdx = i;
+        }
+      }
+      pointIndex = forward ? bestSegIdx + 1 : bestSegIdx;
+    }
+
+    m.lane = this.resolvePathLaneKey(chosen);
+    m.lanePointIndex = pointIndex;
+    m.laneForward = forward;
+  }
+
+  private getMinionFlowField(
+    m: MinionEntity
+  ): { field: VectorFlowField; isFinalPoint: boolean } | null {
+    if (
+      !m.lane ||
+      m.lanePointIndex === undefined ||
+      m.laneForward === undefined ||
+      !this.laneFlowFields.has(m.lane)
+    ) {
+      this.assignMinionLanePath(m);
+    }
+    let fields = m.lane ? this.laneFlowFields.get(m.lane) : undefined;
+    if (!fields || fields.length === 0) {
+      for (const candidate of this.laneFlowFields.values()) {
+        if (candidate.length > 0) {
+          fields = candidate;
+          break;
+        }
+      }
+    }
+    if (!fields || fields.length === 0) return null;
+
+    const forward = m.laneForward ?? m.team === 'blue';
+    let idx = clamp(m.lanePointIndex ?? (forward ? fields.length - 1 : 0), 0, fields.length - 1);
+    let isFinal = forward ? idx >= fields.length - 1 : idx <= 0;
+
+    while (!isFinal && dist(m.x, m.y, fields[idx].targetX, fields[idx].targetY) <= MELEE_RANGE) {
+      idx = forward ? idx + 1 : idx - 1;
+      m.lanePointIndex = idx;
+      isFinal = forward ? idx >= fields.length - 1 : idx <= 0;
+    }
+
+    return { field: fields[idx], isFinalPoint: isFinal };
+  }
+
+  clampWalkable(wx: number, wy: number, radius = HERO_RADIUS): Point {
+    const x = clamp(wx, this.jps.cellWidth + radius, WORLD_WIDTH - this.jps.cellWidth - radius);
+    const y = clamp(wy, this.jps.cellHeight + radius, WORLD_HEIGHT - this.jps.cellHeight - radius);
+    const g = this.jps.worldToGrid(x, y);
+    const pt = this.jps.isWalkable(g.c, g.r)
+      ? { x, y }
+      : this.jps.gridToWorld(...(() => {
+          const nw = this.jps.findNearestWalkable(g.c, g.r);
+          return [nw.c, nw.r] as const;
+        })());
+    this.jps.resolveCircleCollision(pt, radius);
+    return pt;
+  }
+
   setHeroPath(hero: HeroEntity, gx: number, gy: number) {
+    this.cancelRecall(hero);
     const dest = this.clampWalkable(gx, gy);
     hero.lastPathGoal = { x: dest.x, y: dest.y };
     hero.path = this.jps.findPath(hero.x, hero.y, dest.x, dest.y);
@@ -885,7 +1094,7 @@ export class MobaEngine {
     if (this.phase !== 'PLAYING') return;
     const p = this.getPlayer();
     if (p.respawnTimer > 0 || p.dash) return;
-    p.recallTimer = 0;
+    this.cancelRecall(p);
     p.stopped = false;
 
     const hit = this.findEntityAt(wx, wy);
@@ -921,7 +1130,7 @@ export class MobaEngine {
     if (this.phase !== 'PLAYING') return;
     const p = this.getPlayer();
     if (p.respawnTimer > 0 || p.dash) return;
-    p.recallTimer = 0;
+    this.cancelRecall(p);
     p.stopped = false;
     p.attackTargetId = null;
     p.attackMoveTarget = null;
@@ -956,7 +1165,7 @@ export class MobaEngine {
     p.attackTargetId = null;
     p.attackMoveTarget = null;
     p.attackInPlace = false;
-    p.recallTimer = 0;
+    this.cancelRecall(p);
     p.stopped = true;
     this.attackMovePending = false;
     this.addFloatingText(p.x, p.y - 38, 'Stop', '#cbd5e1', 0.85);
@@ -966,7 +1175,7 @@ export class MobaEngine {
     if (this.phase !== 'PLAYING') return;
     const p = this.getPlayer();
     if (p.respawnTimer > 0 || p.dash) return;
-    p.recallTimer = 0;
+    this.cancelRecall(p);
     p.stopped = false;
 
     if (wx !== undefined && wy !== undefined) {
@@ -1055,10 +1264,19 @@ export class MobaEngine {
     this.predictedTargetId = nearest ? nearest.id : null;
   }
 
+  cancelRecall(hero: HeroEntity, label?: string) {
+    if (hero.recallTimer <= 0) return;
+    hero.recallTimer = 0;
+    if (label) {
+      this.addFloatingText(hero.x, hero.y - 40, label, '#fca5a5', 0.95);
+    }
+  }
+
   startRecall(hero: HeroEntity) {
     if (hero.respawnTimer > 0 || hero.dash) return;
-    hero.recallTimer = 4.0;
+    hero.recallTimer = RECALL_DURATION;
     hero.path = [];
+    hero.lastPathGoal = null;
     hero.attackTargetId = null;
     hero.attackMoveTarget = null;
     hero.attackInPlace = false;
@@ -1168,7 +1386,7 @@ export class MobaEngine {
 
     hero.mana -= ab.manaCost;
     hero.cooldowns[key] = ab.cooldown * (1 - st.cdr);
-    hero.recallTimer = 0;
+    this.cancelRecall(hero);
     hero.stopped = false;
     if (hero.isPlayer) sfx.skill(key);
 
@@ -1330,14 +1548,15 @@ export class MobaEngine {
             spawnBase.x + Math.cos(offsetAngle) * 26,
             spawnBase.y + Math.sin(offsetAngle) * 26
           );
-          this.minions.push({
+          const shade: MinionEntity = {
             id: nextId('shade'),
             type: 'minion',
             kind: i === 0 ? 'melee' : 'ranged',
             team: hero.team,
+            lane: this.resolveNearestLane(pos.x, pos.y),
             x: pos.x,
             y: pos.y,
-            radius: 12,
+            radius: MINION_RADIUS,
             facing: hero.facing,
             headingAngle: hero.headingAngle,
             turnRate: 7.5,
@@ -1367,7 +1586,9 @@ export class MobaEngine {
             isSummon: true,
             lifeTimer: 12,
             summonOwnerId: hero.id,
-          });
+          };
+          this.assignMinionLanePath(shade);
+          this.minions.push(shade);
           this.spawnBurst(pos.x, pos.y, '#a855f7', 10);
         }
         this.addFloatingText(hero.x, hero.y - 42, 'Raise Shades!', '#c084fc', 1.0);
@@ -1476,6 +1697,9 @@ export class MobaEngine {
     type: 'physical' | 'magic' | 'true'
   ) {
     if (tgt.hp <= 0) return;
+    if (isHero(tgt) && amount > 0) {
+      this.cancelRecall(tgt, 'Recall Interrupted');
+    }
     let dmg = amount;
     if (type === 'physical') {
       const baseArmor = isHero(tgt) ? this.getEffectiveStats(tgt).armor : tgt.armor || 0;
@@ -1557,11 +1781,13 @@ export class MobaEngine {
 
   applyStun(t: CombatEntity, dur: number) {
     if (isTower(t)) return;
+    if (isHero(t)) this.cancelRecall(t, 'Recall Interrupted');
     t.stunTimer = Math.max(t.stunTimer || 0, dur);
   }
 
   knockback(t: CombatEntity, fx: number, fy: number, power: number) {
     if (isTower(t)) return;
+    if (isHero(t)) this.cancelRecall(t, 'Recall Interrupted');
     const dx = t.x - fx;
     const dy = t.y - fy;
     const d = Math.hypot(dx, dy) || 1;
@@ -1892,84 +2118,118 @@ export class MobaEngine {
   }
 
   spawnWave() {
-    for (const team of ['blue', 'red'] as const) {
-      const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-      const dir = team === 'blue' ? 1 : -1;
-      const sx = f.x + dir * 130;
-      const sy = f.y - dir * 100;
-      for (let i = 0; i < 3; i++) {
-        this.minions.push({
-          id: nextId('minion'),
-          type: 'minion',
-          kind: 'melee',
-          team,
-          x: sx + (i - 1) * 28,
-          y: sy + (i - 1) * 22,
-          radius: 12,
-          facing: team === 'blue' ? 1 : -1,
-          headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
-          turnRate: 6.4,
-          hp: 200,
-          maxHp: 200,
-          ad: 18,
-          armor: 4,
-          attackSpeed: 1.2,
-          attackCooldown: 0,
-          attackAnimTimer: 0,
-          attackAngle: 0,
-          walkAnimTimer: 0,
-          idleAnimTimer: Math.random() * 2.0,
-          attackRange: 50,
-          moveSpeed: 98,
-          path: [],
-          lastPathGoal: null,
-          attackTargetId: null,
-          hitFlash: 0,
-          poisonStacks: 0,
-          poisonTimer: 0,
-          poisonTickTimer: 0,
-          slowTimer: 0,
-          slowFactor: 0,
-          rootTimer: 0,
-          stunTimer: 0,
-        });
-      }
-      for (let i = 0; i < 2; i++) {
-        this.minions.push({
-          id: nextId('minion'),
-          type: 'minion',
-          kind: 'ranged',
-          team,
-          x: sx - dir * 28 + (i - 0.5) * 32,
-          y: sy + dir * 24 + (i - 0.5) * 26,
-          radius: 11,
-          facing: team === 'blue' ? 1 : -1,
-          headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
-          turnRate: 6.8,
-          hp: 140,
-          maxHp: 140,
-          ad: 22,
-          armor: 2,
-          attackSpeed: 0.95,
-          attackCooldown: 0,
-          attackAnimTimer: 0,
-          attackAngle: 0,
-          walkAnimTimer: 0,
-          idleAnimTimer: Math.random() * 2.0,
-          attackRange: 175,
-          moveSpeed: 94,
-          path: [],
-          lastPathGoal: null,
-          attackTargetId: null,
-          hitFlash: 0,
-          poisonStacks: 0,
-          poisonTimer: 0,
-          poisonTickTimer: 0,
-          slowTimer: 0,
-          slowFactor: 0,
-          rootTimer: 0,
-          stunTimer: 0,
-        });
+    const lanePaths = this.getLanePaths();
+    const lanesToSpawn: Array<MapPath | undefined> = lanePaths.length > 0 ? lanePaths : [undefined];
+
+    for (const wavePath of lanesToSpawn) {
+      const laneId: UnitLane = wavePath ? this.resolvePathLaneKey(wavePath) : 'mid';
+      for (const team of ['blue', 'red'] as const) {
+        const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+        const dir = team === 'blue' ? 1 : -1;
+        let sx = f.x + dir * 130;
+        let sy = f.y - dir * 100;
+        let headingAngle = team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
+
+        if (lanesToSpawn.length > 1 && wavePath && wavePath.points.length >= 2) {
+          const forward = this.resolveMinionLaneForward(wavePath, team);
+          const startPt = forward ? wavePath.points[0] : wavePath.points[wavePath.points.length - 1];
+          const nextPt = forward ? wavePath.points[1] : wavePath.points[wavePath.points.length - 2];
+          const fromX = dist(startPt.x, startPt.y, f.x, f.y) <= 450 ? f.x : startPt.x;
+          const fromY = dist(startPt.x, startPt.y, f.x, f.y) <= 450 ? f.y : startPt.y;
+          const vx = nextPt.x - fromX;
+          const vy = nextPt.y - fromY;
+          const vLen = Math.hypot(vx, vy) || 1;
+          const stepOut = fromX === f.x && fromY === f.y ? 160 : 40;
+          const clamped = this.clampWalkable(fromX + (vx / vLen) * stepOut, fromY + (vy / vLen) * stepOut);
+          sx = clamped.x;
+          sy = clamped.y;
+          headingAngle = Math.atan2(vy, vx);
+        }
+
+        for (let i = 0; i < 3; i++) {
+          const melee: MinionEntity = {
+            id: nextId('minion'),
+            type: 'minion',
+            kind: 'melee',
+            team,
+            lane: laneId,
+            x: sx + (i - 1) * 28,
+            y: sy + (i - 1) * 22,
+            radius: MINION_RADIUS,
+            facing: team === 'blue' ? 1 : -1,
+            headingAngle,
+            turnRate: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.turnRate ?? 6.4,
+            hp: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.hp ?? 200,
+            maxHp: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.hp ?? 200,
+            ad: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.ad ?? 18,
+            armor: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.armor ?? 4,
+            attackSpeed: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.attackSpeed ?? 1.2,
+            attackCooldown: 0,
+            attackAnimTimer: 0,
+            attackAngle: 0,
+            walkAnimTimer: 0,
+            idleAnimTimer: Math.random() * 2.0,
+            attackRange: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.attackRange ?? 50,
+            moveSpeed: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.moveSpeed ?? 98,
+            path: [],
+            lastPathGoal: null,
+            attackTargetId: null,
+            hitFlash: 0,
+            poisonStacks: 0,
+            poisonTimer: 0,
+            poisonTickTimer: 0,
+            slowTimer: 0,
+            slowFactor: 0,
+            rootTimer: 0,
+            stunTimer: 0,
+          };
+          this.resolveWorldCollisions(melee);
+          this.assignMinionLanePath(melee, wavePath?.id);
+          this.minions.push(melee);
+        }
+        for (let i = 0; i < 2; i++) {
+          const rangedOv = MAP_DATA.unitOverrides?.[`minion_ranged_${team}`];
+          const rangedHp = rangedOv?.hp ?? 140;
+          const ranged: MinionEntity = {
+            id: nextId('minion'),
+            type: 'minion',
+            kind: 'ranged',
+            team,
+            lane: laneId,
+            x: sx - dir * 28 + (i - 0.5) * 32,
+            y: sy + dir * 24 + (i - 0.5) * 26,
+            radius: MINION_RADIUS,
+            facing: team === 'blue' ? 1 : -1,
+            headingAngle,
+            turnRate: rangedOv?.turnRate ?? 6.8,
+            hp: rangedHp,
+            maxHp: rangedHp,
+            ad: rangedOv?.ad ?? 22,
+            armor: rangedOv?.armor ?? 2,
+            attackSpeed: rangedOv?.attackSpeed ?? 0.95,
+            attackCooldown: 0,
+            attackAnimTimer: 0,
+            attackAngle: 0,
+            walkAnimTimer: 0,
+            idleAnimTimer: Math.random() * 2.0,
+            attackRange: rangedOv?.attackRange ?? 175,
+            moveSpeed: rangedOv?.moveSpeed ?? 94,
+            path: [],
+            lastPathGoal: null,
+            attackTargetId: null,
+            hitFlash: 0,
+            poisonStacks: 0,
+            poisonTimer: 0,
+            poisonTickTimer: 0,
+            slowTimer: 0,
+            slowFactor: 0,
+            rootTimer: 0,
+            stunTimer: 0,
+          };
+          this.resolveWorldCollisions(ranged);
+          this.assignMinionLanePath(ranged, wavePath?.id);
+          this.minions.push(ranged);
+        }
       }
     }
   }
@@ -2186,16 +2446,6 @@ export class MobaEngine {
       return;
     }
 
-    if (h.recallTimer > 0) {
-      h.recallTimer -= dt;
-      if (h.recallTimer <= 0) {
-        const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-        h.x = f.x + (h.team === 'blue' ? 85 : -85);
-        h.y = f.y + (h.team === 'blue' ? -65 : 65);
-        this.spawnBurst(h.x, h.y, '#93c5fd', 12);
-      }
-    }
-
     const st = this.getEffectiveStats(h);
     const km = h.isPlayer ? this.keyboardMove : null;
     const tm = h.isPlayer ? this.touchMove : null;
@@ -2219,8 +2469,26 @@ export class MobaEngine {
       h.attackTargetId = null;
       h.attackMoveTarget = null;
       h.attackInPlace = false;
-      h.recallTimer = 0;
+      this.cancelRecall(h);
       h.stopped = false;
+    } else if (h.dash || (h.rootTimer <= 0 && h.path.length > 0)) {
+      this.cancelRecall(h);
+    }
+
+    if (h.recallTimer > 0) {
+      h.recallTimer -= dt;
+      if (h.recallTimer <= 1e-6) {
+        h.recallTimer = 0;
+        const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+        const dest = this.clampWalkable(
+          f.x + (h.team === 'blue' ? 85 : -85),
+          f.y + (h.team === 'blue' ? -65 : 65),
+          h.radius || HERO_RADIUS
+        );
+        h.x = dest.x;
+        h.y = dest.y;
+        this.spawnBurst(h.x, h.y, '#93c5fd', 12);
+      }
     }
 
     if (h.dash) {
@@ -2482,6 +2750,7 @@ export class MobaEngine {
   }
 
   performAutoAttack(src: HeroEntity, tgt: CombatEntity, st: EffectiveStats) {
+    this.cancelRecall(src);
     src.attackCooldown = 1 / st.attackSpeed;
     src.attackAnimTimer = 0.3;
     src.attackAngle = Math.atan2(tgt.y - src.y, tgt.x - src.x);
@@ -2536,6 +2805,7 @@ export class MobaEngine {
   }
 
   performAttackInPlace(src: HeroEntity, st: EffectiveStats) {
+    this.cancelRecall(src);
     src.attackCooldown = 1 / st.attackSpeed;
     src.attackAnimTimer = 0.3;
     src.attackAngle = src.headingAngle;
@@ -2638,13 +2908,32 @@ export class MobaEngine {
     } else {
       if (m.attackTargetId) {
         const cur = this.findById(m.attackTargetId);
-        if (cur && cur.hp > 0 && cur.team !== 'neutral') target = cur;
+        if (
+          cur &&
+          cur.hp > 0 &&
+          cur.team !== 'neutral' &&
+          dist(m.x, m.y, cur.x, cur.y) - (cur.radius || 0) <= DEFAULT_RANGE
+        ) {
+          target = cur;
+        } else {
+          m.attackTargetId = null;
+        }
       }
       if (!target) {
-        const enemyTower = this.towers.find((t) => t.team !== m.team && t.hp > 0);
-        const enemyHero = this.heroes.find((h) => h.team !== m.team && h.hp > 0);
-        target = enemyTower || enemyHero || null;
-        if (target) m.attackTargetId = target.id;
+        let bestTower: TowerEntity | null = null;
+        let bestTowerD = DEFAULT_RANGE;
+        for (const t of this.towers) {
+          if (t.hp <= 0 || t.team === m.team) continue;
+          const dTower = dist(m.x, m.y, t.x, t.y) - t.radius;
+          if (dTower <= bestTowerD) {
+            bestTowerD = dTower;
+            bestTower = t;
+          }
+        }
+        if (bestTower) {
+          target = bestTower;
+          m.attackTargetId = bestTower.id;
+        }
       }
     }
 
@@ -2709,6 +2998,35 @@ export class MobaEngine {
             const spd = m.slowTimer > 0 ? m.moveSpeed * (1 - m.slowFactor) : m.moveSpeed;
             const wpAngle = Math.atan2(dy, dx);
             stepUnitWithTurn(m, wpAngle, dd, spd, dt, true);
+          }
+        }
+      }
+    } else if (m.rootTimer <= 0) {
+      // Lane march follows precomputed cached Vector Flow Fields without per-minion pathfinding
+      m.path = [];
+      m.lastPathGoal = null;
+      const flowEntry = this.getMinionFlowField(m);
+      const spd = m.slowTimer > 0 ? m.moveSpeed * (1 - m.slowFactor) : m.moveSpeed;
+      if (flowEntry) {
+        const { field, isFinalPoint } = flowEntry;
+        const distToGoal = dist(m.x, m.y, field.targetX, field.targetY);
+        if (isFinalPoint && distToGoal <= MELEE_RANGE) {
+          const fallbackTower = this.towers.find((t) => t.team !== m.team && t.hp > 0);
+          const fallbackTarget =
+            fallbackTower || this.heroes.find((h) => h.team !== m.team && h.hp > 0) || null;
+          if (fallbackTarget) {
+            const wp = this.getMinionWaypoint(m, fallbackTarget);
+            const dx = wp.x - m.x;
+            const dy = wp.y - m.y;
+            const dd = Math.hypot(dx, dy);
+            if (dd > 1) stepUnitWithTurn(m, Math.atan2(dy, dx), dd, spd, dt, true);
+          }
+        } else {
+          const cellIdx = field.getCellIndex(m.x, m.y);
+          const vx = field.dirX[cellIdx];
+          const vy = field.dirY[cellIdx];
+          if (vx !== 0 || vy !== 0) {
+            stepUnitWithTurn(m, Math.atan2(vy, vx), CELL_SIZE, spd, dt, true);
           }
         }
       }
@@ -3250,6 +3568,27 @@ export class MobaEngine {
     this.minions = JSON.parse(JSON.stringify(snapshot.minions || [])) as MinionEntity[];
     this.creeps = JSON.parse(JSON.stringify(snapshot.creeps || [])) as JungleCreepEntity[];
     this.towers = JSON.parse(JSON.stringify(snapshot.towers || [])) as TowerEntity[];
+    for (const h of this.heroes) {
+      if (!h.lane) h.lane = this.resolveNearestLane(h.x, h.y);
+    }
+    for (const c of this.creeps) {
+      if (!c.lane) c.lane = this.resolveNearestLane(c.homeX ?? c.x, c.homeY ?? c.y);
+    }
+    for (const t of this.towers) {
+      if (!t.lane) t.lane = this.resolveNearestLane(t.x, t.y);
+    }
+    for (const m of this.minions) {
+      const legacyPathId = (m as MinionEntity & { lanePathId?: string }).lanePathId;
+      if (!m.lane) {
+        m.lane = legacyPathId || this.resolveNearestLane(m.x, m.y);
+      }
+      if (legacyPathId !== undefined) {
+        delete (m as MinionEntity & { lanePathId?: string }).lanePathId;
+      }
+      if (!this.laneFlowFields.has(m.lane) || m.lanePointIndex === undefined || m.laneForward === undefined) {
+        this.assignMinionLanePath(m, m.lane);
+      }
+    }
     this.goldMines = JSON.parse(JSON.stringify(snapshot.goldMines || [])) as GoldMineState[];
     this.traps = JSON.parse(JSON.stringify(snapshot.traps || [])) as Trap[];
     this.zones = JSON.parse(JSON.stringify(snapshot.zones || [])) as Zone[];

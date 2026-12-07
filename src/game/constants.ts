@@ -90,6 +90,46 @@ export interface MapPath {
   scatter?: MapPathScatterSettings;
 }
 
+export interface MapUnitStats {
+  hp?: number;
+  mana?: number;
+  manaPerLevel?: number;
+  ad?: number;
+  adPerLevel?: number;
+  armor?: number;
+  attackRange?: number;
+  attackSpeed?: number;
+  moveSpeed?: number;
+  turnRate?: number;
+  rangeType?: 'Melee' | 'Mid-Ranged' | 'Ranged';
+  team?: 'blue' | 'red' | 'neutral';
+  respawnDuration?: number;
+  goldReward?: number;
+  xpReward?: number;
+  healingMultiplier?: number;
+  healRadius?: number;
+  blocksPathfinding?: boolean;
+}
+
+export interface MapUnitOverride extends MapUnitStats {
+  label?: string;
+  spriteKey?: string;
+  drawSize?: number;
+}
+
+export interface MapCustomUnitDef {
+  id: string;
+  label: string;
+  spriteKey: string;
+  paletteKind: 'building' | 'neutral' | 'hero' | 'minion';
+  unitTab: 'buildings' | 'neutrals' | 'heroes' | 'minions';
+  kindHint: string;
+  defaultRadius: number;
+  drawSize: number;
+  previewColor: string;
+  team?: 'blue' | 'red';
+}
+
 export interface MapData {
   version: number;
   id: string;
@@ -120,6 +160,9 @@ export interface MapData {
   editorLayers?: MapEditorLayerSettings;
   proceduralObjects?: ProceduralMapObject[];
   customSprites?: Record<string, string>;
+  unitOverrides?: Record<string, MapUnitOverride>;
+  customUnits?: MapCustomUnitDef[];
+  removedPaletteUnitIds?: string[];
 }
 
 export const DEFAULT_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawMapData)) as MapData;
@@ -133,9 +176,37 @@ export const WORLD_TILES_X = MAP_DATA.world.tilesX;
 export const WORLD_TILES_Y = MAP_DATA.world.tilesY;
 export const WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
 export const WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
-export const JPF_CELL_SIZE = MAP_DATA.pathfinding.cellSize;
-export const GRID_COLS = Math.round(WORLD_WIDTH / JPF_CELL_SIZE);
-export const GRID_ROWS = Math.round(WORLD_HEIGHT / JPF_CELL_SIZE);
+export const JPF_CELL_SIZE = CELL_SIZE;
+export const GRID_COLS = WORLD_TILES_X;
+export const GRID_ROWS = WORLD_TILES_Y;
+
+// Discrete integer radii/ranges used to cap distinct Quadtree query radii for cache efficiency
+export const MINION_RADIUS = 12;
+export const HERO_RADIUS = 20;
+export const MELEE_RANGE = 80;
+export const CLOSE_RANGE = 160;
+export const MID_RANGE = 240;
+export const DEFAULT_RANGE = 320;
+export const FAR_RANGE = 480;
+export const CATAPULT_RANGE = 640;
+
+export const QUADTREE_RANGES = [
+  MINION_RADIUS,
+  HERO_RADIUS,
+  MELEE_RANGE,
+  CLOSE_RANGE,
+  MID_RANGE,
+  DEFAULT_RANGE,
+  FAR_RANGE,
+  CATAPULT_RANGE,
+] as const;
+
+export function quantizeQuadtreeRange(range: number): number {
+  for (const bucket of QUADTREE_RANGES) {
+    if (range <= bucket) return bucket;
+  }
+  return CATAPULT_RANGE;
+}
 
 export const LANE_START = MAP_DATA.lane.start;
 export const LANE_END = MAP_DATA.lane.end;
@@ -145,8 +216,9 @@ export const BLUE_FOUNTAIN = MAP_DATA.buildings.fountains.blue;
 export const RED_FOUNTAIN = MAP_DATA.buildings.fountains.red;
 export const BLUE_FORGE_POS = MAP_DATA.buildings.forges.blue;
 export const RED_FORGE_POS = MAP_DATA.buildings.forges.red;
-export const SHOP_INTERACT_RANGE = 320;
+export const SHOP_INTERACT_RANGE = DEFAULT_RANGE;
 export const MAX_HERO_ITEMS = 4;
+export const RECALL_DURATION = 3.0;
 export const BLUE_TOWER_POS = MAP_DATA.buildings.towers.blue;
 export const RED_TOWER_POS = MAP_DATA.buildings.towers.red;
 export const CENTER_PLAZA = MAP_DATA.buildings.centerPlaza;
@@ -464,7 +536,20 @@ export function applyMapData(next: MapData): void {
   Object.assign(MAP_DATA.lane.start, next.lane.start);
   Object.assign(MAP_DATA.lane.end, next.lane.end);
   MAP_DATA.lane.halfWidth = next.lane.halfWidth;
+  MAP_DATA.pathfinding = {
+    ...next.pathfinding,
+    cellSize: CELL_SIZE,
+  };
   MAP_DATA.paths = next.paths ? getMapPaths(next) : undefined;
+  MAP_DATA.unitOverrides = next.unitOverrides
+    ? (JSON.parse(JSON.stringify(next.unitOverrides)) as Record<string, MapUnitOverride>)
+    : undefined;
+  MAP_DATA.customUnits = next.customUnits
+    ? next.customUnits.map((unit) => ({ ...unit }))
+    : undefined;
+  MAP_DATA.removedPaletteUnitIds = next.removedPaletteUnitIds
+    ? [...next.removedPaletteUnitIds]
+    : undefined;
 }
 
 export function resetMapData(): void {

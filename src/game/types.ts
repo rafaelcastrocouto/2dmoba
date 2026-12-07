@@ -2,6 +2,7 @@ import type { MapData } from './constants';
 
 export type Team = 'blue' | 'red';
 export type UnitTeam = Team | 'neutral';
+export type UnitLane = 'mid' | 'top' | 'bot' | (string & {});
 export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus';
 export type AbilityKey = 'Q' | 'W' | 'E' | 'R';
 export type Difficulty = 'acolyte' | 'champion' | 'titan';
@@ -121,6 +122,7 @@ export interface HeroEntity {
   id: string;
   heroId: HeroId;
   team: Team;
+  lane: UnitLane;
   isPlayer: boolean;
   x: number;
   y: number;
@@ -195,6 +197,7 @@ export interface MinionEntity {
   type: 'minion';
   kind: 'melee' | 'ranged';
   team: Team;
+  lane: UnitLane;
   x: number;
   y: number;
   radius: number;
@@ -227,6 +230,8 @@ export interface MinionEntity {
   isSummon?: boolean;
   lifeTimer?: number;
   summonOwnerId?: string;
+  lanePointIndex?: number;
+  laneForward?: boolean;
   _chainHit?: boolean;
 }
 
@@ -236,6 +241,7 @@ export interface JungleCreepEntity {
   kind: CreepKind;
   name: string;
   team: 'neutral';
+  lane: UnitLane;
   x: number;
   y: number;
   homeX: number;
@@ -275,6 +281,7 @@ export interface JungleCreepEntity {
 export interface TowerEntity {
   id: string;
   team: Team;
+  lane: UnitLane;
   x: number;
   y: number;
   radius: number;

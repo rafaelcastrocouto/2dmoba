@@ -1,8 +1,10 @@
 import React from 'react';
-import { Trees } from 'lucide-react';
+import { Minus, Plus, RotateCcw, Trees } from 'lucide-react';
+import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
 import {
+  CELL_SIZE,
   MapData,
-  MapEditorLayerSettings,
+  MapUnitStats,
   ProceduralMapObject,
   WORLD_HEIGHT,
   WORLD_TILES_X,
@@ -12,25 +14,28 @@ import {
 import {
   ALL_PALETTE_ITEMS,
   cloneSnapshot,
+  DEBRIS_ITEMS,
   EditorMode,
   EditorSnapshot,
   EditorToolId,
+  getDefaultUnitStats,
   LayerKey,
   ObjectOverride,
   PaletteItem,
   PlacedMapItem,
-  PROP_ITEMS,
   SelectedMapEntity,
-  UNIT_ITEMS,
   UnitTab,
 } from './types';
 
-export function swapTeamItem(item: PaletteItem): PaletteItem {
+export function swapTeamItem(
+  item: PaletteItem,
+  paletteItems: PaletteItem[] = ALL_PALETTE_ITEMS
+): PaletteItem {
   if (!item.team) return item;
   const targetTeam = item.team === 'blue' ? 'red' : 'blue';
   if (item.id.includes('blue') || item.id.includes('red')) {
     const swappedId = item.id.replace(item.team, targetTeam);
-    return ALL_PALETTE_ITEMS.find((p) => p.id === swappedId) ?? item;
+    return paletteItems.find((p) => p.id === swappedId) ?? item;
   }
   return item;
 }
@@ -42,46 +47,57 @@ export function placeObjectSnapshot(params: {
   y: number;
   mirrorSymmetry: boolean;
   objectOverrides: Record<string, ObjectOverride>;
+  paletteItems?: PaletteItem[];
 }): { next: EditorSnapshot; placed: PlacedMapItem; entity: SelectedMapEntity } {
-  const { snapshot, item, x, y, mirrorSymmetry, objectOverrides } = params;
+  const { snapshot, item, x, y, mirrorSymmetry, objectOverrides, paletteItems } = params;
   const next = cloneSnapshot(snapshot);
+  const override = objectOverrides[item.id];
+  const resolvedTeam =
+    override?.stats?.team === 'blue' || override?.stats?.team === 'red'
+      ? override.stats.team
+      : item.team;
+  const resolvedBlocks =
+    override?.stats?.blocksPathfinding ??
+    (item.paletteKind === 'prop' || item.paletteKind === 'building');
   const placed: PlacedMapItem = {
     id: `placed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     itemId: item.id,
-    label: objectOverrides[item.id]?.label ?? item.label,
+    label: override?.label ?? item.label,
     kindHint: item.kindHint,
     paletteKind: item.paletteKind as PlacedMapItem['paletteKind'],
-    spriteKey: item.spriteKey,
+    spriteKey: override?.spriteKey ?? item.spriteKey,
     x,
     y,
-    radius: objectOverrides[item.id]?.radius ?? item.defaultRadius,
-    drawSize: objectOverrides[item.id]?.drawSize ?? item.drawSize,
+    radius: override?.radius ?? item.defaultRadius,
+    drawSize: override?.drawSize ?? item.drawSize,
     color: item.previewColor,
-    team: item.team,
-    blocksPathfinding: item.paletteKind === 'prop' || item.paletteKind === 'building',
+    team: resolvedTeam,
+    blocksPathfinding: resolvedBlocks,
   };
   next.placedItems.push(placed);
 
   if (mirrorSymmetry) {
-    const mirroredItem = swapTeamItem(item);
+    const mirroredItem = swapTeamItem(item, paletteItems);
+    const mirrorOverride = objectOverrides[mirroredItem.id];
     const mx = WORLD_WIDTH - x;
     const my = WORLD_HEIGHT - y;
     if (Math.hypot(mx - x, my - y) > 12) {
       next.placedItems.push({
         id: `placed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-m`,
         itemId: mirroredItem.id,
-        label: mirroredItem.label,
+        label: mirrorOverride?.label ?? mirroredItem.label,
         kindHint: mirroredItem.kindHint,
         paletteKind: mirroredItem.paletteKind as PlacedMapItem['paletteKind'],
-        spriteKey: mirroredItem.spriteKey,
+        spriteKey: mirrorOverride?.spriteKey ?? mirroredItem.spriteKey,
         x: mx,
         y: my,
-        radius: objectOverrides[mirroredItem.id]?.radius ?? mirroredItem.defaultRadius,
-        drawSize: objectOverrides[mirroredItem.id]?.drawSize ?? mirroredItem.drawSize,
+        radius: mirrorOverride?.radius ?? mirroredItem.defaultRadius,
+        drawSize: mirrorOverride?.drawSize ?? mirroredItem.drawSize,
         color: mirroredItem.previewColor,
         team: mirroredItem.team,
         blocksPathfinding:
-          mirroredItem.paletteKind === 'prop' || mirroredItem.paletteKind === 'building',
+          mirrorOverride?.stats?.blocksPathfinding ??
+          (mirroredItem.paletteKind === 'prop' || mirroredItem.paletteKind === 'building'),
       });
     }
   }
@@ -91,6 +107,7 @@ export function placeObjectSnapshot(params: {
     placed,
     entity: {
       id: placed.id,
+      itemId: placed.itemId,
       source: 'placed',
       title: placed.label,
       kind: placed.kindHint,
@@ -270,6 +287,7 @@ export function collectObjectsInSelection(params: {
   baseMap: MapData;
   snapshot: EditorSnapshot;
   layersVisible: Record<LayerKey, boolean>;
+  effectiveDebrisByTile?: Map<string, string>;
   end: { x: number; y: number };
   left: number;
   right: number;
@@ -277,11 +295,50 @@ export function collectObjectsInSelection(params: {
   bottom: number;
   isClick: boolean;
 }): SelectedMapEntity[] {
-  const { baseMap, snapshot, layersVisible, end, left, right, top, bottom, isClick } = params;
+  const {
+    baseMap,
+    snapshot,
+    layersVisible,
+    effectiveDebrisByTile,
+    end,
+    left,
+    right,
+    top,
+    bottom,
+    isClick,
+  } = params;
   const intersectsSelection = (x: number, y: number, radius = 0) =>
     x + radius >= left && x - radius <= right && y + radius >= top && y - radius <= bottom;
 
   const selected: SelectedMapEntity[] = [];
+
+  if (effectiveDebrisByTile && (layersVisible.terrain || layersVisible.obstacles)) {
+    effectiveDebrisByTile.forEach((debrisKind, key) => {
+      const [colStr, rowStr] = key.split(',');
+      const col = Number(colStr);
+      const row = Number(rowStr);
+      const x = Math.round(col * CELL_SIZE + CELL_SIZE / 2);
+      const y = Math.round(row * CELL_SIZE + CELL_SIZE / 2);
+      const hit = isClick
+        ? Math.hypot(x - end.x, y - end.y) <= Math.max(20, CELL_SIZE * 0.45)
+        : intersectsSelection(x, y, 14);
+      if (!hit) return;
+      const debrisDef = DEBRIS_ITEMS.find((item) => item.id === debrisKind);
+      selected.push({
+        id: key,
+        itemId: debrisKind,
+        source: 'debris',
+        title: debrisDef?.label ?? debrisKind,
+        kind: 'Floor Debris',
+        behavior: 'Drag to move or press Delete to remove',
+        x,
+        y,
+        radius: 14,
+        blocksPathfinding: false,
+        spriteKey: debrisKind,
+      });
+    });
+  }
 
   if (layersVisible.obstacles) {
     (baseMap.obstacles ?? []).forEach((obstacle, index) => {
@@ -292,8 +349,15 @@ export function collectObjectsInSelection(params: {
       if (!hit) return;
       const isMine = obstacle.kind === 'goldMine';
       const isBuilding = obstacle.kind.startsWith('building') || obstacle.kind === 'forgeBuilding';
+      const spriteKey =
+        obstacle.kind === 'forgeBuilding'
+          ? obstacle.team === 'red'
+            ? 'forgered'
+            : 'forgeblue'
+          : obstacle.kind;
       selected.push({
         id: String(index),
+        itemId: spriteKey,
         source: 'obstacle',
         title: obstacle.kind,
         kind: isMine ? 'Gold Mine' : isBuilding ? 'Structure' : 'Map Prop',
@@ -302,12 +366,7 @@ export function collectObjectsInSelection(params: {
         y: Math.round(obstacle.y),
         radius: obstacle.radius,
         blocksPathfinding: obstacle.blocksPathfinding,
-        spriteKey:
-          obstacle.kind === 'forgeBuilding'
-            ? obstacle.team === 'red'
-              ? 'forgered'
-              : 'forgeblue'
-            : obstacle.kind,
+        spriteKey,
       });
     });
   }
@@ -320,8 +379,15 @@ export function collectObjectsInSelection(params: {
         : intersectsSelection(building.x, building.y, building.radius);
       if (!hit) return;
       const isMine = building.kind === 'goldMine';
+      const spriteKey =
+        building.kind === 'forgeBuilding'
+          ? building.team === 'red'
+            ? 'forgered'
+            : 'forgeblue'
+          : building.kind;
       selected.push({
         id: String(index),
+        itemId: spriteKey,
         source: 'building',
         title: building.kind,
         kind: isMine ? 'Gold Mine' : 'Landmark Building',
@@ -330,12 +396,7 @@ export function collectObjectsInSelection(params: {
         y: Math.round(building.y),
         radius: building.radius,
         blocksPathfinding: building.blocksPathfinding,
-        spriteKey:
-          building.kind === 'forgeBuilding'
-            ? building.team === 'red'
-              ? 'forgered'
-              : 'forgeblue'
-            : building.kind,
+        spriteKey,
       });
     });
 
@@ -372,6 +433,7 @@ export function collectObjectsInSelection(params: {
         if (!hit) return;
         selected.push({
           id,
+          itemId: spriteKey,
           source: 'structure',
           title,
           kind,
@@ -395,6 +457,7 @@ export function collectObjectsInSelection(params: {
       if (!hit) return;
       selected.push({
         id: camp.id,
+        itemId: `creep_${camp.kind}`,
         source: 'camp',
         title: camp.name,
         kind: `Jungle Camp (${camp.count}× ${camp.kind})`,
@@ -443,6 +506,7 @@ export function collectObjectsInSelection(params: {
     if (!hit) return;
     selected.push({
       id: placed.id,
+      itemId: placed.itemId,
       source: 'placed',
       title: placed.label,
       kind: placed.kindHint,
@@ -459,209 +523,330 @@ export function collectObjectsInSelection(params: {
   return isClick && selected.length > 1 ? [selected[selected.length - 1]] : selected;
 }
 
+const NUMERIC_STAT_FIELDS: Array<{
+  key: keyof MapUnitStats;
+  label: string;
+  min?: number;
+  max?: number;
+  step?: number;
+}> = [
+  { key: 'hp', label: 'Max HP', min: 1, max: 50000, step: 10 },
+  { key: 'mana', label: 'Max Mana', min: 0, max: 10000, step: 10 },
+  { key: 'manaPerLevel', label: 'Mana / Lvl', min: 0, max: 500, step: 1 },
+  { key: 'ad', label: 'Attack Damage', min: 0, max: 5000, step: 1 },
+  { key: 'adPerLevel', label: 'AD / Lvl', min: 0, max: 200, step: 0.5 },
+  { key: 'armor', label: 'Armor', min: 0, max: 500, step: 1 },
+  { key: 'attackRange', label: 'Attack Range', min: 0, max: 1200, step: 5 },
+  { key: 'attackSpeed', label: 'Attack Speed', min: 0, max: 10, step: 0.05 },
+  { key: 'moveSpeed', label: 'Move Speed', min: 0, max: 800, step: 5 },
+  { key: 'turnRate', label: 'Turn Rate', min: 0.5, max: 30, step: 0.2 },
+  { key: 'respawnDuration', label: 'Respawn (s)', min: 0, max: 600, step: 1 },
+  { key: 'goldReward', label: 'Gold Reward', min: 0, max: 5000, step: 5 },
+  { key: 'xpReward', label: 'XP Reward', min: 0, max: 5000, step: 5 },
+  { key: 'healingMultiplier', label: 'Heal Mult', min: 0, max: 20, step: 0.1 },
+  { key: 'healRadius', label: 'Heal Radius', min: 0, max: 800, step: 10 },
+];
+
 interface ObjectEditorPanelProps {
   objectEditorItem: PaletteItem;
   objectEditorItemId: string;
+  propItems: PaletteItem[];
+  debrisItems: PaletteItem[];
+  unitItems: PaletteItem[];
   objectOverrides: Record<string, ObjectOverride>;
   tileSpriteUrls: Record<string, string>;
   onSelectItemId: (id: string) => void;
   onUpdateOverrides: React.Dispatch<React.SetStateAction<Record<string, ObjectOverride>>>;
+  onResetItemOverride: (itemId: string) => void;
 }
 
 export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
   objectEditorItem,
   objectEditorItemId,
+  propItems,
+  debrisItems,
+  unitItems,
   objectOverrides,
   tileSpriteUrls,
   onSelectItemId,
   onUpdateOverrides,
-}) => (
-  <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
-        <Trees size={13} className="shrink-0" />
-        <span>OBJECT EDITOR</span>
-      </div>
-      <span className="text-[8px] text-[#c7baaa] truncate">{objectEditorItem.kindHint}</span>
-    </div>
-    <div className="rpg-well p-2 flex flex-col gap-2 text-[9px]">
-      <div className="flex items-center gap-2">
-        <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
-          <img
-            src={tileSpriteUrls[objectEditorItem.id]}
-            alt={objectEditorItem.label}
-            className="pixel-img max-w-8 max-h-8 object-contain"
-          />
+  onResetItemOverride,
+}) => {
+  const currentOverride = objectOverrides[objectEditorItem.id];
+  const defaultStats = getDefaultUnitStats(objectEditorItem);
+  const effectiveStats: MapUnitStats = {
+    ...defaultStats,
+    ...(currentOverride?.stats ?? {}),
+  };
+  const effectiveSpriteKey = currentOverride?.spriteKey ?? objectEditorItem.spriteKey;
+  const previewUrl = tileSpriteUrls[effectiveSpriteKey] ?? tileSpriteUrls[objectEditorItem.id];
+  const visibleNumericFields = NUMERIC_STAT_FIELDS.filter(
+    (field) => defaultStats[field.key] !== undefined || effectiveStats[field.key] !== undefined
+  );
+
+  const updateOverride = (
+    updater: (prev: ObjectOverride) => ObjectOverride
+  ) => {
+    onUpdateOverrides((current) => {
+      const existing: ObjectOverride = current[objectEditorItem.id] ?? {
+        label: objectEditorItem.label,
+        radius: objectEditorItem.defaultRadius,
+        drawSize: objectEditorItem.drawSize,
+        spriteKey: objectEditorItem.spriteKey,
+        stats: { ...defaultStats },
+      };
+      return {
+        ...current,
+        [objectEditorItem.id]: updater(existing),
+      };
+    });
+  };
+
+  const updateStat = <K extends keyof MapUnitStats>(key: K, value: MapUnitStats[K]) => {
+    updateOverride((prev) => ({
+      ...prev,
+      stats: {
+        ...defaultStats,
+        ...(prev.stats ?? {}),
+        [key]: value,
+      },
+    }));
+  };
+
+  return (
+    <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+          <Trees size={13} className="shrink-0" />
+          <span>OBJECT EDITOR</span>
         </div>
-        <label className="min-w-0 flex-1 text-[9px] text-[#d4c3a2] flex flex-col gap-1">
-          <span>Object / unit</span>
-          <select
-            value={objectEditorItemId}
-            onChange={(event) => onSelectItemId(event.target.value)}
-            className="rpg-well w-full px-1.5 py-1 text-[9px] text-[#ffe9b3]"
-          >
-            <optgroup label="Props">
-              {PROP_ITEMS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Units and buildings">
-              {UNIT_ITEMS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="text-[8px] text-[#c7baaa] truncate">{objectEditorItem.kindHint}</span>
+          {currentOverride && (
+            <button
+              type="button"
+              onClick={() => onResetItemOverride(objectEditorItem.id)}
+              title="Reset object properties to defaults"
+              aria-label="Reset object properties"
+              className="rpg-btn p-0.5 text-[8px] inline-flex items-center"
+            >
+              <RotateCcw size={10} />
+            </button>
+          )}
+        </div>
       </div>
-      <label className="text-[9px] text-[#d4c3a2] flex flex-col gap-1 border-t border-[#3b2d22] pt-1.5">
-        <span>Display name</span>
-        <input
-          value={objectOverrides[objectEditorItem.id]?.label ?? objectEditorItem.label}
-          onChange={(event) =>
-            onUpdateOverrides((current) => ({
-              ...current,
-              [objectEditorItem.id]: {
-                label: event.target.value,
-                radius:
-                  current[objectEditorItem.id]?.radius ?? objectEditorItem.defaultRadius,
-                drawSize: current[objectEditorItem.id]?.drawSize ?? objectEditorItem.drawSize,
-              },
-            }))
-          }
-          className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3]"
-        />
-      </label>
-      <div className="grid grid-cols-2 gap-2">
-        {(
-          [
-            ['Collision radius', 'radius', objectEditorItem.defaultRadius],
-            ['Sprite size', 'drawSize', objectEditorItem.drawSize],
-          ] as const
-        ).map(([label, property, defaultValue]) => (
-          <label key={property} className="text-[9px] text-[#d4c3a2] flex flex-col gap-1">
-            <span>{label}</span>
+      <div className="rpg-well p-2 flex flex-col gap-2 text-[9px]">
+        <div className="flex items-center gap-2">
+          <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
+            {previewUrl && (
+              <img
+                src={previewUrl}
+                alt={objectEditorItem.label}
+                className="pixel-img max-w-8 max-h-8 object-contain"
+              />
+            )}
+          </div>
+          <label className="min-w-0 flex-1 text-[9px] text-[#d4c3a2] flex flex-col gap-1">
+            <span>Object / unit</span>
+            <select
+              value={objectEditorItemId}
+              onChange={(event) => onSelectItemId(event.target.value)}
+              className="rpg-well w-full px-1.5 py-1 text-[9px] text-[#ffe9b3]"
+            >
+              <optgroup label="Props">
+                {propItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {objectOverrides[item.id]?.label ?? item.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Debris">
+                {debrisItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {objectOverrides[item.id]?.label ?? item.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Units and buildings">
+                {unitItems.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {objectOverrides[item.id]?.label ?? item.label}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 border-t border-[#3b2d22] pt-1.5">
+          <label className="text-[9px] text-[#d4c3a2] flex flex-col gap-0.5 col-span-2">
+            <span>Display name</span>
+            <input
+              value={currentOverride?.label ?? objectEditorItem.label}
+              onChange={(event) =>
+                updateOverride((prev) => ({
+                  ...prev,
+                  label: event.target.value,
+                }))
+              }
+              className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+            />
+          </label>
+
+          <label className="text-[9px] text-[#d4c3a2] flex flex-col gap-0.5">
+            <span>Sprite</span>
+            <select
+              value={effectiveSpriteKey}
+              onChange={(event) =>
+                updateOverride((prev) => ({
+                  ...prev,
+                  spriteKey: event.target.value,
+                }))
+              }
+              className="rpg-well w-full px-1 py-0.5 text-[9px] text-[#ffe9b3]"
+            >
+              {SPRITE_COLLECTION.sprites.map((sprite) => (
+                <option key={sprite.key} value={sprite.key}>
+                  {sprite.key}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-[9px] text-[#d4c3a2] flex flex-col gap-0.5">
+            <span>Sprite size</span>
             <input
               type="number"
               min="1"
               max="500"
-              value={objectOverrides[objectEditorItem.id]?.[property] ?? defaultValue}
+              value={currentOverride?.drawSize ?? objectEditorItem.drawSize}
               onChange={(event) =>
-                onUpdateOverrides((current) => ({
-                  ...current,
-                  [objectEditorItem.id]: {
-                    label: current[objectEditorItem.id]?.label ?? objectEditorItem.label,
-                    radius:
-                      property === 'radius'
-                        ? Math.max(1, Number(event.target.value) || 1)
-                        : current[objectEditorItem.id]?.radius ?? objectEditorItem.defaultRadius,
-                    drawSize:
-                      property === 'drawSize'
-                        ? Math.max(1, Number(event.target.value) || 1)
-                        : current[objectEditorItem.id]?.drawSize ?? objectEditorItem.drawSize,
-                  },
+                updateOverride((prev) => ({
+                  ...prev,
+                  drawSize: Math.max(1, Number(event.target.value) || 1),
                 }))
               }
-              className="rpg-well px-1.5 py-1 text-right text-[9px] font-rpg-num text-[#ffe9b3]"
+              className="rpg-well px-1.5 py-0.5 text-right text-[9px] font-rpg-num text-[#ffe9b3]"
             />
           </label>
-        ))}
+        </div>
+
+        {(visibleNumericFields.length > 0 ||
+          defaultStats.rangeType !== undefined ||
+          defaultStats.team !== undefined ||
+          defaultStats.blocksPathfinding !== undefined) && (
+          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5">
+            <div className="text-[8px] uppercase tracking-wider text-[#b7d68b]">
+              Unit Properties
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {visibleNumericFields.map((field) => {
+                const val = effectiveStats[field.key];
+                return (
+                  <label
+                    key={field.key}
+                    className="text-[8px] text-[#d4c3a2] flex flex-col gap-0.5"
+                  >
+                    <span className="truncate">{field.label}</span>
+                    <input
+                      type="number"
+                      min={field.min}
+                      max={field.max}
+                      step={field.step ?? 1}
+                      value={typeof val === 'number' ? val : 0}
+                      onChange={(event) => {
+                        const parsed = Number(event.target.value);
+                        if (!Number.isFinite(parsed)) return;
+                        const clamped = Math.max(
+                          field.min ?? 0,
+                          field.max !== undefined ? Math.min(field.max, parsed) : parsed
+                        );
+                        updateStat(field.key, clamped as never);
+                      }}
+                      className="rpg-well px-1 py-0.5 text-right text-[9px] font-rpg-num text-[#ffe9b3]"
+                    />
+                  </label>
+                );
+              })}
+
+              {defaultStats.rangeType !== undefined && (
+                <label className="text-[8px] text-[#d4c3a2] flex flex-col gap-0.5">
+                  <span>Range Type</span>
+                  <select
+                    value={effectiveStats.rangeType ?? defaultStats.rangeType}
+                    onChange={(event) =>
+                      updateStat(
+                        'rangeType',
+                        event.target.value as 'Melee' | 'Mid-Ranged' | 'Ranged'
+                      )
+                    }
+                    className="rpg-well px-1 py-0.5 text-[9px] text-[#ffe9b3]"
+                  >
+                    <option value="Melee">Melee</option>
+                    <option value="Mid-Ranged">Mid-Ranged</option>
+                    <option value="Ranged">Ranged</option>
+                  </select>
+                </label>
+              )}
+
+              {defaultStats.team !== undefined && (
+                <label className="text-[8px] text-[#d4c3a2] flex flex-col gap-0.5">
+                  <span>Team</span>
+                  <select
+                    value={effectiveStats.team ?? defaultStats.team}
+                    onChange={(event) =>
+                      updateStat('team', event.target.value as 'blue' | 'red' | 'neutral')
+                    }
+                    className="rpg-well px-1 py-0.5 text-[9px] text-[#ffe9b3]"
+                  >
+                    <option value="blue">Blue</option>
+                    <option value="red">Red</option>
+                    <option value="neutral">Neutral</option>
+                  </select>
+                </label>
+              )}
+            </div>
+
+            {defaultStats.blocksPathfinding !== undefined && (
+              <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
+                <span>Blocks pathfinding</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(effectiveStats.blocksPathfinding)}
+                  onChange={(event) => updateStat('blocksPathfinding', event.target.checked)}
+                  className="rpg-checkbox"
+                />
+              </label>
+            )}
+          </div>
+        )}
       </div>
-      <p className="text-[8px] text-[#c7baaa] m-0">
-        Applied to new placements in this editor session.
-      </p>
-    </div>
-  </section>
-);
+    </section>
+  );
+};
 
 interface ObjectLayerOptionsProps {
-  layerSettings: MapEditorLayerSettings;
-  onUpdateObjectsSettings: (
-    updater: (current: MapEditorLayerSettings['objects']) => MapEditorLayerSettings['objects']
-  ) => void;
-  onToggleProceduralUnitType: (itemId: string) => void;
+  snapObjectsToGrid: boolean;
+  onSnapObjectsToGridChange: (value: boolean) => void;
 }
 
 export const ObjectLayerOptions: React.FC<ObjectLayerOptionsProps> = ({
-  layerSettings,
-  onUpdateObjectsSettings,
-  onToggleProceduralUnitType,
+  snapObjectsToGrid,
+  onSnapObjectsToGridChange,
 }) => (
   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
       <input
         type="checkbox"
-        checked={layerSettings.objects.procedural}
-        onChange={(event) =>
-          onUpdateObjectsSettings((current) => ({
-            ...current,
-            procedural: event.target.checked,
-          }))
-        }
+        checked={snapObjectsToGrid}
+        onChange={(event) => onSnapObjectsToGridChange(event.target.checked)}
         className="rpg-checkbox"
       />
-      Procedural object spread
+      Snap objects to tile grid
     </label>
-    <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
-      <span>Units to spread</span>
-      <input
-        type="number"
-        min="0"
-        max="100"
-        value={layerSettings.objects.spreadCount}
-        disabled={!layerSettings.objects.procedural}
-        onChange={(event) =>
-          onUpdateObjectsSettings((current) => ({
-            ...current,
-            spreadCount: Math.max(0, Math.min(100, Number(event.target.value) || 0)),
-          }))
-        }
-        className="rpg-well w-14 px-1 py-0.5 text-right text-[9px] disabled:opacity-45"
-      />
-    </label>
-    <div className="grid grid-cols-2 gap-1">
-      {(['random', 'chess'] as const).map((pattern) => (
-        <button
-          key={pattern}
-          type="button"
-          disabled={!layerSettings.objects.procedural}
-          onClick={() =>
-            onUpdateObjectsSettings((current) => ({
-              ...current,
-              pattern,
-            }))
-          }
-          aria-pressed={layerSettings.objects.pattern === pattern}
-          className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
-            layerSettings.objects.pattern === pattern ? 'rpg-btn-active' : ''
-          }`}
-        >
-          {pattern}
-        </button>
-      ))}
-    </div>
-    <div className="max-h-36 overflow-y-auto flex flex-col gap-1">
-      {(['heroes', 'minions', 'neutrals', 'buildings'] as UnitTab[]).map((tab) => (
-        <div key={tab}>
-          <div className="text-[8px] uppercase text-[#b7d68b]">{tab}</div>
-          {UNIT_ITEMS.filter((item) => item.unitTab === tab).map((item) => (
-            <label key={item.id} className="flex items-center gap-1 text-[8px] text-[#d4c3a2]">
-              <input
-                type="checkbox"
-                checked={layerSettings.objects.unitTypes.includes(item.id)}
-                disabled={!layerSettings.objects.procedural}
-                onChange={() => onToggleProceduralUnitType(item.id)}
-                className="rpg-checkbox"
-              />
-              <span className="truncate">{item.label}</span>
-            </label>
-          ))}
-        </div>
-      ))}
-    </div>
+    <p className="text-[8px] text-[#c7baaa] m-0">
+      Drag selected objects or debris with the Select tool to reposition them.
+    </p>
   </div>
 );
 
@@ -669,6 +854,11 @@ interface ObjectPaletteControlsProps {
   unitTab: UnitTab;
   onSelectObjectTab: (tab: UnitTab) => void;
   visibleUnitItems: PaletteItem[];
+  canRemoveSelectedUnit: boolean;
+  hasRemovedBuiltInUnits: boolean;
+  onAddPaletteUnit: () => void;
+  onRemovePaletteUnit: () => void;
+  onRestoreDefaultUnits: () => void;
   renderPaletteButton: (item: PaletteItem) => React.ReactNode;
 }
 
@@ -676,30 +866,86 @@ export const ObjectPaletteControls: React.FC<ObjectPaletteControlsProps> = ({
   unitTab,
   onSelectObjectTab,
   visibleUnitItems,
+  canRemoveSelectedUnit,
+  hasRemovedBuiltInUnits,
+  onAddPaletteUnit,
+  onRemovePaletteUnit,
+  onRestoreDefaultUnits,
   renderPaletteButton,
-}) => (
-  <>
-    <div className="grid grid-cols-3 gap-1">
-      {(['props', 'heroes', 'minions', 'neutrals', 'buildings'] as const).map((tab) => (
-        <button
-          key={tab}
-          type="button"
-          onClick={() => onSelectObjectTab(tab)}
-          aria-pressed={unitTab === tab}
-          className={`rpg-btn px-1 py-1 text-[8px] capitalize truncate ${
-            unitTab === tab ? 'rpg-btn-active' : ''
-          }`}
-        >
-          {tab}
-        </button>
-      ))}
-    </div>
+}) => {
+  const isUnitTab =
+    unitTab === 'heroes' ||
+    unitTab === 'minions' ||
+    unitTab === 'neutrals' ||
+    unitTab === 'buildings';
 
-    <div className="rpg-well p-1.5 grid grid-cols-3 gap-1">
-      {visibleUnitItems.map(renderPaletteButton)}
-    </div>
-  </>
-);
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-1">
+        {(['props', 'debris', 'heroes', 'minions', 'neutrals', 'buildings'] as const).map(
+          (tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => onSelectObjectTab(tab)}
+              aria-pressed={unitTab === tab}
+              className={`rpg-btn px-1 py-1 text-[8px] capitalize truncate ${
+                unitTab === tab ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {tab}
+            </button>
+          )
+        )}
+      </div>
+
+      {isUnitTab && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onAddPaletteUnit}
+            title={`Add a new unit to ${unitTab}`}
+            className="rpg-btn flex-1 px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
+          >
+            <Plus size={11} />
+            <span>Add unit</span>
+          </button>
+          <button
+            type="button"
+            onClick={onRemovePaletteUnit}
+            disabled={!canRemoveSelectedUnit}
+            title="Remove selected unit from palette"
+            className="rpg-btn flex-1 px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1 disabled:opacity-45"
+          >
+            <Minus size={11} />
+            <span>Remove</span>
+          </button>
+          {hasRemovedBuiltInUnits && (
+            <button
+              type="button"
+              onClick={onRestoreDefaultUnits}
+              title="Restore removed built-in units"
+              aria-label="Restore default units"
+              className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center"
+            >
+              <RotateCcw size={11} />
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="rpg-well p-1.5 grid grid-cols-3 gap-1">
+        {visibleUnitItems.length > 0 ? (
+          visibleUnitItems.map(renderPaletteButton)
+        ) : (
+          <div className="col-span-3 py-3 text-center text-[8px] text-[#c7baaa]">
+            No items in this category. Click Add unit to create one.
+          </div>
+        )}
+      </div>
+    </>
+  );
+};
 
 interface ObjectsSvgLayerProps {
   baseMap: MapData;
@@ -709,6 +955,7 @@ interface ObjectsSvgLayerProps {
   editorMode: EditorMode;
   selectedEntity: SelectedMapEntity;
   proceduralObjects: ProceduralMapObject[];
+  allUnitItems: PaletteItem[];
   tileSpriteUrls: Record<string, string>;
   getEditorSpriteDimensions: (
     spriteKey: string,
@@ -735,297 +982,313 @@ export const ObjectsSvgLayer: React.FC<ObjectsSvgLayerProps> = ({
   editorMode,
   selectedEntity,
   proceduralObjects,
+  allUnitItems,
   tileSpriteUrls,
   getEditorSpriteDimensions,
   renderMapSprite,
   isBoxSelected,
   onSelectMapObject,
-}) => (
-  <>
-    {layersVisible.obstacles && (
-      <g>
-        {(baseMap.obstacles ?? []).map((obs, idx) => {
-          if (snapshot.removedObstacleIndices.includes(idx)) return null;
-          const isMine = obs.kind === 'goldMine';
-          const isBuilding = obs.kind.startsWith('building') || obs.kind === 'forgeBuilding';
-          const obsSelectable = activeTool !== 'select' || editorMode === 'objects';
-          const spriteKey =
-            obs.kind === 'forgeBuilding'
-              ? obs.team === 'red'
-                ? 'forgered'
-                : 'forgeblue'
-              : obs.kind;
-          const dimensions = getEditorSpriteDimensions(
-            spriteKey,
-            obs.kind === 'forgeBuilding' ? { width: 56, height: 68 } : undefined
-          );
-          return (
-            <g
-              key={`${obs.kind}-${idx}`}
-              pointerEvents={obsSelectable ? undefined : 'none'}
-              onClick={(e) =>
-                onSelectMapObject(e, {
-                  id: String(idx),
-                  source: 'obstacle',
-                  title: obs.kind,
-                  kind: isMine ? 'Gold Mine' : isBuilding ? 'Structure' : 'Map Prop',
-                  behavior: 'Built-in map obstacle',
-                  x: Math.round(obs.x),
-                  y: Math.round(obs.y),
-                  radius: obs.radius,
-                  blocksPathfinding: obs.blocksPathfinding,
-                  spriteKey,
-                })
-              }
-            >
-              {renderMapSprite(
-                spriteKey,
-                `obstacle-${obs.kind}-${idx}`,
-                obs.x,
-                obs.y,
-                dimensions.width,
-                dimensions.height,
-                obsSelectable ? 'all' : 'none'
-              )}
-            </g>
-          );
-        })}
-      </g>
-    )}
+}) => {
+  const dragCursorClass =
+    editorMode === 'objects' && activeTool === 'select' ? 'cursor-move' : undefined;
 
-    {layersVisible.camps && (
-      <g>
-        {baseMap.camps.map((camp) => {
-          if (snapshot.removedCampIds.includes(camp.id)) return null;
-          const spriteKey = `creep_${camp.kind}`;
-          const dimensions = getEditorSpriteDimensions(spriteKey);
-          const campSelectable = activeTool !== 'select' || editorMode === 'objects';
-          return (
-            <g
-              key={camp.id}
-              pointerEvents={campSelectable ? undefined : 'none'}
-              onClick={(e) =>
-                onSelectMapObject(e, {
-                  id: camp.id,
-                  source: 'camp',
-                  title: camp.name,
-                  kind: `Jungle Camp (${camp.count}× ${camp.kind})`,
-                  behavior: 'Built-in neutral camp',
-                  x: camp.x,
-                  y: camp.y,
-                  radius: camp.kind === 'lion' ? 36 : 24,
-                  spriteKey,
-                })
-              }
-            >
-              {renderMapSprite(
-                spriteKey,
-                `camp-${camp.id}`,
-                camp.x,
-                camp.y,
-                dimensions.width,
-                dimensions.height,
-                campSelectable ? 'all' : 'none'
-              )}
-            </g>
-          );
-        })}
-      </g>
-    )}
-
-    {layersVisible.buildings && (
-      <g>
-        {baseMap.buildings.landmarks.map((building, index) => {
-          if (snapshot.removedBuildingIndices.includes(index)) return null;
-          const isMine = building.kind === 'goldMine';
-          const buildingSelectable = activeTool !== 'select' || editorMode === 'objects';
-          const spriteKey =
-            building.kind === 'forgeBuilding'
-              ? building.team === 'red'
-                ? 'forgered'
-                : 'forgeblue'
-              : building.kind;
-          const dimensions = getEditorSpriteDimensions(
-            spriteKey,
-            building.kind === 'forgeBuilding' ? { width: 56, height: 68 } : undefined
-          );
-          return (
-            <g
-              key={`landmark-${building.kind}-${index}`}
-              pointerEvents={buildingSelectable ? undefined : 'none'}
-              onClick={(e) =>
-                onSelectMapObject(e, {
-                  id: String(index),
-                  source: 'building',
-                  title: building.kind,
-                  kind: isMine ? 'Gold Mine' : 'Landmark Building',
-                  behavior: 'Built-in map building',
-                  x: building.x,
-                  y: building.y,
-                  radius: building.radius,
-                  blocksPathfinding: building.blocksPathfinding,
-                  spriteKey,
-                })
-              }
-            >
-              {renderMapSprite(
-                spriteKey,
-                `landmark-${building.kind}-${index}`,
-                building.x,
-                building.y,
-                dimensions.width,
-                dimensions.height,
-                buildingSelectable ? 'all' : 'none'
-              )}
-            </g>
-          );
-        })}
-        {(['blue', 'red'] as const).map((team) => {
-          const fountain = baseMap.buildings.fountains[team];
-          const forge = baseMap.buildings.forges[team];
-          const tower = baseMap.buildings.towers[team];
-          const structureSelectable = activeTool !== 'select' || editorMode === 'objects';
-          const structures = [
-            {
-              id: `fountain-${team}`,
-              title: `${team === 'blue' ? 'Blue' : 'Red'} Fountain`,
-              kind: 'Citadel Spawn',
-              point: fountain,
-              spriteKey: `fountain${team}`,
-              dimensions: { width: 96, height: 96 },
-            },
-            {
-              id: `forge-${team}`,
-              title: `${team === 'blue' ? 'Blue' : 'Red'} Forge`,
-              kind: 'Item Shop',
-              point: forge,
-              spriteKey: `forge${team}`,
-              dimensions: { width: 56, height: 68 },
-            },
-            {
-              id: `tower-${team}`,
-              title: `${team === 'blue' ? 'Blue' : 'Red'} Tower`,
-              kind: 'Defense Turret',
-              point: tower,
-              spriteKey: `tower${team}`,
-              dimensions: { width: 80, height: 120 },
-            },
-          ];
-          return (
-            <g key={team}>
-              {structures.map(({ id, title, kind, point, spriteKey, dimensions }) => (
-                <g
-                  key={`${spriteKey}-${team}`}
-                  pointerEvents={structureSelectable ? undefined : 'none'}
-                  onClick={(e) =>
-                    onSelectMapObject(e, {
-                      id,
-                      source: 'structure',
-                      title,
-                      kind,
-                      behavior: 'Core base structure',
-                      x: point.x,
-                      y: point.y,
-                      radius: point.radius,
-                      team,
-                      spriteKey,
-                    })
-                  }
-                >
-                  {renderMapSprite(
+  return (
+    <>
+      {layersVisible.obstacles && (
+        <g>
+          {(baseMap.obstacles ?? []).map((obs, idx) => {
+            if (snapshot.removedObstacleIndices.includes(idx)) return null;
+            const isMine = obs.kind === 'goldMine';
+            const isBuilding = obs.kind.startsWith('building') || obs.kind === 'forgeBuilding';
+            const obsSelectable = activeTool !== 'select' || editorMode === 'objects';
+            const spriteKey =
+              obs.kind === 'forgeBuilding'
+                ? obs.team === 'red'
+                  ? 'forgered'
+                  : 'forgeblue'
+                : obs.kind;
+            const dimensions = getEditorSpriteDimensions(
+              spriteKey,
+              obs.kind === 'forgeBuilding' ? { width: 56, height: 68 } : undefined
+            );
+            return (
+              <g
+                key={`${obs.kind}-${idx}`}
+                className={obsSelectable ? dragCursorClass : undefined}
+                pointerEvents={obsSelectable ? undefined : 'none'}
+                onClick={(e) =>
+                  onSelectMapObject(e, {
+                    id: String(idx),
+                    itemId: spriteKey,
+                    source: 'obstacle',
+                    title: obs.kind,
+                    kind: isMine ? 'Gold Mine' : isBuilding ? 'Structure' : 'Map Prop',
+                    behavior: 'Built-in map obstacle',
+                    x: Math.round(obs.x),
+                    y: Math.round(obs.y),
+                    radius: obs.radius,
+                    blocksPathfinding: obs.blocksPathfinding,
                     spriteKey,
-                    `${spriteKey}-${team}`,
-                    point.x,
-                    point.y,
-                    dimensions.width,
-                    dimensions.height,
-                    structureSelectable ? 'all' : 'none'
-                  )}
-                </g>
-              ))}
-            </g>
-          );
-        })}
-      </g>
-    )}
-
-    <g>
-      {snapshot.placedItems.map((placed) => {
-        const visible =
-          placed.paletteKind === 'prop'
-            ? layersVisible.obstacles
-            : placed.paletteKind === 'building'
-              ? layersVisible.buildings
-              : layersVisible.camps;
-        if (!visible) return null;
-        const placedSelectable = activeTool !== 'select' || editorMode === 'objects';
-        const selected = selectedEntity.id === placed.id || isBoxSelected('placed', placed.id);
-        return (
-          <g
-            key={placed.id}
-            pointerEvents={placedSelectable ? undefined : 'none'}
-            onClick={(e) =>
-              onSelectMapObject(e, {
-                id: placed.id,
-                source: 'placed',
-                title: placed.label,
-                kind: placed.kindHint,
-                behavior: 'Placed on map',
-                x: placed.x,
-                y: placed.y,
-                radius: placed.radius,
-                team: placed.team,
-                blocksPathfinding: placed.blocksPathfinding,
-                spriteKey: placed.spriteKey,
-              })
-            }
-          >
-            {selected && (
-              <circle
-                cx={placed.x}
-                cy={placed.y}
-                r={Math.max(20, placed.radius)}
-                fill="none"
-                stroke="#fde047"
-                strokeWidth={7}
-                pointerEvents="none"
-              />
-            )}
-            {renderMapSprite(
-              placed.spriteKey,
-              `placed-${placed.id}`,
-              placed.x,
-              placed.y,
-              placed.drawSize,
-              placed.drawSize,
-              placedSelectable ? 'all' : 'none'
-            )}
-          </g>
-        );
-      })}
-    </g>
-
-    {layersVisible.camps && proceduralObjects.length > 0 && (
-      <g pointerEvents="none">
-        {proceduralObjects.map((placed) => {
-          const item = UNIT_ITEMS.find((candidate) => candidate.id === placed.itemId);
-          if (!item) return null;
-          const url = tileSpriteUrls[item.id];
-          return (
-            <g key={placed.id}>
-              {url &&
-                renderMapSprite(
-                  item.id,
-                  `procedural-${placed.id}`,
-                  placed.x,
-                  placed.y,
-                  item.drawSize,
-                  item.drawSize
+                  })
+                }
+              >
+                {renderMapSprite(
+                  spriteKey,
+                  `obstacle-${obs.kind}-${idx}`,
+                  obs.x,
+                  obs.y,
+                  dimensions.width,
+                  dimensions.height,
+                  obsSelectable ? 'all' : 'none'
                 )}
+              </g>
+            );
+          })}
+        </g>
+      )}
+
+      {layersVisible.camps && (
+        <g>
+          {baseMap.camps.map((camp) => {
+            if (snapshot.removedCampIds.includes(camp.id)) return null;
+            const spriteKey = `creep_${camp.kind}`;
+            const dimensions = getEditorSpriteDimensions(spriteKey);
+            const campSelectable = activeTool !== 'select' || editorMode === 'objects';
+            return (
+              <g
+                key={camp.id}
+                className={campSelectable ? dragCursorClass : undefined}
+                pointerEvents={campSelectable ? undefined : 'none'}
+                onClick={(e) =>
+                  onSelectMapObject(e, {
+                    id: camp.id,
+                    itemId: spriteKey,
+                    source: 'camp',
+                    title: camp.name,
+                    kind: `Jungle Camp (${camp.count}× ${camp.kind})`,
+                    behavior: 'Built-in neutral camp',
+                    x: camp.x,
+                    y: camp.y,
+                    radius: camp.kind === 'lion' ? 36 : 24,
+                    spriteKey,
+                  })
+                }
+              >
+                {renderMapSprite(
+                  spriteKey,
+                  `camp-${camp.id}`,
+                  camp.x,
+                  camp.y,
+                  dimensions.width,
+                  dimensions.height,
+                  campSelectable ? 'all' : 'none'
+                )}
+              </g>
+            );
+          })}
+        </g>
+      )}
+
+      {layersVisible.buildings && (
+        <g>
+          {baseMap.buildings.landmarks.map((building, index) => {
+            if (snapshot.removedBuildingIndices.includes(index)) return null;
+            const isMine = building.kind === 'goldMine';
+            const buildingSelectable = activeTool !== 'select' || editorMode === 'objects';
+            const spriteKey =
+              building.kind === 'forgeBuilding'
+                ? building.team === 'red'
+                  ? 'forgered'
+                  : 'forgeblue'
+                : building.kind;
+            const dimensions = getEditorSpriteDimensions(
+              spriteKey,
+              building.kind === 'forgeBuilding' ? { width: 56, height: 68 } : undefined
+            );
+            return (
+              <g
+                key={`landmark-${building.kind}-${index}`}
+                className={buildingSelectable ? dragCursorClass : undefined}
+                pointerEvents={buildingSelectable ? undefined : 'none'}
+                onClick={(e) =>
+                  onSelectMapObject(e, {
+                    id: String(index),
+                    itemId: spriteKey,
+                    source: 'building',
+                    title: building.kind,
+                    kind: isMine ? 'Gold Mine' : 'Landmark Building',
+                    behavior: 'Built-in map building',
+                    x: building.x,
+                    y: building.y,
+                    radius: building.radius,
+                    blocksPathfinding: building.blocksPathfinding,
+                    spriteKey,
+                  })
+                }
+              >
+                {renderMapSprite(
+                  spriteKey,
+                  `landmark-${building.kind}-${index}`,
+                  building.x,
+                  building.y,
+                  dimensions.width,
+                  dimensions.height,
+                  buildingSelectable ? 'all' : 'none'
+                )}
+              </g>
+            );
+          })}
+          {(['blue', 'red'] as const).map((team) => {
+            const fountain = baseMap.buildings.fountains[team];
+            const forge = baseMap.buildings.forges[team];
+            const tower = baseMap.buildings.towers[team];
+            const structureSelectable = activeTool !== 'select' || editorMode === 'objects';
+            const structures = [
+              {
+                id: `fountain-${team}`,
+                title: `${team === 'blue' ? 'Blue' : 'Red'} Fountain`,
+                kind: 'Citadel Spawn',
+                point: fountain,
+                spriteKey: `fountain${team}`,
+                dimensions: { width: 96, height: 96 },
+              },
+              {
+                id: `forge-${team}`,
+                title: `${team === 'blue' ? 'Blue' : 'Red'} Forge`,
+                kind: 'Item Shop',
+                point: forge,
+                spriteKey: `forge${team}`,
+                dimensions: { width: 56, height: 68 },
+              },
+              {
+                id: `tower-${team}`,
+                title: `${team === 'blue' ? 'Blue' : 'Red'} Tower`,
+                kind: 'Defense Turret',
+                point: tower,
+                spriteKey: `tower${team}`,
+                dimensions: { width: 80, height: 120 },
+              },
+            ];
+            return (
+              <g key={team}>
+                {structures.map(({ id, title, kind, point, spriteKey, dimensions }) => (
+                  <g
+                    key={`${spriteKey}-${team}`}
+                    className={structureSelectable ? dragCursorClass : undefined}
+                    pointerEvents={structureSelectable ? undefined : 'none'}
+                    onClick={(e) =>
+                      onSelectMapObject(e, {
+                        id,
+                        itemId: spriteKey,
+                        source: 'structure',
+                        title,
+                        kind,
+                        behavior: 'Core base structure',
+                        x: point.x,
+                        y: point.y,
+                        radius: point.radius,
+                        team,
+                        spriteKey,
+                      })
+                    }
+                  >
+                    {renderMapSprite(
+                      spriteKey,
+                      `${spriteKey}-${team}`,
+                      point.x,
+                      point.y,
+                      dimensions.width,
+                      dimensions.height,
+                      structureSelectable ? 'all' : 'none'
+                    )}
+                  </g>
+                ))}
+              </g>
+            );
+          })}
+        </g>
+      )}
+
+      <g>
+        {snapshot.placedItems.map((placed) => {
+          const visible =
+            placed.paletteKind === 'prop'
+              ? layersVisible.obstacles
+              : placed.paletteKind === 'building'
+                ? layersVisible.buildings
+                : layersVisible.camps;
+          if (!visible) return null;
+          const placedSelectable = activeTool !== 'select' || editorMode === 'objects';
+          const selected = selectedEntity.id === placed.id || isBoxSelected('placed', placed.id);
+          return (
+            <g
+              key={placed.id}
+              className={placedSelectable ? dragCursorClass : undefined}
+              pointerEvents={placedSelectable ? undefined : 'none'}
+              onClick={(e) =>
+                onSelectMapObject(e, {
+                  id: placed.id,
+                  itemId: placed.itemId,
+                  source: 'placed',
+                  title: placed.label,
+                  kind: placed.kindHint,
+                  behavior: 'Placed on map',
+                  x: placed.x,
+                  y: placed.y,
+                  radius: placed.radius,
+                  team: placed.team,
+                  blocksPathfinding: placed.blocksPathfinding,
+                  spriteKey: placed.spriteKey,
+                })
+              }
+            >
+              {selected && (
+                <circle
+                  cx={placed.x}
+                  cy={placed.y}
+                  r={Math.max(20, placed.radius)}
+                  fill="none"
+                  stroke="#fde047"
+                  strokeWidth={7}
+                  pointerEvents="none"
+                />
+              )}
+              {renderMapSprite(
+                placed.spriteKey,
+                `placed-${placed.id}`,
+                placed.x,
+                placed.y,
+                placed.drawSize,
+                placed.drawSize,
+                placedSelectable ? 'all' : 'none'
+              )}
             </g>
           );
         })}
       </g>
-    )}
-  </>
-);
+
+      {layersVisible.camps && proceduralObjects.length > 0 && (
+        <g pointerEvents="none">
+          {proceduralObjects.map((placed) => {
+            const item = allUnitItems.find((candidate) => candidate.id === placed.itemId);
+            if (!item) return null;
+            const url = tileSpriteUrls[item.spriteKey] ?? tileSpriteUrls[item.id];
+            return (
+              <g key={placed.id}>
+                {url &&
+                  renderMapSprite(
+                    item.spriteKey,
+                    `procedural-${placed.id}`,
+                    placed.x,
+                    placed.y,
+                    item.drawSize,
+                    item.drawSize
+                  )}
+              </g>
+            );
+          })}
+        </g>
+      )}
+    </>
+  );
+};
