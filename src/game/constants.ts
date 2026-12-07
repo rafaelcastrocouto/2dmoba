@@ -75,11 +75,19 @@ export interface DebrisLegendEntry {
   size: number;
 }
 
+export interface MapPathScatterSettings {
+  procedural: boolean;
+  spreadCount: number;
+  unitTypes: string[];
+  pattern: MapPattern;
+}
+
 export interface MapPath {
   id: string;
   name: string;
   points: Point[];
   closed?: boolean;
+  scatter?: MapPathScatterSettings;
 }
 
 export interface MapData {
@@ -265,6 +273,20 @@ export function getMapPaths(mapData: MapData): MapPath[] {
       name: path.name,
       points: path.points.map((pt) => ({ x: pt.x, y: pt.y })),
       closed: Boolean(path.closed),
+      ...(path.scatter
+        ? {
+            scatter: {
+              procedural: Boolean(path.scatter.procedural),
+              spreadCount: Number.isFinite(path.scatter.spreadCount)
+                ? path.scatter.spreadCount
+                : 12,
+              unitTypes: Array.isArray(path.scatter.unitTypes)
+                ? [...path.scatter.unitTypes]
+                : [],
+              pattern: (path.scatter.pattern === 'chess' ? 'chess' : 'random') as MapPattern,
+            },
+          }
+        : {}),
     }));
   }
   return [
@@ -445,6 +467,7 @@ export function applyMapData(next: MapData): void {
   Object.assign(MAP_DATA.lane.start, next.lane.start);
   Object.assign(MAP_DATA.lane.end, next.lane.end);
   MAP_DATA.lane.halfWidth = next.lane.halfWidth;
+  MAP_DATA.paths = next.paths ? getMapPaths(next) : undefined;
 }
 
 export function resetMapData(): void {

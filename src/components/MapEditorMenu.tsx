@@ -31,6 +31,7 @@ import {
   MapData,
   MapEditorLayerSettings,
   MapPath,
+  MapPathScatterSettings,
   MapTerrainTileLayerSettings,
   ProceduralMapObject,
   WORLD_HEIGHT,
@@ -335,54 +336,224 @@ function swapTeamItem(item: PaletteItem): PaletteItem {
   return item;
 }
 
-function getProceduralMapObjects(
-  mapData: MapData,
-  settings: MapEditorLayerSettings
-): ProceduralMapObject[] {
-  const { objects, path } = settings;
-  const unitTypes = objects.unitTypes.filter((id) => UNIT_ITEMS.some((item) => item.id === id));
-  const count = objects.procedural ? Math.max(0, Math.min(100, Math.floor(objects.spreadCount))) : 0;
-  if (count === 0 || unitTypes.length === 0) return [];
+function isPointInPolygon(px: number, py: number, pts: Array<{ x: number; y: number }>): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x;
+    const yi = pts[i].y;
+    const xj = pts[j].x;
+    const yj = pts[j].y;
+    const intersect =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi || 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
 
-  const dx = mapData.lane.end.x - mapData.lane.start.x;
-  const dy = mapData.lane.end.y - mapData.lane.start.y;
-  const length = Math.max(1, Math.hypot(dx, dy));
-  const normalX = -dy / length;
-  const normalY = dx / length;
-  return Array.from({ length: count }, (_, index) => {
-    const seed = Math.sin((index + 1) * 127.1) * 43758.5453;
-    const randomValue = seed - Math.floor(seed);
-    const positionSeed = Math.sin((index + 5) * 269.5) * 15973.1367;
-    const positionRandom = positionSeed - Math.floor(positionSeed);
+function scatterObjectsAlongPath(
+  path: MapPath,
+  pathIndex: number,
+  scatter: MapPathScatterSettings,
+  pathWidth: number,
+  worldW: number,
+  worldH: number
+): ProceduralMapObject[] {
+  const unitTypes = scatter.unitTypes.filter((id) => UNIT_ITEMS.some((item) => item.id === id));
+  const count = scatter.procedural ? Math.max(0, Math.min(100, Math.floor(scatter.spreadCount))) : 0;
+  if (count === 0 || unitTypes.length === 0 || path.points.length === 0) return [];
+
+  const hash = (a: number, b: number, c: number) => {
+    const value = Math.sin((a + 1) * 127.1 + (b + 1) * 311.7 + (c + 1) * 74.7) * 43758.5453123;
+    return value - Math.floor(value);
+  };
+  const clampX = (val: number) => Math.max(0, Math.min(worldW, Math.round(val)));
+  const clampY = (val: number) => Math.max(0, Math.min(worldH, Math.round(val)));
+  const pickUnitId = (index: number) => {
     const unitIndex =
-      objects.pattern === 'chess'
+      scatter.pattern === 'chess'
         ? index % unitTypes.length
-        : Math.floor(randomValue * unitTypes.length);
+        : Math.floor(hash(pathIndex, index, 1) * unitTypes.length);
+    return unitTypes[unitIndex];
+  };
+
+  if (path.closed && path.points.length >= 3) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let twiceArea = 0;
+    for (let i = 0; i < path.points.length; i++) {
+      const curr = path.points[i];
+      const next = path.points[(i + 1) % path.points.length];
+      if (curr.x < minX) minX = curr.x;
+      if (curr.x > maxX) maxX = curr.x;
+      if (curr.y < minY) minY = curr.y;
+      if (curr.y > maxY) maxY = curr.y;
+      twiceArea += curr.x * next.y - next.x * curr.y;
+    }
+    const area = Math.abs(twiceArea) / 2;
+    const spanX = Math.max(1, maxX - minX);
+    const spanY = Math.max(1, maxY - minY);
+
+    if (area >= 100) {
+      if (scatter.pattern === 'chess') {
+        const step = Math.max(28, Math.sqrt(area / Math.max(1, count * 1.25)));
+        const insidePts: Array<{ x: number; y: number }> = [];
+        for (let py = minY + step * 0.5; py <= maxY; py += step) {
+          for (let px = minX + step * 0.5; px <= maxX; px += step) {
+            if (isPointInPolygon(px, py, path.points)) {
+              insidePts.push({ x: px, y: py });
+            }
+          }
+        }
+        if (insidePts.length > 0) {
+          return Array.from({ length: count }, (_, index) => {
+            const pt =
+              insidePts.length >= count
+                ? insidePts[Math.floor(((index + 0.5) * insidePts.length) / count)]
+                : insidePts[index % insidePts.length];
+            return {
+              id: `procedural-${path.id}-${index}`,
+              itemId: pickUnitId(index),
+              x: clampX(pt.x),
+              y: clampY(pt.y),
+            };
+          });
+        }
+      } else {
+        const centroid = path.points.reduce(
+          (acc, pt) => ({ x: acc.x + pt.x / path.points.length, y: acc.y + pt.y / path.points.length }),
+          { x: 0, y: 0 }
+        );
+        return Array.from({ length: count }, (_, index) => {
+          let chosenX = centroid.x;
+          let chosenY = centroid.y;
+          for (let attempt = 0; attempt < 48; attempt++) {
+            const rx = minX + hash(pathIndex, index * 49 + attempt, 2) * spanX;
+            const ry = minY + hash(pathIndex, index * 49 + attempt, 3) * spanY;
+            if (isPointInPolygon(rx, ry, path.points)) {
+              chosenX = rx;
+              chosenY = ry;
+              break;
+            }
+          }
+          return {
+            id: `procedural-${path.id}-${index}`,
+            itemId: pickUnitId(index),
+            x: clampX(chosenX),
+            y: clampY(chosenY),
+          };
+        });
+      }
+    }
+  }
+
+  const segments: Array<{ x1: number; y1: number; x2: number; y2: number; len: number }> = [];
+  for (let i = 0; i + 1 < path.points.length; i++) {
+    const a = path.points[i];
+    const b = path.points[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len > 0.5) segments.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, len });
+  }
+  if (path.closed && path.points.length >= 3) {
+    const first = path.points[0];
+    const last = path.points[path.points.length - 1];
+    const len = Math.hypot(first.x - last.x, first.y - last.y);
+    if (len > 0.5) segments.push({ x1: last.x, y1: last.y, x2: first.x, y2: first.y, len });
+  }
+
+  if (segments.length === 0) {
+    const origin = path.points[0];
+    const radiusMax = Math.max(24, pathWidth / 2);
+    return Array.from({ length: count }, (_, index) => {
+      const angle =
+        scatter.pattern === 'chess'
+          ? (index / count) * Math.PI * 2
+          : hash(pathIndex, index, 4) * Math.PI * 2;
+      const dist =
+        scatter.pattern === 'chess'
+          ? radiusMax * 0.65
+          : (0.2 + 0.8 * hash(pathIndex, index, 5)) * radiusMax;
+      return {
+        id: `procedural-${path.id}-${index}`,
+        itemId: pickUnitId(index),
+        x: clampX(origin.x + Math.cos(angle) * dist),
+        y: clampY(origin.y + Math.sin(angle) * dist),
+      };
+    });
+  }
+
+  const totalLength = segments.reduce((sum, seg) => sum + seg.len, 0);
+  const maxHalf = Math.max(12, pathWidth / 2);
+  return Array.from({ length: count }, (_, index) => {
+    const posRand = hash(pathIndex, index, 6);
+    const sideRand = hash(pathIndex, index, 7);
     const t =
-      objects.pattern === 'chess'
+      scatter.pattern === 'chess'
         ? (index + 1) / (count + 1)
-        : (index + positionRandom * 0.8) / count;
+        : Math.min(0.9999, (index + posRand * 0.8) / count);
+    let remaining = t * totalLength;
+    let activeSeg = segments[segments.length - 1];
+    for (const seg of segments) {
+      if (remaining <= seg.len) {
+        activeSeg = seg;
+        break;
+      }
+      remaining -= seg.len;
+    }
+    const localT = activeSeg.len > 0 ? remaining / activeSeg.len : 0;
+    const dx = activeSeg.x2 - activeSeg.x1;
+    const dy = activeSeg.y2 - activeSeg.y1;
+    const normalX = -dy / activeSeg.len;
+    const normalY = dx / activeSeg.len;
     const side =
-      objects.pattern === 'chess'
+      scatter.pattern === 'chess'
         ? index % 2 === 0
           ? 1
           : -1
-        : positionRandom < 0.5
+        : sideRand < 0.5
           ? 1
           : -1;
     const offset =
       side *
       Math.min(
-        path.width / 2,
-        objects.pattern === 'chess' ? 72 : 24 + Math.round(positionRandom * 96)
+        maxHalf,
+        scatter.pattern === 'chess' ? Math.min(72, maxHalf) : 16 + Math.round(posRand * Math.max(24, maxHalf - 16))
       );
     return {
-      id: `procedural-${index}`,
-      itemId: unitTypes[unitIndex],
-      x: Math.round(mapData.lane.start.x + dx * t + normalX * offset),
-      y: Math.round(mapData.lane.start.y + dy * t + normalY * offset),
+      id: `procedural-${path.id}-${index}`,
+      itemId: pickUnitId(index),
+      x: clampX(activeSeg.x1 + dx * localT + normalX * offset),
+      y: clampY(activeSeg.y1 + dy * localT + normalY * offset),
     };
   });
+}
+
+function getProceduralMapObjects(
+  mapData: MapData,
+  settings: MapEditorLayerSettings
+): ProceduralMapObject[] {
+  const paths = getMapPaths(mapData);
+  const worldW = mapData.world.tilesX * mapData.world.cellSize;
+  const worldH = mapData.world.tilesY * mapData.world.cellSize;
+  const hasPerPathScatter = paths.some((path) => path.scatter !== undefined);
+
+  if (hasPerPathScatter) {
+    return paths.flatMap((path, pathIndex) =>
+      path.scatter?.procedural
+        ? scatterObjectsAlongPath(path, pathIndex, path.scatter, settings.path.width, worldW, worldH)
+        : []
+    );
+  }
+
+  if (!settings.objects.procedural) return [];
+  const fallbackPath: MapPath = paths[0] ?? {
+    id: 'mid-lane',
+    name: 'Mid Lane',
+    points: [mapData.lane.start, mapData.lane.end],
+    closed: false,
+  };
+  return scatterObjectsAlongPath(fallbackPath, 0, settings.objects, settings.path.width, worldW, worldH);
 }
 
 function isValidMapData(raw: unknown): raw is MapData {
@@ -457,7 +628,14 @@ function isValidMapData(raw: unknown): raw is MapData {
           path.points.every(
             (pt) => Boolean(pt) && Number.isFinite(pt.x) && Number.isFinite(pt.y)
           ) &&
-          (path.closed === undefined || typeof path.closed === 'boolean')
+          (path.closed === undefined || typeof path.closed === 'boolean') &&
+          (path.scatter === undefined ||
+            (Boolean(path.scatter) &&
+              typeof path.scatter === 'object' &&
+              typeof path.scatter.procedural === 'boolean' &&
+              Number.isFinite(path.scatter.spreadCount) &&
+              Array.isArray(path.scatter.unitTypes) &&
+              validPattern(path.scatter.pattern)))
       ));
   return (
     typeof candidate.name === 'string' &&
@@ -568,6 +746,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const [showGrid, setShowGrid] = useState(true);
   const [mirrorSymmetry, setMirrorSymmetry] = useState(true);
   const [showLanePath, setShowLanePath] = useState(true);
+  const [hidePathLines, setHidePathLines] = useState(false);
+  const [showPathRegions, setShowPathRegions] = useState(true);
   const [selectedLayerMode, setSelectedLayerMode] = useState<EditorLayerMode>('tiles');
   const [editorMode, setEditorMode] = useState<EditorMode>('tiles');
   const [editorPanel, setEditorPanel] = useState<EditorPanel>(null);
@@ -829,6 +1009,70 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     () => (selectedPathId ? mapPaths.find((p) => p.id === selectedPathId) ?? null : null),
     [mapPaths, selectedPathId]
   );
+  const activePathScatter = useMemo<MapPathScatterSettings>(() => {
+    if (!selectedPathObj) return layerSettings.objects;
+    if (selectedPathObj.scatter) return selectedPathObj.scatter;
+    const hasPerPathScatter = mapPaths.some((p) => p.scatter !== undefined);
+    if (!hasPerPathScatter && mapPaths[0]?.id === selectedPathObj.id && layerSettings.objects.procedural) {
+      return layerSettings.objects;
+    }
+    return {
+      procedural: false,
+      spreadCount: layerSettings.objects.spreadCount,
+      unitTypes: [...layerSettings.objects.unitTypes],
+      pattern: layerSettings.objects.pattern,
+    };
+  }, [selectedPathObj, mapPaths, layerSettings.objects]);
+
+  const updateSelectedPathScatter = (
+    updater: (current: MapPathScatterSettings) => MapPathScatterSettings
+  ) => {
+    if (!selectedPathObj) return;
+    const targetPathId = selectedPathObj.id;
+    const nextScatter = updater({
+      ...activePathScatter,
+      unitTypes: [...activePathScatter.unitTypes],
+    });
+    setBaseMap((current) => {
+      const next = cloneMapData(current);
+      const currentPaths = getMapPaths(next);
+      const hasPerPathScatter = currentPaths.some((p) => p.scatter !== undefined);
+      const nextPaths = currentPaths.map((p, idx) => {
+        if (p.id === targetPathId) {
+          return {
+            ...p,
+            scatter: {
+              ...nextScatter,
+              unitTypes: [...nextScatter.unitTypes],
+            },
+          };
+        }
+        if (
+          !hasPerPathScatter &&
+          idx === 0 &&
+          layerSettings.objects.procedural &&
+          p.scatter === undefined
+        ) {
+          return {
+            ...p,
+            scatter: {
+              ...layerSettings.objects,
+              unitTypes: [...layerSettings.objects.unitTypes],
+            },
+          };
+        }
+        return p;
+      });
+      return syncLaneFromPaths(next, nextPaths);
+    });
+    setLayerSettings((current) => ({
+      ...current,
+      objects: {
+        ...nextScatter,
+        unitTypes: [...nextScatter.unitTypes],
+      },
+    }));
+  };
 
   const layerDefs = useMemo<Array<{ key: LayerKey; label: string; countLabel: string }>>(
     () => [
@@ -1626,25 +1870,33 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   };
 
   const selectPaletteItem = (item: PaletteItem) => {
+    if (selectedLayerKey === 'lane' && item.paletteKind === 'terrain') {
+      const included = !layerSettings.path.sprites.includes(item.id);
+      toggleLayerSprite('path', item.id);
+      setStatusMessage(
+        `${included ? 'Added' : 'Removed'} ${item.label} ${included ? 'to' : 'from'} path paint.`
+      );
+      return;
+    }
+
     if (
       selectedLayerKey === 'lane' &&
       item.paletteKind !== 'terrain' &&
       item.paletteKind !== 'debris'
     ) {
-      setLayerSettings((current) => ({
+      if (!selectedPathObj) return;
+      const alreadyIncluded = activePathScatter.unitTypes.includes(item.id);
+      updateSelectedPathScatter((current) => ({
         ...current,
-        objects: {
-          ...current.objects,
-          procedural: true,
-          unitTypes: current.objects.unitTypes.includes(item.id)
-            ? current.objects.unitTypes.filter((id) => id !== item.id)
-            : [...current.objects.unitTypes, item.id],
-        },
+        procedural: alreadyIncluded ? current.procedural : true,
+        unitTypes: alreadyIncluded
+          ? current.unitTypes.filter((id) => id !== item.id)
+          : [...current.unitTypes, item.id],
       }));
       setStatusMessage(
-        `${layerSettings.objects.unitTypes.includes(item.id) ? 'Removed' : 'Added'} ${
+        `${alreadyIncluded ? 'Removed' : 'Added'} ${
           item.label
-        } ${layerSettings.objects.unitTypes.includes(item.id) ? 'from' : 'to'} path scatter.`
+        } ${alreadyIncluded ? 'from' : 'to'} ${selectedPathObj.name} scatter.`
       );
       return;
     }
@@ -1800,6 +2052,93 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     commitSnapshot(next);
     setStatusMessage(
       `${clear ? 'Cleared' : `Filled with ${tileId === 'stone0' ? 'Lane' : 'Grass'}`} selected tile area.`
+    );
+  };
+
+  const applyPathPaintToTiles = () => {
+    const sprites = layerSettings.path.sprites.filter((id) => TERRAIN_SPRITE_IDS.has(id));
+    if (sprites.length === 0) {
+      setStatusMessage('Select at least one sprite in Path Paint first.');
+      return;
+    }
+    const targetPaths = (selectedPathObj ? [selectedPathObj] : mapPaths).filter(
+      (path) => path.points.length > 0
+    );
+    if (targetPaths.length === 0) {
+      setStatusMessage('Add path points before painting tiles.');
+      return;
+    }
+    const terrainHash = (c: number, r: number) => {
+      const value = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
+      return value - Math.floor(value);
+    };
+
+    const halfWidth = layerSettings.path.width / 2;
+    const next = cloneSnapshot(snapshot);
+    let paintedCount = 0;
+
+    for (let row = 0; row < WORLD_TILES_Y; row++) {
+      for (let col = 0; col < WORLD_TILES_X; col++) {
+        const wx = (col + 0.5) * CELL_SIZE;
+        const wy = (row + 0.5) * CELL_SIZE;
+        let hit = false;
+
+        for (const path of targetPaths) {
+          if (path.points.length === 1) {
+            if (Math.hypot(wx - path.points[0].x, wy - path.points[0].y) <= halfWidth) {
+              hit = true;
+              break;
+            }
+            continue;
+          }
+          for (let i = 0; i + 1 < path.points.length; i++) {
+            if (
+              pointToSegmentDist(
+                wx,
+                wy,
+                path.points[i].x,
+                path.points[i].y,
+                path.points[i + 1].x,
+                path.points[i + 1].y
+              ) <= halfWidth
+            ) {
+              hit = true;
+              break;
+            }
+          }
+          if (hit) break;
+          if (path.closed && path.points.length >= 3) {
+            const first = path.points[0];
+            const last = path.points[path.points.length - 1];
+            if (
+              pointToSegmentDist(wx, wy, last.x, last.y, first.x, first.y) <= halfWidth ||
+              isPointInPolygon(wx, wy, path.points)
+            ) {
+              hit = true;
+              break;
+            }
+          }
+        }
+
+        if (!hit) continue;
+        const spriteIndex =
+          !layerSettings.path.procedural || sprites.length === 1
+            ? 0
+            : layerSettings.path.pattern === 'chess'
+              ? (col + row) % sprites.length
+              : Math.floor(terrainHash(col, row) * sprites.length);
+        const tileId = sprites[spriteIndex];
+        next.paintedTiles[`${col},${row}`] = tileId;
+        if (mirrorSymmetry) {
+          next.paintedTiles[`${WORLD_TILES_X - 1 - col},${WORLD_TILES_Y - 1 - row}`] = tileId;
+        }
+        paintedCount++;
+      }
+    }
+
+    commitSnapshot(next);
+    setStatusMessage(
+      `Painted ${paintedCount} tile(s) along ${selectedPathObj ? selectedPathObj.name : 'paths'}.`
     );
   };
 
@@ -2567,29 +2906,31 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
         }
 
         let hitLinePath: MapPath | null = null;
-        let minLineDist = 22;
-        for (const path of currentPaths) {
-          for (let i = 0; i + 1 < path.points.length; i++) {
-            const d = pointToSegmentDist(
-              end.x,
-              end.y,
-              path.points[i].x,
-              path.points[i].y,
-              path.points[i + 1].x,
-              path.points[i + 1].y
-            );
-            if (d <= minLineDist) {
-              minLineDist = d;
-              hitLinePath = path;
+        if (!hidePathLines) {
+          let minLineDist = 22;
+          for (const path of currentPaths) {
+            for (let i = 0; i + 1 < path.points.length; i++) {
+              const d = pointToSegmentDist(
+                end.x,
+                end.y,
+                path.points[i].x,
+                path.points[i].y,
+                path.points[i + 1].x,
+                path.points[i + 1].y
+              );
+              if (d <= minLineDist) {
+                minLineDist = d;
+                hitLinePath = path;
+              }
             }
-          }
-          if (path.closed && path.points.length >= 3) {
-            const first = path.points[0];
-            const last = path.points[path.points.length - 1];
-            const d = pointToSegmentDist(end.x, end.y, last.x, last.y, first.x, first.y);
-            if (d <= minLineDist) {
-              minLineDist = d;
-              hitLinePath = path;
+            if (path.closed && path.points.length >= 3) {
+              const first = path.points[0];
+              const last = path.points[path.points.length - 1];
+              const d = pointToSegmentDist(end.x, end.y, last.x, last.y, first.x, first.y);
+              if (d <= minLineDist) {
+                minLineDist = d;
+                hitLinePath = path;
+              }
             }
           }
         }
@@ -2914,10 +3255,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
   const renderPaletteButton = (item: PaletteItem) => {
     const thumb = tileSpriteUrls[item.id];
     const selected =
-      selectedLayerKey === 'lane' &&
-      item.paletteKind !== 'terrain' &&
-      item.paletteKind !== 'debris'
-        ? layerSettings.objects.unitTypes.includes(item.id)
+      selectedLayerKey === 'lane'
+        ? item.paletteKind === 'terrain'
+          ? layerSettings.path.sprites.includes(item.id)
+          : item.paletteKind !== 'debris' && activePathScatter.unitTypes.includes(item.id)
         : selectedBrushId === item.id;
     return (
       <button
@@ -3622,8 +3963,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
             ref={viewportMainRef}
             className="rpg-well relative min-h-[300px] sm:min-h-[380px] lg:min-h-0 lg:h-full flex flex-col overflow-hidden bg-[#151c10]"
           >
-            <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#1b1420]/90 border-b border-[#4d3c2b] text-[10px] text-[#d4c3a2] shrink-0">
-              <span className="truncate">
+            <div className="h-9 min-h-9 max-h-9 flex items-center justify-between gap-2 px-2.5 bg-[#1b1420]/90 border-b border-[#4d3c2b] text-[10px] text-[#d4c3a2] shrink-0 overflow-hidden">
+              <span className="flex-1 min-w-0 truncate">
                 {editorMode === 'image'
                   ? activeTool === 'select'
                     ? `Drag a rectangle to select pixels for fill; click a pixel to pick color (${selectedImageSprite?.key ?? 'sprite'})`
@@ -3658,7 +3999,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                                             ? `Click or drag to paint ${activeBrush.label}`
                                             : `Click map to place ${activeBrush.label}`}
               </span>
-              <span className="font-rpg-num text-[#ffe9b3] whitespace-nowrap ml-2">
+              <span className="font-rpg-num text-[#ffe9b3] whitespace-nowrap shrink-0">
                 {editorMode === 'image'
                   ? selectedImageSprite
                     ? hoverImagePixel
@@ -3670,12 +4011,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     : `${WORLD_WIDTH} × ${WORLD_HEIGHT}`}
               </span>
               {editorMode === 'image' && selectedPixelArea && (
-                <div className="flex items-center gap-1 shrink-0 ml-2">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => applyPixelArea(false)}
                     title={`Fill selected pixels with ${imageColor}`}
-                    className="rpg-btn px-1.5 py-1 text-[8px]"
+                    className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
                   >
                     Fill area
                   </button>
@@ -3683,7 +4024,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     type="button"
                     onClick={() => applyPixelArea(true)}
                     title="Clear selected pixels"
-                    className="rpg-btn px-1.5 py-1 text-[8px]"
+                    className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
                   >
                     Clear area
                   </button>
@@ -3703,7 +4044,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     type="button"
                     onClick={() => applyTileArea(false)}
                     title={`Fill selected tiles with ${activeBrush.label}`}
-                    className="rpg-btn px-1.5 py-1 text-[8px]"
+                    className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
                   >
                     Fill area
                   </button>
@@ -3711,7 +4052,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     type="button"
                     onClick={() => applyTileArea(true)}
                     title="Clear selected tile overrides"
-                    className="rpg-btn px-1.5 py-1 text-[8px]"
+                    className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
                   >
                     Clear area
                   </button>
@@ -3967,11 +4308,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                       const laneTile = itemId.startsWith('stone');
                       if (laneTile ? !layersVisible.terrainLane : !layersVisible.terrain) return null;
                       const previewId = laneTile ? stonePreviewId : grassPreviewId;
-                      const spriteUrl = tileSpriteUrls[previewId];
                       const enabledSprites = laneTile
                         ? layerSettings.tiles.lane.sprites
                         : layerSettings.tiles.grass.sprites;
-                      if (enabledSprites.includes(previewId) && spriteUrl) {
+                      const hasSpecificSprite =
+                        Boolean(tileSpriteUrls[itemId]) &&
+                        (itemId !== 'grass0' && itemId !== 'stone0'
+                          ? true
+                          : enabledSprites.includes(itemId));
+                      const displayId = hasSpecificSprite ? itemId : previewId;
+                      const spriteUrl = tileSpriteUrls[displayId];
+                      if ((hasSpecificSprite || enabledSprites.includes(previewId)) && spriteUrl) {
                         return (
                           <image
                             key={`tile-${key}`}
@@ -4040,6 +4387,23 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                         strokeDasharray="18 12"
                         opacity={0.7}
                       />
+                      {showPathRegions &&
+                        mapPaths.map((path) => {
+                          if (!path.closed || path.points.length < 3) return null;
+                          const regionD = `M ${path.points[0].x} ${path.points[0].y} ${path.points
+                            .slice(1)
+                            .map((pt) => `L ${pt.x} ${pt.y}`)
+                            .join(' ')} Z`;
+                          return (
+                            <path
+                              key={`region-${path.id}`}
+                              d={regionD}
+                              fill="rgba(56, 189, 248, 0.18)"
+                              stroke="none"
+                              pointerEvents="none"
+                            />
+                          );
+                        })}
                       {showLanePath && (
                         <>
                           {mapPaths.map((path, pathIdx) => {
@@ -4054,7 +4418,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                               selectedPathId === path.id && selectedEntity.source === 'path';
                             return (
                               <g key={path.id}>
-                                {hasLine && layerSettings.path.sprites.length > 0 && (
+                                {hasLine && !hidePathLines && layerSettings.path.sprites.length > 0 && (
                                   <path
                                     d={d}
                                     fill="none"
@@ -4068,7 +4432,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                                     pointerEvents="none"
                                   />
                                 )}
-                                {hasLine && (
+                                {hasLine && !hidePathLines && (
                                   <path
                                     d={d}
                                     fill="none"
@@ -4079,7 +4443,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                                     pointerEvents="none"
                                   />
                                 )}
-                                {hasLine && (
+                                {hasLine && !hidePathLines && (
                                   <path
                                     d={d}
                                     fill="none"
@@ -4493,8 +4857,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     })}
                   </g>
 
-                  {(selectedLayerKey === 'lane' || selectedLayerMode === 'objects') &&
-                    layerSettings.objects.procedural && (
+                  {layersVisible.camps && proceduralObjects.length > 0 && (
                     <g pointerEvents="none">
                       {proceduralObjects.map((placed) => {
                         const item = UNIT_ITEMS.find((candidate) => candidate.id === placed.itemId);
@@ -5219,144 +5582,24 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                       />
                       Show path guide
                     </label>
-                    <label className="flex items-center justify-between gap-2 text-[9px] text-[#ffe9b3]">
-                      <span>Path width</span>
-                      <span className="font-rpg-num">{layerSettings.path.width}px</span>
-                    </label>
-                    <input
-                      type="range"
-                      min="48"
-                      max="900"
-                      step="12"
-                      value={layerSettings.path.width}
-                      onChange={(event) =>
-                        setLayerSettings((current) => ({
-                          ...current,
-                          path: { ...current.path, width: Number(event.target.value) },
-                        }))
-                      }
-                      aria-label="Path width"
-                      className="w-full accent-[#e6b85f]"
-                    />
                     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
                       <input
                         type="checkbox"
-                        checked={layerSettings.path.procedural}
-                        onChange={(event) =>
-                          setLayerSettings((current) => ({
-                            ...current,
-                            path: { ...current.path, procedural: event.target.checked },
-                          }))
-                        }
+                        checked={hidePathLines}
+                        onChange={(event) => setHidePathLines(event.target.checked)}
                         className="rpg-checkbox"
                       />
-                      Procedural path sprites
+                      Hide dashed lines
                     </label>
-                    <div className="grid grid-cols-2 gap-1">
-                      {(['random', 'chess'] as const).map((pattern) => (
-                        <button
-                          key={pattern}
-                          type="button"
-                          disabled={!layerSettings.path.procedural}
-                          onClick={() =>
-                            setLayerSettings((current) => ({
-                              ...current,
-                              path: { ...current.path, pattern },
-                            }))
-                          }
-                          aria-pressed={layerSettings.path.pattern === pattern}
-                          className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
-                            layerSettings.path.pattern === pattern ? 'rpg-btn-active' : ''
-                          }`}
-                        >
-                          {pattern}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="max-h-20 overflow-y-auto grid grid-cols-2 gap-x-1 gap-y-0.5">
-                      {TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => (
-                        <label key={item.id} className="flex items-center gap-1 text-[8px] text-[#d4c3a2]">
-                          <input
-                            type="checkbox"
-                            checked={layerSettings.path.sprites.includes(item.id)}
-                            onChange={() => toggleLayerSprite('path', item.id)}
-                            className="rpg-checkbox"
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <div className="border-t border-[#4d3c2b] pt-1.5 flex flex-col gap-1">
-                      <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
-                        <input
-                          type="checkbox"
-                          checked={layerSettings.objects.procedural}
-                          onChange={(event) =>
-                            setLayerSettings((current) => ({
-                              ...current,
-                              objects: { ...current.objects, procedural: event.target.checked },
-                            }))
-                          }
-                          className="rpg-checkbox"
-                        />
-                        Scatter units along path
-                      </label>
-                      <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
-                        <span>Units to scatter</span>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={layerSettings.objects.spreadCount}
-                          disabled={!layerSettings.objects.procedural}
-                          onChange={(event) =>
-                            setLayerSettings((current) => ({
-                              ...current,
-                              objects: {
-                                ...current.objects,
-                                spreadCount: Math.max(0, Math.min(100, Number(event.target.value) || 0)),
-                              },
-                            }))
-                          }
-                          className="rpg-well w-14 px-1 py-0.5 text-right text-[9px] disabled:opacity-45"
-                        />
-                      </label>
-                      <div className="grid grid-cols-2 gap-1">
-                        {(['random', 'chess'] as const).map((pattern) => (
-                          <button
-                            key={pattern}
-                            type="button"
-                            disabled={!layerSettings.objects.procedural}
-                            onClick={() =>
-                              setLayerSettings((current) => ({
-                                ...current,
-                                objects: { ...current.objects, pattern },
-                              }))
-                            }
-                            aria-pressed={layerSettings.objects.pattern === pattern}
-                            className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
-                              layerSettings.objects.pattern === pattern ? 'rpg-btn-active' : ''
-                            }`}
-                          >
-                            {pattern}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="max-h-24 overflow-y-auto grid grid-cols-2 gap-x-1 gap-y-0.5">
-                        {UNIT_ITEMS.filter((item) => item.paletteKind !== 'building').map((item) => (
-                          <label key={item.id} className="flex items-center gap-1 text-[8px] text-[#d4c3a2]">
-                            <input
-                              type="checkbox"
-                              checked={layerSettings.objects.unitTypes.includes(item.id)}
-                              disabled={!layerSettings.objects.procedural}
-                              onChange={() => toggleProceduralUnitType(item.id)}
-                              className="rpg-checkbox"
-                            />
-                            <span className="truncate">{item.label}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
+                    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+                      <input
+                        type="checkbox"
+                        checked={showPathRegions}
+                        onChange={(event) => setShowPathRegions(event.target.checked)}
+                        className="rpg-checkbox"
+                      />
+                      Show regions
+                    </label>
                   </div>
                 )}
 
@@ -5509,7 +5752,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
               {/* 3. Tile palette */}
               {(selectedLayerKey === 'terrain' ||
                 selectedLayerKey === 'terrainLane' ||
-                selectedLayerKey === 'lane') && (
+                (selectedLayerKey === 'lane' && Boolean(selectedPathObj))) && (
               <section className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] text-[#ffe9b3] tracking-wider">
@@ -5518,9 +5761,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                   <span className="text-[8px] text-[#c7baaa]">
                     {editorMode === 'tiles'
                       ? `${activeTerrainLayer} sprites`
-                      : assetTab === 'terrain'
-                        ? 'Grass · Stone'
-                        : 'Props'}
+                      : `${selectedPathObj?.name ?? 'Path'} · ${layerSettings.path.sprites.length} sprites`}
                   </span>
                 </div>
                 <div className="flex flex-col gap-2 rpg-well p-1.5">
@@ -5531,18 +5772,83 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
                     </div>
                   ) : (
                     <>
-                  <div>
-                    <div className="text-[8px] text-[#b7d68b] tracking-wider mb-1">GRASS</div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {grassTerrainItems.map(renderPaletteButton)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[8px] text-[#d6c29f] tracking-wider mb-1">STONE</div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {stoneTerrainItems.map(renderPaletteButton)}
-                    </div>
-                  </div>
+                      <div className="flex flex-col gap-1.5 border-b border-[#3b2d22] pb-2">
+                        <label className="flex items-center justify-between gap-2 text-[9px] text-[#ffe9b3]">
+                          <span>Path width</span>
+                          <span className="font-rpg-num">{layerSettings.path.width}px</span>
+                        </label>
+                        <input
+                          type="range"
+                          min="48"
+                          max="900"
+                          step="12"
+                          value={layerSettings.path.width}
+                          onChange={(event) =>
+                            setLayerSettings((current) => ({
+                              ...current,
+                              path: { ...current.path, width: Number(event.target.value) },
+                            }))
+                          }
+                          aria-label="Path width"
+                          className="w-full accent-[#e6b85f]"
+                        />
+                        <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+                          <input
+                            type="checkbox"
+                            checked={layerSettings.path.procedural}
+                            onChange={(event) =>
+                              setLayerSettings((current) => ({
+                                ...current,
+                                path: { ...current.path, procedural: event.target.checked },
+                              }))
+                            }
+                            className="rpg-checkbox"
+                          />
+                          Procedural path sprites
+                        </label>
+                        <div className="grid grid-cols-2 gap-1">
+                          {(['random', 'chess'] as const).map((pattern) => (
+                            <button
+                              key={pattern}
+                              type="button"
+                              disabled={!layerSettings.path.procedural}
+                              onClick={() =>
+                                setLayerSettings((current) => ({
+                                  ...current,
+                                  path: { ...current.path, pattern },
+                                }))
+                              }
+                              aria-pressed={layerSettings.path.pattern === pattern}
+                              className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
+                                layerSettings.path.pattern === pattern ? 'rpg-btn-active' : ''
+                              }`}
+                            >
+                              {pattern}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[8px] text-[#b7d68b] tracking-wider mb-1">GRASS</div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {grassTerrainItems.map(renderPaletteButton)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[8px] text-[#d6c29f] tracking-wider mb-1">STONE</div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {stoneTerrainItems.map(renderPaletteButton)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={applyPathPaintToTiles}
+                        title="Apply path width and procedural sprites to map tiles"
+                        className="rpg-btn rpg-btn-gold w-full py-1.5 text-[9px] inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Paintbrush size={13} />
+                        <span>Paint</span>
+                      </button>
                     </>
                   )}
                 </div>
@@ -5550,16 +5856,80 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
               )}
 
               {/* 4. Object / Unit palette */}
-              {selectedLayerKey !== 'terrain' && selectedLayerKey !== 'terrainLane' && (
+              {selectedLayerKey !== 'terrain' &&
+                selectedLayerKey !== 'terrainLane' &&
+                (selectedLayerKey !== 'lane' || Boolean(selectedPathObj)) && (
               <section className={`${selectedLayerKey === 'lane' ? 'border-t border-[#4d3c2b] pt-2.5' : ''} flex flex-col gap-1.5`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] text-[#ffe9b3] tracking-wider">
-                    {editorMode === 'objects' ? 'OBJECTS PALETTE' : 'UNITS PALETTE'}
+                    {editorMode === 'objects' ? 'OBJECTS PALETTE' : 'UNITS SCATTER'}
                   </span>
                   <span className="text-[8px] text-[#c7baaa]">
-                    {selectedLayerKey === 'lane' ? 'Scatter along path' : 'Place on Map'}
+                    {selectedLayerKey === 'lane'
+                      ? `${selectedPathObj?.name ?? 'Path'} · ${activePathScatter.unitTypes.length} selected`
+                      : 'Place on Map'}
                   </span>
                 </div>
+
+                {selectedLayerKey === 'lane' && (
+                  <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+                    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+                      <input
+                        type="checkbox"
+                        checked={activePathScatter.procedural}
+                        onChange={(event) =>
+                          updateSelectedPathScatter((current) => ({
+                            ...current,
+                            procedural: event.target.checked,
+                          }))
+                        }
+                        className="rpg-checkbox"
+                      />
+                      Scatter units along path
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
+                      <span>Units to scatter</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={activePathScatter.spreadCount}
+                        disabled={!activePathScatter.procedural}
+                        onChange={(event) =>
+                          updateSelectedPathScatter((current) => ({
+                            ...current,
+                            spreadCount: Math.max(
+                              0,
+                              Math.min(100, Number(event.target.value) || 0)
+                            ),
+                          }))
+                        }
+                        className="rpg-well w-14 px-1 py-0.5 text-right text-[9px] disabled:opacity-45"
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['random', 'chess'] as const).map((pattern) => (
+                        <button
+                          key={pattern}
+                          type="button"
+                          disabled={!activePathScatter.procedural}
+                          onClick={() =>
+                            updateSelectedPathScatter((current) => ({
+                              ...current,
+                              pattern,
+                            }))
+                          }
+                          aria-pressed={activePathScatter.pattern === pattern}
+                          className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
+                            activePathScatter.pattern === pattern ? 'rpg-btn-active' : ''
+                          }`}
+                        >
+                          {pattern}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {(selectedLayerKey === 'lane' || editorMode === 'objects') && (
                   <div className="grid grid-cols-3 gap-1">
