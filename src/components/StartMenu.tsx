@@ -1,4 +1,5 @@
 import React from 'react';
+import { getSpriteDataUrl } from '../game/sprites';
 
 interface StartMenuProps {
   onNewGame: () => void;
@@ -21,6 +22,39 @@ export const StartMenu: React.FC<StartMenuProps> = ({
         data-gamepad-scope="screen"
         className="start-menu-window relative flex flex-col items-center justify-center gap-6 text-center overflow-hidden"
       >
+        <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10 flex items-center gap-2">
+          <a
+            href="https://github.com/rafaelcastrocouto/2dmoba"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-gamepad-focusable="true"
+            aria-label="GitHub repository"
+            title="GitHub"
+            className="rpg-btn p-1.5 inline-flex items-center justify-center"
+          >
+            <img
+              src={getSpriteDataUrl('ui_icon_github')}
+              alt="GitHub"
+              className="pixel-img w-4 h-4 sm:w-5 sm:h-5"
+            />
+          </a>
+          <a
+            href="https://discord.gg/a4TwjAR"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-gamepad-focusable="true"
+            aria-label="Discord community"
+            title="Discord"
+            className="rpg-btn p-1.5 inline-flex items-center justify-center"
+          >
+            <img
+              src={getSpriteDataUrl('ui_icon_discord')}
+              alt="Discord"
+              className="pixel-img w-4 h-4 sm:w-5 sm:h-5"
+            />
+          </a>
+        </div>
+
         <div className="start-menu-brand">
           <h1
             className="start-menu-title font-rpg-title animate-logo-float m-0 text-[#fff0c9] tracking-[3px]"

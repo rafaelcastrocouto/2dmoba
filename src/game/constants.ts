@@ -165,7 +165,6 @@ export const DEFAULT_PROPS_LEGEND: PropsLegendEntry[] = [
   { character: 'C', id: 'roCypress', radius: 22, blocksPathfinding: true },
   { character: 'P', id: 'roPine', radius: 24, blocksPathfinding: true },
   { character: 'B', id: 'roBoulder', radius: 22, blocksPathfinding: true },
-  { character: 'M', id: 'roMossRock', radius: 20, blocksPathfinding: true },
   { character: 'R', id: 'roRuin', radius: 26, blocksPathfinding: true },
   { character: 'I', id: 'roBrokenPillar', radius: 22, blocksPathfinding: true },
   { character: 'S', id: 'roStump', radius: 17, blocksPathfinding: true },
@@ -176,8 +175,6 @@ export const DEFAULT_DEBRIS_LEGEND: DebrisLegendEntry[] = [
   { character: 'l', id: 'debrisLeaves', size: 19 },
   { character: 'f', id: 'debrisFlowers', size: 20 },
   { character: 's', id: 'debrisStones', size: 22 },
-  { character: 'a', id: 'debrisShards', size: 22 },
-  { character: 'c', id: 'debrisCracks', size: 21 },
 ];
 
 const LEGEND_CHAR_POOL =

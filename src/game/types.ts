@@ -380,7 +380,6 @@ export interface KillFeedItem {
 export interface Obstacle {
   kind:
     | 'roBoulder'
-    | 'roMossRock'
     | 'roTree'
     | 'roCypress'
     | 'roPine'
@@ -390,9 +389,7 @@ export interface Obstacle {
     | 'roBush'
     | 'forgeBuilding'
     | 'goldMine'
-    | 'buildingWatchtower'
-    | 'buildingBastion'
-    | 'buildingMageTower';
+    | 'buildingWatchtower';
   x: number;
   y: number;
   radius: number;
@@ -400,7 +397,7 @@ export interface Obstacle {
 }
 
 export interface FloorDebris {
-  kind: 'debrisLeaves' | 'debrisStones' | 'debrisFlowers' | 'debrisShards' | 'debrisCracks';
+  kind: 'debrisLeaves' | 'debrisStones' | 'debrisFlowers';
   x: number;
   y: number;
   size: number;

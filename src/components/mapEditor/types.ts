@@ -132,8 +132,6 @@ export const TERRAIN_ITEMS: PaletteItem[] = [
   { id: 'debrisLeaves', label: 'Leaves', spriteKey: 'debrisLeaves', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#6f8e3b' },
   { id: 'debrisFlowers', label: 'Flowers', spriteKey: 'debrisFlowers', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#e6c86b' },
   { id: 'debrisStones', label: 'Pebbles', spriteKey: 'debrisStones', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#9f9482' },
-  { id: 'debrisShards', label: 'Shards', spriteKey: 'debrisShards', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#a8906f' },
-  { id: 'debrisCracks', label: 'Cracks', spriteKey: 'debrisCracks', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#615646' },
 ];
 
 export const PROP_ITEMS: PaletteItem[] = [
@@ -141,7 +139,6 @@ export const PROP_ITEMS: PaletteItem[] = [
   { id: 'roCypress', label: 'Cypress', spriteKey: 'roCypress', paletteKind: 'prop', assetTab: 'props', kindHint: 'Forest Prop', defaultRadius: 22, drawSize: 76, previewColor: '#294c24' },
   { id: 'roPine', label: 'Alpine Pine', spriteKey: 'roPine', paletteKind: 'prop', assetTab: 'props', kindHint: 'Forest Prop', defaultRadius: 24, drawSize: 72, previewColor: '#254328' },
   { id: 'roBoulder', label: 'Boulder', spriteKey: 'roBoulder', paletteKind: 'prop', assetTab: 'props', kindHint: 'Rock Prop', defaultRadius: 22, drawSize: 56, previewColor: '#828791' },
-  { id: 'roMossRock', label: 'Moss Rock', spriteKey: 'roMossRock', paletteKind: 'prop', assetTab: 'props', kindHint: 'Rock Prop', defaultRadius: 20, drawSize: 54, previewColor: '#6c8064' },
   { id: 'roRuin', label: 'Temple Ruin', spriteKey: 'roRuin', paletteKind: 'prop', assetTab: 'props', kindHint: 'Ruin Prop', defaultRadius: 26, drawSize: 66, previewColor: '#a69a87' },
   { id: 'roBrokenPillar', label: 'Pillar', spriteKey: 'roBrokenPillar', paletteKind: 'prop', assetTab: 'props', kindHint: 'Ruin Prop', defaultRadius: 22, drawSize: 54, previewColor: '#b7ab98' },
   { id: 'roStump', label: 'Stump', spriteKey: 'roStump', paletteKind: 'prop', assetTab: 'props', kindHint: 'Forest Prop', defaultRadius: 17, drawSize: 46, previewColor: '#7a5738' },
@@ -158,8 +155,6 @@ export const UNIT_ITEMS: PaletteItem[] = [
   { id: 'forgered', label: 'Red Forge', spriteKey: 'forgered', paletteKind: 'building', unitTab: 'buildings', team: 'red', kindHint: 'Item Forge', defaultRadius: 34, drawSize: 88, previewColor: '#fca5a5' },
   { id: 'goldMine', label: 'Gold Mine', spriteKey: 'goldMine', paletteKind: 'building', unitTab: 'buildings', kindHint: 'Neutral Objective', defaultRadius: 36, drawSize: 102, previewColor: '#fbbf24' },
   { id: 'buildingWatchtower', label: 'Watchtower', spriteKey: 'buildingWatchtower', paletteKind: 'building', unitTab: 'buildings', kindHint: 'Landmark Building', defaultRadius: 28, drawSize: 96, previewColor: '#b8945e' },
-  { id: 'buildingBastion', label: 'Bastion', spriteKey: 'buildingBastion', paletteKind: 'building', unitTab: 'buildings', kindHint: 'Landmark Building', defaultRadius: 34, drawSize: 96, previewColor: '#94a3b8' },
-  { id: 'buildingMageTower', label: 'Mage Tower', spriteKey: 'buildingMageTower', paletteKind: 'building', unitTab: 'buildings', kindHint: 'Landmark Building', defaultRadius: 28, drawSize: 102, previewColor: '#a78bfa' },
 
   // Neutrals
   { id: 'creep_wolf', label: 'Forest Wolf', spriteKey: 'creep_wolf', paletteKind: 'neutral', unitTab: 'neutrals', kindHint: 'Neutral Camp', defaultRadius: 22, drawSize: 64, previewColor: '#a3b478' },
@@ -454,8 +449,6 @@ export function normalizeMapData(raw: unknown): MapData {
     'goldMine',
     'forgeBuilding',
     'buildingWatchtower',
-    'buildingBastion',
-    'buildingMageTower',
   ]);
   const expandedObstacles = getMapObstacles(source as MapData);
   const expandedDebris = getMapDebris(source as MapData);

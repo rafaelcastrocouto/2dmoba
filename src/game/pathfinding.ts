@@ -476,22 +476,26 @@ export function buildMapObstaclesAndJPS(): {
     ({ blocksPathfinding: _blocksPathfinding, ...obstacle }) => obstacle
   );
   const proceduralBuildingKinds: Record<string, Obstacle['kind']> = {
-    fountainblue: 'buildingBastion',
-    fountainred: 'buildingBastion',
+    fountainblue: 'buildingWatchtower',
+    fountainred: 'buildingWatchtower',
     towerblue: 'buildingWatchtower',
     towerred: 'buildingWatchtower',
-    forgeblue: 'buildingMageTower',
-    forgered: 'buildingMageTower',
+    forgeblue: 'forgeBuilding',
+    forgered: 'forgeBuilding',
     goldMine: 'goldMine',
     buildingWatchtower: 'buildingWatchtower',
-    buildingBastion: 'buildingBastion',
-    buildingMageTower: 'buildingMageTower',
   };
   for (const object of MAP_DATA.proceduralObjects ?? []) {
     const kind = proceduralBuildingKinds[object.itemId];
     if (!kind) continue;
     const radius = kind === 'goldMine' ? 36 : 32;
-    obstacles.push({ kind, x: object.x, y: object.y, radius });
+    const team =
+      kind === 'forgeBuilding'
+        ? object.itemId === 'forgered'
+          ? 'red'
+          : 'blue'
+        : undefined;
+    obstacles.push(team ? { kind, team, x: object.x, y: object.y, radius } : { kind, x: object.x, y: object.y, radius });
     jps.setBlockedCircle(object.x, object.y, radius + MAP_DATA.pathfinding.heroClearance);
   }
   const floorDebris = getMapDebris(MAP_DATA);

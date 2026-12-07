@@ -2661,7 +2661,7 @@ export class MobaEngine {
           m.attackAngle = m.headingAngle;
           if (m.kind === 'ranged') {
             this.projectiles.push({
-              type: m.isSummon ? 'orbPurple' : m.team === 'blue' ? 'orbBlue' : 'orbRed',
+              type: m.isSummon ? 'orbPurple' : 'arrow',
               x: m.x,
               y: m.y,
               tx: target.x,

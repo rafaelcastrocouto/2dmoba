@@ -239,20 +239,6 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 18, 17, 6, 3, PAL.stoneDeep);
   });
 
-  makeSprite('roMossRock', 'Terrain & Forest', 32, 28, (cx) => {
-    px(cx, 2, 7, 26, 18, PAL.ink);
-    px(cx, 4, 9, 22, 14, PAL.stoneDark);
-    px(cx, 5, 9, 18, 8, PAL.stoneMid);
-    px(cx, 6, 9, 12, 4, PAL.stoneLight);
-    // Lush olive moss cap
-    px(cx, 5, 4, 15, 8, PAL.ink);
-    px(cx, 6, 5, 13, 6, PAL.leafMid);
-    px(cx, 7, 5, 9, 4, PAL.leafBright);
-    px(cx, 8, 6, 4, 2, PAL.leafSun);
-    px(cx, 22, 16, 8, 9, PAL.ink);
-    px(cx, 23, 17, 6, 7, PAL.stoneLight);
-  });
-
   // Lush Painterly 16-bit Deciduous Tree (inspired by 01a23ee6 artist ref)
   makeSprite('roTree', 'Terrain & Forest', 36, 44, (cx) => {
     // Flared bark trunk with mossy root base
@@ -375,20 +361,6 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 10, 11, 3, 3, PAL.purpHi);
     px(cx, 3, 12, 2, 2, PAL.leafBright);
   });
-  makeSprite('debrisShards', 'Terrain & Forest', 22, 18, (cx) => {
-    px(cx, 3, 5, 6, 5, PAL.earthMid);
-    px(cx, 4, 6, 4, 2, PAL.earthLight);
-    px(cx, 12, 10, 6, 4, PAL.stoneMid);
-    px(cx, 13, 10, 4, 2, PAL.stoneHi);
-    px(cx, 14, 3, 4, 3, PAL.earthDark);
-  });
-  makeSprite('debrisCracks', 'Terrain & Forest', 24, 18, (cx) => {
-    px(cx, 3, 8, 8, 2, 'rgba(40,31,36,0.42)');
-    px(cx, 10, 9, 6, 2, 'rgba(40,31,36,0.42)');
-    px(cx, 9, 5, 2, 6, 'rgba(40,31,36,0.32)');
-    px(cx, 15, 10, 4, 3, PAL.stoneMid);
-  });
-
   // =====================================================================
   // 2. STRUCTURES, BUILDINGS, CREEPS, CHAMPIONS & MINIONS (4-frame anims)
   // =====================================================================
@@ -1094,6 +1066,46 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 4, 2, 1, 12, PAL.goldShine);
     px(cx, 5, 3, 7, 5, PAL.redBright);
     px(cx, 6, 4, 5, 2, PAL.goldBright);
+  });
+
+  makeSprite('ui_icon_github', 'UI & HUD', 16, 16, (cx) => {
+    // GitHub Octocat emblem inside dark circular crest
+    px(cx, 2, 1, 12, 14, PAL.inkDeep);
+    px(cx, 1, 2, 14, 12, PAL.inkDeep);
+    px(cx, 3, 2, 10, 12, '#241926');
+    px(cx, 2, 3, 12, 10, '#241926');
+    // Cat ears
+    px(cx, 4, 3, 2, 2, '#ffffff');
+    px(cx, 10, 3, 2, 2, '#ffffff');
+    // Head
+    px(cx, 4, 5, 8, 4, '#ffffff');
+    px(cx, 3, 6, 10, 2, '#ffffff');
+    // Torso & legs
+    px(cx, 5, 9, 6, 5, PAL.parchment);
+    px(cx, 7, 13, 2, 1, '#241926');
+    // Tail curl
+    px(cx, 3, 10, 2, 2, PAL.parchment);
+    px(cx, 2, 9, 2, 2, PAL.parchment);
+  });
+
+  makeSprite('ui_icon_discord', 'UI & HUD', 16, 16, (cx) => {
+    // Discordlyde crest inside blurple rounded badge
+    px(cx, 2, 1, 12, 14, PAL.inkDeep);
+    px(cx, 1, 2, 14, 12, PAL.inkDeep);
+    px(cx, 2, 2, 12, 12, '#5865f2');
+    px(cx, 2, 12, 12, 2, '#4752c4');
+    // Ears / top shoulders
+    px(cx, 4, 4, 2, 1, '#ffffff');
+    px(cx, 10, 4, 2, 1, '#ffffff');
+    // Main visor face
+    px(cx, 3, 5, 10, 5, '#ffffff');
+    px(cx, 4, 9, 8, 1, PAL.parchment);
+    // Lower controller handles
+    px(cx, 3, 10, 3, 2, '#ffffff');
+    px(cx, 10, 10, 3, 2, '#ffffff');
+    // Blurple eyes
+    px(cx, 5, 6, 2, 2, '#4752c4');
+    px(cx, 9, 6, 2, 2, '#4752c4');
   });
 
   // Hero Buff & Status Icons (16x16)

@@ -523,9 +523,7 @@ export function renderGame(
     const isBuilding =
       isForgeBuilding ||
       obs.kind === 'goldMine' ||
-      obs.kind === 'buildingWatchtower' ||
-      obs.kind === 'buildingBastion' ||
-      obs.kind === 'buildingMageTower';
+      obs.kind === 'buildingWatchtower';
     drawables.push({
       sortY: isBuilding ? obs.y + 10 : obs.y,
       draw: () => {
@@ -1118,11 +1116,7 @@ export function renderMinimap(
       mmCtx.fillRect(obs.x * sx - 2.5, obs.y * sy - 2.5, 5, 5);
     } else if (obs.kind === 'goldMine') {
       continue;
-    } else if (
-      obs.kind === 'buildingWatchtower' ||
-      obs.kind === 'buildingBastion' ||
-      obs.kind === 'buildingMageTower'
-    ) {
+    } else if (obs.kind === 'buildingWatchtower') {
       mmCtx.fillStyle = '#bac0bc';
       mmCtx.fillRect(obs.x * sx - 2, obs.y * sy - 2, 4, 4);
     } else {

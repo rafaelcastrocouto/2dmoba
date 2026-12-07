@@ -253,10 +253,6 @@
       "width": 51,
       "height": 45
     },
-    "roMossRock": {
-      "width": 54,
-      "height": 45
-    },
     "roStump": {
       "width": 42,
       "height": 39
@@ -272,14 +268,6 @@
     "buildingWatchtower": {
       "width": 64,
       "height": 88
-    },
-    "buildingBastion": {
-      "width": 76,
-      "height": 76
-    },
-    "buildingMageTower": {
-      "width": 64,
-      "height": 96
     }
   },
   "goldMine": {
@@ -331,12 +319,6 @@
       "blocksPathfinding": true
     },
     {
-      "character": "M",
-      "id": "roMossRock",
-      "radius": 20,
-      "blocksPathfinding": true
-    },
-    {
       "character": "R",
       "id": "roRuin",
       "radius": 26,
@@ -376,16 +358,6 @@
       "character": "s",
       "id": "debrisStones",
       "size": 22
-    },
-    {
-      "character": "a",
-      "id": "debrisShards",
-      "size": 22
-    },
-    {
-      "character": "c",
-      "id": "debrisCracks",
-      "size": 21
     }
   ],
   "editorLayers": {
@@ -399,9 +371,7 @@
         "stone1",
         "debrisLeaves",
         "debrisFlowers",
-        "debrisStones",
-        "debrisShards",
-        "debrisCracks"
+        "debrisStones"
       ],
       "pattern": "random",
       "grass": {
