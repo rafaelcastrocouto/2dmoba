@@ -1,7 +1,7 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
-import { CELL_SIZE, getMapObstacles, WORLD_HEIGHT, WORLD_WIDTH } from '../game/constants';
 import { InGameMapEntry } from '../game/mapStorage';
+import { MapPreviewSvg } from './MapPreviewSvg';
 
 interface MapSelectMenuProps {
   maps: InGameMapEntry[];
@@ -38,9 +38,6 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1 min-h-0">
           {maps.map(({ mapData, builtIn }) => {
             const isSelected = selectedMapId === mapData.id;
-            const hasPath = (mapData.editorLayers?.path.sprites.length ?? 1) > 0;
-            const mapProps = getMapObstacles(mapData);
-            const cellSize = mapData.world?.cellSize || CELL_SIZE;
 
             return (
               <div key={mapData.id} className="relative flex flex-col">
@@ -52,89 +49,10 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
                     isSelected ? 'rpg-btn-active' : ''
                   }`}
                 >
-                  <svg
-                    viewBox={`0 0 ${WORLD_WIDTH} ${WORLD_HEIGHT}`}
-                    role="img"
-                    aria-label={`${mapData.name} map preview`}
+                  <MapPreviewSvg
+                    mapData={mapData}
                     className="rpg-well h-36 sm:h-44 w-full bg-[#4f7328]"
-                    preserveAspectRatio="xMidYMid meet"
-                  >
-                    <rect width={WORLD_WIDTH} height={WORLD_HEIGHT} fill="#4f7328" />
-                    {mapData.terrain.map((row, r) =>
-                      Array.from(row).map((ch, c) =>
-                        ch === 'l' ? (
-                          <rect
-                            key={`t-${r}-${c}`}
-                            x={c * cellSize}
-                            y={r * cellSize}
-                            width={cellSize}
-                            height={cellSize}
-                            fill="#78694c"
-                          />
-                        ) : null
-                      )
-                    )}
-                    {hasPath && (
-                      <>
-                        <path
-                          d={`M ${mapData.lane.start.x} ${mapData.lane.start.y} L ${mapData.lane.end.x} ${mapData.lane.end.y}`}
-                          fill="none"
-                          stroke="#78694c"
-                          strokeWidth={mapData.lane.halfWidth * 2}
-                        />
-                        <path
-                          d={`M ${mapData.lane.start.x} ${mapData.lane.start.y} L ${mapData.lane.end.x} ${mapData.lane.end.y}`}
-                          fill="none"
-                          stroke="#b09a6b"
-                          strokeWidth={8}
-                          strokeDasharray="28 18"
-                        />
-                      </>
-                    )}
-                    {mapProps.map((prop, idx) => (
-                      <circle
-                        key={`p-${idx}`}
-                        cx={prop.x}
-                        cy={prop.y}
-                        r={Math.max(18, prop.radius)}
-                        fill="#2d4c1e"
-                      />
-                    ))}
-                    {mapData.camps.map((camp) => (
-                      <circle
-                        key={camp.id}
-                        cx={camp.x}
-                        cy={camp.y}
-                        r={camp.kind === 'lion' ? 32 : 22}
-                        fill={camp.kind === 'lion' ? '#d97706' : '#a3b478'}
-                        stroke="#f1d59a"
-                        strokeWidth={5}
-                      />
-                    ))}
-                    {Object.values(mapData.buildings.towers).map((tower, idx) => (
-                      <rect
-                        key={`tw-${idx}-${tower.x}-${tower.y}`}
-                        x={tower.x - 34}
-                        y={tower.y - 34}
-                        width={68}
-                        height={68}
-                        fill="#a88c62"
-                        stroke="#f7d889"
-                        strokeWidth={6}
-                      />
-                    ))}
-                    {Object.values(mapData.buildings.fountains).map((fountain, idx) => (
-                      <circle
-                        key={`fn-${idx}-${fountain.x}-${fountain.y}`}
-                        cx={fountain.x}
-                        cy={fountain.y}
-                        r={fountain.radius}
-                        fill="#4b88c9"
-                        stroke="#d7ecff"
-                        strokeWidth={8}
-                      />
-                    ))}
-                  </svg>
+                  />
                   <span className="flex w-full items-baseline justify-between gap-2">
                     <span className="text-[14px] text-[#ffe9b3] truncate">{mapData.name}</span>
                     <span className="text-[9px] text-[#c7baaa] whitespace-nowrap">

@@ -119,10 +119,16 @@ import {
 interface MapEditorMenuProps {
   onBack: () => void;
   onTestMap: (mapData: MapData) => void;
+  onSavedMap?: (savedMap: MapData) => void;
   initialMap?: MapData | null;
 }
 
-export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap, initialMap }) => {
+export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
+  onBack,
+  onTestMap,
+  onSavedMap,
+  initialMap,
+}) => {
   const [baseMap, setBaseMap] = useState<MapData>(() =>
     hydrateEditorMapData(initialMap ?? DEFAULT_MAP_DATA)
   );
@@ -633,6 +639,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({ onBack, onTestMap,
     }
     if (res.maps) setInGameMaps(res.maps);
     loadMapIntoEditor(res.savedMap, `Saved "${res.savedMap.name}" to in-game maps.`);
+    onSavedMap?.(res.savedMap);
     setEditorPanel(null);
   };
 
