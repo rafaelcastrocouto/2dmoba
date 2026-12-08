@@ -65,7 +65,6 @@ export interface MapBuildings {
   };
   forges: { blue: Point & { radius: number }; red: Point & { radius: number } };
   towers: { blue: Point & { radius: number }; red: Point & { radius: number } };
-  centerPlaza: Point;
   landmarks: (Obstacle & { blocksPathfinding: boolean })[];
 }
 
@@ -238,7 +237,6 @@ export const MAX_HERO_ITEMS = 4;
 export const RECALL_DURATION = 3.0;
 export const BLUE_TOWER_POS = MAP_DATA.buildings.towers.blue;
 export const RED_TOWER_POS = MAP_DATA.buildings.towers.red;
-export const CENTER_PLAZA = MAP_DATA.buildings.centerPlaza;
 
 export const GOLD_MINE_CAPTURE_RADIUS = MAP_DATA.goldMine.captureRadius;
 export const GOLD_MINE_RING_RADIUS = MAP_DATA.goldMine.ringRadius;
@@ -517,7 +515,11 @@ export function encodeMapDebris(
 }
 
 export function cloneMapData(source: MapData): MapData {
-  return JSON.parse(JSON.stringify(source)) as MapData;
+  const copy = JSON.parse(JSON.stringify(source)) as MapData;
+  if (copy.buildings && 'centerPlaza' in copy.buildings) {
+    delete (copy.buildings as unknown as Record<string, unknown>).centerPlaza;
+  }
+  return copy;
 }
 
 export function applyMapData(next: MapData): void {
@@ -557,7 +559,7 @@ export function applyMapData(next: MapData): void {
   Object.assign(RED_FORGE_POS, next.buildings.forges.red);
   Object.assign(BLUE_TOWER_POS, next.buildings.towers.blue);
   Object.assign(RED_TOWER_POS, next.buildings.towers.red);
-  Object.assign(CENTER_PLAZA, next.buildings.centerPlaza);
+  delete (MAP_DATA.buildings as unknown as Record<string, unknown>).centerPlaza;
   Object.assign(MAP_DATA.lane.start, next.lane.start);
   Object.assign(MAP_DATA.lane.end, next.lane.end);
   MAP_DATA.lane.halfWidth = next.lane.halfWidth;

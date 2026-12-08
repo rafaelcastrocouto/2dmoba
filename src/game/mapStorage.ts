@@ -1,10 +1,30 @@
-import { BUILT_IN_MAPS, cloneMapData, DEFAULT_MAP_DATA, MapData } from './constants';
+import {
+  BUILT_IN_MAPS,
+  cloneMapData,
+  CustomTileLayerDef,
+  DEFAULT_MAP_DATA,
+  getMapDebris,
+  getMapObstacles,
+  HERO_CONFIGS,
+  MapBuildings,
+  MapData,
+  MapTerrainTileLayerSettings,
+} from './constants';
+import type { HeroId } from './types';
 
 export const CUSTOM_MAPS_STORAGE_KEY = 'olympus_lane_custom_maps_v1';
 
 export interface InGameMapEntry {
   mapData: MapData;
   builtIn: boolean;
+}
+
+export interface ImportedMapCandidate {
+  id: string;
+  mapData: MapData;
+  sourceKind: 'map' | 'save';
+  sourceLabel: string;
+  subtitle: string;
 }
 
 const BUILT_IN_IDS = new Set(BUILT_IN_MAPS.map((m) => m.id));
@@ -17,33 +37,145 @@ function isPoint(val: unknown): boolean {
   return isRecord(val) && Number.isFinite(val.x) && Number.isFinite(val.y);
 }
 
-function isValidStoredMap(raw: unknown): raw is MapData {
+function validPattern(pattern: unknown): boolean {
+  return pattern === 'random' || pattern === 'chess' || pattern === 'autotile';
+}
+
+function validTileSettings(settings: unknown): boolean {
+  if (settings === undefined) return true;
+  if (!isRecord(settings)) return false;
+  return (
+    Array.isArray((settings as unknown as MapTerrainTileLayerSettings).sprites) &&
+    typeof (settings as unknown as MapTerrainTileLayerSettings).procedural === 'boolean' &&
+    validPattern((settings as unknown as MapTerrainTileLayerSettings).pattern) &&
+    ((settings as unknown as MapTerrainTileLayerSettings).autotileSetId === undefined ||
+      typeof (settings as unknown as MapTerrainTileLayerSettings).autotileSetId === 'string')
+  );
+}
+
+export function isValidMapJson(raw: unknown): raw is MapData {
   if (!isRecord(raw)) return false;
-  const buildings = raw.buildings;
-  const lane = raw.lane;
-  const pathfinding = raw.pathfinding;
+  const candidate = raw as Partial<MapData> & { structures?: MapData['structures'] };
+  const buildings = candidate.buildings ?? candidate.structures;
+  const lane = candidate.lane;
+  const pathfinding = candidate.pathfinding;
+  const layerSettings = candidate.editorLayers;
+
+  const validCustomTileLayers =
+    layerSettings?.tiles?.customLayers === undefined ||
+    (Array.isArray(layerSettings.tiles.customLayers) &&
+      layerSettings.tiles.customLayers.every(
+        (layer: CustomTileLayerDef) =>
+          Boolean(layer) &&
+          typeof layer.id === 'string' &&
+          typeof layer.name === 'string' &&
+          (layer.visible === undefined || typeof layer.visible === 'boolean') &&
+          typeof layer.procedural === 'boolean' &&
+          Array.isArray(layer.sprites) &&
+          validPattern(layer.pattern) &&
+          Array.isArray(layer.tiles) &&
+          (layer.autotileSetId === undefined || typeof layer.autotileSetId === 'string')
+      ));
+
+  const validLayers =
+    layerSettings === undefined ||
+    (Array.isArray(layerSettings.tiles?.sprites) &&
+      typeof layerSettings.tiles.procedural === 'boolean' &&
+      validPattern(layerSettings.tiles.pattern) &&
+      validTileSettings(layerSettings.tiles.grass) &&
+      validTileSettings(layerSettings.tiles.lane) &&
+      validCustomTileLayers &&
+      Array.isArray(layerSettings.path?.sprites) &&
+      typeof layerSettings.path.width === 'number' &&
+      layerSettings.path.width > 0 &&
+      typeof layerSettings.path.procedural === 'boolean' &&
+      validPattern(layerSettings.path.pattern) &&
+      Array.isArray(layerSettings.objects?.unitTypes) &&
+      typeof layerSettings.objects.procedural === 'boolean' &&
+      Number.isFinite(layerSettings.objects.spreadCount) &&
+      validPattern(layerSettings.objects.pattern));
+
+  const validProceduralObjects =
+    candidate.proceduralObjects === undefined ||
+    (Array.isArray(candidate.proceduralObjects) &&
+      candidate.proceduralObjects.every(
+        (object) =>
+          isRecord(object) &&
+          typeof object.id === 'string' &&
+          typeof object.itemId === 'string' &&
+          Number.isFinite(object.x) &&
+          Number.isFinite(object.y)
+      ));
+
+  const validCustomSprites =
+    candidate.customSprites === undefined ||
+    (isRecord(candidate.customSprites) &&
+      Object.entries(candidate.customSprites).every(
+        ([key, dataUrl]) =>
+          typeof key === 'string' &&
+          key.trim().length > 0 &&
+          typeof dataUrl === 'string' &&
+          dataUrl.startsWith('data:image/png;base64,')
+      ));
+
+  const validAtlasLayout =
+    candidate.atlasLayout === undefined ||
+    (isRecord(candidate.atlasLayout) &&
+      Array.isArray(candidate.atlasLayout.sprites) &&
+      typeof candidate.atlasLayout.sheetWidth === 'number' &&
+      typeof candidate.atlasLayout.sheetHeight === 'number' &&
+      isRecord(candidate.atlasLayout.grid));
+
   const hasProps =
-    (Array.isArray(raw.props) &&
-      raw.props.every((row) => typeof row === 'string') &&
-      Array.isArray(raw.propsLegend)) ||
-    Array.isArray(raw.obstacles);
+    (Array.isArray(candidate.props) &&
+      candidate.props.every((row) => typeof row === 'string') &&
+      Array.isArray(candidate.propsLegend)) ||
+    Array.isArray(candidate.obstacles);
+
   const hasDebris =
-    (Array.isArray(raw.debris) &&
-      raw.debris.every((row) => typeof row === 'string') &&
-      Array.isArray(raw.debrisLegend)) ||
-    Array.isArray(raw.floorDebris);
+    candidate.debris === undefined ||
+    (Array.isArray(candidate.debris) &&
+      candidate.debris.every((row) => typeof row === 'string') &&
+      Array.isArray(candidate.debrisLegend)) ||
+    Array.isArray(candidate.floorDebris);
+
+  const validPaths =
+    candidate.paths === undefined ||
+    (Array.isArray(candidate.paths) &&
+      candidate.paths.every(
+        (path) =>
+          Boolean(path) &&
+          typeof path.id === 'string' &&
+          typeof path.name === 'string' &&
+          Array.isArray(path.points) &&
+          path.points.every(
+            (pt) => Boolean(pt) && Number.isFinite(pt.x) && Number.isFinite(pt.y)
+          ) &&
+          (path.closed === undefined || typeof path.closed === 'boolean') &&
+          (path.visible === undefined || typeof path.visible === 'boolean') &&
+          (path.scatter === undefined ||
+            (isRecord(path.scatter) &&
+              typeof path.scatter.procedural === 'boolean' &&
+              Number.isFinite(path.scatter.spreadCount) &&
+              Array.isArray(path.scatter.unitTypes) &&
+              validPattern(path.scatter.pattern)))
+      ));
 
   return (
-    typeof raw.id === 'string' &&
-    raw.id.trim().length > 0 &&
-    typeof raw.name === 'string' &&
-    raw.name.trim().length > 0 &&
-    Array.isArray(raw.terrain) &&
-    raw.terrain.every((row) => typeof row === 'string') &&
-    Array.isArray(raw.terrainLegend) &&
+    typeof candidate.name === 'string' &&
+    candidate.name.trim().length > 0 &&
+    Array.isArray(candidate.terrain) &&
+    candidate.terrain.length > 0 &&
+    candidate.terrain.every((row) => typeof row === 'string') &&
+    Array.isArray(candidate.terrainLegend) &&
     hasProps &&
     hasDebris &&
-    Array.isArray(raw.camps) &&
+    Array.isArray(candidate.camps) &&
+    validLayers &&
+    validProceduralObjects &&
+    validCustomSprites &&
+    validAtlasLayout &&
+    validPaths &&
     isRecord(lane) &&
     isPoint(lane.start) &&
     isPoint(lane.end) &&
@@ -61,9 +193,66 @@ function isValidStoredMap(raw: unknown): raw is MapData {
     isRecord(buildings.towers) &&
     isPoint(buildings.towers.blue) &&
     isPoint(buildings.towers.red) &&
-    isPoint(buildings.centerPlaza) &&
-    Array.isArray(buildings.landmarks)
+    (buildings.landmarks === undefined || Array.isArray(buildings.landmarks))
   );
+}
+
+function isValidStoredMap(raw: unknown): raw is MapData {
+  return isRecord(raw) && typeof raw.id === 'string' && raw.id.trim().length > 0 && isValidMapJson(raw);
+}
+
+export function normalizeMapDataFromJson(raw: unknown): MapData {
+  if (!isValidMapJson(raw)) {
+    throw new Error('File does not contain valid map data.');
+  }
+  const source = raw as Partial<MapData> & { structures?: MapData['structures'] };
+  const buildings = source.buildings ?? source.structures;
+  if (!buildings) throw new Error('Map is missing buildings data.');
+  const { structures: _legacyStructures, ...rest } = source;
+  const legacyBuildingKinds = new Set([
+    'goldMine',
+    'forgeBuilding',
+    'buildingWatchtower',
+  ]);
+  const expandedObstacles = getMapObstacles(source as MapData);
+  const expandedDebris = getMapDebris(source as MapData);
+  const hasLandmarks = Array.isArray((buildings as Partial<MapBuildings>).landmarks);
+  const legacyLandmarks = hasLandmarks
+    ? (buildings as Partial<MapBuildings>).landmarks ?? []
+    : expandedObstacles.filter((obstacle) => legacyBuildingKinds.has(obstacle.kind));
+  const obstacles = hasLandmarks
+    ? expandedObstacles
+    : expandedObstacles.filter((obstacle) => !legacyBuildingKinds.has(obstacle.kind));
+  const cleanedBuildings = { ...buildings } as Record<string, unknown>;
+  delete cleanedBuildings.centerPlaza;
+  const resolvedName = (source.name ?? 'Custom Map').trim() || 'Custom Map';
+  const resolvedId =
+    typeof source.id === 'string' && source.id.trim().length > 0
+      ? source.id.trim()
+      : slugifyMapName(resolvedName);
+
+  return cloneMapData({
+    ...rest,
+    id: resolvedId,
+    name: resolvedName,
+    description:
+      typeof source.description === 'string' && source.description.trim().length > 0
+        ? source.description
+        : 'Custom arena.',
+    obstacles,
+    floorDebris: expandedDebris,
+    buildings: {
+      ...(cleanedBuildings as Omit<MapBuildings, 'landmarks'>),
+      landmarks: legacyLandmarks.map((building) => ({ ...building })),
+    },
+  } as MapData);
+}
+
+function formatSaveClock(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mm = Math.floor(safe / 60);
+  const ss = safe % 60;
+  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
 export function loadCustomInGameMaps(): MapData[] {
@@ -106,12 +295,133 @@ export function getInGameMaps(): InGameMapEntry[] {
   ];
 }
 
-export function getInGameMapById(mapId: string): MapData {
+export function findInGameMapById(mapId: string): MapData | null {
   const builtIn = BUILT_IN_MAPS.find((m) => m.id === mapId);
   if (builtIn) return cloneMapData(builtIn);
   const custom = loadCustomInGameMaps().find((m) => m.id === mapId);
-  if (custom) return custom;
-  return cloneMapData(DEFAULT_MAP_DATA);
+  return custom ? custom : null;
+}
+
+export function getInGameMapById(mapId: string): MapData {
+  return findInGameMapById(mapId) ?? cloneMapData(DEFAULT_MAP_DATA);
+}
+
+function extractSaveCandidate(saveRaw: unknown, index: number): ImportedMapCandidate | null {
+  if (!isRecord(saveRaw) || !isRecord(saveRaw.state)) return null;
+  const state = saveRaw.state;
+  const meta = isRecord(saveRaw.meta) ? saveRaw.meta : null;
+
+  let resolvedMap: MapData | null = null;
+  if (state.mapData !== undefined && isValidMapJson(state.mapData)) {
+    resolvedMap = normalizeMapDataFromJson(state.mapData);
+  } else if (typeof state.mapId === 'string' && state.mapId.trim().length > 0) {
+    resolvedMap = findInGameMapById(state.mapId.trim());
+  }
+  if (!resolvedMap) return null;
+
+  const saveName =
+    typeof saveRaw.name === 'string' && saveRaw.name.trim().length > 0
+      ? saveRaw.name.trim()
+      : resolvedMap.name;
+  const heroId = meta && typeof meta.playerHeroId === 'string' ? (meta.playerHeroId as HeroId) : null;
+  const heroName = heroId && HERO_CONFIGS[heroId] ? HERO_CONFIGS[heroId].name : null;
+  const matchTime =
+    meta && typeof meta.matchTime === 'number' && Number.isFinite(meta.matchTime)
+      ? formatSaveClock(meta.matchTime)
+      : null;
+  const subtitleParts = [resolvedMap.name];
+  if (heroName) subtitleParts.push(heroName);
+  if (matchTime) subtitleParts.push(matchTime);
+
+  return {
+    id: `save-${index}-${typeof saveRaw.id === 'string' ? saveRaw.id : resolvedMap.id}`,
+    mapData: resolvedMap,
+    sourceKind: 'save',
+    sourceLabel: saveName,
+    subtitle: subtitleParts.join(' · '),
+  };
+}
+
+export function extractMapCandidatesFromJsonText(rawJsonText: string): {
+  ok: boolean;
+  candidates?: ImportedMapCandidate[];
+  error?: string;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJsonText);
+  } catch {
+    return { ok: false, error: 'Selected file is not valid JSON.' };
+  }
+
+  const candidates: ImportedMapCandidate[] = [];
+
+  if (Array.isArray(parsed)) {
+    parsed.forEach((item, index) => {
+      const fromSave = extractSaveCandidate(item, index);
+      if (fromSave) {
+        candidates.push(fromSave);
+      } else if (isValidMapJson(item)) {
+        const normalized = normalizeMapDataFromJson(item);
+        candidates.push({
+          id: `map-${index}-${normalized.id}`,
+          mapData: normalized,
+          sourceKind: 'map',
+          sourceLabel: normalized.name,
+          subtitle: normalized.description,
+        });
+      }
+    });
+  } else if (isRecord(parsed)) {
+    if (Array.isArray(parsed.saves)) {
+      parsed.saves.forEach((save, index) => {
+        const candidate = extractSaveCandidate(save, index);
+        if (candidate) candidates.push(candidate);
+      });
+      if (candidates.length === 0) {
+        return {
+          ok: false,
+          error: 'No valid custom maps were found inside this saved game file.',
+        };
+      }
+    } else if (Array.isArray(parsed.maps)) {
+      parsed.maps.forEach((item, index) => {
+        if (isValidMapJson(item)) {
+          const normalized = normalizeMapDataFromJson(item);
+          candidates.push({
+            id: `map-${index}-${normalized.id}`,
+            mapData: normalized,
+            sourceKind: 'map',
+            sourceLabel: normalized.name,
+            subtitle: normalized.description,
+          });
+        }
+      });
+    } else {
+      const fromSingleSave = extractSaveCandidate(parsed, 0);
+      if (fromSingleSave) {
+        candidates.push(fromSingleSave);
+      } else if (isValidMapJson(parsed)) {
+        const normalized = normalizeMapDataFromJson(parsed);
+        candidates.push({
+          id: `map-0-${normalized.id}`,
+          mapData: normalized,
+          sourceKind: 'map',
+          sourceLabel: normalized.name,
+          subtitle: normalized.description,
+        });
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      error: 'Selected file does not contain a valid map JSON or saved game map.',
+    };
+  }
+
+  return { ok: true, candidates };
 }
 
 function slugifyMapName(name: string): string {

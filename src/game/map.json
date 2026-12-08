@@ -221,10 +221,6 @@
         "radius": 32
       }
     },
-    "centerPlaza": {
-      "x": 1632,
-      "y": 1200
-    },
     "landmarks": [
       {
         "kind": "forgeBuilding",

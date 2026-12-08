@@ -49,12 +49,15 @@ import {
 } from '../game/constants';
 import {
   deleteCustomInGameMap,
+  extractMapCandidatesFromJsonText,
   getInGameMaps,
+  ImportedMapCandidate,
   InGameMapEntry,
   saveCustomInGameMap,
 } from '../game/mapStorage';
 import { buildNavigationGrid, VectorFlowField } from '../game/pathfinding';
 import { getSpriteDataUrl } from '../game/sprites';
+import { MapImportPickerModal } from './MapImportPickerModal';
 import { DEFAULT_ACTION_ROWS, EditorPanelModal } from './mapEditor/actions';
 import {
   AtlasAutotileSection,
@@ -137,7 +140,6 @@ import {
   hydrateObjectOverridesFromMap,
   ImageSpriteLayer,
   LayerKey,
-  normalizeMapData,
   ObjectLayerKey,
   ObjectOverride,
   PaletteItem,
@@ -183,6 +185,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [selectedLayerMode, setSelectedLayerMode] = useState<EditorLayerMode>('tiles');
   const [editorMode, setEditorMode] = useState<EditorMode>('tiles');
   const [editorPanel, setEditorPanel] = useState<EditorPanel>(null);
+  const [pendingImportFile, setPendingImportFile] = useState<{
+    fileName: string;
+    candidates: ImportedMapCandidate[];
+  } | null>(null);
   const [inGameMaps, setInGameMaps] = useState<InGameMapEntry[]>(() => getInGameMaps());
   const [saveMapName, setSaveMapName] = useState('');
   const [saveMapError, setSaveMapError] = useState('');
@@ -247,14 +253,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     row: number;
   } | null>(null);
   const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity>(() => ({
-    source: 'structure',
-    title: initialMap?.name ?? 'Center Plaza',
-    kind: initialMap ? 'Loaded Map' : 'Lane Objective Hub',
-    behavior: initialMap ? 'Returned from map test' : 'Map landmark',
-    x: initialMap?.buildings.centerPlaza.x ?? DEFAULT_MAP_DATA.buildings.centerPlaza.x,
-    y: initialMap?.buildings.centerPlaza.y ?? DEFAULT_MAP_DATA.buildings.centerPlaza.y,
-    radius: 190,
-    spriteKey: 'stone0',
+    source: 'none',
+    title: initialMap?.name ?? DEFAULT_MAP_DATA.name,
+    kind: initialMap ? 'Loaded Map' : 'Arena Overview',
+    behavior: initialMap ? 'Returned from map test' : 'Select an object or paint terrain',
+    x: Math.round(WORLD_WIDTH / 2),
+    y: Math.round(WORLD_HEIGHT / 2),
+    radius: 0,
+    spriteKey: 'ui_icon_map',
   }));
   const [boxSelectedEntities, setBoxSelectedEntities] = useState<SelectedMapEntity[]>([]);
   const [selectionBox, setSelectionBox] = useState<{
@@ -794,13 +800,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setSelectedPathId(null);
     setBoxSelectedEntities([]);
     setSelectedEntity({
-      source: 'structure',
+      source: 'none',
       title: hydrated.name,
       kind: 'Loaded Map',
-      behavior: 'Map JSON loaded',
-      x: hydrated.buildings.centerPlaza.x,
-      y: hydrated.buildings.centerPlaza.y,
-      radius: 190,
+      behavior: 'Map loaded',
+      x: Math.round(((hydrated.world?.tilesX ?? WORLD_TILES_X) * CELL_SIZE) / 2),
+      y: Math.round(((hydrated.world?.tilesY ?? WORLD_TILES_Y) * CELL_SIZE) / 2),
+      radius: 0,
       spriteKey: 'ui_icon_map',
     });
     setStatusMessage(status);
@@ -867,15 +873,30 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     fileInputRef.current?.click();
   };
 
+  const loadImportedCandidateIntoEditor = (candidate: ImportedMapCandidate, fileName: string) => {
+    const label =
+      candidate.sourceKind === 'save'
+        ? `Loaded map "${candidate.mapData.name}" from save "${candidate.sourceLabel}" (${fileName}).`
+        : `Loaded map "${candidate.mapData.name}" from ${fileName}.`;
+    loadMapIntoEditor(candidate.mapData, label);
+  };
+
   const handleLoadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as unknown;
-      const normalized = normalizeMapData(parsed);
-      loadMapIntoEditor(normalized, `Loaded map "${normalized.name}" from ${file.name}.`);
+      const extracted = extractMapCandidatesFromJsonText(text);
+      if (!extracted.ok || !extracted.candidates) {
+        setStatusMessage(extracted.error ?? 'Could not load map from file.');
+        return;
+      }
+      if (extracted.candidates.length === 1) {
+        loadImportedCandidateIntoEditor(extracted.candidates[0], file.name);
+        return;
+      }
+      setPendingImportFile({ fileName: file.name, candidates: extracted.candidates });
     } catch (error) {
       setStatusMessage(
         error instanceof Error ? `Could not load map JSON: ${error.message}` : 'Could not load map JSON.'
@@ -968,7 +989,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (editorPanel !== null) return;
+      if (editorPanel !== null || pendingImportFile !== null) return;
       if (!event.ctrlKey && !event.metaKey) return;
       const target = event.target as HTMLElement | null;
       if (
@@ -991,7 +1012,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editorPanel]);
+  }, [editorPanel, pendingImportFile]);
 
   const handleZoomOut = () => {
     setZoomIndex((z) => {
@@ -1373,13 +1394,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
     const selectedId = selectedEntity.id;
     if (!selectedId) {
-      if (selectedEntity.source === 'structure' && (property === 'x' || property === 'y')) {
-        setBaseMap((current) => {
-          const next = cloneMapData(current);
-          next.buildings.centerPlaza[property] = boundedValue;
-          return next;
-        });
-      }
       return;
     }
     const index = Number(selectedId);
@@ -2395,27 +2409,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         );
         touchedBaseMap = true;
         updatedEntities.push({ ...entity, x: nx, y: ny });
-      } else if (entity.source === 'structure') {
-        if (!entity.id) {
-          nextBaseMap.buildings.centerPlaza.x = nx;
-          nextBaseMap.buildings.centerPlaza.y = ny;
+      } else if (entity.source === 'structure' && entity.id) {
+        const [part, team] = entity.id.split('-');
+        if (
+          (part === 'fountain' || part === 'forge' || part === 'tower') &&
+          (team === 'blue' || team === 'red')
+        ) {
+          const collection =
+            part === 'fountain'
+              ? nextBaseMap.buildings.fountains
+              : part === 'forge'
+                ? nextBaseMap.buildings.forges
+                : nextBaseMap.buildings.towers;
+          collection[team].x = nx;
+          collection[team].y = ny;
           touchedBaseMap = true;
-        } else {
-          const [part, team] = entity.id.split('-');
-          if (
-            (part === 'fountain' || part === 'forge' || part === 'tower') &&
-            (team === 'blue' || team === 'red')
-          ) {
-            const collection =
-              part === 'fountain'
-                ? nextBaseMap.buildings.fountains
-                : part === 'forge'
-                  ? nextBaseMap.buildings.forges
-                  : nextBaseMap.buildings.towers;
-            collection[team].x = nx;
-            collection[team].y = ny;
-            touchedBaseMap = true;
-          }
         }
         updatedEntities.push({ ...entity, x: nx, y: ny });
       } else {
@@ -3820,7 +3828,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             <button
               type="button"
               onClick={handleTriggerLoad}
-              title="Load map JSON file"
+              title="Load map from JSON map or saved game file"
               className="rpg-btn px-2 py-1.5 text-[10px] inline-flex items-center gap-1"
             >
               {icons.load && <img src={icons.load} alt="" className="pixel-img w-3.5 h-3.5" />}
@@ -4881,6 +4889,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           onConfirmSaveInGame={handleConfirmSaveInGame}
           onActionRowsChange={setActionRows}
         />
+
+        {pendingImportFile && (
+          <MapImportPickerModal
+            candidates={pendingImportFile.candidates}
+            fileName={pendingImportFile.fileName}
+            onPickCandidate={(candidate) => {
+              const name = pendingImportFile.fileName;
+              setPendingImportFile(null);
+              loadImportedCandidateIntoEditor(candidate, name);
+            }}
+            onCancel={() => setPendingImportFile(null)}
+          />
+        )}
 
         {/* Bottom Status Bar */}
         <footer className="rpg-well px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#d4c3a2] shrink-0">

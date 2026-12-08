@@ -21,6 +21,7 @@ import {
   getInGameMapById,
   getInGameMaps,
   InGameMapEntry,
+  saveCustomInGameMap,
 } from './game/mapStorage';
 import { getMapScale, screenToWorld } from './game/camera';
 import { MobaEngine } from './game/engine';
@@ -547,6 +548,40 @@ export default function App() {
       setInGameMaps(getInGameMaps());
       setSelectedMapId(savedMap.id);
       activateMap(savedMap);
+    },
+    [activateMap]
+  );
+
+  const handleImportMapsToList = useCallback(
+    (mapsToImport: MapData[]) => {
+      let importedCount = 0;
+      let lastSavedMap: MapData | null = null;
+      let latestMaps: InGameMapEntry[] | null = null;
+      let lastError: string | undefined;
+
+      for (const candidateMap of mapsToImport) {
+        const res = saveCustomInGameMap(
+          candidateMap,
+          candidateMap.name || 'Imported Map',
+          candidateMap.id
+        );
+        if (!res.ok || !res.savedMap) {
+          lastError = res.error || 'Could not save imported map.';
+          continue;
+        }
+        importedCount++;
+        lastSavedMap = res.savedMap;
+        if (res.maps) latestMaps = res.maps;
+      }
+
+      if (importedCount === 0 || !lastSavedMap) {
+        return { ok: false, error: lastError ?? 'Could not import any map.' };
+      }
+
+      setInGameMaps(latestMaps ?? getInGameMaps());
+      setSelectedMapId(lastSavedMap.id);
+      activateMap(lastSavedMap);
+      return { ok: true, importedCount, lastSavedName: lastSavedMap.name };
     },
     [activateMap]
   );
@@ -1282,6 +1317,7 @@ export default function App() {
           maps={inGameMaps}
           selectedMapId={selectedMapId}
           onSelectMap={handleSelectMap}
+          onImportMaps={handleImportMapsToList}
           onDeleteCustomMap={handleDeleteCustomMap}
           onBack={handleBackToStart}
           onContinue={handleOpenHeroSelect}

@@ -1,12 +1,24 @@
-import React from 'react';
-import { Trash2 } from 'lucide-react';
-import { InGameMapEntry } from '../game/mapStorage';
+import React, { useRef, useState } from 'react';
+import { Trash2, Upload } from 'lucide-react';
+import { MapData } from '../game/constants';
+import {
+  extractMapCandidatesFromJsonText,
+  ImportedMapCandidate,
+  InGameMapEntry,
+} from '../game/mapStorage';
+import { MapImportPickerModal } from './MapImportPickerModal';
 import { MapPreviewSvg } from './MapPreviewSvg';
 
 interface MapSelectMenuProps {
   maps: InGameMapEntry[];
   selectedMapId: string;
   onSelectMap: (mapId: string) => void;
+  onImportMaps?: (maps: MapData[]) => {
+    ok: boolean;
+    importedCount?: number;
+    lastSavedName?: string;
+    error?: string;
+  };
   onDeleteCustomMap?: (mapId: string) => void;
   onBack: () => void;
   onContinue: () => void;
@@ -16,24 +28,118 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
   maps,
   selectedMapId,
   onSelectMap,
+  onImportMaps,
   onDeleteCustomMap,
   onBack,
   onContinue,
 }) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    candidates: ImportedMapCandidate[];
+  } | null>(null);
+
   const hasSelectedMap = maps.some((entry) => entry.mapData.id === selectedMapId);
+
+  const importCandidates = (candidates: ImportedMapCandidate[], fileName: string) => {
+    if (!onImportMaps) return;
+    const outcome = onImportMaps(candidates.map((c) => c.mapData));
+    if (!outcome.ok) {
+      setNotice({ text: outcome.error ?? 'Could not load custom map.', isError: true });
+      return;
+    }
+    const count = outcome.importedCount ?? candidates.length;
+    if (count === 1) {
+      const only = candidates[0];
+      const name = outcome.lastSavedName ?? only.mapData.name;
+      setNotice({
+        text:
+          only.sourceKind === 'save'
+            ? `Loaded custom map "${name}" from saved game "${only.sourceLabel}".`
+            : `Loaded custom map "${name}" from ${fileName}.`,
+      });
+    } else {
+      setNotice({
+        text: `Loaded ${count} custom maps from ${fileName}.`,
+      });
+    }
+  };
+
+  const handleLoadClick = () => {
+    setNotice(null);
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const extracted = extractMapCandidatesFromJsonText(text);
+      if (!extracted.ok || !extracted.candidates) {
+        setNotice({
+          text: extracted.error ?? 'Could not read custom map from file.',
+          isError: true,
+        });
+        return;
+      }
+      if (extracted.candidates.length === 1) {
+        importCandidates(extracted.candidates, file.name);
+        return;
+      }
+      setPendingImport({ fileName: file.name, candidates: extracted.candidates });
+    } catch {
+      setNotice({ text: 'Failed to read the selected file.', isError: true });
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
       <section data-gamepad-scope="screen" className="rpg-window w-[820px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col gap-4">
-        <header className="flex items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3 shrink-0">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleFileChange}
+          className="hidden"
+          aria-hidden="true"
+        />
+
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3 shrink-0">
           <div>
             <h1 className="font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0">CHOOSE A MAP</h1>
             <p className="text-[11px] text-[#c7baaa] mt-1 mb-0">Select a battlefield before choosing your champion.</p>
           </div>
-          <button type="button" onClick={onBack} data-gamepad-back="true" className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap">
-            Back
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onImportMaps && (
+              <button
+                type="button"
+                onClick={handleLoadClick}
+                title="Load custom map from JSON map file or saved game file"
+                className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap inline-flex items-center gap-1.5"
+              >
+                <Upload size={13} />
+                <span>Load</span>
+              </button>
+            )}
+            <button type="button" onClick={onBack} data-gamepad-back="true" className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap">
+              Back
+            </button>
+          </div>
         </header>
+
+        {notice && (
+          <div
+            role="status"
+            className={`rpg-well px-3 py-2 text-[11px] shrink-0 ${
+              notice.isError ? 'text-[#fca5a5]' : 'text-[#fde08a]'
+            }`}
+          >
+            {notice.text}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1 min-h-0">
           {maps.map(({ mapData, builtIn }) => {
@@ -93,6 +199,25 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
           </button>
         </footer>
       </section>
+
+      {pendingImport && (
+        <MapImportPickerModal
+          candidates={pendingImport.candidates}
+          fileName={pendingImport.fileName}
+          allowImportAll
+          onPickCandidate={(candidate) => {
+            const name = pendingImport.fileName;
+            setPendingImport(null);
+            importCandidates([candidate], name);
+          }}
+          onImportAll={() => {
+            const batch = pendingImport;
+            setPendingImport(null);
+            importCandidates(batch.candidates, batch.fileName);
+          }}
+          onCancel={() => setPendingImport(null)}
+        />
+      )}
     </div>
   );
 };

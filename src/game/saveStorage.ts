@@ -107,7 +107,6 @@ function isValidMapDataSnapshot(value: unknown): boolean {
     isRecordObject(buildings.towers) &&
     isPoint(buildings.towers.blue) &&
     isPoint(buildings.towers.red) &&
-    isPoint(buildings.centerPlaza) &&
     Array.isArray(buildings.landmarks)
   );
 }

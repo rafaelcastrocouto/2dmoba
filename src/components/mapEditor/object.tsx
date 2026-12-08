@@ -470,27 +470,6 @@ export function collectObjectsInSelection(params: {
     });
   }
 
-  if (
-    objectLayersVisible.buildings &&
-    (isClick
-      ? Math.hypot(
-          baseMap.buildings.centerPlaza.x - end.x,
-          baseMap.buildings.centerPlaza.y - end.y
-        ) <= 28
-      : intersectsSelection(baseMap.buildings.centerPlaza.x, baseMap.buildings.centerPlaza.y, 190))
-  ) {
-    selected.push({
-      source: 'structure',
-      title: 'Center Plaza',
-      kind: 'Lane Objective Hub',
-      behavior: 'Built-in map landmark',
-      x: baseMap.buildings.centerPlaza.x,
-      y: baseMap.buildings.centerPlaza.y,
-      radius: 190,
-      spriteKey: 'stone0',
-    });
-  }
-
   snapshot.placedItems.forEach((placed) => {
     const visible =
       placed.paletteKind === 'prop'

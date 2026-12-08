@@ -964,16 +964,6 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
   onSelectMapObject,
 }) => (
   <g>
-    <circle
-      cx={baseMap.buildings.centerPlaza.x}
-      cy={baseMap.buildings.centerPlaza.y}
-      r={190}
-      fill="none"
-      stroke="#b7a175"
-      strokeWidth={5}
-      strokeDasharray="18 12"
-      opacity={0.7}
-    />
     {showFlowArrows && flowFieldPreview && (
       <g pointerEvents="none" opacity={0.82}>
         <path
@@ -1159,26 +1149,6 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
             </g>
           );
         })}
-        <circle
-          cx={baseMap.buildings.centerPlaza.x}
-          cy={baseMap.buildings.centerPlaza.y}
-          r={26}
-          fill="#fde047"
-          opacity={0.75}
-          pointerEvents={activeTool === 'select' && editorMode !== 'objects' ? 'none' : 'all'}
-          onClick={(e) =>
-            onSelectMapObject(e, {
-              source: 'structure',
-              title: 'Center Plaza',
-              kind: 'Lane Objective Hub',
-              behavior: 'Built-in map landmark',
-              x: baseMap.buildings.centerPlaza.x,
-              y: baseMap.buildings.centerPlaza.y,
-              radius: 190,
-              spriteKey: 'stone0',
-            })
-          }
-        />
       </>
     )}
   </g>
