@@ -1241,6 +1241,76 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     return map;
   }, [baseDebrisByTile, snapshot.paintedDebris]);
 
+  const hoveredPathTarget = useMemo<{
+    pathId: string | null;
+    pointId: string | null;
+  }>(() => {
+    if (
+      activeTool !== 'select' ||
+      editorMode !== 'paths' ||
+      !hoverCoords ||
+      selectionBox ||
+      !layersVisible.lane ||
+      !showLanePath
+    ) {
+      return { pathId: null, pointId: null };
+    }
+    const hitPoint = findPathPointHit(mapPaths, hoverCoords.x, hoverCoords.y, 30);
+    if (hitPoint) {
+      return { pathId: null, pointId: `${hitPoint.path.id}:${hitPoint.pointIndex}` };
+    }
+    if (!hidePathLines) {
+      const hitLine = findPathLineHit(mapPaths, hoverCoords.x, hoverCoords.y, 22);
+      if (hitLine) {
+        return { pathId: hitLine.id, pointId: null };
+      }
+    }
+    return { pathId: null, pointId: null };
+  }, [
+    activeTool,
+    editorMode,
+    hoverCoords,
+    selectionBox,
+    layersVisible.lane,
+    showLanePath,
+    mapPaths,
+    hidePathLines,
+  ]);
+
+  const hoveredObject = useMemo<SelectedMapEntity | null>(() => {
+    if (
+      activeTool !== 'select' ||
+      editorMode !== 'objects' ||
+      !hoverCoords ||
+      selectionBox ||
+      objectDragRef.current
+    ) {
+      return null;
+    }
+    const hits = collectObjectsInSelection({
+      baseMap,
+      snapshot,
+      layersVisible,
+      effectiveDebrisByTile,
+      end: { x: hoverCoords.x, y: hoverCoords.y },
+      left: hoverCoords.x,
+      right: hoverCoords.x,
+      top: hoverCoords.y,
+      bottom: hoverCoords.y,
+      isClick: true,
+    });
+    return hits[0] ?? null;
+  }, [
+    activeTool,
+    editorMode,
+    hoverCoords,
+    selectionBox,
+    baseMap,
+    snapshot,
+    layersVisible,
+    effectiveDebrisByTile,
+  ]);
+
   const inspectTile = (col: number, row: number) => {
     const { entity, tileId } = buildInspectedTileEntity({
       baseMap,
@@ -3179,7 +3249,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                     }}
                     onMouseUp={handleCanvasPointerUp}
                     className={`w-full h-full block ${
-                      editorMode === 'objects' && activeTool === 'select'
+                      (editorMode === 'objects' || editorMode === 'paths') && activeTool === 'select'
                         ? 'cursor-default'
                         : 'cursor-crosshair'
                     }`}
@@ -3257,6 +3327,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                         pathPreviewId={pathPreviewId}
                         tileSpriteUrls={tileSpriteUrls}
                         selectedPathId={selectedPathId}
+                        hoveredPathId={hoveredPathTarget.pathId}
+                        hoveredPathPointId={hoveredPathTarget.pointId}
                         selectedEntity={selectedEntity}
                         selectedLayerMode={selectedLayerMode}
                         editorMode={editorMode}
@@ -3325,6 +3397,23 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                       onSelectMapObject={handleSelectMapObject}
                     />
 
+                    {editorMode === 'objects' &&
+                      activeTool === 'select' &&
+                      hoveredObject &&
+                      !selectionBox &&
+                      !objectDragRef.current && (
+                        <circle
+                          cx={hoveredObject.x}
+                          cy={hoveredObject.y}
+                          r={Math.max(24, hoveredObject.radius + 6)}
+                          fill="rgba(253, 224, 71, 0.14)"
+                          stroke="#fde047"
+                          strokeWidth={4}
+                          strokeDasharray="8 5"
+                          pointerEvents="none"
+                        />
+                      )}
+
                     {boxSelectedEntities.map((entity) => (
                       <circle
                         key={`${entity.source}-${entity.id}`}
@@ -3368,7 +3457,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                     )}
 
                     {/* Hover Tile Reticle */}
-                    {hoverCoords && (
+                    {hoverCoords && (activeTool !== 'select' || editorMode === 'tiles') && (
                       <rect
                         x={hoverCoords.col * CELL_SIZE}
                         y={hoverCoords.row * CELL_SIZE}

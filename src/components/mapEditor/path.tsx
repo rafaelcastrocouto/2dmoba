@@ -835,6 +835,8 @@ interface PathSvgLayerProps {
   pathPreviewId: string | undefined;
   tileSpriteUrls: Record<string, string>;
   selectedPathId: string | null;
+  hoveredPathId?: string | null;
+  hoveredPathPointId?: string | null;
   selectedEntity: SelectedMapEntity;
   selectedLayerMode: EditorLayerMode;
   editorMode: EditorMode;
@@ -855,6 +857,8 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
   pathPreviewId,
   tileSpriteUrls,
   selectedPathId,
+  hoveredPathId = null,
+  hoveredPathPointId = null,
   selectedEntity,
   selectedLayerMode,
   editorMode,
@@ -929,6 +933,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                 .join(' ')}${path.closed && path.points.length >= 3 ? ' Z' : ''}`
             : '';
           const isPathSelected = selectedPathId === path.id && selectedEntity.source === 'path';
+          const isPathHovered = hoveredPathId === path.id;
           return (
             <g key={path.id}>
               {hasLine && !hidePathLines && layerSettings.path.sprites.length > 0 && (
@@ -945,14 +950,26 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                   pointerEvents="none"
                 />
               )}
+              {hasLine && !hidePathLines && isPathHovered && (
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="#fde047"
+                  strokeWidth={16}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity={0.35}
+                  pointerEvents="none"
+                />
+              )}
               {hasLine && !hidePathLines && (
                 <path
                   d={d}
                   fill="none"
-                  stroke={isPathSelected ? '#38bdf8' : '#fbbf24'}
-                  strokeWidth={isPathSelected ? 8 : 6}
+                  stroke={isPathSelected ? '#38bdf8' : isPathHovered ? '#fde047' : '#fbbf24'}
+                  strokeWidth={isPathSelected || isPathHovered ? 8 : 6}
                   strokeDasharray="36 22"
-                  opacity={isPathSelected ? 0.95 : 0.75}
+                  opacity={isPathSelected || isPathHovered ? 0.95 : 0.75}
                   pointerEvents="none"
                 />
               )}
@@ -962,6 +979,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                   fill="none"
                   stroke="transparent"
                   strokeWidth={28}
+                  className={editorMode === 'paths' && activeTool === 'select' ? 'cursor-pointer' : undefined}
                   pointerEvents={
                     editorMode === 'paths' && activeTool === 'select' ? 'stroke' : 'none'
                   }
@@ -975,6 +993,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                 const selected =
                   (selectedEntity.source === 'pathPoint' && selectedEntity.id === pointEntityId) ||
                   isBoxSelected('pathPoint', pointEntityId);
+                const hovered = hoveredPathPointId === pointEntityId;
                 const ptLabel =
                   pathIdx === 0 && path.points.length === 2
                     ? ptIdx === 0
@@ -984,6 +1003,9 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                 return (
                   <g
                     key={pointEntityId}
+                    className={
+                      editorMode === 'paths' && activeTool === 'select' ? 'cursor-pointer' : undefined
+                    }
                     pointerEvents={
                       editorMode === 'paths' && activeTool === 'select' ? 'all' : 'none'
                     }
@@ -1000,12 +1022,23 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                         pointerEvents="none"
                       />
                     )}
+                    {hovered && !selected && (
+                      <circle
+                        cx={point.x}
+                        cy={point.y}
+                        r={26}
+                        fill="rgba(253, 224, 71, 0.22)"
+                        stroke="#fde047"
+                        strokeWidth={4}
+                        pointerEvents="none"
+                      />
+                    )}
                     <circle
                       cx={point.x}
                       cy={point.y}
                       r={18}
                       fill={selectedLayerMode === 'path' ? '#38bdf8' : '#fbbf24'}
-                      stroke={selected ? '#fde047' : '#fff5db'}
+                      stroke={selected || hovered ? '#fde047' : '#fff5db'}
                       strokeWidth={4}
                     />
                     <text
