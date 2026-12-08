@@ -86,7 +86,21 @@ function singleFileBuildPlugin(): Plugin {
 
       // Inline CSS into <head>
       if (cssContents.length > 0) {
-        const safeCss = cssContents.join('\n').replace(/<\/(style)/gi, '<\\/$1');
+        const cleanedCss = cssContents
+          .join('\n')
+          .replace(
+            /(img,svg,video,canvas,audio,iframe,embed,object\{)([^}]*?)vertical-align:middle;([^}]*display:block)/g,
+            '$1$2$3'
+          )
+          .replace(
+            /(img,svg,video,canvas,audio,iframe,embed,object\{)([^}]*?display:block;)vertical-align:middle([;}])/g,
+            '$1$2$3'
+          )
+          .replace(/\{[^}]*-webkit-line-clamp:[^}]*\}/g, (block) => {
+            if (/(?:^|[;{])line-clamp:/.test(block)) return block;
+            return block.replace(/-webkit-line-clamp:([^;}]+)/, '$&;line-clamp:$1');
+          });
+        const safeCss = cleanedCss.replace(/<\/(style)/gi, '<\\/$1');
         html = html.replace('</head>', () => `  <style>\n${safeCss}\n  </style>\n  </head>`);
       }
 
