@@ -1,7 +1,9 @@
 import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
+import type { SpriteCollectionManifest } from '../../game/atlas';
 import {
   CELL_SIZE,
   cloneMapData,
+  CustomTileLayerDef,
   DEFAULT_MAP_DATA,
   encodeMapDebris,
   encodeMapProps,
@@ -36,9 +38,26 @@ export type AssetTab = 'terrain' | 'props';
 export type UnitTab = 'props' | 'debris' | 'buildings' | 'neutrals' | 'heroes' | 'minions';
 export type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral' | 'hero' | 'minion';
 export type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
+export type ObjectLayerKey = 'props' | 'debris' | 'heroes' | 'minions' | 'neutrals' | 'buildings';
 export type EditorLayerMode = 'tiles' | 'path' | 'objects';
-export type EditorMode = 'image' | 'tiles' | 'paths' | 'objects';
+export type EditorMode = 'image' | 'tiles' | 'atlas' | 'paths' | 'objects';
 export type EditorPanel = 'actions' | 'openMap' | 'saveMap' | null;
+
+export interface ImageSpriteLayer {
+  id: string;
+  spriteKey: string;
+  visible: boolean;
+  opacity: number;
+}
+
+export const DEFAULT_OBJECT_LAYERS_VISIBLE: Record<ObjectLayerKey, boolean> = {
+  props: true,
+  debris: true,
+  heroes: true,
+  minions: true,
+  neutrals: true,
+  buildings: true,
+};
 
 export interface PaletteItem {
   id: string;
@@ -107,6 +126,7 @@ export interface SelectionDrag {
 export interface EditorSnapshot {
   paintedTiles: Record<string, string>;
   paintedDebris: Record<string, string>;
+  customLayerTiles: Record<string, string[]>;
   placedItems: PlacedMapItem[];
   removedObstacleIndices: number[];
   removedBuildingIndices: number[];
@@ -365,11 +385,13 @@ export const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
       procedural: true,
       sprites: ['grass0', 'grass1', 'grass2'],
       pattern: 'random',
+      autotileSetId: 'grass_auto',
     },
     lane: {
       procedural: true,
       sprites: ['stone0', 'stone1'],
       pattern: 'chess',
+      autotileSetId: 'stone_auto',
     },
   },
   path: {
@@ -377,6 +399,7 @@ export const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
     procedural: true,
     sprites: TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => item.id),
     pattern: 'chess',
+    autotileSetId: 'stone_auto',
   },
   objects: {
     procedural: false,
@@ -389,6 +412,7 @@ export const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
 export const EMPTY_SNAPSHOT: EditorSnapshot = {
   paintedTiles: {},
   paintedDebris: {},
+  customLayerTiles: {},
   placedItems: [],
   removedObstacleIndices: [],
   removedBuildingIndices: [],
@@ -396,9 +420,14 @@ export const EMPTY_SNAPSHOT: EditorSnapshot = {
 };
 
 export function cloneSnapshot(s: EditorSnapshot): EditorSnapshot {
+  const customLayerTiles: Record<string, string[]> = {};
+  for (const [layerId, tiles] of Object.entries(s.customLayerTiles ?? {})) {
+    customLayerTiles[layerId] = [...tiles];
+  }
   return {
     paintedTiles: { ...s.paintedTiles },
     paintedDebris: { ...s.paintedDebris },
+    customLayerTiles,
     placedItems: s.placedItems.map((p) => ({ ...p })),
     removedObstacleIndices: [...s.removedObstacleIndices],
     removedBuildingIndices: [...s.removedBuildingIndices],
@@ -427,9 +456,10 @@ export function getLayerSettings(mapData?: MapData | null): MapEditorLayerSettin
     const legend = mapData?.terrainLegend.find((entry) => entry.character === character);
     if (legend) {
       return {
-        procedural: legend.variants.length > 0,
+        procedural: legend.variants.length > 0 || legend.pattern === 'autotile',
         sprites: [legend.id, ...legend.variants],
         pattern: legend.pattern,
+        autotileSetId: legend.autotileSetId ?? defaults.autotileSetId,
       };
     }
     return { ...defaults, sprites: [...defaults.sprites] };
@@ -441,6 +471,11 @@ export function getLayerSettings(mapData?: MapData | null): MapEditorLayerSettin
       sprites: [...(mapData?.editorLayers?.tiles.sprites ?? DEFAULT_LAYER_SETTINGS.tiles.sprites)],
       grass: getTerrainSettings('grass', DEFAULT_LAYER_SETTINGS.tiles.grass),
       lane: getTerrainSettings('lane', DEFAULT_LAYER_SETTINGS.tiles.lane),
+      customLayers: (mapData?.editorLayers?.tiles?.customLayers ?? []).map((layer) => ({
+        ...layer,
+        sprites: [...layer.sprites],
+        tiles: [...layer.tiles],
+      })),
     },
     path: {
       ...DEFAULT_LAYER_SETTINGS.path,
@@ -482,14 +517,32 @@ export function isValidMapData(raw: unknown): raw is MapData {
   const candidate = raw as Partial<MapData> & { structures?: MapData['structures'] };
   const buildings = candidate.buildings ?? candidate.structures;
   const layerSettings = candidate.editorLayers;
-  const validPattern = (pattern: unknown) => pattern === 'random' || pattern === 'chess';
+  const validPattern = (pattern: unknown) =>
+    pattern === 'random' || pattern === 'chess' || pattern === 'autotile';
   const validTileSettings = (settings: unknown) =>
     settings === undefined ||
     (Boolean(settings) &&
       typeof settings === 'object' &&
       Array.isArray((settings as MapTerrainTileLayerSettings).sprites) &&
       typeof (settings as MapTerrainTileLayerSettings).procedural === 'boolean' &&
-      validPattern((settings as MapTerrainTileLayerSettings).pattern));
+      validPattern((settings as MapTerrainTileLayerSettings).pattern) &&
+      ((settings as MapTerrainTileLayerSettings).autotileSetId === undefined ||
+        typeof (settings as MapTerrainTileLayerSettings).autotileSetId === 'string'));
+  const validCustomTileLayers =
+    layerSettings?.tiles?.customLayers === undefined ||
+    (Array.isArray(layerSettings.tiles.customLayers) &&
+      layerSettings.tiles.customLayers.every(
+        (layer: CustomTileLayerDef) =>
+          Boolean(layer) &&
+          typeof layer.id === 'string' &&
+          typeof layer.name === 'string' &&
+          (layer.visible === undefined || typeof layer.visible === 'boolean') &&
+          typeof layer.procedural === 'boolean' &&
+          Array.isArray(layer.sprites) &&
+          validPattern(layer.pattern) &&
+          Array.isArray(layer.tiles) &&
+          (layer.autotileSetId === undefined || typeof layer.autotileSetId === 'string')
+      ));
   const validLayers =
     layerSettings === undefined ||
     (Array.isArray(layerSettings.tiles?.sprites) &&
@@ -497,6 +550,7 @@ export function isValidMapData(raw: unknown): raw is MapData {
       validPattern(layerSettings.tiles.pattern) &&
       validTileSettings(layerSettings.tiles.grass) &&
       validTileSettings(layerSettings.tiles.lane) &&
+      validCustomTileLayers &&
       Array.isArray(layerSettings.path?.sprites) &&
       typeof layerSettings.path.width === 'number' &&
       layerSettings.path.width > 0 &&
@@ -523,10 +577,19 @@ export function isValidMapData(raw: unknown): raw is MapData {
       !Array.isArray(candidate.customSprites) &&
       Object.entries(candidate.customSprites).every(
         ([key, dataUrl]) =>
-          SPRITE_COLLECTION_KEYS.has(key) &&
+          typeof key === 'string' &&
+          key.trim().length > 0 &&
           typeof dataUrl === 'string' &&
           dataUrl.startsWith('data:image/png;base64,')
       ));
+  const validAtlasLayout =
+    candidate.atlasLayout === undefined ||
+    (Boolean(candidate.atlasLayout) &&
+      typeof candidate.atlasLayout === 'object' &&
+      Array.isArray(candidate.atlasLayout.sprites) &&
+      typeof candidate.atlasLayout.sheetWidth === 'number' &&
+      typeof candidate.atlasLayout.sheetHeight === 'number' &&
+      Boolean(candidate.atlasLayout.grid));
   const hasProps =
     (Array.isArray(candidate.props) &&
       candidate.props.every((row) => typeof row === 'string') &&
@@ -550,6 +613,7 @@ export function isValidMapData(raw: unknown): raw is MapData {
             (pt) => Boolean(pt) && Number.isFinite(pt.x) && Number.isFinite(pt.y)
           ) &&
           (path.closed === undefined || typeof path.closed === 'boolean') &&
+          (path.visible === undefined || typeof path.visible === 'boolean') &&
           (path.scatter === undefined ||
             (Boolean(path.scatter) &&
               typeof path.scatter === 'object' &&
@@ -569,6 +633,7 @@ export function isValidMapData(raw: unknown): raw is MapData {
     validLayers &&
     validProceduralObjects &&
     validCustomSprites &&
+    validAtlasLayout &&
     validPaths &&
     Boolean(buildings?.fountains?.blue) &&
     Boolean(buildings?.fountains?.red) &&
@@ -638,6 +703,7 @@ export function normalizeMapData(raw: unknown): MapData {
 export function serializeEditedMapData(params: {
   baseMap: MapData;
   customSprites: Record<string, string>;
+  atlasManifest?: SpriteCollectionManifest;
   layerSettings: MapEditorLayerSettings;
   objectOverrides: Record<string, ObjectOverride>;
   customUnits?: MapCustomUnitDef[];
@@ -648,6 +714,7 @@ export function serializeEditedMapData(params: {
   const {
     baseMap,
     customSprites,
+    atlasManifest,
     layerSettings,
     objectOverrides,
     customUnits,
@@ -657,6 +724,9 @@ export function serializeEditedMapData(params: {
   } = params;
   const out = cloneMapData(baseMap);
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
+  out.atlasLayout = atlasManifest
+    ? (JSON.parse(JSON.stringify(atlasManifest)) as SpriteCollectionManifest)
+    : out.atlasLayout;
   out.customUnits =
     customUnits && customUnits.length > 0 ? customUnits.map((unit) => ({ ...unit })) : undefined;
   out.removedPaletteUnitIds =
@@ -683,6 +753,11 @@ export function serializeEditedMapData(params: {
         ...layerSettings.tiles.lane,
         sprites: [...layerSettings.tiles.lane.sprites],
       },
+      customLayers: (layerSettings.tiles.customLayers ?? []).map((layer) => ({
+        ...layer,
+        sprites: [...layer.sprites],
+        tiles: [...(snapshot.customLayerTiles[layer.id] ?? layer.tiles)],
+      })),
     },
     path: { ...layerSettings.path, sprites: [...layerSettings.path.sprites] },
     objects: { ...layerSettings.objects, unitTypes: [...layerSettings.objects.unitTypes] },
@@ -724,6 +799,7 @@ export function serializeEditedMapData(params: {
       id: enabledSprites[0],
       variants: terrainSettings.procedural ? enabledSprites.slice(1) : [],
       pattern: terrainSettings.pattern,
+      autotileSetId: terrainSettings.autotileSetId ?? entry.autotileSetId,
     };
   });
 

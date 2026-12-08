@@ -2,7 +2,7 @@ import { HeroConfig, HeroId, ShopItem } from './types';
 import rawEmptyMapData from './emptyMap.json';
 import rawMapData from './map.json';
 import { setMapCustomSprites } from './sprites';
-
+import type { SpriteCollectionManifest } from './atlas';
 import type { FloorDebris, Obstacle, Point } from './types';
 
 export interface JungleCampDef {
@@ -14,12 +14,24 @@ export interface JungleCampDef {
   count: number;
 }
 
-export type MapPattern = 'random' | 'chess';
+export type MapPattern = 'random' | 'chess' | 'autotile';
 
 export interface MapTerrainTileLayerSettings {
   procedural: boolean;
   sprites: string[];
   pattern: MapPattern;
+  autotileSetId?: string;
+}
+
+export interface CustomTileLayerDef {
+  id: string;
+  name: string;
+  visible?: boolean;
+  procedural: boolean;
+  sprites: string[];
+  pattern: MapPattern;
+  autotileSetId?: string;
+  tiles: string[];
 }
 
 export interface MapEditorLayerSettings {
@@ -29,12 +41,14 @@ export interface MapEditorLayerSettings {
     pattern: MapPattern;
     grass: MapTerrainTileLayerSettings;
     lane: MapTerrainTileLayerSettings;
+    customLayers?: CustomTileLayerDef[];
   };
   path: {
     width: number;
     procedural: boolean;
     sprites: string[];
     pattern: MapPattern;
+    autotileSetId?: string;
   };
   objects: {
     procedural: boolean;
@@ -87,6 +101,7 @@ export interface MapPath {
   name: string;
   points: Point[];
   closed?: boolean;
+  visible?: boolean;
   scatter?: MapPathScatterSettings;
 }
 
@@ -147,8 +162,9 @@ export interface MapData {
   terrainLegend: {
     character: string;
     id: string;
-    pattern: 'random' | 'chess';
+    pattern: MapPattern;
     variants: string[];
+    autotileSetId?: string;
   }[];
   props?: string[];
   propsLegend?: PropsLegendEntry[];
@@ -160,6 +176,7 @@ export interface MapData {
   editorLayers?: MapEditorLayerSettings;
   proceduralObjects?: ProceduralMapObject[];
   customSprites?: Record<string, string>;
+  atlasLayout?: SpriteCollectionManifest;
   unitOverrides?: Record<string, MapUnitOverride>;
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
@@ -342,6 +359,7 @@ export function getMapPaths(mapData: MapData): MapPath[] {
       name: path.name,
       points: path.points.map((pt) => ({ x: pt.x, y: pt.y })),
       closed: Boolean(path.closed),
+      ...(path.visible === false ? { visible: false } : {}),
       ...(path.scatter
         ? {
             scatter: {
@@ -352,7 +370,11 @@ export function getMapPaths(mapData: MapData): MapPath[] {
               unitTypes: Array.isArray(path.scatter.unitTypes)
                 ? [...path.scatter.unitTypes]
                 : [],
-              pattern: (path.scatter.pattern === 'chess' ? 'chess' : 'random') as MapPattern,
+              pattern: (path.scatter.pattern === 'chess'
+                ? 'chess'
+                : path.scatter.pattern === 'autotile'
+                  ? 'autotile'
+                  : 'random') as MapPattern,
             },
           }
         : {}),
@@ -504,6 +526,9 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.description = next.description;
   MAP_DATA.customSprites = next.customSprites ? { ...next.customSprites } : undefined;
   setMapCustomSprites(MAP_DATA.customSprites);
+  MAP_DATA.atlasLayout = next.atlasLayout
+    ? (JSON.parse(JSON.stringify(next.atlasLayout)) as SpriteCollectionManifest)
+    : undefined;
   MAP_DATA.terrain = [...next.terrain];
   MAP_DATA.terrainLegend.splice(
     0,

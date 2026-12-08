@@ -18,12 +18,27 @@ import {
 } from './constants';
 import { MobaEngine } from './engine';
 import { getMapScale } from './camera';
+import {
+  computeAutotileMask,
+  getAutotileTileCanvas,
+  resolveAutotileSet,
+} from './autotile';
 import { dist, pointToSegmentDist } from './pathfinding';
 import { getSpriteCanvas } from './sprites';
 
 function terrainHash(c: number, r: number) {
   const value = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
   return value - Math.floor(value);
+}
+
+const customTileSetCache = new WeakMap<string[], Set<string>>();
+function getCustomLayerTileSet(tiles: string[]): Set<string> {
+  let set = customTileSetCache.get(tiles);
+  if (!set) {
+    set = new Set(tiles);
+    customTileSetCache.set(tiles, set);
+  }
+  return set;
 }
 
 function worldToScreen(wx: number, wy: number, camX: number, camY: number, viewW: number, viewH: number) {
@@ -209,6 +224,8 @@ export function renderGame(
     MAP_DATA.terrainLegend.map((terrain) => [terrain.character, terrain] as const)
   );
 
+  const autotileSets = MAP_DATA.atlasLayout?.autotileSets;
+
   // Terrain tiles
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
@@ -224,6 +241,32 @@ export function renderGame(
       const character = MAP_DATA.terrain[r][c];
       const terrainType = terrainTypesByCharacter.get(character);
       if (!terrainType) throw new Error(`Unknown terrain character "${character}" at (${c}, ${r})`);
+      if (terrainType.pattern === 'autotile') {
+        const autoSet = resolveAutotileSet(
+          terrainType.autotileSetId,
+          autotileSets,
+          character === 'l' ? 'stone_auto' : 'grass_auto'
+        );
+        if (autoSet) {
+          const mask = computeAutotileMask((nc, nr) => {
+            if (nc < 0 || nr < 0 || nr >= MAP_DATA.terrain.length || nc >= (MAP_DATA.terrain[nr]?.length ?? 0)) {
+              return true;
+            }
+            return MAP_DATA.terrain[nr][nc] === character;
+          }, c, r);
+          const autoCanvas = getAutotileTileCanvas(autoSet, mask);
+          if (autoCanvas) {
+            ctx.drawImage(
+              autoCanvas,
+              Math.round(sp.x - CELL_SIZE / 2),
+              Math.round(sp.y - CELL_SIZE / 2),
+              CELL_SIZE,
+              CELL_SIZE
+            );
+            continue;
+          }
+        }
+      }
       const variants = [terrainType.id, ...terrainType.variants];
       const variantIndex =
         terrainType.pattern === 'chess'
@@ -234,29 +277,100 @@ export function renderGame(
     }
   }
 
+  // Custom tile layers
+  const customTileLayers = MAP_DATA.editorLayers?.tiles?.customLayers;
+  if (customTileLayers && customTileLayers.length > 0) {
+    for (const layer of customTileLayers) {
+      if (layer.tiles.length === 0) continue;
+      const tileSet = getCustomLayerTileSet(layer.tiles);
+      const autoSet =
+        layer.pattern === 'autotile'
+          ? resolveAutotileSet(layer.autotileSetId, autotileSets, 'grass_auto')
+          : undefined;
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          if (!tileSet.has(`${c},${r}`)) continue;
+          const sp = worldToScreen(
+            (c + 0.5) * CELL_SIZE,
+            (r + 0.5) * CELL_SIZE,
+            engine.camX,
+            engine.camY,
+            viewW,
+            viewH
+          );
+          if (autoSet) {
+            const mask = computeAutotileMask((nc, nr) => tileSet.has(`${nc},${nr}`), c, r);
+            const autoCanvas = getAutotileTileCanvas(autoSet, mask);
+            if (autoCanvas) {
+              ctx.drawImage(
+                autoCanvas,
+                Math.round(sp.x - CELL_SIZE / 2),
+                Math.round(sp.y - CELL_SIZE / 2),
+                CELL_SIZE,
+                CELL_SIZE
+              );
+              continue;
+            }
+          }
+          if (layer.sprites.length > 0) {
+            const variantIndex = layer.procedural
+              ? layer.pattern === 'chess'
+                ? (c + r) % layer.sprites.length
+                : Math.floor(terrainHash(c, r) * layer.sprites.length)
+              : 0;
+            drawSprite(ctx, layer.sprites[variantIndex], sp.x, sp.y, CELL_SIZE, CELL_SIZE);
+          }
+        }
+      }
+    }
+  }
+
   const pathLayer = MAP_DATA.editorLayers?.path;
   if (pathLayer && pathLayer.sprites.length > 0) {
-    for (let r = r0; r <= r1; r++) {
-      for (let c = c0; c <= c1; c++) {
-        const x = (c + 0.5) * CELL_SIZE;
-        const y = (r + 0.5) * CELL_SIZE;
-        const distanceToLane = pointToSegmentDist(
-          x,
-          y,
+    const isPathCell = (nc: number, nr: number) => {
+      const nx = (nc + 0.5) * CELL_SIZE;
+      const ny = (nr + 0.5) * CELL_SIZE;
+      return (
+        pointToSegmentDist(
+          nx,
+          ny,
           MAP_DATA.lane.start.x,
           MAP_DATA.lane.start.y,
           MAP_DATA.lane.end.x,
           MAP_DATA.lane.end.y
-        );
-        if (distanceToLane > pathLayer.width / 2) {
-          continue;
+        ) <=
+        pathLayer.width / 2
+      );
+    };
+    const pathAutoSet =
+      pathLayer.pattern === 'autotile'
+        ? resolveAutotileSet(pathLayer.autotileSetId, autotileSets, 'stone_auto')
+        : undefined;
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (!isPathCell(c, r)) continue;
+        const x = (c + 0.5) * CELL_SIZE;
+        const y = (r + 0.5) * CELL_SIZE;
+        const sp = worldToScreen(x, y, engine.camX, engine.camY, viewW, viewH);
+        if (pathAutoSet) {
+          const mask = computeAutotileMask(isPathCell, c, r);
+          const autoCanvas = getAutotileTileCanvas(pathAutoSet, mask);
+          if (autoCanvas) {
+            ctx.drawImage(
+              autoCanvas,
+              Math.round(sp.x - CELL_SIZE / 2),
+              Math.round(sp.y - CELL_SIZE / 2),
+              CELL_SIZE,
+              CELL_SIZE
+            );
+            continue;
+          }
         }
         const variantIndex = pathLayer.procedural
           ? pathLayer.pattern === 'chess'
             ? (c + r) % pathLayer.sprites.length
             : Math.floor(terrainHash(c, r) * pathLayer.sprites.length)
           : 0;
-        const sp = worldToScreen(x, y, engine.camX, engine.camY, viewW, viewH);
         drawSprite(ctx, pathLayer.sprites[variantIndex], sp.x, sp.y, CELL_SIZE, CELL_SIZE);
       }
     }

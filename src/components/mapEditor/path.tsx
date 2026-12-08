@@ -1,5 +1,5 @@
 import React from 'react';
-import { Paintbrush } from 'lucide-react';
+import { Paintbrush, Plus, Trash2 } from 'lucide-react';
 import {
   CELL_SIZE,
   getMapPaths,
@@ -823,6 +823,103 @@ export const UnitsScatterControls: React.FC<UnitsScatterControlsProps> = ({
   </>
 );
 
+interface PathLayersBoxProps {
+  paths: MapPath[];
+  selectedPathId: string | null;
+  eyeIconUrl?: string;
+  layersIconUrl?: string;
+  onSelectPath: (path: MapPath) => void;
+  onTogglePathVisibility: (pathId: string) => void;
+  onCreatePath: () => void;
+  onDeletePath: (pathId: string) => void;
+}
+
+export const PathLayersBox: React.FC<PathLayersBoxProps> = ({
+  paths,
+  selectedPathId,
+  eyeIconUrl,
+  layersIconUrl,
+  onSelectPath,
+  onTogglePathVisibility,
+  onCreatePath,
+  onDeletePath,
+}) => (
+  <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+    <div className="flex items-center justify-between gap-1">
+      <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+        {layersIconUrl && <img src={layersIconUrl} alt="" className="pixel-img w-3.5 h-3.5" />}
+        <span>LAYERS</span>
+      </div>
+      <button
+        type="button"
+        onClick={onCreatePath}
+        title="Add a new path"
+        className="rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5"
+      >
+        <Plus size={10} />
+        <span>New</span>
+      </button>
+    </div>
+
+    <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+      {paths.length === 0 ? (
+        <div className="rpg-well p-2 text-center text-[8px] text-[#c7baaa]">
+          No paths on map. Click New or use Add point to create one.
+        </div>
+      ) : (
+        paths.map((path) => {
+          const visible = path.visible !== false;
+          const active = selectedPathId === path.id;
+          return (
+            <div
+              key={path.id}
+              className={`flex items-center gap-1 ${active ? 'ring-1 ring-[#e6b85f]' : ''}`}
+            >
+              <button
+                type="button"
+                onClick={() => onSelectPath(path)}
+                aria-pressed={active}
+                className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-2 ${
+                  visible ? '' : 'opacity-55'
+                } ${active ? 'rpg-btn-active' : ''}`}
+              >
+                <span className="truncate">{path.name}</span>
+                <span className="font-rpg-num text-[8px] text-[#c7baaa] shrink-0">
+                  {path.points.length} pts{path.closed ? ' · loop' : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onTogglePathVisibility(path.id)}
+                aria-label={`${visible ? 'Hide' : 'Show'} ${path.name} path`}
+                aria-pressed={visible}
+                className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
+              >
+                {eyeIconUrl && (
+                  <img
+                    src={eyeIconUrl}
+                    alt=""
+                    className={`pixel-img w-3.5 h-3.5 ${visible ? '' : 'grayscale opacity-50'}`}
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => onDeletePath(path.id)}
+                aria-label={`Delete ${path.name}`}
+                title={`Delete ${path.name}`}
+                className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0 text-[#fca5a5]"
+              >
+                <Trash2 size={11} />
+              </button>
+            </div>
+          );
+        })
+      )}
+    </div>
+  </section>
+);
+
 interface PathSvgLayerProps {
   baseMap: MapData;
   mapPaths: MapPath[];
@@ -906,32 +1003,36 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
       </g>
     )}
     {showPathRegions &&
-      mapPaths.map((path) => {
-        if (!path.closed || path.points.length < 3) return null;
-        const regionD = `M ${path.points[0].x} ${path.points[0].y} ${path.points
-          .slice(1)
-          .map((pt) => `L ${pt.x} ${pt.y}`)
-          .join(' ')} Z`;
-        return (
-          <path
-            key={`region-${path.id}`}
-            d={regionD}
-            fill="rgba(56, 189, 248, 0.18)"
-            stroke="none"
-            pointerEvents="none"
-          />
-        );
-      })}
+      mapPaths
+        .filter((path) => path.visible !== false)
+        .map((path) => {
+          if (!path.closed || path.points.length < 3) return null;
+          const regionD = `M ${path.points[0].x} ${path.points[0].y} ${path.points
+            .slice(1)
+            .map((pt) => `L ${pt.x} ${pt.y}`)
+            .join(' ')} Z`;
+          return (
+            <path
+              key={`region-${path.id}`}
+              d={regionD}
+              fill="rgba(56, 189, 248, 0.18)"
+              stroke="none"
+              pointerEvents="none"
+            />
+          );
+        })}
     {showLanePath && (
       <>
-        {mapPaths.map((path, pathIdx) => {
-          const hasLine = path.points.length >= 2;
-          const d = hasLine
-            ? `M ${path.points[0].x} ${path.points[0].y} ${path.points
-                .slice(1)
-                .map((pt) => `L ${pt.x} ${pt.y}`)
-                .join(' ')}${path.closed && path.points.length >= 3 ? ' Z' : ''}`
-            : '';
+        {mapPaths
+          .filter((path) => path.visible !== false)
+          .map((path, pathIdx) => {
+            const hasLine = path.points.length >= 2;
+            const d = hasLine
+              ? `M ${path.points[0].x} ${path.points[0].y} ${path.points
+                  .slice(1)
+                  .map((pt) => `L ${pt.x} ${pt.y}`)
+                  .join(' ')}${path.closed && path.points.length >= 3 ? ' Z' : ''}`
+              : '';
           const isPathSelected = selectedPathId === path.id && selectedEntity.source === 'path';
           const isPathHovered = hoveredPathId === path.id;
           return (

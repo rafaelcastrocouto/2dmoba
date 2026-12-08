@@ -1,15 +1,22 @@
-import React from 'react';
-import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
+import React, { useState } from 'react';
+import { ArrowDown, ArrowUp, Layers, Minus, Plus, Trash2 } from 'lucide-react';
+import {
+  getGridSlotMetrics,
+  SPRITE_CATEGORIES,
+  SpriteCategory,
+  SpriteCollectionManifest,
+  SpriteSheetEntry,
+} from '../../game/atlas';
 import { ASSET_CACHE, getSpriteDataUrl } from '../../game/sprites';
-import { EditorToolId } from './types';
+import { EditorToolId, ImageSpriteLayer } from './types';
 
-export interface SpriteCollectionEntry {
-  key: string;
-  category: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+export type SpriteCollectionEntry = SpriteSheetEntry;
+
+export function createBlankSpriteDataUrl(w: number, h: number): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(4, Math.min(256, Math.round(w)));
+  canvas.height = Math.max(4, Math.min(256, Math.round(h)));
+  return canvas.toDataURL('image/png');
 }
 
 export interface ImageBox {
@@ -86,12 +93,15 @@ export function getCanvasPixelCoords(event: React.PointerEvent<HTMLCanvasElement
 }
 
 export async function exportSpriteCollectionSheet(params: {
+  manifest: SpriteCollectionManifest;
   overrides: Record<string, string>;
+  drawGuides?: boolean;
 }): Promise<{ ok: true; dataUrl: string } | { ok: false; reason: string }> {
+  const { manifest, overrides, drawGuides = false } = params;
   const customImages = new Map<string, HTMLImageElement>();
   try {
     await Promise.all(
-      Object.entries(params.overrides).map(
+      Object.entries(overrides).map(
         ([key, dataUrl]) =>
           new Promise<void>((resolve, reject) => {
             const image = new Image();
@@ -110,14 +120,50 @@ export async function exportSpriteCollectionSheet(params: {
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = SPRITE_COLLECTION.sheetWidth;
-  canvas.height = SPRITE_COLLECTION.sheetHeight;
+  canvas.width = manifest.sheetWidth;
+  canvas.height = manifest.sheetHeight;
   const context = canvas.getContext('2d');
   if (!context) {
     return { ok: false, reason: 'canvas rendering is unavailable.' };
   }
   context.imageSmoothingEnabled = false;
-  for (const sprite of SPRITE_COLLECTION.sprites) {
+
+  if (drawGuides && manifest.grid) {
+    const grid = manifest.grid;
+    const totalRows = Math.max(
+      1,
+      ...manifest.sprites.map((s) => (s.row ?? 0) + (s.spanRows ?? 1))
+    );
+    context.strokeStyle = 'rgba(120, 96, 72, 0.25)';
+    context.lineWidth = 1;
+    for (let r = 0; r < totalRows; r++) {
+      for (let c = 0; c < grid.cols; c++) {
+        const m = getGridSlotMetrics(c, r, 1, 1, grid);
+        context.strokeRect(m.slotX - 0.5, m.contentY - 0.5, m.slotW + 1, m.contentH + 1);
+      }
+    }
+    if (grid.showLabels && grid.labelHeight > 0) {
+      context.font = 'bold 9px monospace';
+      context.textBaseline = 'bottom';
+      context.fillStyle = '#d4c3a2';
+      for (const sprite of manifest.sprites) {
+        const m = getGridSlotMetrics(
+          sprite.col ?? 0,
+          sprite.row ?? 0,
+          sprite.spanCols ?? 1,
+          sprite.spanRows ?? 1,
+          grid
+        );
+        const label =
+          sprite.key.length * 5 > m.slotW
+            ? sprite.key.slice(0, Math.max(3, Math.floor(m.slotW / 5)))
+            : sprite.key;
+        context.fillText(label, m.slotX, m.contentY - 2);
+      }
+    }
+  }
+
+  for (const sprite of manifest.sprites) {
     const source = customImages.get(sprite.key) ?? ASSET_CACHE[sprite.key];
     if (!source) {
       return { ok: false, reason: `missing "${sprite.key}".` };
@@ -146,6 +192,9 @@ interface PaintViewportProps {
   imageDisplayW: number;
   imageDisplayH: number;
   selectedImageSprite: SpriteCollectionEntry | undefined;
+  layers?: ImageSpriteLayer[];
+  activeLayerId?: string;
+  customSprites?: Record<string, string>;
   imageCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   showGrid: boolean;
   selectedPixelArea: ImageBox | null;
@@ -163,6 +212,9 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
   imageDisplayW,
   imageDisplayH,
   selectedImageSprite,
+  layers,
+  activeLayerId,
+  customSprites = {},
   imageCanvasRef,
   showGrid,
   selectedPixelArea,
@@ -174,50 +226,87 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
   onPointerUp,
   onPointerCancel,
   onPointerLeave,
-}) => (
-  <div
-    style={{
-      width: `${imageDisplayW}px`,
-      height: `${imageDisplayH}px`,
-    }}
-    className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38] bg-[#1e1722]"
-  >
-    {selectedImageSprite && (
-      <>
-        <svg
-          viewBox={`0 0 ${selectedImageSprite.w} ${selectedImageSprite.h}`}
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full pointer-events-none"
-        >
-          <defs>
-            <pattern id="image-checker" width="2" height="2" patternUnits="userSpaceOnUse">
-              <rect x="0" y="0" width="1" height="1" fill="#2a2230" />
-              <rect x="1" y="0" width="1" height="1" fill="#1e1824" />
-              <rect x="0" y="1" width="1" height="1" fill="#1e1824" />
-              <rect x="1" y="1" width="1" height="1" fill="#2a2230" />
-            </pattern>
-          </defs>
-          <rect
-            width={selectedImageSprite.w}
-            height={selectedImageSprite.h}
-            fill="url(#image-checker)"
-          />
-        </svg>
-        <canvas
-          ref={imageCanvasRef}
-          aria-label={`Pixel editor for ${selectedImageSprite.key}`}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-          onPointerLeave={onPointerLeave}
-          className="pixel-img relative z-10 w-full h-full block touch-none cursor-crosshair"
-        />
-        <svg
-          viewBox={`0 0 ${selectedImageSprite.w} ${selectedImageSprite.h}`}
-          preserveAspectRatio="none"
-          className="absolute inset-0 z-20 w-full h-full pointer-events-none"
-        >
+}) => {
+  const effectiveLayers: ImageSpriteLayer[] =
+    layers && layers.length > 0
+      ? layers
+      : selectedImageSprite
+        ? [{ id: 'base', spriteKey: selectedImageSprite.key, visible: true, opacity: 1 }]
+        : [];
+  const resolvedActiveId = activeLayerId ?? effectiveLayers[effectiveLayers.length - 1]?.id ?? 'base';
+
+  return (
+    <div
+      style={{
+        width: `${imageDisplayW}px`,
+        height: `${imageDisplayH}px`,
+      }}
+      className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38] bg-[#1e1722]"
+    >
+      {selectedImageSprite && (
+        <>
+          <svg
+            viewBox={`0 0 ${selectedImageSprite.w} ${selectedImageSprite.h}`}
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+          >
+            <defs>
+              <pattern id="image-checker" width="2" height="2" patternUnits="userSpaceOnUse">
+                <rect x="0" y="0" width="1" height="1" fill="#2a2230" />
+                <rect x="1" y="0" width="1" height="1" fill="#1e1824" />
+                <rect x="0" y="1" width="1" height="1" fill="#1e1824" />
+                <rect x="1" y="1" width="1" height="1" fill="#2a2230" />
+              </pattern>
+            </defs>
+            <rect
+              width={selectedImageSprite.w}
+              height={selectedImageSprite.h}
+              fill="url(#image-checker)"
+            />
+          </svg>
+          {effectiveLayers.map((layer, index) => {
+            const zIndex = index + 2;
+            if (layer.id === resolvedActiveId) {
+              return (
+                <canvas
+                  key={layer.id}
+                  ref={imageCanvasRef}
+                  aria-label={`Pixel editor for ${selectedImageSprite.key}`}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerCancel}
+                  onPointerLeave={onPointerLeave}
+                  style={{
+                    zIndex,
+                    opacity: layer.visible ? layer.opacity : 0,
+                  }}
+                  className="pixel-img absolute inset-0 w-full h-full block touch-none cursor-crosshair"
+                />
+              );
+            }
+            if (!layer.visible) return null;
+            const url = customSprites[layer.spriteKey] ?? getSpriteDataUrl(layer.spriteKey);
+            if (!url) return null;
+            return (
+              <img
+                key={layer.id}
+                src={url}
+                alt=""
+                style={{
+                  zIndex,
+                  opacity: layer.opacity,
+                }}
+                className="pixel-img absolute inset-0 w-full h-full object-fill pointer-events-none select-none"
+              />
+            );
+          })}
+          <svg
+            viewBox={`0 0 ${selectedImageSprite.w} ${selectedImageSprite.h}`}
+            preserveAspectRatio="none"
+            style={{ zIndex: effectiveLayers.length + 5 }}
+            className="absolute inset-0 w-full h-full pointer-events-none"
+          >
           {showGrid && selectedImageSprite.w <= 96 && selectedImageSprite.h <= 96 && (
             <g opacity={0.28}>
               {Array.from({ length: selectedImageSprite.w + 1 }, (_, gx) => (
@@ -289,7 +378,8 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
       </>
     )}
   </div>
-);
+  );
+};
 
 interface PaintPropertiesSectionProps {
   selectedImageSprite: SpriteCollectionEntry | undefined;
@@ -468,6 +558,178 @@ export const PaintColorPalette: React.FC<PaintColorPaletteProps> = ({
   </section>
 );
 
+interface PaintLayersBoxProps {
+  layers: ImageSpriteLayer[];
+  activeLayerId: string;
+  customSprites: Record<string, string>;
+  eyeIconUrl?: string;
+  layersIconUrl?: string;
+  onSelectLayer: (layerId: string) => void;
+  onToggleLayerVisibility: (layerId: string) => void;
+  onChangeLayerOpacity: (layerId: string, opacity: number) => void;
+  onMoveLayer: (layerId: string, direction: 'up' | 'down') => void;
+  onAddLayer: () => void;
+  onDeleteLayer: (layerId: string) => void;
+  onMergeVisible: () => void;
+}
+
+export const PaintLayersBox: React.FC<PaintLayersBoxProps> = ({
+  layers,
+  activeLayerId,
+  customSprites,
+  eyeIconUrl,
+  layersIconUrl,
+  onSelectLayer,
+  onToggleLayerVisibility,
+  onChangeLayerOpacity,
+  onMoveLayer,
+  onAddLayer,
+  onDeleteLayer,
+  onMergeVisible,
+}) => {
+  const displayLayers = [...layers].reverse();
+  const activeLayer = layers.find((l) => l.id === activeLayerId) ?? layers[layers.length - 1];
+  const activeIndex = layers.findIndex((l) => l.id === activeLayer?.id);
+
+  return (
+    <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+          {layersIconUrl && <img src={layersIconUrl} alt="" className="pixel-img w-3.5 h-3.5" />}
+          <span>LAYERS</span>
+        </div>
+        <div className="flex items-center gap-1">
+          {layers.length > 1 && (
+            <button
+              type="button"
+              onClick={onMergeVisible}
+              title="Flatten visible layers onto base sprite"
+              className="rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5"
+            >
+              <Layers size={10} />
+              <span>Merge</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onAddLayer}
+            title="Create new sprite layer"
+            aria-label="New sprite layer"
+            className="rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5"
+          >
+            <Plus size={10} />
+            <span>New</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="rpg-well p-1 flex flex-col gap-1 max-h-44 overflow-y-auto">
+        {displayLayers.map((layer) => {
+          const isActive = layer.id === activeLayer?.id;
+          const thumbUrl = customSprites[layer.spriteKey] ?? getSpriteDataUrl(layer.spriteKey);
+          return (
+            <div
+              key={layer.id}
+              className={`flex items-center gap-1 ${isActive ? 'ring-1 ring-[#e6b85f]' : ''}`}
+            >
+              <button
+                type="button"
+                onClick={() => onSelectLayer(layer.id)}
+                aria-pressed={isActive}
+                title={`Paint on sprite layer "${layer.spriteKey}"`}
+                className={`rpg-btn px-1.5 py-1 text-[8px] flex-1 min-w-0 flex items-center gap-1.5 text-left ${
+                  layer.visible ? '' : 'opacity-55'
+                } ${isActive ? 'rpg-btn-active' : ''}`}
+              >
+                <span className="rpg-well w-5 h-5 flex items-center justify-center shrink-0 overflow-hidden">
+                  {thumbUrl && (
+                    <img
+                      src={thumbUrl}
+                      alt=""
+                      className="pixel-img max-w-[18px] max-h-[18px] object-contain"
+                    />
+                  )}
+                </span>
+                <span className="truncate flex-1">{layer.spriteKey}</span>
+                <span className="font-rpg-num text-[7px] text-[#c7baaa] shrink-0">
+                  {Math.round(layer.opacity * 100)}%
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleLayerVisibility(layer.id)}
+                aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layer.spriteKey} layer`}
+                aria-pressed={layer.visible}
+                className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0"
+              >
+                {eyeIconUrl && (
+                  <img
+                    src={eyeIconUrl}
+                    alt=""
+                    className={`pixel-img w-3 h-3 ${layer.visible ? '' : 'grayscale opacity-50'}`}
+                  />
+                )}
+              </button>
+              {layers.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteLayer(layer.id)}
+                  aria-label={`Delete ${layer.spriteKey} layer`}
+                  title="Delete layer"
+                  className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0 text-[#fca5a5]"
+                >
+                  <Trash2 size={10} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {activeLayer && (
+        <div className="rpg-well px-1.5 py-1 flex items-center justify-between gap-1.5 text-[8px] text-[#d4c3a2]">
+          <span className="shrink-0">Opacity</span>
+          <input
+            type="range"
+            min={10}
+            max={100}
+            step={5}
+            value={Math.round(activeLayer.opacity * 100)}
+            onChange={(e) => onChangeLayerOpacity(activeLayer.id, Number(e.target.value) / 100)}
+            aria-label="Active layer opacity"
+            className="flex-1 min-w-0 accent-[#e6b85f]"
+          />
+          <span className="font-rpg-num w-7 text-right text-[#ffe9b3]">
+            {Math.round(activeLayer.opacity * 100)}%
+          </span>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              disabled={activeIndex < 0 || activeIndex >= layers.length - 1}
+              onClick={() => onMoveLayer(activeLayer.id, 'up')}
+              aria-label="Move layer up"
+              title="Move layer up"
+              className="rpg-btn w-5 h-5 p-0 flex items-center justify-center disabled:opacity-40"
+            >
+              <ArrowUp size={10} />
+            </button>
+            <button
+              type="button"
+              disabled={activeIndex <= 0}
+              onClick={() => onMoveLayer(activeLayer.id, 'down')}
+              aria-label="Move layer down"
+              title="Move layer down"
+              className="rpg-btn w-5 h-5 p-0 flex items-center justify-center disabled:opacity-40"
+            >
+              <ArrowDown size={10} />
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
+
 interface PaintLayerOptionsProps {
   imageReady: boolean;
   canRevert: boolean;
@@ -487,7 +749,7 @@ export const PaintLayerOptions: React.FC<PaintLayerOptionsProps> = ({
 }) => (
   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
     <p className="text-[8px] text-[#c7baaa] m-0">
-      Every stroke automatically saves into this map’s custom sprites.
+      Every stroke automatically saves into the active layer sprite.
     </p>
     <div className="grid grid-cols-2 gap-1">
       <button
@@ -496,7 +758,7 @@ export const PaintLayerOptions: React.FC<PaintLayerOptionsProps> = ({
         disabled={!imageReady}
         className="rpg-btn px-1.5 py-1 text-[8px] disabled:opacity-45"
       >
-        Clear sprite
+        Clear layer
       </button>
       <button
         type="button"
@@ -527,75 +789,246 @@ export const PaintLayerOptions: React.FC<PaintLayerOptionsProps> = ({
 );
 
 interface PaintSpriteCollectionProps {
+  sprites: SpriteCollectionEntry[];
   search: string;
   onSearchChange: (val: string) => void;
   selectedSpriteKey: string;
   customSprites: Record<string, string>;
   onSelectSprite: (key: string) => void;
+  onCreateSprite: (spec: {
+    key: string;
+    category: SpriteCategory;
+    w: number;
+    h: number;
+  }) => { ok: boolean; error?: string };
+  onDeleteSprite: (key: string) => void;
 }
 
 export const PaintSpriteCollection: React.FC<PaintSpriteCollectionProps> = ({
+  sprites,
   search,
   onSearchChange,
   selectedSpriteKey,
   customSprites,
   onSelectSprite,
-}) => (
-  <section className="flex flex-col gap-1.5 min-h-0">
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[10px] text-[#ffe9b3] tracking-wider">SPRITE COLLECTION</span>
-      <span className="font-rpg-num text-[8px] text-[#c7baaa]">
-        {SPRITE_COLLECTION.sprites.length} sprites
-      </span>
-    </div>
-    <div className="rpg-well p-1.5 flex flex-col gap-1.5">
-      <input
-        type="search"
-        value={search}
-        onChange={(event) => onSearchChange(event.target.value)}
-        placeholder="Filter sprites"
-        aria-label="Filter sprites"
-        className="rpg-well w-full px-1.5 py-1 text-[9px]"
-      />
-      <div className="max-h-64 min-h-32 overflow-y-auto flex flex-col gap-1 pr-0.5">
-        {SPRITE_COLLECTION.sprites
-          .filter((sprite) =>
-            `${sprite.key} ${sprite.category}`.toLowerCase().includes(search.toLowerCase())
-          )
-          .map((sprite) => {
-            const edited = Boolean(customSprites[sprite.key]);
-            return (
-              <button
-                key={sprite.key}
-                type="button"
-                onClick={() => onSelectSprite(sprite.key)}
-                aria-pressed={selectedSpriteKey === sprite.key}
-                title={`${sprite.key} (${sprite.w} × ${sprite.h})`}
-                className={`rpg-btn min-w-0 px-1.5 py-1 flex items-center gap-1.5 text-left shrink-0 ${
-                  selectedSpriteKey === sprite.key ? 'rpg-btn-active' : ''
-                }`}
-              >
-                <img
-                  src={customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key)}
-                  alt=""
-                  className="pixel-img w-7 h-7 shrink-0 object-contain"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[8px]">{sprite.key}</span>
-                  <span className="block truncate text-[7px] text-[#c7baaa]">
-                    {sprite.category} · {sprite.w}×{sprite.h}
-                  </span>
-                </span>
-                {edited && (
-                  <span
-                    title="Edited in this map"
-                    className="w-2 h-2 rounded-full bg-[#f4d35e] shrink-0"
-                  />
-                )}
-              </button>
-            );
-          })}
+  onCreateSprite,
+  onDeleteSprite,
+}) => {
+  const [creating, setCreating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [newKey, setNewKey] = useState('');
+  const [newCategory, setNewCategory] = useState<SpriteCategory>('Terrain & Forest');
+  const [newW, setNewW] = useState(32);
+  const [newH, setNewH] = useState(32);
+  const [createError, setCreateError] = useState('');
+
+  const handleConfirmCreate = (event: React.FormEvent) => {
+    event.preventDefault();
+    const res = onCreateSprite({
+      key: newKey.trim(),
+      category: newCategory,
+      w: newW,
+      h: newH,
+    });
+    if (!res.ok) {
+      setCreateError(res.error ?? 'Could not create sprite.');
+      return;
+    }
+    setCreateError('');
+    setNewKey('');
+    setCreating(false);
+  };
+
+  return (
+    <section className="flex flex-col gap-1.5 min-h-0">
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[10px] text-[#ffe9b3] tracking-wider truncate">
+          SPRITE COLLECTION
+        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="font-rpg-num text-[8px] text-[#c7baaa] mr-0.5">
+            {sprites.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmDelete(false);
+              setCreateError('');
+              setCreating((v) => !v);
+            }}
+            aria-label="Create new sprite"
+            title="Create new sprite in collection"
+            className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 ${
+              creating ? 'rpg-btn-active' : ''
+            }`}
+          >
+            <Plus size={10} />
+            New
+          </button>
+          <button
+            type="button"
+            disabled={sprites.length <= 1 || !selectedSpriteKey}
+            onClick={() => {
+              setCreating(false);
+              setConfirmDelete((v) => !v);
+            }}
+            aria-label="Delete selected sprite"
+            title="Delete selected sprite from collection"
+            className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 disabled:opacity-40 ${
+              confirmDelete ? 'rpg-btn-active' : ''
+            }`}
+          >
+            <Minus size={10} />
+            Del
+          </button>
+        </div>
       </div>
-    </div>
-  </section>
-);
+
+      {creating && (
+        <form onSubmit={handleConfirmCreate} className="rpg-well p-1.5 flex flex-col gap-1.5 text-[9px]">
+          <div className="text-[8px] uppercase tracking-wider text-[#b7d68b]">
+            New Sprite Entry
+          </div>
+          <input
+            type="text"
+            value={newKey}
+            onChange={(e) => {
+              setNewKey(e.target.value);
+              setCreateError('');
+            }}
+            placeholder="sprite_key_name"
+            aria-label="New sprite key"
+            className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3]"
+          />
+          <select
+            value={newCategory}
+            onChange={(e) => setNewCategory(e.target.value as SpriteCategory)}
+            aria-label="New sprite category"
+            className="rpg-well px-1 py-1 text-[9px] text-[#ffe9b3]"
+          >
+            {SPRITE_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+          <div className="grid grid-cols-2 gap-1">
+            <label className="text-[8px] text-[#d4c3a2] flex items-center justify-between gap-1">
+              <span>W</span>
+              <input
+                type="number"
+                min={4}
+                max={256}
+                value={newW}
+                onChange={(e) => setNewW(Math.max(4, Math.min(256, Number(e.target.value) || 32)))}
+                className="rpg-well font-rpg-num w-14 px-1 py-0.5 text-right text-[9px] text-[#ffe9b3]"
+              />
+            </label>
+            <label className="text-[8px] text-[#d4c3a2] flex items-center justify-between gap-1">
+              <span>H</span>
+              <input
+                type="number"
+                min={4}
+                max={256}
+                value={newH}
+                onChange={(e) => setNewH(Math.max(4, Math.min(256, Number(e.target.value) || 32)))}
+                className="rpg-well font-rpg-num w-14 px-1 py-0.5 text-right text-[9px] text-[#ffe9b3]"
+              />
+            </label>
+          </div>
+          {createError && <div className="text-[8px] text-[#f87171]">{createError}</div>}
+          <div className="grid grid-cols-2 gap-1">
+            <button type="submit" className="rpg-btn-gold py-1 text-[8px] text-[#fff5db]">
+              Create
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreating(false)}
+              className="rpg-btn py-1 text-[8px]"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {confirmDelete && selectedSpriteKey && (
+        <div className="rpg-well p-1.5 flex items-center justify-between gap-1.5 text-[8px] border border-[#f87171]/60">
+          <span className="truncate text-[#fca5a5]">Delete "{selectedSpriteKey}"?</span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onDeleteSprite(selectedSpriteKey);
+                setConfirmDelete(false);
+              }}
+              className="rpg-btn px-1.5 py-0.5 text-[8px] text-[#fca5a5]"
+            >
+              Confirm
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+              className="rpg-btn px-1.5 py-0.5 text-[8px]"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder="Filter sprites"
+          aria-label="Filter sprites"
+          className="rpg-well w-full px-1.5 py-1 text-[9px]"
+        />
+        <div className="max-h-64 min-h-32 overflow-y-auto flex flex-col gap-1 pr-0.5">
+          {sprites
+            .filter((sprite) =>
+              `${sprite.key} ${sprite.category}`.toLowerCase().includes(search.toLowerCase())
+            )
+            .map((sprite) => {
+              const edited = Boolean(customSprites[sprite.key]);
+              return (
+                <button
+                  key={sprite.key}
+                  type="button"
+                  onClick={() => {
+                    onSelectSprite(sprite.key);
+                    setConfirmDelete(false);
+                  }}
+                  aria-pressed={selectedSpriteKey === sprite.key}
+                  title={`${sprite.key} (${sprite.w} × ${sprite.h})`}
+                  className={`rpg-btn min-w-0 px-1.5 py-1 flex items-center gap-1.5 text-left shrink-0 ${
+                    selectedSpriteKey === sprite.key ? 'rpg-btn-active' : ''
+                  }`}
+                >
+                  <img
+                    src={customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key)}
+                    alt=""
+                    className="pixel-img w-7 h-7 shrink-0 object-contain"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[8px]">{sprite.key}</span>
+                    <span className="block truncate text-[7px] text-[#c7baaa]">
+                      {sprite.category} · {sprite.w}×{sprite.h}
+                    </span>
+                  </span>
+                  {edited && (
+                    <span
+                      title="Edited or custom in this map"
+                      className="w-2 h-2 rounded-full bg-[#f4d35e] shrink-0"
+                    />
+                  )}
+                </button>
+              );
+            })}
+        </div>
+      </div>
+    </section>
+  );
+};

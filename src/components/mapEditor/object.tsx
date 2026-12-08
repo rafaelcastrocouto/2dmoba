@@ -1,6 +1,6 @@
 import React from 'react';
 import { Minus, Plus, RotateCcw, Trees } from 'lucide-react';
-import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
+import type { SpriteSheetEntry } from '../../game/atlas';
 import {
   CELL_SIZE,
   MapData,
@@ -19,7 +19,7 @@ import {
   EditorSnapshot,
   EditorToolId,
   getDefaultUnitStats,
-  LayerKey,
+  ObjectLayerKey,
   ObjectOverride,
   PaletteItem,
   PlacedMapItem,
@@ -286,7 +286,7 @@ export function eraseAtPointSnapshot(params: {
 export function collectObjectsInSelection(params: {
   baseMap: MapData;
   snapshot: EditorSnapshot;
-  layersVisible: Record<LayerKey, boolean>;
+  objectLayersVisible: Record<ObjectLayerKey, boolean>;
   effectiveDebrisByTile?: Map<string, string>;
   end: { x: number; y: number };
   left: number;
@@ -298,7 +298,7 @@ export function collectObjectsInSelection(params: {
   const {
     baseMap,
     snapshot,
-    layersVisible,
+    objectLayersVisible,
     effectiveDebrisByTile,
     end,
     left,
@@ -312,7 +312,7 @@ export function collectObjectsInSelection(params: {
 
   const selected: SelectedMapEntity[] = [];
 
-  if (effectiveDebrisByTile && (layersVisible.terrain || layersVisible.obstacles)) {
+  if (effectiveDebrisByTile && objectLayersVisible.debris) {
     effectiveDebrisByTile.forEach((debrisKind, key) => {
       const [colStr, rowStr] = key.split(',');
       const col = Number(colStr);
@@ -340,38 +340,38 @@ export function collectObjectsInSelection(params: {
     });
   }
 
-  if (layersVisible.obstacles) {
-    (baseMap.obstacles ?? []).forEach((obstacle, index) => {
-      if (snapshot.removedObstacleIndices.includes(index)) return;
-      const hit = isClick
-        ? Math.hypot(obstacle.x - end.x, obstacle.y - end.y) <= Math.max(24, obstacle.radius)
-        : intersectsSelection(obstacle.x, obstacle.y, obstacle.radius);
-      if (!hit) return;
-      const isMine = obstacle.kind === 'goldMine';
-      const isBuilding = obstacle.kind.startsWith('building') || obstacle.kind === 'forgeBuilding';
-      const spriteKey =
-        obstacle.kind === 'forgeBuilding'
-          ? obstacle.team === 'red'
-            ? 'forgered'
-            : 'forgeblue'
-          : obstacle.kind;
-      selected.push({
-        id: String(index),
-        itemId: spriteKey,
-        source: 'obstacle',
-        title: obstacle.kind,
-        kind: isMine ? 'Gold Mine' : isBuilding ? 'Structure' : 'Map Prop',
-        behavior: isBuilding ? 'Built-in map building' : 'Built-in map obstacle',
-        x: Math.round(obstacle.x),
-        y: Math.round(obstacle.y),
-        radius: obstacle.radius,
-        blocksPathfinding: obstacle.blocksPathfinding,
-        spriteKey,
-      });
+  (baseMap.obstacles ?? []).forEach((obstacle, index) => {
+    if (snapshot.removedObstacleIndices.includes(index)) return;
+    const isMine = obstacle.kind === 'goldMine';
+    const isBuilding = obstacle.kind.startsWith('building') || obstacle.kind === 'forgeBuilding';
+    const isVisible = isMine || isBuilding ? objectLayersVisible.buildings : objectLayersVisible.props;
+    if (!isVisible) return;
+    const hit = isClick
+      ? Math.hypot(obstacle.x - end.x, obstacle.y - end.y) <= Math.max(24, obstacle.radius)
+      : intersectsSelection(obstacle.x, obstacle.y, obstacle.radius);
+    if (!hit) return;
+    const spriteKey =
+      obstacle.kind === 'forgeBuilding'
+        ? obstacle.team === 'red'
+          ? 'forgered'
+          : 'forgeblue'
+        : obstacle.kind;
+    selected.push({
+      id: String(index),
+      itemId: spriteKey,
+      source: 'obstacle',
+      title: obstacle.kind,
+      kind: isMine ? 'Gold Mine' : isBuilding ? 'Structure' : 'Map Prop',
+      behavior: isBuilding ? 'Built-in map building' : 'Built-in map obstacle',
+      x: Math.round(obstacle.x),
+      y: Math.round(obstacle.y),
+      radius: obstacle.radius,
+      blocksPathfinding: obstacle.blocksPathfinding,
+      spriteKey,
     });
-  }
+  });
 
-  if (layersVisible.buildings) {
+  if (objectLayersVisible.buildings) {
     baseMap.buildings.landmarks.forEach((building, index) => {
       if (snapshot.removedBuildingIndices.includes(index)) return;
       const hit = isClick
@@ -448,7 +448,7 @@ export function collectObjectsInSelection(params: {
     });
   }
 
-  if (layersVisible.camps) {
+  if (objectLayersVisible.neutrals) {
     baseMap.camps.forEach((camp) => {
       if (snapshot.removedCampIds.includes(camp.id)) return;
       const hit = isClick
@@ -471,7 +471,7 @@ export function collectObjectsInSelection(params: {
   }
 
   if (
-    (layersVisible.buildings || layersVisible.lane) &&
+    objectLayersVisible.buildings &&
     (isClick
       ? Math.hypot(
           baseMap.buildings.centerPlaza.x - end.x,
@@ -494,10 +494,14 @@ export function collectObjectsInSelection(params: {
   snapshot.placedItems.forEach((placed) => {
     const visible =
       placed.paletteKind === 'prop'
-        ? layersVisible.obstacles
-        : placed.paletteKind === 'building'
-          ? layersVisible.buildings
-          : layersVisible.camps;
+        ? objectLayersVisible.props
+        : placed.paletteKind === 'hero'
+          ? objectLayersVisible.heroes
+          : placed.paletteKind === 'minion'
+            ? objectLayersVisible.minions
+            : placed.paletteKind === 'building'
+              ? objectLayersVisible.buildings
+              : objectLayersVisible.neutrals;
     if (!visible) return;
     const r = Math.max(placed.radius, placed.drawSize / 2);
     const hit = isClick
@@ -553,6 +557,7 @@ interface ObjectEditorPanelProps {
   propItems: PaletteItem[];
   debrisItems: PaletteItem[];
   unitItems: PaletteItem[];
+  spriteEntries: SpriteSheetEntry[];
   objectOverrides: Record<string, ObjectOverride>;
   tileSpriteUrls: Record<string, string>;
   onSelectItemId: (id: string) => void;
@@ -566,6 +571,7 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
   propItems,
   debrisItems,
   unitItems,
+  spriteEntries,
   objectOverrides,
   tileSpriteUrls,
   onSelectItemId,
@@ -705,7 +711,7 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
               }
               className="rpg-well w-full px-1 py-0.5 text-[9px] text-[#ffe9b3]"
             >
-              {SPRITE_COLLECTION.sprites.map((sprite) => (
+              {spriteEntries.map((sprite) => (
                 <option key={sprite.key} value={sprite.key}>
                   {sprite.key}
                 </option>
@@ -824,6 +830,83 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
     </section>
   );
 };
+
+interface ObjectLayersBoxProps {
+  activeUnitTab: UnitTab;
+  objectLayersVisible: Record<ObjectLayerKey, boolean>;
+  counts: Record<ObjectLayerKey, number>;
+  eyeIconUrl?: string;
+  layersIconUrl?: string;
+  onSelectObjectLayer: (key: ObjectLayerKey) => void;
+  onToggleObjectLayer: (key: ObjectLayerKey) => void;
+}
+
+const OBJECT_LAYER_DEFS: Array<{ key: ObjectLayerKey; label: string }> = [
+  { key: 'props', label: 'Props' },
+  { key: 'debris', label: 'Debris' },
+  { key: 'heroes', label: 'Heroes' },
+  { key: 'minions', label: 'Minions' },
+  { key: 'neutrals', label: 'Neutrals' },
+  { key: 'buildings', label: 'Buildings' },
+];
+
+export const ObjectLayersBox: React.FC<ObjectLayersBoxProps> = ({
+  activeUnitTab,
+  objectLayersVisible,
+  counts,
+  eyeIconUrl,
+  layersIconUrl,
+  onSelectObjectLayer,
+  onToggleObjectLayer,
+}) => (
+  <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+    <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+      {layersIconUrl && <img src={layersIconUrl} alt="" className="pixel-img w-3.5 h-3.5" />}
+      <span>LAYERS</span>
+    </div>
+    <div className="flex flex-col gap-1">
+      {OBJECT_LAYER_DEFS.map(({ key, label }) => {
+        const visible = objectLayersVisible[key];
+        const active = activeUnitTab === key;
+        return (
+          <div
+            key={key}
+            className={`flex items-center gap-1 ${active ? 'ring-1 ring-[#e6b85f]' : ''}`}
+          >
+            <button
+              type="button"
+              onClick={() => onSelectObjectLayer(key)}
+              aria-pressed={active}
+              className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-2 ${
+                visible ? '' : 'opacity-55'
+              } ${active ? 'rpg-btn-active' : ''}`}
+            >
+              <span className="truncate">{label}</span>
+              <span className="font-rpg-num text-[9px] text-[#c7baaa] shrink-0">
+                {counts[key]}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleObjectLayer(key)}
+              aria-label={`${visible ? 'Hide' : 'Show'} ${label} layer`}
+              aria-pressed={visible}
+              className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
+            >
+              {eyeIconUrl && (
+                <img
+                  src={eyeIconUrl}
+                  alt=""
+                  className={`pixel-img w-3.5 h-3.5 ${visible ? '' : 'grayscale opacity-50'}`}
+                />
+              )}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  </section>
+);
 
 interface ObjectLayerOptionsProps {
   snapObjectsToGrid: boolean;
@@ -950,7 +1033,7 @@ export const ObjectPaletteControls: React.FC<ObjectPaletteControlsProps> = ({
 interface ObjectsSvgLayerProps {
   baseMap: MapData;
   snapshot: EditorSnapshot;
-  layersVisible: Record<LayerKey, boolean>;
+  objectLayersVisible: Record<ObjectLayerKey, boolean>;
   activeTool: EditorToolId;
   editorMode: EditorMode;
   selectedEntity: SelectedMapEntity;
@@ -977,7 +1060,7 @@ interface ObjectsSvgLayerProps {
 export const ObjectsSvgLayer: React.FC<ObjectsSvgLayerProps> = ({
   baseMap,
   snapshot,
-  layersVisible,
+  objectLayersVisible,
   activeTool,
   editorMode,
   selectedEntity,
@@ -994,60 +1077,61 @@ export const ObjectsSvgLayer: React.FC<ObjectsSvgLayerProps> = ({
 
   return (
     <>
-      {layersVisible.obstacles && (
-        <g>
-          {(baseMap.obstacles ?? []).map((obs, idx) => {
-            if (snapshot.removedObstacleIndices.includes(idx)) return null;
-            const isMine = obs.kind === 'goldMine';
-            const isBuilding = obs.kind.startsWith('building') || obs.kind === 'forgeBuilding';
-            const obsSelectable = activeTool !== 'select' || editorMode === 'objects';
-            const spriteKey =
-              obs.kind === 'forgeBuilding'
-                ? obs.team === 'red'
-                  ? 'forgered'
-                  : 'forgeblue'
-                : obs.kind;
-            const dimensions = getEditorSpriteDimensions(
-              spriteKey,
-              obs.kind === 'forgeBuilding' ? { width: 56, height: 68 } : undefined
-            );
-            return (
-              <g
-                key={`${obs.kind}-${idx}`}
-                className={obsSelectable ? dragCursorClass : undefined}
-                pointerEvents={obsSelectable ? undefined : 'none'}
-                onClick={(e) =>
-                  onSelectMapObject(e, {
-                    id: String(idx),
-                    itemId: spriteKey,
-                    source: 'obstacle',
-                    title: obs.kind,
-                    kind: isMine ? 'Gold Mine' : isBuilding ? 'Structure' : 'Map Prop',
-                    behavior: 'Built-in map obstacle',
-                    x: Math.round(obs.x),
-                    y: Math.round(obs.y),
-                    radius: obs.radius,
-                    blocksPathfinding: obs.blocksPathfinding,
-                    spriteKey,
-                  })
-                }
-              >
-                {renderMapSprite(
+      <g>
+        {(baseMap.obstacles ?? []).map((obs, idx) => {
+          if (snapshot.removedObstacleIndices.includes(idx)) return null;
+          const isMine = obs.kind === 'goldMine';
+          const isBuilding = obs.kind.startsWith('building') || obs.kind === 'forgeBuilding';
+          const isVisible =
+            isMine || isBuilding ? objectLayersVisible.buildings : objectLayersVisible.props;
+          if (!isVisible) return null;
+          const obsSelectable = activeTool !== 'select' || editorMode === 'objects';
+          const spriteKey =
+            obs.kind === 'forgeBuilding'
+              ? obs.team === 'red'
+                ? 'forgered'
+                : 'forgeblue'
+              : obs.kind;
+          const dimensions = getEditorSpriteDimensions(
+            spriteKey,
+            obs.kind === 'forgeBuilding' ? { width: 56, height: 68 } : undefined
+          );
+          return (
+            <g
+              key={`${obs.kind}-${idx}`}
+              className={obsSelectable ? dragCursorClass : undefined}
+              pointerEvents={obsSelectable ? undefined : 'none'}
+              onClick={(e) =>
+                onSelectMapObject(e, {
+                  id: String(idx),
+                  itemId: spriteKey,
+                  source: 'obstacle',
+                  title: obs.kind,
+                  kind: isMine ? 'Gold Mine' : isBuilding ? 'Structure' : 'Map Prop',
+                  behavior: 'Built-in map obstacle',
+                  x: Math.round(obs.x),
+                  y: Math.round(obs.y),
+                  radius: obs.radius,
+                  blocksPathfinding: obs.blocksPathfinding,
                   spriteKey,
-                  `obstacle-${obs.kind}-${idx}`,
-                  obs.x,
-                  obs.y,
-                  dimensions.width,
-                  dimensions.height,
-                  obsSelectable ? 'all' : 'none'
-                )}
-              </g>
-            );
-          })}
-        </g>
-      )}
+                })
+              }
+            >
+              {renderMapSprite(
+                spriteKey,
+                `obstacle-${obs.kind}-${idx}`,
+                obs.x,
+                obs.y,
+                dimensions.width,
+                dimensions.height,
+                obsSelectable ? 'all' : 'none'
+              )}
+            </g>
+          );
+        })}
+      </g>
 
-      {layersVisible.camps && (
+      {objectLayersVisible.neutrals && (
         <g>
           {baseMap.camps.map((camp) => {
             if (snapshot.removedCampIds.includes(camp.id)) return null;
@@ -1089,7 +1173,7 @@ export const ObjectsSvgLayer: React.FC<ObjectsSvgLayerProps> = ({
         </g>
       )}
 
-      {layersVisible.buildings && (
+      {objectLayersVisible.buildings && (
         <g>
           {baseMap.buildings.landmarks.map((building, index) => {
             if (snapshot.removedBuildingIndices.includes(index)) return null;
@@ -1213,10 +1297,14 @@ export const ObjectsSvgLayer: React.FC<ObjectsSvgLayerProps> = ({
         {snapshot.placedItems.map((placed) => {
           const visible =
             placed.paletteKind === 'prop'
-              ? layersVisible.obstacles
-              : placed.paletteKind === 'building'
-                ? layersVisible.buildings
-                : layersVisible.camps;
+              ? objectLayersVisible.props
+              : placed.paletteKind === 'hero'
+                ? objectLayersVisible.heroes
+                : placed.paletteKind === 'minion'
+                  ? objectLayersVisible.minions
+                  : placed.paletteKind === 'building'
+                    ? objectLayersVisible.buildings
+                    : objectLayersVisible.neutrals;
           if (!visible) return null;
           const placedSelectable = activeTool !== 'select' || editorMode === 'objects';
           const selected = selectedEntity.id === placed.id || isBoxSelected('placed', placed.id);
@@ -1267,11 +1355,22 @@ export const ObjectsSvgLayer: React.FC<ObjectsSvgLayerProps> = ({
         })}
       </g>
 
-      {layersVisible.camps && proceduralObjects.length > 0 && (
+      {proceduralObjects.length > 0 && (
         <g pointerEvents="none">
           {proceduralObjects.map((placed) => {
             const item = allUnitItems.find((candidate) => candidate.id === placed.itemId);
             if (!item) return null;
+            const visible =
+              item.paletteKind === 'hero'
+                ? objectLayersVisible.heroes
+                : item.paletteKind === 'minion'
+                  ? objectLayersVisible.minions
+                  : item.paletteKind === 'building'
+                    ? objectLayersVisible.buildings
+                    : item.paletteKind === 'prop'
+                      ? objectLayersVisible.props
+                      : objectLayersVisible.neutrals;
+            if (!visible) return null;
             const url = tileSpriteUrls[item.spriteKey] ?? tileSpriteUrls[item.id];
             return (
               <g key={placed.id}>

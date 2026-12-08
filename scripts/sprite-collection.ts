@@ -2,12 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
+import {
+  AutotileSetDef,
+  DEFAULT_AUTOTILE_SETS,
+  DEFAULT_SPRITE_GRID_CONFIG,
+  getGridSlotMetrics,
+  packSpritesFixedGrid,
+  SpriteAtlasInputItem,
+  SpriteCategory,
+  SpriteCollectionManifest,
+  SpriteGridConfig,
+  SpriteSheetEntry,
+} from '../src/game/atlas';
 import { GENERATED_SPRITES } from '../src/game/generatedSprites';
 import {
   populateAllSprites,
   SpriteCanvasContextLike,
   SpriteCanvasLike,
-  SpriteCategory,
 } from '../src/game/sprites';
 
 export const DEFAULT_COLLECTION_PNG = path.resolve(
@@ -22,22 +33,9 @@ export const DEFAULT_GENERATED_TS = path.resolve(
   process.cwd(),
   'src/game/generatedSprites.ts'
 );
+export const DEFAULT_FAVICON_ICO = path.resolve(process.cwd(), 'favicon.ico');
 
-export interface SpriteSheetEntry {
-  key: string;
-  category: SpriteCategory;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface SpriteCollectionManifest {
-  version: number;
-  sheetWidth: number;
-  sheetHeight: number;
-  sprites: SpriteSheetEntry[];
-}
+export type { SpriteCollectionManifest, SpriteSheetEntry };
 
 // ============================================================================
 // Pure-TypeScript PNG Encoder & Decoder (supports RGBA, RGB, Indexed, Grayscale)
@@ -101,6 +99,81 @@ export function encodePng(width: number, height: number, rgba: Uint8Array): Buff
     makeChunk('IDAT', compressed),
     makeChunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+export function resizeRgbaNearest(
+  rgba: Uint8Array,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number
+): Uint8Array {
+  if (srcW === dstW && srcH === dstH) {
+    return new Uint8Array(rgba);
+  }
+  const out = new Uint8Array(dstW * dstH * 4);
+  for (let y = 0; y < dstH; y++) {
+    const sy = Math.min(srcH - 1, Math.floor((y * srcH) / dstH));
+    for (let x = 0; x < dstW; x++) {
+      const sx = Math.min(srcW - 1, Math.floor((x * srcW) / dstW));
+      const sIdx = (sy * srcW + sx) * 4;
+      const dIdx = (y * dstW + x) * 4;
+      out[dIdx] = rgba[sIdx];
+      out[dIdx + 1] = rgba[sIdx + 1];
+      out[dIdx + 2] = rgba[sIdx + 2];
+      out[dIdx + 3] = rgba[sIdx + 3];
+    }
+  }
+  return out;
+}
+
+export function encodeIco(
+  images: Array<{ width: number; height: number; rgba: Uint8Array }>
+): Buffer {
+  const pngBuffers = images.map((img) => ({
+    width: img.width,
+    height: img.height,
+    png: encodePng(img.width, img.height, img.rgba),
+  }));
+  const headerSize = 6;
+  const dirEntrySize = 16;
+  const totalDirSize = headerSize + dirEntrySize * pngBuffers.length;
+  const header = Buffer.alloc(totalDirSize);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2); // 1 = ICO
+  header.writeUInt16LE(pngBuffers.length, 4);
+
+  let dataOffset = totalDirSize;
+  pngBuffers.forEach((entry, idx) => {
+    const base = headerSize + idx * dirEntrySize;
+    header[base] = entry.width >= 256 ? 0 : entry.width;
+    header[base + 1] = entry.height >= 256 ? 0 : entry.height;
+    header[base + 2] = 0;
+    header[base + 3] = 0;
+    header.writeUInt16LE(1, base + 4);
+    header.writeUInt16LE(32, base + 6);
+    header.writeUInt32LE(entry.png.length, base + 8);
+    header.writeUInt32LE(dataOffset, base + 12);
+    dataOffset += entry.png.length;
+  });
+
+  return Buffer.concat([header, ...pngBuffers.map((entry) => entry.png)]);
+}
+
+export function writeFaviconIcoFromRgba(
+  width: number,
+  height: number,
+  rgba: Uint8Array,
+  faviconPath = DEFAULT_FAVICON_ICO
+): void {
+  const sizes = [16, 32];
+  const entries = sizes.map((size) => ({
+    width: size,
+    height: size,
+    rgba: resizeRgbaNearest(rgba, width, height, size, size),
+  }));
+  fs.mkdirSync(path.dirname(faviconPath), { recursive: true });
+  fs.writeFileSync(faviconPath, encodeIco(entries));
 }
 
 function paethPredictor(a: number, b: number, c: number): number {
@@ -733,10 +806,17 @@ function wrapSpriteKey(key: string, maxChars: number): string[] {
   return lines.length > 0 ? lines : [key];
 }
 
+function truncateLabelForSlot(key: string, maxChars: number): string[] {
+  const lines = wrapSpriteKey(key, Math.max(4, maxChars));
+  if (lines.length <= 2) return lines;
+  return [lines[0], lines[1].slice(0, Math.max(3, maxChars - 1)) + '.'];
+}
+
 export function exportSpriteCollection(
   outputImagePath = DEFAULT_COLLECTION_PNG,
   manifestPath = DEFAULT_COLLECTION_JSON,
-  fresh = false
+  fresh = false,
+  faviconPath = DEFAULT_FAVICON_ICO
 ): SpriteCollectionManifest {
   const spritesMap = new Map<
     string,
@@ -764,6 +844,26 @@ export function exportSpriteCollection(
     }
   );
 
+  // Load existing fixed-grid & autotile config unless --fresh
+  let existingGrid: Partial<SpriteGridConfig> | undefined;
+  let autotileSets: AutotileSetDef[] = DEFAULT_AUTOTILE_SETS;
+  if (!fresh && fs.existsSync(manifestPath)) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Partial<SpriteCollectionManifest>;
+      if (prev.grid) existingGrid = prev.grid;
+      if (Array.isArray(prev.autotileSets) && prev.autotileSets.length > 0) {
+        autotileSets = prev.autotileSets;
+      }
+    } catch {
+      // Fall back to default grid configuration
+    }
+  }
+
+  const gridConfig: SpriteGridConfig = {
+    ...DEFAULT_SPRITE_GRID_CONFIG,
+    ...existingGrid,
+  };
+
   const categories: SpriteCategory[] = [
     'Terrain & Forest',
     'Structures & Creeps',
@@ -772,363 +872,93 @@ export function exportSpriteCollection(
     'UI & HUD',
   ];
 
-  const GRID_COLS = 18;
-  const colW = 70;
-  const padX = 12;
-  const sheetWidth = padX * 2 + GRID_COLS * colW; // 1284px
-  const rowGap = 6;
-  const sectionHeaderHeight = 18;
-  const sectionGap = 10;
-  const lineHeight = 8;
-  const labelTopPad = 2;
-  const labelBottomGap = 3;
-
-  interface GridSpriteMeta {
-    key: string;
-    category: SpriteCategory;
-    w: number;
-    h: number;
-    spanCols: number;
-    lines: string[];
-  }
-
-  const toGridMeta = (item: {
-    key: string;
-    category: SpriteCategory;
-    w: number;
-    h: number;
-  }): GridSpriteMeta => {
-    // Allow 2px border + 2px horizontal safety inside grid span
-    const spanCols = Math.min(GRID_COLS, Math.max(1, Math.ceil((item.w + 4) / colW)));
-    const maxChars = Math.max(10, Math.floor((spanCols * colW - 4) / 6));
-    const lines = wrapSpriteKey(item.key, maxChars);
-    return {
-      key: item.key,
-      category: item.category,
-      w: item.w,
-      h: item.h,
-      spanCols,
-      lines,
-    };
-  };
-
-  // Partition a list of sprites sequentially into grid rows up to maxCols columns wide
-  const packGridRows = (items: GridSpriteMeta[], maxCols: number): GridSpriteMeta[][] => {
-    const rows: GridSpriteMeta[][] = [];
-    let currentRow: GridSpriteMeta[] = [];
-    let usedCols = 0;
-    for (const item of items) {
-      if (currentRow.length > 0 && usedCols + item.spanCols > maxCols) {
-        rows.push(currentRow);
-        currentRow = [];
-        usedCols = 0;
-      }
-      currentRow.push(item);
-      usedCols += item.spanCols;
-    }
-    if (currentRow.length > 0) rows.push(currentRow);
-    return rows;
-  };
-
-  // Explicit ordering within each category so identical units, frames, and portraits stay neighbors
-  const buildCategoryRows = (
-    cat: SpriteCategory,
-    rawItems: Array<{ key: string; category: SpriteCategory; w: number; h: number }>
-  ): { rows: GridSpriteMeta[][]; banner?: GridSpriteMeta } => {
-    const byKey = new Map(rawItems.map((item) => [item.key, item]));
-    const consumed = new Set<string>();
-    const takeKeys = (keys: string[]): GridSpriteMeta[] => {
-      const list: GridSpriteMeta[] = [];
-      for (const k of keys) {
-        const item = byKey.get(k);
-        if (item && !consumed.has(k)) {
-          consumed.add(k);
-          list.push(toGridMeta(item));
-        }
-      }
-      return list;
-    };
-    const takeRemaining = (): GridSpriteMeta[] =>
-      rawItems.filter((item) => !consumed.has(item.key)).map((item) => {
-        consumed.add(item.key);
-        return toGridMeta(item);
-      });
-
-    if (cat === 'Structures & Creeps') {
-      const structures = takeKeys([
-        'fountainblue',
-        'fountainred',
-        'towerblue',
-        'towerred',
-        'forgeblue',
-        'forgered',
-        'goldMine',
-        'buildingWatchtower',
-      ]);
-      const creeps = takeKeys([
-        'creep_wolf',
-        'creep_wolf_idle2',
-        'creep_wolf_atk1',
-        'creep_wolf_atk2',
-        'creep_snake',
-        'creep_snake_idle2',
-        'creep_snake_atk1',
-        'creep_snake_atk2',
-        'creep_lion',
-        'creep_lion_idle2',
-        'creep_lion_atk1',
-        'creep_lion_atk2',
-      ]);
-      const rest = takeRemaining();
-      return {
-        rows: [
-          ...packGridRows(structures, GRID_COLS),
-          ...packGridRows([...creeps, ...rest], GRID_COLS),
-        ],
-      };
-    }
-
-    if (cat === 'Champions & Portraits') {
-      const ordered: GridSpriteMeta[] = [];
-      for (const hero of ['heracles', 'artemis', 'hades', 'dionysus']) {
-        for (const team of ['blue', 'red']) {
-          ordered.push(
-            ...takeKeys([
-              `hero_${hero}_${team}_1`,
-              `hero_${hero}_${team}_idle2`,
-              `hero_${hero}_${team}_atk1`,
-              `hero_${hero}_${team}_atk2`,
-            ])
-          );
-        }
-        ordered.push(...takeKeys([`portrait_${hero}`]));
-      }
-      ordered.push(...takeRemaining());
-      return { rows: packGridRows(ordered, GRID_COLS) };
-    }
-
-    if (cat === 'Minions, Projectiles & Icons') {
-      const minions = takeKeys([
-        'minion_melee_blue',
-        'minion_melee_blue_idle2',
-        'minion_melee_blue_atk1',
-        'minion_melee_blue_atk2',
-        'minion_melee_red',
-        'minion_melee_red_idle2',
-        'minion_melee_red_atk1',
-        'minion_melee_red_atk2',
-        'minion_ranged_blue',
-        'minion_ranged_blue_idle2',
-        'minion_ranged_blue_atk1',
-        'minion_ranged_blue_atk2',
-        'minion_ranged_red',
-        'minion_ranged_red_idle2',
-        'minion_ranged_red_atk1',
-        'minion_ranged_red_atk2',
-      ]);
-      const projectilesAndItems = takeKeys([
-        'arrowSilver',
-        'arrowMoonshot',
-        'orbBlue',
-        'orbRed',
-        'orbPurple',
-        'trapGrove',
-        'goldCoin',
-        'icon_boots',
-        'icon_sword',
-        'icon_shield',
-        'icon_lyre',
-        'icon_trident',
-        'icon_hourglass',
-        'icon_fleece',
-        'icon_thunderbolt',
-      ]);
-      const heroSkillIcons = takeKeys([
-        'icon_heracles_Q',
-        'icon_heracles_W',
-        'icon_heracles_E',
-        'icon_heracles_R',
-        'icon_artemis_Q',
-        'icon_artemis_W',
-        'icon_artemis_E',
-        'icon_artemis_R',
-        'icon_hades_Q',
-        'icon_hades_W',
-        'icon_hades_E',
-        'icon_hades_R',
-        'icon_dionysus_Q',
-        'icon_dionysus_W',
-        'icon_dionysus_E',
-        'icon_dionysus_R',
-      ]);
-      const rest = takeRemaining();
-      return {
-        rows: [
-          ...packGridRows(minions, GRID_COLS),
-          ...packGridRows(projectilesAndItems, GRID_COLS),
-          ...packGridRows([...heroSkillIcons, ...rest], GRID_COLS),
-        ],
-      };
-    }
-
-    if (cat === 'UI & HUD') {
-      const diorama = byKey.get('ui_diorama_bg');
-      let banner: GridSpriteMeta | undefined;
-      if (diorama) {
-        consumed.add('ui_diorama_bg');
-        banner = toGridMeta(diorama);
-      }
-      const ordered = takeRemaining();
-      return { rows: [], banner, ...({ uiItems: ordered } as { uiItems: GridSpriteMeta[] }) };
-    }
-
-    return { rows: packGridRows(takeRemaining(), GRID_COLS) };
-  };
-
-  const entries: SpriteSheetEntry[] = [];
-  const itemLayoutMap = new Map<string, { lines: string[]; labelX: number }>();
-  const sectionHeaders: Array<{ title: string; y: number }> = [];
-
-  const placeGridRow = (row: GridSpriteMeta[], startCol: number, rowTopY: number): number => {
-    const maxLabelLines = Math.max(...row.map((r) => r.lines.length));
-    const rowLabelBlockH = labelTopPad + maxLabelLines * lineHeight + labelBottomGap;
-    const rowMaxSpriteH = Math.max(...row.map((r) => r.h));
-
-    let colCursor = startCol;
-    for (const item of row) {
-      const cellX = padX + colCursor * colW;
-      const cellSpanW = item.spanCols * colW;
-      const spriteX = cellX + Math.floor((cellSpanW - item.w) / 2);
-      const spriteY = rowTopY + rowLabelBlockH;
-
-      entries.push({
-        key: item.key,
-        category: item.category,
-        x: spriteX,
-        y: spriteY,
-        w: item.w,
-        h: item.h,
-      });
-      itemLayoutMap.set(item.key, {
-        lines: item.lines,
-        labelX: cellX + 2,
-      });
-      colCursor += item.spanCols;
-    }
-
-    return rowLabelBlockH + rowMaxSpriteH + rowGap;
-  };
-
-  let cursorY = 10;
+  const orderedItems: SpriteAtlasInputItem[] = [];
   for (const cat of categories) {
-    const rawItems = Array.from(spritesMap.values()).filter((s) => s.category === cat);
-    if (rawItems.length === 0) continue;
-
-    sectionHeaders.push({ title: cat.toUpperCase(), y: cursorY });
-    cursorY += sectionHeaderHeight + 4;
-
-    if (cat === 'UI & HUD') {
-      const built = buildCategoryRows(cat, rawItems) as {
-        rows: GridSpriteMeta[][];
-        banner?: GridSpriteMeta;
-        uiItems?: GridSpriteMeta[];
-      };
-      const uiItems = built.uiItems ?? [];
-      if (built.banner && built.banner.spanCols < GRID_COLS) {
-        const banner = built.banner;
-        const bannerUsedH = placeGridRow([banner], 0, cursorY);
-        const bannerBottomY = cursorY + bannerUsedH;
-        const rightStartCol = banner.spanCols;
-        const rightCols = GRID_COLS - rightStartCol;
-
-        let rightY = cursorY;
-        const overflowItems: GridSpriteMeta[] = [];
-        let itemIdx = 0;
-
-        // Pack rows beside the diorama banner until reaching its height
-        while (itemIdx < uiItems.length && rightY < bannerBottomY - rowGap) {
-          const row: GridSpriteMeta[] = [];
-          let usedCols = 0;
-          while (itemIdx < uiItems.length && usedCols + uiItems[itemIdx].spanCols <= rightCols) {
-            row.push(uiItems[itemIdx]);
-            usedCols += uiItems[itemIdx].spanCols;
-            itemIdx++;
-          }
-          if (row.length === 0) break;
-          rightY += placeGridRow(row, rightStartCol, rightY);
-        }
-        while (itemIdx < uiItems.length) {
-          overflowItems.push(uiItems[itemIdx++]);
-        }
-
-        cursorY = Math.max(bannerBottomY, rightY);
-        if (overflowItems.length > 0) {
-          for (const row of packGridRows(overflowItems, GRID_COLS)) {
-            cursorY += placeGridRow(row, 0, cursorY);
-          }
-        }
-      } else {
-        const allItems = built.banner ? [built.banner, ...uiItems] : uiItems;
-        for (const row of packGridRows(allItems, GRID_COLS)) {
-          cursorY += placeGridRow(row, 0, cursorY);
-        }
+    for (const item of spritesMap.values()) {
+      if (item.category === cat) {
+        orderedItems.push({
+          key: item.key,
+          category: item.category,
+          w: item.w,
+          h: item.h,
+        });
       }
-      cursorY += sectionGap - rowGap;
-      continue;
     }
-
-    const { rows } = buildCategoryRows(cat, rawItems);
-    for (const row of rows) {
-      cursorY += placeGridRow(row, 0, cursorY);
-    }
-
-    cursorY += sectionGap - rowGap;
   }
 
-  const usedHeight = cursorY + 8;
-  const sheetHeight = usedHeight;
+  const manifest = packSpritesFixedGrid(orderedItems, gridConfig, autotileSets);
+  const sheetWidth = manifest.sheetWidth;
+  const sheetHeight = manifest.sheetHeight;
   const sheet = new SoftwareCanvas(sheetWidth, sheetHeight);
   const cx = sheet.getContext();
 
-  // Draw section headers & subtle external cell guides (leaving sprite interiors transparent!)
-  for (const hdr of sectionHeaders) {
-    cx.fillStyle = '#1b1722';
-    cx.fillRect(8, hdr.y, sheetWidth - 16, 15);
-    cx.fillStyle = '#c49a58';
-    cx.fillRect(8, hdr.y + 14, sheetWidth - 16, 1);
-    sheet.drawText(hdr.title, 14, hdr.y + 4, '#fde08a', 1);
+  // Subtle fixed-grid cell guides so grid layout stays visually legible
+  const { cols, cellW, cellH, spacingX, spacingY, padX, padY, showLabels, labelHeight } =
+    manifest.grid;
+  const effLabel = showLabels ? labelHeight : 0;
+  const stepX = cellW + spacingX;
+  const stepY = cellH + effLabel + spacingY;
+  const totalRows = Math.max(1, ...manifest.sprites.map((s) => s.row + s.spanRows));
+  for (let r = 0; r < totalRows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const gx = padX + c * stepX;
+      const gy = padY + r * stepY;
+      cx.strokeStyle = 'rgba(120, 96, 72, 0.16)';
+      cx.lineWidth = 1;
+      cx.strokeRect(gx, gy + effLabel, cellW - 1, cellH - 1);
+    }
   }
 
-  for (const entry of entries) {
-    const item = spritesMap.get(entry.key)!;
-    const layout = itemLayoutMap.get(entry.key) ?? { lines: [entry.key], labelX: entry.x - 1 };
-    const lines = layout.lines;
-    // Draw wrapped label lines bottom-aligned strictly above the 1px guide border at entry.y - 1
-    for (let li = 0; li < lines.length; li++) {
-      const lineY = entry.y - labelBottomGap - (lines.length - li) * lineHeight;
-      sheet.drawText(lines[li], layout.labelX, lineY, '#cbbda4', 1);
+  const drawExternalGuide = spacingX >= 4 && spacingY >= 4;
+
+  for (const entry of manifest.sprites) {
+    const item = spritesMap.get(entry.key);
+    if (!item) continue;
+
+    const slot = getGridSlotMetrics(
+      entry.col,
+      entry.row,
+      entry.spanCols,
+      entry.spanRows,
+      manifest.grid
+    );
+
+    if (showLabels && effLabel >= 8) {
+      const maxChars = Math.max(5, Math.floor((slot.slotW - 2) / 6));
+      const lines = truncateLabelForSlot(entry.key, maxChars);
+      const lineH = 8;
+      const linesToDraw = effLabel >= 16 ? lines.slice(0, 2) : lines.slice(0, 1);
+      linesToDraw.forEach((line, idx) => {
+        const ly = slot.slotY + idx * lineH;
+        if (ly + 7 <= slot.contentY) {
+          sheet.drawText(line, slot.slotX + 1, ly, '#cbbda4', 1);
+        }
+      });
     }
-    // 1px guide border strictly outside [x, x+w) x [y, y+h)
-    cx.strokeStyle = 'rgba(196, 154, 88, 0.55)';
-    cx.lineWidth = 1;
-    cx.strokeRect(entry.x - 1, entry.y - 1, entry.w + 1, entry.h + 1);
-    // Blit exact sprite pixels inside [x, y, w, h]
+
+    if (drawExternalGuide && entry.x >= 1 && entry.y >= 1) {
+      cx.strokeStyle = entry.autotileGroup
+        ? 'rgba(132, 204, 22, 0.55)'
+        : 'rgba(196, 154, 88, 0.45)';
+      cx.lineWidth = 1;
+      cx.strokeRect(entry.x - 1, entry.y - 1, entry.w + 1, entry.h + 1);
+    }
+
     sheet.blitFrom(item.rgba, item.w, item.h, entry.x, entry.y);
   }
 
   fs.mkdirSync(path.dirname(outputImagePath), { recursive: true });
   fs.writeFileSync(outputImagePath, encodePng(sheetWidth, sheetHeight, sheet.rgba));
-
-  const manifest: SpriteCollectionManifest = {
-    version: 1,
-    sheetWidth,
-    sheetHeight,
-    sprites: entries,
-  };
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
+  const faviconSprite = spritesMap.get('ui_favicon');
+  if (faviconSprite) {
+    writeFaviconIcoFromRgba(faviconSprite.w, faviconSprite.h, faviconSprite.rgba, faviconPath);
+    console.log(`Exported favicon -> ${path.relative(process.cwd(), faviconPath)}`);
+  }
+
   console.log(
-    `Exported ${entries.length} sprites (${sheetWidth}x${sheetHeight}, used height ${usedHeight}px) -> ${path.relative(
+    `Exported ${manifest.sprites.length} sprites on ${cols}-col ${cellW}x${cellH} fixed grid (${sheetWidth}x${sheetHeight}) -> ${path.relative(
       process.cwd(),
       outputImagePath
     )}`
@@ -1282,7 +1112,8 @@ function extractResampledSprite(
 export function updateAssetsFromSpriteCollection(
   inputImagePath = DEFAULT_COLLECTION_PNG,
   manifestPath = DEFAULT_COLLECTION_JSON,
-  generatedTsPath = DEFAULT_GENERATED_TS
+  generatedTsPath = DEFAULT_GENERATED_TS,
+  faviconPath = DEFAULT_FAVICON_ICO
 ): number {
   if (!fs.existsSync(inputImagePath)) {
     throw new Error(`Sprite collection image not found: ${inputImagePath}`);
@@ -1347,6 +1178,9 @@ export function updateAssetsFromSpriteCollection(
         dataUrl
       )} },`
     );
+    if (entry.key === 'ui_favicon') {
+      writeFaviconIcoFromRgba(entry.w, entry.h, sliceRgba, faviconPath);
+    }
     count++;
   }
 

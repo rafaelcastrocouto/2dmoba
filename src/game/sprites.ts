@@ -1,3 +1,4 @@
+import { AUTOTILE_SLOT_ORDER, AutotileSlot, SpriteCategory } from './atlas';
 import { GENERATED_SPRITES } from './generatedSprites';
 import { PAL } from './palette';
 import { drawStructureSprites } from './spriteBuildings';
@@ -5,6 +6,8 @@ import { drawSkillOrItemIcon } from './spriteIcons';
 import { drawHeroPortrait } from './spritePortraits';
 import { drawUnitSprites } from './spriteUnits';
 import { HeroId } from './types';
+
+export type { SpriteCategory };
 
 export interface SpriteCanvasContextLike {
   imageSmoothingEnabled: boolean;
@@ -33,13 +36,6 @@ export interface SpriteCanvasLike {
   height: number;
   getContext(id: '2d'): SpriteCanvasContextLike | null;
 }
-
-export type SpriteCategory =
-  | 'Terrain & Forest'
-  | 'Structures & Creeps'
-  | 'Champions & Portraits'
-  | 'Minions, Projectiles & Icons'
-  | 'UI & HUD';
 
 export interface RegisteredSpriteMeta {
   key: string;
@@ -226,6 +222,127 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
       // Moss blades tucked in slab cracks
       px(cx, 13, 10, 2, 2, PAL.grassLight);
       px(cx, 11, 21, 2, 2, PAL.grassMid);
+    });
+  });
+
+  const edgeFlags = (slot: AutotileSlot) => ({
+    top: slot === 'tl' || slot === 't' || slot === 'tr',
+    bottom: slot === 'bl' || slot === 'b' || slot === 'br',
+    left: slot === 'tl' || slot === 'l' || slot === 'bl',
+    right: slot === 'tr' || slot === 'r' || slot === 'br',
+  });
+
+  AUTOTILE_SLOT_ORDER.forEach((slot) => {
+    makeSprite(`stone_auto_${slot}`, 'Terrain & Forest', 32, 32, (cx) => {
+      const { top, bottom, left, right } = edgeFlags(slot);
+      // Base weathered stone mortar & inner flagstones
+      px(cx, 0, 0, 32, 32, PAL.stoneDeep);
+      const slabs = [
+        [1, 1, 14, 14],
+        [17, 1, 14, 14],
+        [1, 17, 14, 14],
+        [17, 17, 14, 14],
+      ];
+      slabs.forEach(([sx, sy, sw, sh], idx) => {
+        px(cx, sx, sy, sw, sh, idx % 2 === 0 ? PAL.stoneMid : PAL.stoneLight);
+        px(cx, sx, sy, sw - 1, 2, PAL.stoneHi);
+        px(cx, sx + 1, sy + 1, sw - 5, 1, PAL.stoneBright);
+        px(cx, sx, sy + sh - 1, sw, 1, PAL.stoneDark);
+      });
+      // Outer curb & beveled rim along exposed edges
+      if (top) {
+        px(cx, 0, 0, 32, 2, PAL.grassDark);
+        px(cx, 0, 2, 32, 1, PAL.ink);
+        px(cx, 0, 3, 32, 2, PAL.stoneBright);
+        px(cx, 0, 5, 32, 1, PAL.stoneHi);
+      }
+      if (bottom) {
+        px(cx, 0, 30, 32, 2, PAL.grassDeep);
+        px(cx, 0, 29, 32, 1, PAL.ink);
+        px(cx, 0, 26, 32, 3, PAL.stoneDark);
+        px(cx, 0, 25, 32, 1, PAL.stoneDeep);
+      }
+      if (left) {
+        px(cx, 0, 0, 2, 32, PAL.grassDark);
+        px(cx, 2, 0, 1, 32, PAL.ink);
+        px(cx, 3, 0, 2, 32, PAL.stoneBright);
+        px(cx, 5, 0, 1, 32, PAL.stoneHi);
+      }
+      if (right) {
+        px(cx, 30, 0, 2, 32, PAL.grassDeep);
+        px(cx, 29, 0, 1, 32, PAL.ink);
+        px(cx, 26, 0, 3, 32, PAL.stoneDark);
+        px(cx, 25, 0, 1, 32, PAL.stoneDeep);
+      }
+      // Corner rounding & stone rivets on 2-edge corners
+      if (top && left) {
+        px(cx, 0, 0, 4, 4, PAL.grassDark);
+        px(cx, 3, 3, 2, 2, PAL.ink);
+        px(cx, 4, 4, 2, 2, PAL.stoneBright);
+      }
+      if (top && right) {
+        px(cx, 28, 0, 4, 4, PAL.grassDark);
+        px(cx, 27, 3, 2, 2, PAL.ink);
+        px(cx, 26, 4, 2, 2, PAL.stoneHi);
+      }
+      if (bottom && left) {
+        px(cx, 0, 28, 4, 4, PAL.grassDeep);
+        px(cx, 3, 27, 2, 2, PAL.ink);
+        px(cx, 4, 26, 2, 2, PAL.stoneMid);
+      }
+      if (bottom && right) {
+        px(cx, 28, 28, 4, 4, PAL.grassDeep);
+        px(cx, 27, 27, 2, 2, PAL.ink);
+        px(cx, 26, 26, 2, 2, PAL.stoneDark);
+      }
+    });
+  });
+
+  AUTOTILE_SLOT_ORDER.forEach((slot) => {
+    makeSprite(`grass_auto_${slot}`, 'Terrain & Forest', 32, 32, (cx) => {
+      const { top, bottom, left, right } = edgeFlags(slot);
+      px(cx, 0, 0, 32, 32, PAL.grassBase);
+      px(cx, 3, 4, 9, 6, PAL.grassMid);
+      px(cx, 18, 17, 10, 7, PAL.grassLight);
+      px(cx, 6, 20, 8, 6, PAL.grassDark);
+      px(cx, 9, 10, 3, 2, PAL.grassGlint);
+      px(cx, 21, 9, 3, 2, PAL.grassGlint);
+      if (top) {
+        px(cx, 0, 0, 32, 2, PAL.grassDeep);
+        px(cx, 0, 2, 32, 2, PAL.grassGlint);
+        px(cx, 0, 4, 32, 1, PAL.grassLight);
+      }
+      if (bottom) {
+        px(cx, 0, 30, 32, 2, PAL.leafDeep);
+        px(cx, 0, 27, 32, 3, PAL.grassDeep);
+        px(cx, 0, 26, 32, 1, PAL.grassDark);
+      }
+      if (left) {
+        px(cx, 0, 0, 2, 32, PAL.grassDeep);
+        px(cx, 2, 0, 2, 32, PAL.grassGlint);
+        px(cx, 4, 0, 1, 32, PAL.grassLight);
+      }
+      if (right) {
+        px(cx, 30, 0, 2, 32, PAL.leafDeep);
+        px(cx, 27, 0, 3, 32, PAL.grassDeep);
+        px(cx, 26, 0, 1, 32, PAL.grassDark);
+      }
+      if (top && left) {
+        px(cx, 0, 0, 3, 3, PAL.leafDeep);
+        px(cx, 3, 3, 2, 2, PAL.grassGlint);
+      }
+      if (top && right) {
+        px(cx, 29, 0, 3, 3, PAL.leafDeep);
+        px(cx, 27, 3, 2, 2, PAL.grassLight);
+      }
+      if (bottom && left) {
+        px(cx, 0, 29, 3, 3, PAL.leafDeep);
+        px(cx, 3, 27, 2, 2, PAL.grassDark);
+      }
+      if (bottom && right) {
+        px(cx, 29, 29, 3, 3, PAL.leafDeep);
+        px(cx, 27, 27, 2, 2, PAL.grassDeep);
+      }
     });
   });
 
@@ -1106,6 +1223,49 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     // Blurple eyes
     px(cx, 5, 6, 2, 2, '#4752c4');
     px(cx, 9, 6, 2, 2, '#4752c4');
+  });
+
+  // Default Page Favicon Emblem (32x32)
+  makeSprite('ui_favicon', 'UI & HUD', 32, 32, (cx) => {
+    // Rounded-corner dark obsidian crest
+    px(cx, 2, 0, 28, 32, PAL.inkDeep);
+    px(cx, 0, 2, 32, 28, PAL.inkDeep);
+    px(cx, 1, 1, 30, 30, PAL.inkDeep);
+    // Beveled antique gold outer frame
+    px(cx, 2, 2, 28, 28, PAL.goldMid);
+    px(cx, 3, 2, 26, 2, PAL.goldShine);
+    px(cx, 2, 3, 2, 26, PAL.goldShine);
+    px(cx, 3, 28, 26, 2, PAL.goldDeep);
+    px(cx, 28, 3, 2, 26, PAL.goldDeep);
+    // Corner rivets
+    px(cx, 3, 3, 2, 2, PAL.goldBright);
+    px(cx, 27, 3, 2, 2, PAL.goldBright);
+    px(cx, 3, 27, 2, 2, PAL.goldBright);
+    px(cx, 27, 27, 2, 2, PAL.goldBright);
+    // Deep twilight plum interior
+    px(cx, 4, 4, 24, 24, PAL.uiBgDeep);
+    px(cx, 4, 4, 24, 12, PAL.uiBgMid);
+    // Diagonal lane stones + Blue & Red faction corners
+    for (let i = 0; i < 6; i++) {
+      px(cx, 6 + i * 3, 21 - i * 3, 5, 5, PAL.stoneDark);
+      px(cx, 7 + i * 3, 22 - i * 3, 3, 3, PAL.stoneMid);
+    }
+    px(cx, 4, 20, 8, 8, PAL.blueDark);
+    px(cx, 5, 22, 5, 5, PAL.blueBright);
+    px(cx, 6, 23, 2, 2, PAL.blueHi);
+    px(cx, 20, 4, 8, 8, PAL.redDark);
+    px(cx, 22, 5, 5, 5, PAL.redBright);
+    px(cx, 23, 6, 2, 2, PAL.redHi);
+    // Bold central Olympian golden thunderbolt
+    px(cx, 14, 5, 9, 8, PAL.inkDeep);
+    px(cx, 9, 11, 12, 7, PAL.inkDeep);
+    px(cx, 12, 16, 9, 11, PAL.inkDeep);
+    px(cx, 15, 6, 7, 6, PAL.goldBright);
+    px(cx, 10, 12, 10, 5, PAL.goldShine);
+    px(cx, 13, 17, 7, 8, PAL.goldBright);
+    px(cx, 16, 7, 3, 4, PAL.goldShine);
+    px(cx, 12, 13, 5, 3, '#ffffff');
+    px(cx, 14, 18, 3, 5, PAL.goldShine);
   });
 
   // Hero Buff & Status Icons (16x16)

@@ -139,6 +139,10 @@ export default defineConfig(({command}) => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const rootFavicon = path.resolve(rootDir, 'favicon.ico');
+          if (fs.existsSync(distDir) && fs.existsSync(rootFavicon)) {
+            fs.copyFileSync(rootFavicon, path.resolve(distDir, 'favicon.ico'));
+          }
         },
       },
       singleFileBuildPlugin(),
