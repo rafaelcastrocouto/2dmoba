@@ -2,31 +2,24 @@
 
 Template for open source in browser MOBA and RTS games.
 
-## ⚔️ Olympus Lane
-
-> **The gods have chosen their champions. The lane is yours to conquer.**
-
-A 90s-inspired pixel-art, single-player MOBA set in Greek mythology. Choose a hero, battle an AI rival, capture gold mines, and push through the opposing defenses to destroy the enemy citadel.
-
-<p align="center">
-  <img src="src/assets/sprite-collection.png" alt="pixel-art sprite collection" width="100%">
-</p>
-
-The sprite sheet above contains the game's visual assets that are not defined in CSS, including characters, terrain, structures, icons, UI frames, and the diorama backdrop.
+A 90s-inspired pixel-art, single-player MOBA open source template. 
+Choose a hero, battle an AI rival, capture gold mines, and push through the opposing defenses to destroy the enemy towers.
 
 ## 🎮 Play
 
-**[Play 2dmoba!](https://rafaelcastrocouto.github.io/2dmoba/)**
+**[Play 2dmoba!][1]**
 
 No installation is needed to play the hosted game. For the best experience, use a modern desktop or mobile browser.
 
+## 🎨 Artwork
+
+![pixel-art sprite collection](src/assets/sprite-collection.png)
+
+The sprite sheet above contains the game's visual assets that are not defined in CSS, including characters, terrain, structures, icons, UI frames, and the diorama backdrop.
+
 ## ✨ Features
 
-- Four mythological champions, each with a distinct role, passive, and four abilities:
-  - **Heracles** — frontline bruiser
-  - **Artemis** — ranged marksman
-  - **Hades** — master of the underworld
-  - **Dionysus** — god of wine
+- Heroes with a distinct attributes, attacks and abilities:
 - Three AI difficulty levels: Acolyte, Champion, and Titan.
 - A single-lane battlefield with towers, jungle camps, and capturable gold mines.
 - A tactical HUD with a minimap, hero stats, ability cooldowns, items, and status effects.
@@ -92,3 +85,6 @@ The production build bundles the game into the root `index.html` for standalone 
 ## 📜 License
 
 No license is currently specified. Contact the repository owner before redistributing or reusing the game's code or assets.
+
+
+[1]: https://rafaelcastrocouto.github.io/2dmoba
