@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Check, Paintbrush, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Paintbrush, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import {
   CELL_SIZE,
   getMapPaths,
   MapData,
   MapEditorLayerSettings,
+  MapMirrorAxis,
   MapPath,
   MapPathScatterSettings,
   ProceduralMapObject,
@@ -22,7 +23,9 @@ import {
   EditorMode,
   EditorSnapshot,
   EditorToolId,
+  mirrorGridCell,
   PaletteItem,
+  PROP_ITEMS,
   SelectedMapEntity,
   TERRAIN_SPRITE_IDS,
   UNIT_ITEMS,
@@ -54,16 +57,22 @@ export function scatterObjectsAlongPath(
   scatter: MapPathScatterSettings,
   pathWidth: number,
   worldW: number,
-  worldH: number
+  worldH: number,
+  validUnitIds?: Set<string>
 ): ProceduralMapObject[] {
-  const unitTypes = scatter.unitTypes.filter((id) => UNIT_ITEMS.some((item) => item.id === id));
+  const allowedIds =
+    validUnitIds ??
+    new Set([...UNIT_ITEMS.map((item) => item.id), ...PROP_ITEMS.map((item) => item.id)]);
+  const unitTypes = scatter.unitTypes.filter((id) => allowedIds.has(id));
   const count = scatter.procedural
     ? Math.max(0, Math.min(100, Math.floor(scatter.spreadCount)))
     : 0;
   if (count === 0 || unitTypes.length === 0 || path.points.length === 0) return [];
 
+  const seedOffset = (scatter.seed ?? 0) * 19.37;
   const hash = (a: number, b: number, c: number) => {
-    const value = Math.sin((a + 1) * 127.1 + (b + 1) * 311.7 + (c + 1) * 74.7) * 43758.5453123;
+    const value =
+      Math.sin((a + 1) * 127.1 + (b + 1) * 311.7 + (c + 1) * 74.7 + seedOffset) * 43758.5453123;
     return value - Math.floor(value);
   };
   const clampX = (val: number) => Math.max(0, Math.min(worldW, Math.round(val)));
@@ -76,7 +85,8 @@ export function scatterObjectsAlongPath(
     return unitTypes[unitIndex];
   };
 
-  if (path.closed && path.points.length >= 3) {
+  const fillRegion = Boolean(path.closed && path.points.length >= 3 && scatter.areaMode !== 'border');
+  if (fillRegion) {
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -95,16 +105,25 @@ export function scatterObjectsAlongPath(
     const spanX = Math.max(1, maxX - minX);
     const spanY = Math.max(1, maxY - minY);
 
-    if (area >= 100) {
-      if (scatter.pattern === 'chess') {
-        const step = Math.max(28, Math.sqrt(area / Math.max(1, count * 1.25)));
-        const insidePts: Array<{ x: number; y: number }> = [];
-        for (let py = minY + step * 0.5; py <= maxY; py += step) {
-          for (let px = minX + step * 0.5; px <= maxX; px += step) {
+    if (area >= 64) {
+      const collectGridInside = (gridStep: number): Array<{ x: number; y: number }> => {
+        const pts: Array<{ x: number; y: number }> = [];
+        for (let py = minY + gridStep * 0.5; py <= maxY; py += gridStep) {
+          for (let px = minX + gridStep * 0.5; px <= maxX; px += gridStep) {
             if (isPointInPolygon(px, py, path.points)) {
-              insidePts.push({ x: px, y: py });
+              pts.push({ x: px, y: py });
             }
           }
+        }
+        return pts;
+      };
+
+      if (scatter.pattern === 'chess') {
+        let step = Math.max(24, Math.sqrt(area / Math.max(1, count * 1.25)));
+        let insidePts = collectGridInside(step);
+        if (insidePts.length < count && step > 14) {
+          step = Math.max(12, step * 0.5);
+          insidePts = collectGridInside(step);
         }
         if (insidePts.length > 0) {
           return Array.from({ length: count }, (_, index) => {
@@ -128,12 +147,19 @@ export function scatterObjectsAlongPath(
           }),
           { x: 0, y: 0 }
         );
+        let fallbackPt = isPointInPolygon(centroid.x, centroid.y, path.points)
+          ? centroid
+          : path.points[0];
+        if (!isPointInPolygon(fallbackPt.x, fallbackPt.y, path.points)) {
+          const coarse = collectGridInside(Math.max(12, Math.min(spanX, spanY) / 8));
+          if (coarse.length > 0) fallbackPt = coarse[0];
+        }
         return Array.from({ length: count }, (_, index) => {
-          let chosenX = centroid.x;
-          let chosenY = centroid.y;
-          for (let attempt = 0; attempt < 48; attempt++) {
-            const rx = minX + hash(pathIndex, index * 49 + attempt, 2) * spanX;
-            const ry = minY + hash(pathIndex, index * 49 + attempt, 3) * spanY;
+          let chosenX = clampX(fallbackPt.x);
+          let chosenY = clampY(fallbackPt.y);
+          for (let attempt = 0; attempt < 64; attempt++) {
+            const rx = clampX(minX + hash(pathIndex, index * 65 + attempt, 2) * spanX);
+            const ry = clampY(minY + hash(pathIndex, index * 65 + attempt, 3) * spanY);
             if (isPointInPolygon(rx, ry, path.points)) {
               chosenX = rx;
               chosenY = ry;
@@ -143,8 +169,8 @@ export function scatterObjectsAlongPath(
           return {
             id: `procedural-${path.id}-${index}`,
             itemId: pickUnitId(index),
-            x: clampX(chosenX),
-            y: clampY(chosenY),
+            x: chosenX,
+            y: chosenY,
           };
         });
       }
@@ -241,6 +267,11 @@ export function getProceduralMapObjects(
   const paths = getMapPaths(mapData);
   const worldW = mapData.world.tilesX * mapData.world.cellSize;
   const worldH = mapData.world.tilesY * mapData.world.cellSize;
+  const validUnitIds = new Set<string>([
+    ...UNIT_ITEMS.map((item) => item.id),
+    ...PROP_ITEMS.map((item) => item.id),
+    ...(mapData.customUnits ?? []).map((u) => u.id),
+  ]);
   const hasPerPathScatter = paths.some((path) => path.scatter !== undefined);
 
   if (hasPerPathScatter) {
@@ -252,7 +283,8 @@ export function getProceduralMapObjects(
             path.scatter,
             settings.path.width,
             worldW,
-            worldH
+            worldH,
+            validUnitIds
           )
         : []
     );
@@ -271,7 +303,8 @@ export function getProceduralMapObjects(
     settings.objects,
     settings.path.width,
     worldW,
-    worldH
+    worldH,
+    validUnitIds
   );
 }
 
@@ -312,6 +345,7 @@ export function applyPathPaintSnapshot(params: {
   layerSettings: MapEditorLayerSettings;
   targetPaths: MapPath[];
   mirrorSymmetry: boolean;
+  mirrorAxis?: MapMirrorAxis;
   worldTilesX?: number;
   worldTilesY?: number;
   cellSize?: number;
@@ -321,6 +355,7 @@ export function applyPathPaintSnapshot(params: {
     layerSettings,
     targetPaths,
     mirrorSymmetry,
+    mirrorAxis = 'diagonal_point',
     worldTilesX = WORLD_TILES_X,
     worldTilesY = WORLD_TILES_Y,
     cellSize = CELL_SIZE,
@@ -383,7 +418,8 @@ export function applyPathPaintSnapshot(params: {
       const tileId = sprites[spriteIndex];
       next.paintedTiles[`${col},${row}`] = tileId;
       if (mirrorSymmetry) {
-        next.paintedTiles[`${worldTilesX - 1 - col},${worldTilesY - 1 - row}`] = tileId;
+        const mirrored = mirrorGridCell(col, row, worldTilesX, worldTilesY, mirrorAxis);
+        next.paintedTiles[`${mirrored.col},${mirrored.row}`] = tileId;
       }
       paintedCount++;
     }
@@ -752,9 +788,13 @@ export const PathPaintPanel: React.FC<PathPaintPanelProps> = ({
 
 interface UnitsScatterControlsProps {
   activePathScatter: MapPathScatterSettings;
+  isClosedRegion?: boolean;
+  scatteredCount?: number;
   onUpdateSelectedPathScatter: (
     updater: (current: MapPathScatterSettings) => MapPathScatterSettings
   ) => void;
+  onReseedScatter?: () => void;
+  onStampScatteredUnits?: () => void;
   unitTab: UnitTab;
   onSelectUnitTab: (tab: UnitTab) => void;
   visibleUnitItems: PaletteItem[];
@@ -763,89 +803,154 @@ interface UnitsScatterControlsProps {
 
 export const UnitsScatterControls: React.FC<UnitsScatterControlsProps> = ({
   activePathScatter,
+  isClosedRegion = false,
+  scatteredCount = 0,
   onUpdateSelectedPathScatter,
+  onReseedScatter,
+  onStampScatteredUnits,
   unitTab,
   onSelectUnitTab,
   visibleUnitItems,
   renderPaletteButton,
-}) => (
-  <>
-    <div className="rpg-well p-1.5 flex flex-col gap-1.5">
-      <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
-        <input
-          type="checkbox"
-          checked={activePathScatter.procedural}
-          onChange={(event) =>
-            onUpdateSelectedPathScatter((current) => ({
-              ...current,
-              procedural: event.target.checked,
-            }))
-          }
-          className="rpg-checkbox"
-        />
-        Scatter units along path
-      </label>
-      <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
-        <span>Units to scatter</span>
-        <input
-          type="number"
-          min="0"
-          max="100"
-          value={activePathScatter.spreadCount}
-          disabled={!activePathScatter.procedural}
-          onChange={(event) =>
-            onUpdateSelectedPathScatter((current) => ({
-              ...current,
-              spreadCount: Math.max(0, Math.min(100, Number(event.target.value) || 0)),
-            }))
-          }
-          className="rpg-well w-14 px-1 py-0.5 text-right text-[9px] disabled:opacity-45"
-        />
-      </label>
-      <div className="grid grid-cols-2 gap-1">
-        {(['random', 'chess'] as const).map((pattern) => (
-          <button
-            key={pattern}
-            type="button"
-            disabled={!activePathScatter.procedural}
-            onClick={() =>
+}) => {
+  const effectiveAreaMode = activePathScatter.areaMode ?? 'region';
+  return (
+    <>
+      <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+        <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={activePathScatter.procedural}
+            onChange={(event) =>
               onUpdateSelectedPathScatter((current) => ({
                 ...current,
-                pattern,
+                procedural: event.target.checked,
               }))
             }
-            aria-pressed={activePathScatter.pattern === pattern}
-            className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
-              activePathScatter.pattern === pattern ? 'rpg-btn-active' : ''
+            className="rpg-checkbox"
+          />
+          {isClosedRegion ? 'Scatter units in region' : 'Scatter units along path'}
+        </label>
+        {isClosedRegion && (
+          <div className="grid grid-cols-2 gap-1">
+            {([
+              ['region', 'Inside Region'],
+              ['border', 'Along Border'],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                disabled={!activePathScatter.procedural}
+                onClick={() =>
+                  onUpdateSelectedPathScatter((current) => ({
+                    ...current,
+                    areaMode: mode,
+                  }))
+                }
+                aria-pressed={effectiveAreaMode === mode}
+                className={`rpg-btn px-1.5 py-0.5 text-[8px] disabled:opacity-45 ${
+                  effectiveAreaMode === mode ? 'rpg-btn-active' : ''
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
+          <span>Units to scatter</span>
+          <input
+            type="number"
+            min="0"
+            max="100"
+            value={activePathScatter.spreadCount}
+            disabled={!activePathScatter.procedural}
+            onChange={(event) =>
+              onUpdateSelectedPathScatter((current) => ({
+                ...current,
+                spreadCount: Math.max(0, Math.min(100, Number(event.target.value) || 0)),
+              }))
+            }
+            className="rpg-well w-14 px-1 py-0.5 text-right text-[9px] disabled:opacity-45"
+          />
+        </label>
+        <div className="grid grid-cols-2 gap-1">
+          {(['random', 'chess'] as const).map((pattern) => (
+            <button
+              key={pattern}
+              type="button"
+              disabled={!activePathScatter.procedural}
+              onClick={() =>
+                onUpdateSelectedPathScatter((current) => ({
+                  ...current,
+                  pattern,
+                }))
+              }
+              aria-pressed={activePathScatter.pattern === pattern}
+              className={`rpg-btn px-1.5 py-0.5 text-[8px] capitalize disabled:opacity-45 ${
+                activePathScatter.pattern === pattern ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {pattern}
+            </button>
+          ))}
+        </div>
+        {activePathScatter.procedural && (onReseedScatter || onStampScatteredUnits) && (
+          <div className="grid grid-cols-2 gap-1 pt-0.5">
+            {onReseedScatter && (
+              <button
+                type="button"
+                onClick={onReseedScatter}
+                disabled={activePathScatter.pattern === 'chess'}
+                title="Generate a new random scatter layout"
+                className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1 disabled:opacity-45"
+              >
+                <RefreshCw size={10} />
+                <span>Reseed</span>
+              </button>
+            )}
+            {onStampScatteredUnits && (
+              <button
+                type="button"
+                onClick={onStampScatteredUnits}
+                disabled={scatteredCount === 0}
+                title={
+                  isClosedRegion
+                    ? 'Stamp scattered units inside this region as editable placed objects'
+                    : 'Stamp scattered units along this path as editable placed objects'
+                }
+                className="rpg-btn rpg-btn-gold px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1 disabled:opacity-45"
+              >
+                <Sparkles size={10} />
+                <span>Stamp ({scatteredCount})</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-3 gap-1">
+        {(['heroes', 'minions', 'neutrals', 'buildings', 'props'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => onSelectUnitTab(tab)}
+            aria-pressed={unitTab === tab}
+            className={`rpg-btn px-1 py-1 text-[8px] capitalize truncate ${
+              unitTab === tab ? 'rpg-btn-active' : ''
             }`}
           >
-            {pattern}
+            {tab}
           </button>
         ))}
       </div>
-    </div>
 
-    <div className="grid grid-cols-3 gap-1">
-      {(['heroes', 'minions', 'neutrals'] as const).map((tab) => (
-        <button
-          key={tab}
-          type="button"
-          onClick={() => onSelectUnitTab(tab)}
-          aria-pressed={unitTab === tab}
-          className={`rpg-btn px-1 py-1 text-[8px] capitalize truncate ${
-            unitTab === tab ? 'rpg-btn-active' : ''
-          }`}
-        >
-          {tab}
-        </button>
-      ))}
-    </div>
-
-    <div className="rpg-well p-1.5 grid grid-cols-3 gap-1">
-      {visibleUnitItems.map(renderPaletteButton)}
-    </div>
-  </>
-);
+      <div className="rpg-well p-1.5 grid grid-cols-3 gap-1">
+        {visibleUnitItems.map(renderPaletteButton)}
+      </div>
+    </>
+  );
+};
 
 interface PathLayersBoxProps {
   paths: MapPath[];

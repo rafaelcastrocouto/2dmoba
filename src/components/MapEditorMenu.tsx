@@ -21,7 +21,7 @@ import {
   X,
   Trees,
 } from 'lucide-react';
-import SPRITE_COLLECTION from '../assets/sprite-collection.json';
+import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
 import {
   AUTOTILE_SLOT_ORDER,
   AutotileSetDef,
@@ -40,6 +40,7 @@ import {
   CustomTileLayerDef,
   DEFAULT_MAP_DATA,
   getMapPaths,
+  getMapSettings,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -171,10 +172,14 @@ import {
   EditorToolId,
   EMPTY_SNAPSHOT,
   getLayerSettings,
+  getMirrorAxisLabel,
+  getMirrorGuideLines,
   hydrateEditorMapData,
   hydrateObjectOverridesFromMap,
   ImageSpriteLayer,
   LayerKey,
+  mirrorGridCell,
+  mirrorWorldPoint,
   ObjectLayerKey,
   ObjectOverride,
   PaletteItem,
@@ -214,6 +219,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const worldTilesY = baseMap.world?.tilesY || WORLD_TILES_Y;
   const worldWidth = worldTilesX * worldCellSize;
   const worldHeight = worldTilesY * worldCellSize;
+  const mirrorAxis = getMapSettings(baseMap).mirrorAxis;
   const [activeTool, setActiveTool] = useState<EditorToolId>('brush');
   const [, setAssetTab] = useState<AssetTab>('terrain');
   const [unitTab, setUnitTab] = useState<UnitTab>('buildings');
@@ -647,6 +653,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       if (unitTab === 'debris') return DEBRIS_ITEMS;
       return activeUnitItems.filter((item) => item.unitTab === unitTab);
     }
+    if (editorMode === 'paths') {
+      if (unitTab === 'props') return PROP_ITEMS;
+      if (unitTab === 'debris') return activeUnitItems.filter((item) => item.unitTab === 'heroes');
+      return activeUnitItems.filter((item) => item.unitTab === unitTab);
+    }
     if (selectedLayerKey === 'obstacles') return PROP_ITEMS;
     if (selectedLayerKey === 'buildings') {
       return activeUnitItems.filter((item) => item.paletteKind === 'building');
@@ -746,6 +757,56 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         unitTypes: [...nextScatter.unitTypes],
       },
     }));
+  };
+
+  const selectedPathScatteredObjects = useMemo(() => {
+    if (!selectedPathObj) return [];
+    const prefix = `procedural-${selectedPathObj.id}-`;
+    return proceduralObjects.filter((obj) => obj.id.startsWith(prefix));
+  }, [proceduralObjects, selectedPathObj]);
+
+  const handleReseedSelectedPathScatter = () => {
+    if (!selectedPathObj) return;
+    updateSelectedPathScatter((current) => ({
+      ...current,
+      seed: ((current.seed ?? 0) + 1) % 10000,
+    }));
+    setStatusMessage(`Reseeded scattered units for ${selectedPathObj.name}.`);
+  };
+
+  const handleStampScatteredUnits = () => {
+    if (!selectedPathObj || selectedPathScatteredObjects.length === 0) return;
+    let next = cloneSnapshot(snapshot);
+    let stampedCount = 0;
+    for (const procObj of selectedPathScatteredObjects) {
+      const paletteItem = allEditorPaletteItems.find((item) => item.id === procObj.itemId);
+      if (!paletteItem || paletteItem.paletteKind === 'terrain' || paletteItem.paletteKind === 'debris') {
+        continue;
+      }
+      const res = placeObjectSnapshot({
+        snapshot: next,
+        item: paletteItem,
+        x: procObj.x,
+        y: procObj.y,
+        mirrorSymmetry: false,
+        mirrorAxis,
+        objectOverrides,
+        paletteItems: allEditorPaletteItems,
+        worldWidth,
+        worldHeight,
+      });
+      next = res.next;
+      stampedCount++;
+    }
+    if (stampedCount === 0) return;
+    commitSnapshot(next);
+    updateSelectedPathScatter((current) => ({
+      ...current,
+      procedural: false,
+    }));
+    setStatusMessage(
+      `Stamped ${stampedCount} scattered object${stampedCount === 1 ? '' : 's'} from ${selectedPathObj.name} onto the map.`
+    );
   };
 
   const handleUpdateActionRule = (
@@ -2164,12 +2225,38 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setStatusMessage(`Created ${newPath.name}. Click map with Add point to place waypoints.`);
   };
 
+  const findMirroredTwinPath = (paths: MapPath[], target: MapPath): MapPath | null => {
+    const mirrorIdA = target.id.endsWith('-mirror')
+      ? target.id.slice(0, -'-mirror'.length)
+      : `${target.id}-mirror`;
+    const byId = paths.find((p) => p.id !== target.id && p.id === mirrorIdA);
+    if (byId) return byId;
+    if (target.points.length === 0) return null;
+    const tol = Math.max(32, worldCellSize * 0.75);
+    for (const candidate of paths) {
+      if (candidate.id === target.id || candidate.points.length !== target.points.length) continue;
+      const allMatch = target.points.every((pt, idx) => {
+        const m = mirrorWorldPoint(pt.x, pt.y, worldWidth, worldHeight, mirrorAxis);
+        const cPt = candidate.points[idx];
+        const revPt = candidate.points[candidate.points.length - 1 - idx];
+        return (
+          Math.hypot(cPt.x - m.x, cPt.y - m.y) <= tol ||
+          Math.hypot(revPt.x - m.x, revPt.y - m.y) <= tol
+        );
+      });
+      if (allMatch) return candidate;
+    }
+    return null;
+  };
+
   const handleDeletePathLayer = (pathId: string) => {
     const currentPaths = getMapPaths(baseMap);
     const target = currentPaths.find((p) => p.id === pathId);
-    const nextPaths = currentPaths.filter((p) => p.id !== pathId);
+    const twin = mirrorSymmetry && target ? findMirroredTwinPath(currentPaths, target) : null;
+    const idsToDelete = new Set<string>([pathId, ...(twin ? [twin.id] : [])]);
+    const nextPaths = currentPaths.filter((p) => !idsToDelete.has(p.id));
     setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
-    if (selectedPathId === pathId) {
+    if (selectedPathId && idsToDelete.has(selectedPathId)) {
       setSelectedPathId(null);
       setBoxSelectedEntities([]);
       setSelectedEntity({
@@ -2760,6 +2847,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       selectedTileLayerId,
       activeBrush,
       mirrorSymmetry,
+      mirrorAxis,
       worldTilesX,
       worldTilesY,
       cellSize: worldCellSize,
@@ -2793,6 +2881,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       selectedTileLayerId,
       activeBrush,
       mirrorSymmetry,
+      mirrorAxis,
       worldTilesX,
       worldTilesY,
     });
@@ -2813,6 +2902,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       selectedTileLayerId,
       baseDebrisByTile,
       mirrorSymmetry,
+      mirrorAxis,
       clear,
       worldTilesX,
       worldTilesY,
@@ -2841,6 +2931,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       layerSettings,
       targetPaths,
       mirrorSymmetry,
+      mirrorAxis,
       worldTilesX,
       worldTilesY,
       cellSize: worldCellSize,
@@ -2866,6 +2957,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       x: placeX,
       y: placeY,
       mirrorSymmetry,
+      mirrorAxis,
       objectOverrides,
       paletteItems: allEditorPaletteItems,
       worldWidth,
@@ -2885,7 +2977,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       selectedTileLayerId !== 'lane'
     ) {
       const key = `${col},${row}`;
-      const mirroredKey = `${worldTilesX - 1 - col},${worldTilesY - 1 - row}`;
+      const mirroredCell = mirrorGridCell(col, row, worldTilesX, worldTilesY, mirrorAxis);
+      const mirroredKey = `${mirroredCell.col},${mirroredCell.row}`;
       const currentList = snapshot.customLayerTiles[selectedTileLayerId] ?? [];
       if (currentList.includes(key) || (mirrorSymmetry && currentList.includes(mirroredKey))) {
         const next = cloneSnapshot(snapshot);
@@ -2907,6 +3000,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       col,
       row,
       mirrorSymmetry,
+      mirrorAxis,
     });
     if (next) commitSnapshot(next);
     setStatusMessage(message);
@@ -2930,13 +3024,18 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const togglePathClosed = (pathId: string, closed: boolean) => {
     const currentPaths = getMapPaths(baseMap);
-    const nextPaths = currentPaths.map((p) => (p.id === pathId ? { ...p, closed } : p));
+    const target = currentPaths.find((p) => p.id === pathId);
+    const twin = mirrorSymmetry && target ? findMirroredTwinPath(currentPaths, target) : null;
+    const idsToToggle = new Set<string>([pathId, ...(twin ? [twin.id] : [])]);
+    const nextPaths = currentPaths.map((p) => (idsToToggle.has(p.id) ? { ...p, closed } : p));
     setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
     const updated = nextPaths.find((p) => p.id === pathId);
     if (updated && selectedEntity.source === 'path' && selectedEntity.id === pathId) {
       setSelectedEntity(buildPathEntity(updated, layerSettings.path.width));
     }
-    setStatusMessage(`${updated?.name ?? 'Path'} set to ${closed ? 'closed' : 'open'}.`);
+    setStatusMessage(
+      `${updated?.name ?? 'Path'} set to ${closed ? 'closed' : 'open'}${twin ? ' + mirrored' : ''}.`
+    );
   };
 
   const handleDeleteSelected = () => {
@@ -2957,6 +3056,29 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       });
       if (removalsByPath.size > 0) {
         const currentPaths = getMapPaths(baseMap);
+        if (mirrorSymmetry) {
+          const tol = Math.max(24, worldCellSize * 0.65);
+          for (const [pathId, idxSet] of [...removalsByPath.entries()]) {
+            const pathObj = currentPaths.find((p) => p.id === pathId);
+            if (!pathObj) continue;
+            for (const ptIdx of idxSet) {
+              const pt = pathObj.points[ptIdx];
+              if (!pt) continue;
+              const m = mirrorWorldPoint(pt.x, pt.y, worldWidth, worldHeight, mirrorAxis);
+              if (Math.hypot(m.x - pt.x, m.y - pt.y) <= 12) continue;
+              for (const candidatePath of currentPaths) {
+                candidatePath.points.forEach((cPt, cIdx) => {
+                  if (Math.hypot(cPt.x - m.x, cPt.y - m.y) <= tol) {
+                    if (!removalsByPath.has(candidatePath.id)) {
+                      removalsByPath.set(candidatePath.id, new Set());
+                    }
+                    removalsByPath.get(candidatePath.id)!.add(cIdx);
+                  }
+                });
+              }
+            }
+          }
+        }
         const nextPaths = currentPaths
           .map((path) => {
             const toRemove = removalsByPath.get(path.id);
@@ -2987,7 +3109,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             spriteKey: 'ui_icon_path',
           });
         }
-        setStatusMessage(`Deleted ${boxSelectedEntities.length} selected path point(s).`);
+        setStatusMessage(
+          `Deleted ${boxSelectedEntities.length} selected path point(s)${mirrorSymmetry ? ' + mirrored' : ''}.`
+        );
         return;
       }
     }
@@ -3021,6 +3145,40 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           .filter((entity) => entity.source === 'debris' && entity.id)
           .map((entity) => entity.id!)
       );
+      if (mirrorSymmetry) {
+        const tol = Math.max(24, worldCellSize * 0.65);
+        for (const entity of boxSelectedEntities) {
+          const m = mirrorWorldPoint(entity.x, entity.y, worldWidth, worldHeight, mirrorAxis);
+          if (Math.hypot(m.x - entity.x, m.y - entity.y) <= 12) continue;
+          if (entity.source === 'placed') {
+            const mp = next.placedItems.find(
+              (item) => !placedIds.has(item.id) && Math.hypot(item.x - m.x, item.y - m.y) <= tol
+            );
+            if (mp) placedIds.add(mp.id);
+          } else if (entity.source === 'obstacle') {
+            (baseMap.obstacles ?? []).forEach((obs, idx) => {
+              if (!obstacleIndices.has(idx) && Math.hypot(obs.x - m.x, obs.y - m.y) <= Math.max(24, obs.radius)) {
+                obstacleIndices.add(idx);
+              }
+            });
+          } else if (entity.source === 'building') {
+            baseMap.buildings.landmarks.forEach((b, idx) => {
+              if (!buildingIndices.has(idx) && Math.hypot(b.x - m.x, b.y - m.y) <= Math.max(24, b.radius)) {
+                buildingIndices.add(idx);
+              }
+            });
+          } else if (entity.source === 'camp') {
+            const mc = baseMap.camps.find(
+              (c) => !campIds.has(c.id) && Math.hypot(c.x - m.x, c.y - m.y) <= 44
+            );
+            if (mc) campIds.add(mc.id);
+          } else if (entity.source === 'debris' && entity.id) {
+            const [cStr, rStr] = entity.id.split(',');
+            const mc = mirrorGridCell(Number(cStr), Number(rStr), worldTilesX, worldTilesY, mirrorAxis);
+            debrisKeys.add(`${mc.col},${mc.row}`);
+          }
+        }
+      }
       const removedCount =
         next.placedItems.filter((item) => placedIds.has(item.id)).length +
         [...obstacleIndices].filter((index) => !next.removedObstacleIndices.includes(index)).length +
@@ -3062,11 +3220,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
     if (!selectedEntity.id) return;
     if (selectedEntity.source === 'path') {
-      const nextPaths = getMapPaths(baseMap).filter((p) => p.id !== selectedEntity.id);
+      const currentPaths = getMapPaths(baseMap);
+      const target = currentPaths.find((p) => p.id === selectedEntity.id);
+      const twin = mirrorSymmetry && target ? findMirroredTwinPath(currentPaths, target) : null;
+      const idsToDelete = new Set<string>([selectedEntity.id, ...(twin ? [twin.id] : [])]);
+      const nextPaths = currentPaths.filter((p) => !idsToDelete.has(p.id));
       setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
       setSelectedPathId(null);
       setBoxSelectedEntities([]);
-      setStatusMessage(`Deleted ${selectedEntity.title}.`);
+      setStatusMessage(`Deleted ${selectedEntity.title}${twin ? ' + mirrored' : ''}.`);
       setSelectedEntity({
         source: 'none',
         title: 'Path Deleted',
@@ -3085,10 +3247,29 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       const ptIdx = sep > 0 ? Number(selectedEntity.id.slice(sep + 1)) : -1;
       if (pathId && Number.isInteger(ptIdx) && ptIdx >= 0) {
         const currentPaths = getMapPaths(baseMap);
+        const removals = new Map<string, Set<number>>([[pathId, new Set([ptIdx])]]);
+        if (mirrorSymmetry) {
+          const srcPt = currentPaths.find((p) => p.id === pathId)?.points[ptIdx];
+          if (srcPt) {
+            const m = mirrorWorldPoint(srcPt.x, srcPt.y, worldWidth, worldHeight, mirrorAxis);
+            if (Math.hypot(m.x - srcPt.x, m.y - srcPt.y) > 12) {
+              const tol = Math.max(24, worldCellSize * 0.65);
+              for (const candidatePath of currentPaths) {
+                candidatePath.points.forEach((cPt, cIdx) => {
+                  if (Math.hypot(cPt.x - m.x, cPt.y - m.y) <= tol) {
+                    if (!removals.has(candidatePath.id)) removals.set(candidatePath.id, new Set());
+                    removals.get(candidatePath.id)!.add(cIdx);
+                  }
+                });
+              }
+            }
+          }
+        }
         const nextPaths = currentPaths
-          .map((p) =>
-            p.id === pathId ? { ...p, points: p.points.filter((_, idx) => idx !== ptIdx) } : p
-          )
+          .map((p) => {
+            const set = removals.get(p.id);
+            return set ? { ...p, points: p.points.filter((_, idx) => !set.has(idx)) } : p;
+          })
           .filter((p) => p.points.length > 0);
         setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
         setBoxSelectedEntities([]);
@@ -3109,17 +3290,30 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             spriteKey: 'ui_icon_path',
           });
         }
-        setStatusMessage(`Removed ${selectedEntity.title}.`);
+        setStatusMessage(`Removed ${selectedEntity.title}${mirrorSymmetry ? ' + mirrored' : ''}.`);
       }
       return;
     }
 
     const next = cloneSnapshot(snapshot);
+    const mirroredPt = mirrorSymmetry
+      ? mirrorWorldPoint(selectedEntity.x, selectedEntity.y, worldWidth, worldHeight, mirrorAxis)
+      : null;
+    const hasDistinctMirror =
+      Boolean(mirroredPt) &&
+      Math.hypot((mirroredPt?.x ?? 0) - selectedEntity.x, (mirroredPt?.y ?? 0) - selectedEntity.y) > 12;
+
     if (selectedEntity.source === 'placed') {
       next.placedItems = next.placedItems.filter((p) => p.id !== selectedEntity.id);
+      if (hasDistinctMirror && mirroredPt) {
+        const mIdx = next.placedItems.findIndex(
+          (p) => Math.hypot(p.x - mirroredPt.x, p.y - mirroredPt.y) <= Math.max(24, worldCellSize * 0.65)
+        );
+        if (mIdx >= 0) next.placedItems.splice(mIdx, 1);
+      }
       commitSnapshot(next);
       setBoxSelectedEntities([]);
-      setStatusMessage(`Deleted ${selectedEntity.title}.`);
+      setStatusMessage(`Deleted ${selectedEntity.title}${hasDistinctMirror ? ' + mirrored' : ''}.`);
       setSelectedEntity({
         source: 'none',
         title: 'Selection Cleared',
@@ -3134,30 +3328,66 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       const idx = Number(selectedEntity.id);
       if (!Number.isNaN(idx) && !next.removedObstacleIndices.includes(idx)) {
         next.removedObstacleIndices.push(idx);
+        if (hasDistinctMirror && mirroredPt) {
+          const mIdx = (baseMap.obstacles ?? []).findIndex(
+            (obs, cIdx) =>
+              cIdx !== idx &&
+              !next.removedObstacleIndices.includes(cIdx) &&
+              Math.hypot(obs.x - mirroredPt.x, obs.y - mirroredPt.y) <= Math.max(24, obs.radius)
+          );
+          if (mIdx >= 0) next.removedObstacleIndices.push(mIdx);
+        }
         commitSnapshot(next);
         setBoxSelectedEntities([]);
-        setStatusMessage(`Removed ${selectedEntity.title}.`);
+        setStatusMessage(`Removed ${selectedEntity.title}${hasDistinctMirror ? ' + mirrored' : ''}.`);
       }
     } else if (selectedEntity.source === 'building') {
       const idx = Number(selectedEntity.id);
       if (!Number.isNaN(idx) && !next.removedBuildingIndices.includes(idx)) {
         next.removedBuildingIndices.push(idx);
+        if (hasDistinctMirror && mirroredPt) {
+          const mIdx = baseMap.buildings.landmarks.findIndex(
+            (b, cIdx) =>
+              cIdx !== idx &&
+              !next.removedBuildingIndices.includes(cIdx) &&
+              Math.hypot(b.x - mirroredPt.x, b.y - mirroredPt.y) <= Math.max(24, b.radius)
+          );
+          if (mIdx >= 0) next.removedBuildingIndices.push(mIdx);
+        }
         commitSnapshot(next);
         setBoxSelectedEntities([]);
-        setStatusMessage(`Removed ${selectedEntity.title}.`);
+        setStatusMessage(`Removed ${selectedEntity.title}${hasDistinctMirror ? ' + mirrored' : ''}.`);
       }
     } else if (selectedEntity.source === 'camp') {
       if (!next.removedCampIds.includes(selectedEntity.id)) {
         next.removedCampIds.push(selectedEntity.id);
+        if (hasDistinctMirror && mirroredPt) {
+          const mCamp = baseMap.camps.find(
+            (c) =>
+              c.id !== selectedEntity.id &&
+              !next.removedCampIds.includes(c.id) &&
+              Math.hypot(c.x - mirroredPt.x, c.y - mirroredPt.y) <= 44
+          );
+          if (mCamp) next.removedCampIds.push(mCamp.id);
+        }
         commitSnapshot(next);
         setBoxSelectedEntities([]);
-        setStatusMessage(`Removed ${selectedEntity.title}.`);
+        setStatusMessage(`Removed ${selectedEntity.title}${hasDistinctMirror ? ' + mirrored' : ''}.`);
       }
     } else if (selectedEntity.source === 'debris') {
       const key = selectedEntity.id;
       if (effectiveDebrisByTile.has(key)) {
         if (baseDebrisByTile.has(key)) next.paintedDebris[key] = '';
         else delete next.paintedDebris[key];
+        if (mirrorSymmetry) {
+          const [cStr, rStr] = key.split(',');
+          const mCell = mirrorGridCell(Number(cStr), Number(rStr), worldTilesX, worldTilesY, mirrorAxis);
+          const mKey = `${mCell.col},${mCell.row}`;
+          if (mKey !== key) {
+            if (baseDebrisByTile.has(mKey)) next.paintedDebris[mKey] = '';
+            else delete next.paintedDebris[mKey];
+          }
+        }
         commitSnapshot(next);
         setBoxSelectedEntities([]);
         setSelectedEntity({
@@ -3170,7 +3400,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           radius: 24,
           spriteKey: 'ui_icon_select',
         });
-        setStatusMessage(`Removed ${selectedEntity.title} debris.`);
+        setStatusMessage(`Removed ${selectedEntity.title} debris${mirrorSymmetry ? ' + mirrored' : ''}.`);
       }
     }
   };
@@ -3394,9 +3624,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         setStatusMessage('Click directly on a path line or point to erase it.');
         return;
       }
-      const nextPaths = currentPaths.filter((p) => p.id !== closestPath.id);
+      const twin = mirrorSymmetry ? findMirroredTwinPath(currentPaths, closestPath) : null;
+      const idsToErase = new Set<string>([closestPath.id, ...(twin ? [twin.id] : [])]);
+      const nextPaths = currentPaths.filter((p) => !idsToErase.has(p.id));
       setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
-      if (selectedPathId === closestPath.id) {
+      if (selectedPathId && idsToErase.has(selectedPathId)) {
         setSelectedPathId(null);
         setBoxSelectedEntities([]);
         setSelectedEntity({
@@ -3410,7 +3642,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           spriteKey: 'ui_icon_path',
         });
       }
-      setStatusMessage(`Erased ${closestPath.name}.`);
+      setStatusMessage(`Erased ${closestPath.name}${twin ? ' + mirrored' : ''}.`);
       return;
     }
 
@@ -3423,12 +3655,29 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       }
       const erasedPath = hit.path;
       const hitPointIdx = hit.pointIndex;
+      const removals = new Map<string, Set<number>>([[erasedPath.id, new Set([hitPointIdx])]]);
+      if (mirrorSymmetry) {
+        const srcPt = erasedPath.points[hitPointIdx];
+        if (srcPt) {
+          const m = mirrorWorldPoint(srcPt.x, srcPt.y, worldWidth, worldHeight, mirrorAxis);
+          if (Math.hypot(m.x - srcPt.x, m.y - srcPt.y) > 12) {
+            const tol = Math.max(24, worldCellSize * 0.65);
+            for (const candidatePath of currentPaths) {
+              candidatePath.points.forEach((cPt, cIdx) => {
+                if (Math.hypot(cPt.x - m.x, cPt.y - m.y) <= tol) {
+                  if (!removals.has(candidatePath.id)) removals.set(candidatePath.id, new Set());
+                  removals.get(candidatePath.id)!.add(cIdx);
+                }
+              });
+            }
+          }
+        }
+      }
       const nextPaths = currentPaths
-        .map((p) =>
-          p.id === erasedPath.id
-            ? { ...p, points: p.points.filter((_, idx) => idx !== hitPointIdx) }
-            : p
-        )
+        .map((p) => {
+          const set = removals.get(p.id);
+          return set ? { ...p, points: p.points.filter((_, idx) => !set.has(idx)) } : p;
+        })
         .filter((p) => p.points.length > 0);
       setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
       const updated = nextPaths.find((p) => p.id === erasedPath.id) ?? null;
@@ -3450,7 +3699,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           });
         }
       }
-      setStatusMessage(`Removed point ${hitPointIdx + 1} from ${erasedPath.name}.`);
+      setStatusMessage(
+        `Removed point ${hitPointIdx + 1} from ${erasedPath.name}${mirrorSymmetry ? ' + mirrored' : ''}.`
+      );
       return;
     }
 
@@ -3458,6 +3709,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       const worldDim = { cellSize: worldCellSize, tilesX: worldTilesX, tilesY: worldTilesY };
       const px = snapPathsToGrid ? snapCoordToTileCenter(x, 'x', worldDim) : x;
       const py = snapPathsToGrid ? snapCoordToTileCenter(y, 'y', worldDim) : y;
+      const mirroredRaw = mirrorWorldPoint(px, py, worldWidth, worldHeight, mirrorAxis);
+      const mx = snapPathsToGrid ? snapCoordToTileCenter(mirroredRaw.x, 'x', worldDim) : mirroredRaw.x;
+      const my = snapPathsToGrid ? snapCoordToTileCenter(mirroredRaw.y, 'y', worldDim) : mirroredRaw.y;
+      const hasDistinctMirror = mirrorSymmetry && Math.hypot(mx - px, my - py) > 12;
       const currentPaths = getMapPaths(baseMap);
       const targetIndex = selectedPathId
         ? currentPaths.findIndex((p) => p.id === selectedPathId)
@@ -3466,22 +3721,80 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         const targetPath = currentPaths[targetIndex];
         const nextPoints = [...targetPath.points, { x: px, y: py }];
         const updatedPath: MapPath = { ...targetPath, points: nextPoints };
-        const nextPaths = currentPaths.map((p, idx) => (idx === targetIndex ? updatedPath : p));
+        let nextPaths = currentPaths.map((p, idx) => (idx === targetIndex ? updatedPath : p));
+        if (hasDistinctMirror) {
+          const twin = findMirroredTwinPath(currentPaths, targetPath);
+          if (twin) {
+            nextPaths = nextPaths.map((p) =>
+              p.id === twin.id ? { ...p, points: [...p.points, { x: mx, y: my }] } : p
+            );
+          } else {
+            const tol = Math.max(28, worldCellSize * 0.7);
+            const isSelfSymmetric =
+              targetPath.points.length >= 2 &&
+              targetPath.points.every((pt) => {
+                const mp = mirrorWorldPoint(pt.x, pt.y, worldWidth, worldHeight, mirrorAxis);
+                return targetPath.points.some((o) => Math.hypot(o.x - mp.x, o.y - mp.y) <= tol);
+              });
+            if (isSelfSymmetric) {
+              const mirroredSelf: MapPath = {
+                ...updatedPath,
+                points: [...updatedPath.points, { x: mx, y: my }],
+              };
+              nextPaths = nextPaths.map((p, idx) => (idx === targetIndex ? mirroredSelf : p));
+            } else {
+              const mirroredPts = nextPoints.map((pt) => {
+                const mp = mirrorWorldPoint(pt.x, pt.y, worldWidth, worldHeight, mirrorAxis);
+                return {
+                  x: snapPathsToGrid ? snapCoordToTileCenter(mp.x, 'x', worldDim) : mp.x,
+                  y: snapPathsToGrid ? snapCoordToTileCenter(mp.y, 'y', worldDim) : mp.y,
+                };
+              });
+              nextPaths = [
+                ...nextPaths,
+                {
+                  id: `${targetPath.id}-mirror`,
+                  name: `${targetPath.name} (Mirror)`,
+                  points: mirroredPts,
+                  closed: targetPath.closed,
+                },
+              ];
+            }
+          }
+        }
         setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
         const newPointIndex = nextPoints.length - 1;
         selectPathPointItem(updatedPath, newPointIndex);
-        setStatusMessage(`Added point ${newPointIndex + 1} (${px}, ${py}) to ${updatedPath.name}.`);
+        setStatusMessage(
+          `Added point ${newPointIndex + 1} (${px}, ${py}) to ${updatedPath.name}${
+            hasDistinctMirror ? ' + mirrored' : ''
+          }.`
+        );
       } else {
+        const baseId = `path-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+        const baseName = `Path ${currentPaths.length + 1}`;
         const newPath: MapPath = {
-          id: `path-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-          name: `Path ${currentPaths.length + 1}`,
+          id: baseId,
+          name: baseName,
           points: [{ x: px, y: py }],
           closed: false,
         };
         const nextPaths = [...currentPaths, newPath];
+        if (hasDistinctMirror) {
+          nextPaths.push({
+            id: `${baseId}-mirror`,
+            name: `${baseName} (Mirror)`,
+            points: [{ x: mx, y: my }],
+            closed: false,
+          });
+        }
         setBaseMap((current) => syncLaneFromPaths(cloneMapData(current), nextPaths));
         selectPathPointItem(newPath, 0);
-        setStatusMessage(`Created ${newPath.name} with point 1 at (${px}, ${py}).`);
+        setStatusMessage(
+          `Created ${newPath.name} with point 1 at (${px}, ${py})${
+            hasDistinctMirror ? ' + mirrored' : ''
+          }.`
+        );
       }
       return;
     }
@@ -3622,6 +3935,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
     const debrisMoves: Array<{ oldKey: string; newKey: string; kind: string }> = [];
     const updatedEntities: SelectedMapEntity[] = [];
+    const draggedKeys = new Set(drag.entities.map((e) => `${e.source}:${e.id ?? ''}`));
+    const mirrorTol = Math.max(24, worldCellSize * 0.65);
 
     for (const entity of drag.entities) {
       let nx = Math.max(0, Math.min(worldWidth, Math.round(entity.x + dx)));
@@ -3633,20 +3948,74 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         nx = Math.round(nc * worldCellSize + worldCellSize / 2);
         ny = Math.round(nr * worldCellSize + worldCellSize / 2);
       }
+      const origMirror = mirrorSymmetry
+        ? mirrorWorldPoint(entity.x, entity.y, worldWidth, worldHeight, mirrorAxis)
+        : null;
+      const newMirrorRaw = mirrorSymmetry
+        ? mirrorWorldPoint(nx, ny, worldWidth, worldHeight, mirrorAxis)
+        : null;
+      const newMirrorCell =
+        newMirrorRaw && snapThis
+          ? {
+              col: Math.max(0, Math.min(worldTilesX - 1, Math.floor(newMirrorRaw.x / worldCellSize))),
+              row: Math.max(0, Math.min(worldTilesY - 1, Math.floor(newMirrorRaw.y / worldCellSize))),
+            }
+          : null;
+      const newMirror = newMirrorRaw
+        ? snapThis && newMirrorCell
+          ? {
+              x: Math.round(newMirrorCell.col * worldCellSize + worldCellSize / 2),
+              y: Math.round(newMirrorCell.row * worldCellSize + worldCellSize / 2),
+            }
+          : newMirrorRaw
+        : null;
+      const hasDistinctMirror =
+        Boolean(origMirror) &&
+        Math.hypot((origMirror?.x ?? 0) - entity.x, (origMirror?.y ?? 0) - entity.y) > 12;
 
       if (entity.source === 'placed' && entity.id) {
-        nextSnapshot.placedItems = nextSnapshot.placedItems.map((item) =>
-          item.id === entity.id ? { ...item, x: nx, y: ny } : item
-        );
+        const mirroredTarget =
+          hasDistinctMirror && origMirror && newMirror
+            ? drag.initialSnapshot.placedItems.find(
+                (item) =>
+                  item.id !== entity.id &&
+                  !draggedKeys.has(`placed:${item.id}`) &&
+                  Math.hypot(item.x - origMirror.x, item.y - origMirror.y) <= mirrorTol
+              )
+            : null;
+        nextSnapshot.placedItems = nextSnapshot.placedItems.map((item) => {
+          if (item.id === entity.id) return { ...item, x: nx, y: ny };
+          if (mirroredTarget && newMirror && item.id === mirroredTarget.id) {
+            return { ...item, x: newMirror.x, y: newMirror.y };
+          }
+          return item;
+        });
         touchedSnapshot = true;
         updatedEntities.push({ ...entity, x: nx, y: ny });
       } else if (entity.source === 'debris' && entity.id) {
         const newKey = `${nc},${nr}`;
-        debrisMoves.push({
-          oldKey: entity.id,
-          newKey,
-          kind: entity.itemId ?? entity.spriteKey ?? 'debrisLeaves',
-        });
+        const kind = entity.itemId ?? entity.spriteKey ?? 'debrisLeaves';
+        debrisMoves.push({ oldKey: entity.id, newKey, kind });
+        if (mirrorSymmetry) {
+          const [ocStr, orStr] = entity.id.split(',');
+          const origMCell = mirrorGridCell(
+            Number(ocStr),
+            Number(orStr),
+            worldTilesX,
+            worldTilesY,
+            mirrorAxis
+          );
+          const newMCell = mirrorGridCell(nc, nr, worldTilesX, worldTilesY, mirrorAxis);
+          const origMKey = `${origMCell.col},${origMCell.row}`;
+          const newMKey = `${newMCell.col},${newMCell.row}`;
+          if (origMKey !== entity.id && !draggedKeys.has(`debris:${origMKey}`) && effectiveDebrisByTile.has(origMKey)) {
+            debrisMoves.push({
+              oldKey: origMKey,
+              newKey: newMKey,
+              kind: effectiveDebrisByTile.get(origMKey) ?? kind,
+            });
+          }
+        }
         touchedSnapshot = true;
         updatedEntities.push({ ...entity, id: newKey, x: nx, y: ny });
       } else if (entity.source === 'obstacle' && entity.id) {
@@ -3654,6 +4023,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         if (nextBaseMap.obstacles?.[idx]) {
           nextBaseMap.obstacles[idx] = { ...nextBaseMap.obstacles[idx], x: nx, y: ny };
           touchedBaseMap = true;
+          if (hasDistinctMirror && origMirror && newMirror) {
+            const mIdx = (drag.initialBaseMap.obstacles ?? []).findIndex(
+              (obs, cIdx) =>
+                cIdx !== idx &&
+                !draggedKeys.has(`obstacle:${cIdx}`) &&
+                Math.hypot(obs.x - origMirror.x, obs.y - origMirror.y) <= Math.max(mirrorTol, obs.radius)
+            );
+            if (mIdx >= 0 && nextBaseMap.obstacles[mIdx]) {
+              nextBaseMap.obstacles[mIdx] = {
+                ...nextBaseMap.obstacles[mIdx],
+                x: newMirror.x,
+                y: newMirror.y,
+              };
+            }
+          }
         }
         updatedEntities.push({ ...entity, x: nx, y: ny });
       } else if (entity.source === 'building' && entity.id) {
@@ -3665,12 +4049,40 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             y: ny,
           };
           touchedBaseMap = true;
+          if (hasDistinctMirror && origMirror && newMirror) {
+            const mIdx = drag.initialBaseMap.buildings.landmarks.findIndex(
+              (b, cIdx) =>
+                cIdx !== idx &&
+                !draggedKeys.has(`building:${cIdx}`) &&
+                Math.hypot(b.x - origMirror.x, b.y - origMirror.y) <= Math.max(mirrorTol, b.radius)
+            );
+            if (mIdx >= 0 && nextBaseMap.buildings.landmarks[mIdx]) {
+              nextBaseMap.buildings.landmarks[mIdx] = {
+                ...nextBaseMap.buildings.landmarks[mIdx],
+                x: newMirror.x,
+                y: newMirror.y,
+              };
+            }
+          }
         }
         updatedEntities.push({ ...entity, x: nx, y: ny });
       } else if (entity.source === 'camp' && entity.id) {
-        nextBaseMap.camps = nextBaseMap.camps.map((camp) =>
-          camp.id === entity.id ? { ...camp, x: nx, y: ny } : camp
-        );
+        const mCamp =
+          hasDistinctMirror && origMirror
+            ? drag.initialBaseMap.camps.find(
+                (c) =>
+                  c.id !== entity.id &&
+                  !draggedKeys.has(`camp:${c.id}`) &&
+                  Math.hypot(c.x - origMirror.x, c.y - origMirror.y) <= 44
+              )
+            : null;
+        nextBaseMap.camps = nextBaseMap.camps.map((camp) => {
+          if (camp.id === entity.id) return { ...camp, x: nx, y: ny };
+          if (mCamp && newMirror && camp.id === mCamp.id) {
+            return { ...camp, x: newMirror.x, y: newMirror.y };
+          }
+          return camp;
+        });
         touchedBaseMap = true;
         updatedEntities.push({ ...entity, x: nx, y: ny });
       } else if (entity.source === 'structure' && entity.id) {
@@ -3687,6 +4099,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                 : nextBaseMap.buildings.towers;
           collection[team].x = nx;
           collection[team].y = ny;
+          if (mirrorSymmetry && newMirror) {
+            const otherTeam = team === 'blue' ? 'red' : 'blue';
+            if (!draggedKeys.has(`structure:${part}-${otherTeam}`)) {
+              collection[otherTeam].x = newMirror.x;
+              collection[otherTeam].y = newMirror.y;
+            }
+          }
           touchedBaseMap = true;
         }
         updatedEntities.push({ ...entity, x: nx, y: ny });
@@ -3696,18 +4115,56 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         const ptIdx = sep > 0 ? Number(entity.id.slice(sep + 1)) : -1;
         let pnx = Math.max(0, Math.min(worldWidth, Math.round(entity.x + dx)));
         let pny = Math.max(0, Math.min(worldHeight, Math.round(entity.y + dy)));
+        const worldDim = { cellSize: worldCellSize, tilesX: worldTilesX, tilesY: worldTilesY };
         if (snapPathsToGrid) {
-          const worldDim = { cellSize: worldCellSize, tilesX: worldTilesX, tilesY: worldTilesY };
           pnx = snapCoordToTileCenter(pnx, 'x', worldDim);
           pny = snapCoordToTileCenter(pny, 'y', worldDim);
         }
         if (pathId && Number.isInteger(ptIdx) && ptIdx >= 0) {
+          const pathOrigMirror = mirrorSymmetry
+            ? mirrorWorldPoint(entity.x, entity.y, worldWidth, worldHeight, mirrorAxis)
+            : null;
+          const pathNewMirrorRaw = mirrorSymmetry
+            ? mirrorWorldPoint(pnx, pny, worldWidth, worldHeight, mirrorAxis)
+            : null;
+          const pathNewMirror = pathNewMirrorRaw
+            ? snapPathsToGrid
+              ? {
+                  x: snapCoordToTileCenter(pathNewMirrorRaw.x, 'x', worldDim),
+                  y: snapCoordToTileCenter(pathNewMirrorRaw.y, 'y', worldDim),
+                }
+              : pathNewMirrorRaw
+            : null;
+          const hasPathMirror =
+            Boolean(pathOrigMirror) &&
+            Math.hypot((pathOrigMirror?.x ?? 0) - entity.x, (pathOrigMirror?.y ?? 0) - entity.y) > 12;
+          const initialPaths = getMapPaths(drag.initialBaseMap);
           nextBaseMap.paths = getMapPaths(nextBaseMap).map((path) => {
-            if (path.id !== pathId || !path.points[ptIdx]) return path;
-            return {
-              ...path,
-              points: path.points.map((pt, idx) => (idx === ptIdx ? { x: pnx, y: pny } : pt)),
-            };
+            const initPath = initialPaths.find((ip) => ip.id === path.id);
+            let changed = false;
+            const nextPts = path.points.map((pt, idx) => {
+              if (path.id === pathId && idx === ptIdx) {
+                changed = true;
+                return { x: pnx, y: pny };
+              }
+              if (
+                hasPathMirror &&
+                pathOrigMirror &&
+                pathNewMirror &&
+                !draggedKeys.has(`pathPoint:${path.id}:${idx}`)
+              ) {
+                const origPt = initPath?.points[idx];
+                if (
+                  origPt &&
+                  Math.hypot(origPt.x - pathOrigMirror.x, origPt.y - pathOrigMirror.y) <= mirrorTol
+                ) {
+                  changed = true;
+                  return { x: pathNewMirror.x, y: pathNewMirror.y };
+                }
+              }
+              return pt;
+            });
+            return changed ? { ...path, points: nextPts } : path;
           });
           syncLaneFromPaths(nextBaseMap, nextBaseMap.paths);
           touchedBaseMap = true;
@@ -4156,9 +4613,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
     if (activeTool === 'eraser') {
       context.clearRect(x, y, 1, 1);
+      if (mirrorSymmetry) {
+        const mirrored = mirrorGridCell(x, y, canvas.width, canvas.height, mirrorAxis);
+        context.clearRect(mirrored.col, mirrored.row, 1, 1);
+      }
     } else {
       context.fillStyle = imageColor;
       context.fillRect(x, y, 1, 1);
+      if (mirrorSymmetry) {
+        const mirrored = mirrorGridCell(x, y, canvas.width, canvas.height, mirrorAxis);
+        context.fillRect(mirrored.col, mirrored.row, 1, 1);
+      }
     }
     imageStrokeDirtyRef.current = true;
     event.preventDefault();
@@ -4253,8 +4718,20 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       context.fillStyle = imageColor;
       context.fillRect(selectedPixelArea.x1, selectedPixelArea.y1, w, h);
     }
+    if (mirrorSymmetry) {
+      if (!clear) context.fillStyle = imageColor;
+      for (let py = selectedPixelArea.y1; py <= selectedPixelArea.y2; py++) {
+        for (let px = selectedPixelArea.x1; px <= selectedPixelArea.x2; px++) {
+          const mirrored = mirrorGridCell(px, py, canvas.width, canvas.height, mirrorAxis);
+          if (clear) context.clearRect(mirrored.col, mirrored.row, 1, 1);
+          else context.fillRect(mirrored.col, mirrored.row, 1, 1);
+        }
+      }
+    }
     commitImageEdit(
-      `${clear ? 'Cleared' : `Filled with ${imageColor.toUpperCase()}`} ${w} × ${h} px in "${selectedImageSprite.key}" and saved to map.`
+      `${clear ? 'Cleared' : `Filled with ${imageColor.toUpperCase()}`} ${w} × ${h} px${
+        mirrorSymmetry ? ' (+ mirrored)' : ''
+      } in "${selectedImageSprite.key}" and saved to map.`
     );
   };
 
@@ -5079,8 +5556,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               type="button"
               onClick={() => {
                 setMirrorSymmetry((v) => !v);
-                setStatusMessage(`Diagonal mirror ${!mirrorSymmetry ? 'enabled' : 'disabled'}.`);
+                setStatusMessage(
+                  `${getMirrorAxisLabel(mirrorAxis)} ${!mirrorSymmetry ? 'enabled' : 'disabled'}.`
+                );
               }}
+              title={`${getMirrorAxisLabel(mirrorAxis)} (change axis in Map Settings)`}
               aria-pressed={mirrorSymmetry}
               className={`rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1 ${
                 mirrorSymmetry ? 'rpg-btn-active' : ''
@@ -5432,6 +5912,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                   customSprites={customSprites}
                   imageCanvasRef={imageCanvasRef}
                   showGrid={showGrid}
+                  mirrorSymmetry={mirrorSymmetry}
+                  mirrorAxis={mirrorAxis}
                   selectedPixelArea={selectedPixelArea}
                   imageSelectionBox={imageSelectionBox}
                   hoverImagePixel={hoverImagePixel}
@@ -5631,19 +6113,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                     )}
 
                     {/* Mirror Symmetry Axis */}
-                    {mirrorSymmetry && (
-                      <line
-                        x1={0}
-                        y1={0}
-                        x2={worldWidth}
-                        y2={worldHeight}
-                        stroke="#38bdf8"
-                        strokeWidth={6}
-                        strokeDasharray="24 16"
-                        opacity={0.75}
-                        pointerEvents="none"
-                      />
-                    )}
+                    {mirrorSymmetry &&
+                      getMirrorGuideLines(worldWidth, worldHeight, mirrorAxis).map((line, idx) => (
+                        <line
+                          key={`mirror-guide-${idx}`}
+                          x1={line.x1}
+                          y1={line.y1}
+                          x2={line.x2}
+                          y2={line.y2}
+                          stroke="#38bdf8"
+                          strokeWidth={6}
+                          strokeDasharray="24 16"
+                          opacity={0.75}
+                          pointerEvents="none"
+                        />
+                      ))}
 
                     <ObjectsSvgLayer
                       baseMap={baseMap}
@@ -6307,7 +6791,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] text-[#ffe9b3] tracking-wider">
-                          {editorMode === 'objects' ? 'OBJECTS PALETTE' : 'UNITS SCATTER'}
+                          {editorMode === 'objects'
+                            ? 'OBJECTS PALETTE'
+                            : selectedPathObj?.closed && selectedPathObj.points.length >= 3
+                              ? 'REGION SCATTER'
+                              : 'UNITS SCATTER'}
                         </span>
                         <span className="text-[8px] text-[#c7baaa]">
                           {editorMode === 'paths'
@@ -6319,7 +6807,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                       {editorMode === 'paths' ? (
                         <UnitsScatterControls
                           activePathScatter={activePathScatter}
+                          isClosedRegion={Boolean(
+                            selectedPathObj?.closed && selectedPathObj.points.length >= 3
+                          )}
+                          scatteredCount={selectedPathScatteredObjects.length}
                           onUpdateSelectedPathScatter={updateSelectedPathScatter}
+                          onReseedScatter={handleReseedSelectedPathScatter}
+                          onStampScatteredUnits={handleStampScatteredUnits}
                           unitTab={unitTab}
                           onSelectUnitTab={setUnitTab}
                           visibleUnitItems={visibleUnitItems}

@@ -1,7 +1,7 @@
 # Agent instructions
 
 - Treat files under `src/` as the source of truth. The root `index.html` is a generated, self-contained single-file build.
-- Read `ARCHITECTURE.md` before making structural changes—it explains the decoupled `MobaEngine` vs. React HUD loop, input/gamepad navigation scopes, save-state serialization, and sprite pipeline.
+- Read `src/ARCHITECTURE.md` before making structural changes—it explains the decoupled `MobaEngine` vs. React HUD loop, input/gamepad navigation scopes, save-state serialization, and sprite pipeline.
 - **UI & Environment Invariants:**
   - Never use `window.alert`, `window.confirm`, or `window.open`; implement confirmations as in-app modals.
   - Any new menu, modal, or drawer must declare `data-gamepad-scope` (plus `data-gamepad-default` / `data-gamepad-back` where appropriate) so spatial joystick navigation works everywhere.

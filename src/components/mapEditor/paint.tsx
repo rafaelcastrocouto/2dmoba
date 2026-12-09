@@ -7,8 +7,14 @@ import {
   SpriteCollectionManifest,
   SpriteSheetEntry,
 } from '../../game/atlas';
+import { MapMirrorAxis } from '../../game/constants';
 import { ASSET_CACHE, getSpriteDataUrl } from '../../game/sprites';
-import { EditorToolId, ImageSpriteLayer } from './types';
+import {
+  EditorToolId,
+  getMirrorGuideLines,
+  ImageSpriteLayer,
+  mirrorGridCell,
+} from './types';
 
 export type SpriteCollectionEntry = SpriteSheetEntry;
 
@@ -197,6 +203,8 @@ interface PaintViewportProps {
   customSprites?: Record<string, string>;
   imageCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   showGrid: boolean;
+  mirrorSymmetry?: boolean;
+  mirrorAxis?: MapMirrorAxis;
   selectedPixelArea: ImageBox | null;
   imageSelectionBox: ImageBox | null;
   hoverImagePixel: { x: number; y: number } | null;
@@ -217,6 +225,8 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
   customSprites = {},
   imageCanvasRef,
   showGrid,
+  mirrorSymmetry = false,
+  mirrorAxis = 'diagonal_point',
   selectedPixelArea,
   imageSelectionBox,
   hoverImagePixel,
@@ -357,6 +367,22 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
               strokeDasharray={`${Math.max(0.25, selectedImageSprite.w / 60)} ${Math.max(0.15, selectedImageSprite.w / 90)}`}
             />
           )}
+          {mirrorSymmetry &&
+            getMirrorGuideLines(selectedImageSprite.w, selectedImageSprite.h, mirrorAxis).map(
+              (line, idx) => (
+                <line
+                  key={`img-mirror-${idx}`}
+                  x1={line.x1}
+                  y1={line.y1}
+                  x2={line.x2}
+                  y2={line.y2}
+                  stroke="#38bdf8"
+                  strokeWidth={Math.max(0.1, Math.min(selectedImageSprite.w, selectedImageSprite.h) / 140)}
+                  strokeDasharray={`${Math.max(0.4, selectedImageSprite.w / 24)} ${Math.max(0.3, selectedImageSprite.w / 32)}`}
+                  opacity={0.72}
+                />
+              )
+            )}
           {hoverImagePixel && (
             <rect
               x={hoverImagePixel.x}
@@ -374,6 +400,31 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
               strokeWidth={0.12}
             />
           )}
+          {mirrorSymmetry && hoverImagePixel && activeTool !== 'select' && (() => {
+            const mirrored = mirrorGridCell(
+              hoverImagePixel.x,
+              hoverImagePixel.y,
+              selectedImageSprite.w,
+              selectedImageSprite.h,
+              mirrorAxis
+            );
+            if (mirrored.col === hoverImagePixel.x && mirrored.row === hoverImagePixel.y) {
+              return null;
+            }
+            return (
+              <rect
+                x={mirrored.col}
+                y={mirrored.row}
+                width={1}
+                height={1}
+                fill="none"
+                stroke={activeTool === 'eraser' ? '#fca5a5' : '#38bdf8'}
+                strokeWidth={0.12}
+                strokeDasharray="0.25 0.15"
+                opacity={0.85}
+              />
+            );
+          })()}
         </svg>
       </>
     )}

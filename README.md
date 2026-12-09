@@ -13,7 +13,7 @@ No installation is needed to play the hosted game. For the best experience, use 
 
 ## 🎨 Artwork
 
-![pixel-art sprite collection](src/assets/sprite-collection.png)
+![pixel-art sprite collection](assets/sprite-collection.png)
 
 The sprite sheet above contains the game's visual assets that are not defined in CSS, including characters, terrain, structures, icons, UI frames, and the diorama backdrop.
 
@@ -68,14 +68,15 @@ Vite prints the local development URL in the terminal.
 
 ## 📁 Project map
 
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for a deep dive into the engine, rendering, gamepad UI navigation, sprite pipeline, and save-state design, and [`AGENTS.md`](AGENTS.md) for mandatory build/workflow rules.
+See [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) for a deep dive into the engine, rendering, gamepad UI navigation, sprite pipeline, and save-state design, and [`AGENTS.md`](AGENTS.md) for mandatory build/workflow rules.
 
 ```text
 index.html        Standalone root singleton (automatically generated)
+assets/           Exported sprite atlas assets and favicon.ico
 src/
 ├── components/   Menus, options, save/load screen, and the in-game HUD
 ├── game/         Game engine, rendering, pathfinding, gamepad, saves, sprites, and map data
-├── assets/       Exported sprite atlas assets
+├── scripts/      Sprite atlas export/update tooling
 ├── App.tsx       Application state, input routing, and game loop
 └── index.html    Vite HTML entry point
 ```

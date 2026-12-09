@@ -7,6 +7,7 @@ import {
   MapCameraMode,
   MapData,
   MapGameSettings,
+  MapMirrorAxis,
 } from '../../game/constants';
 
 interface MapSettingsModalProps {
@@ -255,9 +256,9 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
 
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
                   <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                    Objective Zones
+                    Objective Zones &amp; Editor Symmetry
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {numInput('Gold Mine Capture Radius', mineCaptureRadius, setMineCaptureRadius, {
                       min: 40,
                       max: 500,
@@ -266,6 +267,22 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       min: 40,
                       max: 500,
                     })}
+                    <label className="flex flex-col gap-1 text-[9px] text-[#d4c3a2]">
+                      <span>Mirror Symmetry Axis</span>
+                      <select
+                        value={settings.mirrorAxis}
+                        onChange={(e) =>
+                          updateSetting('mirrorAxis', e.target.value as MapMirrorAxis)
+                        }
+                        className="rpg-well px-2 py-1 text-[10px] text-[#ffe9b3]"
+                      >
+                        <option value="diagonal_point">Diagonal 180° (Point / MOBA)</option>
+                        <option value="diagonal_tl_br">Diagonal \ (Top-Left to Bottom-Right)</option>
+                        <option value="diagonal_tr_bl">Diagonal / (Top-Right to Bottom-Left)</option>
+                        <option value="horizontal">Horizontal (Top ↔ Bottom)</option>
+                        <option value="vertical">Vertical (Left ↔ Right)</option>
+                      </select>
+                    </label>
                   </div>
                 </div>
               </>

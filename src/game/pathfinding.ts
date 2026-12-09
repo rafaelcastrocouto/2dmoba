@@ -906,20 +906,28 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
   const obstacles = [...mapObstacles, ...mapData.buildings.landmarks].map(
     ({ blocksPathfinding: _blocksPathfinding, ...obstacle }) => obstacle
   );
-  const proceduralBuildingKinds: Record<string, Obstacle['kind']> = {
-    fountainblue: 'buildingWatchtower',
-    fountainred: 'buildingWatchtower',
-    towerblue: 'buildingWatchtower',
-    towerred: 'buildingWatchtower',
-    forgeblue: 'forgeBuilding',
-    forgered: 'forgeBuilding',
-    goldMine: 'goldMine',
-    buildingWatchtower: 'buildingWatchtower',
+  const proceduralBuildingKinds: Record<string, { kind: Obstacle['kind']; radius: number }> = {
+    fountainblue: { kind: 'buildingWatchtower', radius: 32 },
+    fountainred: { kind: 'buildingWatchtower', radius: 32 },
+    towerblue: { kind: 'buildingWatchtower', radius: 32 },
+    towerred: { kind: 'buildingWatchtower', radius: 32 },
+    forgeblue: { kind: 'forgeBuilding', radius: 32 },
+    forgered: { kind: 'forgeBuilding', radius: 32 },
+    goldMine: { kind: 'goldMine', radius: 36 },
+    buildingWatchtower: { kind: 'buildingWatchtower', radius: 32 },
+    roTree: { kind: 'roTree', radius: 24 },
+    roCypress: { kind: 'roCypress', radius: 22 },
+    roPine: { kind: 'roPine', radius: 24 },
+    roBoulder: { kind: 'roBoulder', radius: 22 },
+    roRuin: { kind: 'roRuin', radius: 26 },
+    roBrokenPillar: { kind: 'roBrokenPillar', radius: 22 },
+    roStump: { kind: 'roStump', radius: 17 },
+    roBush: { kind: 'roBush', radius: 17 },
   };
   for (const object of mapData.proceduralObjects ?? []) {
-    const kind = proceduralBuildingKinds[object.itemId];
-    if (kind) {
-      const radius = kind === 'goldMine' ? 36 : 32;
+    const spec = proceduralBuildingKinds[object.itemId];
+    if (spec) {
+      const { kind, radius } = spec;
       const team =
         kind === 'forgeBuilding'
           ? object.itemId === 'forgered'

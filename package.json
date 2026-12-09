@@ -9,8 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "sprites:export": "tsx scripts/sprite-collection.ts export",
-    "sprites:update": "tsx scripts/sprite-collection.ts update"
+    "sprites:export": "tsx src/scripts/sprite-collection.ts export",
+    "sprites:update": "tsx src/scripts/sprite-collection.ts update"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "^5.3.1",

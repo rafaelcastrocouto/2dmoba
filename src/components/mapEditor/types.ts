@@ -1,4 +1,4 @@
-import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
+import SPRITE_COLLECTION from '../../../assets/sprite-collection.json';
 import {
   normalizeSpriteCategory,
   type SpriteCollectionManifest,
@@ -16,6 +16,7 @@ import {
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
+  MapMirrorAxis,
   MapPath,
   MapTerrainTileLayerSettings,
   MapUnitOverride,
@@ -58,6 +59,120 @@ export type ActionPickTarget =
       kind: 'pathPoint' | 'unit' | 'closedPath';
     }
   | null;
+
+export function mirrorWorldPoint(
+  x: number,
+  y: number,
+  worldWidth: number,
+  worldHeight: number,
+  axis: MapMirrorAxis = 'diagonal_point'
+): { x: number; y: number } {
+  const safeW = Math.max(1, worldWidth);
+  const safeH = Math.max(1, worldHeight);
+  let mx = x;
+  let my = y;
+  if (axis === 'vertical') {
+    mx = safeW - x;
+    my = y;
+  } else if (axis === 'horizontal') {
+    mx = x;
+    my = safeH - y;
+  } else if (axis === 'diagonal_tl_br') {
+    mx = (y / safeH) * safeW;
+    my = (x / safeW) * safeH;
+  } else if (axis === 'diagonal_tr_bl') {
+    mx = ((safeH - y) / safeH) * safeW;
+    my = ((safeW - x) / safeW) * safeH;
+  } else {
+    mx = safeW - x;
+    my = safeH - y;
+  }
+  return {
+    x: Math.max(0, Math.min(safeW, Math.round(mx))),
+    y: Math.max(0, Math.min(safeH, Math.round(my))),
+  };
+}
+
+export function mirrorGridCell(
+  col: number,
+  row: number,
+  cols: number,
+  rows: number,
+  axis: MapMirrorAxis = 'diagonal_point'
+): { col: number; row: number } {
+  const safeCols = Math.max(1, cols);
+  const safeRows = Math.max(1, rows);
+  let mc = col;
+  let mr = row;
+  if (axis === 'vertical') {
+    mc = safeCols - 1 - col;
+    mr = row;
+  } else if (axis === 'horizontal') {
+    mc = col;
+    mr = safeRows - 1 - row;
+  } else if (axis === 'diagonal_tl_br') {
+    if (safeCols === safeRows) {
+      mc = row;
+      mr = col;
+    } else {
+      mc = Math.floor(((row + 0.5) / safeRows) * safeCols);
+      mr = Math.floor(((col + 0.5) / safeCols) * safeRows);
+    }
+  } else if (axis === 'diagonal_tr_bl') {
+    if (safeCols === safeRows) {
+      mc = safeRows - 1 - row;
+      mr = safeCols - 1 - col;
+    } else {
+      mc = Math.floor(((safeRows - 0.5 - row) / safeRows) * safeCols);
+      mr = Math.floor(((safeCols - 0.5 - col) / safeCols) * safeRows);
+    }
+  } else {
+    mc = safeCols - 1 - col;
+    mr = safeRows - 1 - row;
+  }
+  return {
+    col: Math.max(0, Math.min(safeCols - 1, mc)),
+    row: Math.max(0, Math.min(safeRows - 1, mr)),
+  };
+}
+
+export function getMirrorGuideLines(
+  width: number,
+  height: number,
+  axis: MapMirrorAxis = 'diagonal_point'
+): Array<{ x1: number; y1: number; x2: number; y2: number }> {
+  if (axis === 'vertical') {
+    return [{ x1: width / 2, y1: 0, x2: width / 2, y2: height }];
+  }
+  if (axis === 'horizontal') {
+    return [{ x1: 0, y1: height / 2, x2: width, y2: height / 2 }];
+  }
+  if (axis === 'diagonal_tl_br') {
+    return [{ x1: 0, y1: 0, x2: width, y2: height }];
+  }
+  if (axis === 'diagonal_tr_bl') {
+    return [{ x1: width, y1: 0, x2: 0, y2: height }];
+  }
+  return [
+    { x1: 0, y1: 0, x2: width, y2: height },
+    { x1: width, y1: 0, x2: 0, y2: height },
+  ];
+}
+
+export function getMirrorAxisLabel(axis: MapMirrorAxis = 'diagonal_point'): string {
+  switch (axis) {
+    case 'vertical':
+      return 'Vertical mirror';
+    case 'horizontal':
+      return 'Horizontal mirror';
+    case 'diagonal_tl_br':
+      return 'Diagonal (\\) mirror';
+    case 'diagonal_tr_bl':
+      return 'Diagonal (/) mirror';
+    default:
+      return 'Diagonal 180° mirror';
+  }
+}
 
 export interface ImageSpriteLayer {
   id: string;

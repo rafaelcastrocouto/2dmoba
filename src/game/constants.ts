@@ -39,6 +39,12 @@ export interface CustomTileLayerDef {
 }
 
 export type MapCameraMode = 'moba' | 'follow' | 'side_scroller';
+export type MapMirrorAxis =
+  | 'diagonal_point'
+  | 'diagonal_tl_br'
+  | 'diagonal_tr_bl'
+  | 'horizontal'
+  | 'vertical';
 
 export interface MapGameSettings {
   gameSpeedMultiplier: number;
@@ -61,6 +67,7 @@ export interface MapGameSettings {
   towerArmor: number;
   towerAttackRange: number;
   cameraMode: MapCameraMode;
+  mirrorAxis: MapMirrorAxis;
   allowMouseMove: boolean;
   allowWasdMove: boolean;
   gravityEnabled: boolean;
@@ -131,6 +138,8 @@ export interface MapPathScatterSettings {
   spreadCount: number;
   unitTypes: string[];
   pattern: MapPattern;
+  areaMode?: 'region' | 'border';
+  seed?: number;
 }
 
 export interface MapPath {
@@ -248,6 +257,7 @@ export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
   towerArmor: 20,
   towerAttackRange: 318,
   cameraMode: 'moba',
+  mirrorAxis: 'diagonal_point',
   allowMouseMove: true,
   allowWasdMove: true,
   gravityEnabled: false,
@@ -341,6 +351,14 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
       raw.cameraMode === 'follow' || raw.cameraMode === 'side_scroller'
         ? raw.cameraMode
         : 'moba',
+    mirrorAxis:
+      raw.mirrorAxis === 'diagonal_tl_br' ||
+      raw.mirrorAxis === 'diagonal_tr_bl' ||
+      raw.mirrorAxis === 'horizontal' ||
+      raw.mirrorAxis === 'vertical' ||
+      raw.mirrorAxis === 'diagonal_point'
+        ? raw.mirrorAxis
+        : DEFAULT_MAP_SETTINGS.mirrorAxis,
     allowMouseMove: raw.allowMouseMove ?? DEFAULT_MAP_SETTINGS.allowMouseMove,
     allowWasdMove: raw.allowWasdMove ?? DEFAULT_MAP_SETTINGS.allowWasdMove,
     gravityEnabled: raw.gravityEnabled ?? DEFAULT_MAP_SETTINGS.gravityEnabled,

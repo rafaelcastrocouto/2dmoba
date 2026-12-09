@@ -123,25 +123,20 @@ export default defineConfig(({command}) => {
       react(),
       tailwindcss(),
       singleFileDevPlugin(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies root assets/ into dist/assets/ so relative URLs like
+      // "./assets/favicon.ico" and "/assets/..." resolve in production builds.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'copy-unbundled-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {
             return;
           }
           const distDir = path.resolve(rootDir, 'dist');
-          const srcAssets = path.resolve(rootDir, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-          const rootFavicon = path.resolve(rootDir, 'favicon.ico');
-          if (fs.existsSync(distDir) && fs.existsSync(rootFavicon)) {
-            fs.copyFileSync(rootFavicon, path.resolve(distDir, 'favicon.ico'));
+          const rootAssets = path.resolve(rootDir, 'assets');
+          const distAssets = path.resolve(distDir, 'assets');
+          if (fs.existsSync(distDir) && fs.existsSync(rootAssets)) {
+            fs.cpSync(rootAssets, distAssets, {recursive: true, force: true});
           }
         },
       },

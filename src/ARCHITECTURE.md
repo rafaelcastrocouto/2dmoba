@@ -7,7 +7,7 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 ## 1. Core Architectural Principles
 
 1. **Single-File Portable Distribution (`src/` -> `index.html`)**
-   - All editable source code lives under `src/` (and build scripts under `scripts/`).
+   - All editable source code and tooling scripts live under `src/` (with exported assets in `assets/`).
    - `vite.config.ts` uses `singleFileBuildPlugin` + `format: 'iife'` to inline all bundled JS, CSS, and data-URL assets into a self-contained root `index.html` and `dist/index.html`.
    - **Why:** The game can be hosted on static pages (like GitHub Pages) or opened standalone without asset path issues or external runtime fetches.
    - **Rule:** Never hand-edit root `index.html`. Always edit files in `src/` and run `npm run build` to regenerate it.
@@ -31,11 +31,12 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 
 ```text
 ├── AGENTS.md                        # Mandatory build & workflow rules for AI agents
-├── ARCHITECTURE.md                  # This architectural & rationale guide
 ├── vite.config.ts                   # Single-file IIFE bundler + dev HTML middleware
-├── scripts/
-│   └── sprite-collection.ts         # Pure-TS PNG atlas exporter/importer (`sprites:export` / `sprites:update`)
+├── assets/                          # Exported sprite atlas (`sprite-collection.png/.json`) & `favicon.ico`
 └── src/
+    ├── ARCHITECTURE.md              # This architectural & rationale guide
+    ├── scripts/
+    │   └── sprite-collection.ts     # Pure-TS PNG atlas exporter/importer (`sprites:export` / `sprites:update`)
     ├── index.html                   # Vite dev/build HTML template
     ├── index.css                    # Tailwind import + pixel-art RPG CSS (9-slice borders, layout caps)
     ├── App.tsx                      # Game loop, input multiplexing, screen routing, save/load wiring
@@ -110,8 +111,8 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
   - **Matching `id` & newer `updatedAt`:** Automatically replaces the older local save.
   - **Matching `id` & older `updatedAt`:** Queued as an `ImportConflict`; `LoadMenu` prompts the user inside the app to choose **Keep Existing**, **Replace with Older**, or **Import as Copy**.
 
-### F. Sprite Atlas Workflow (`scripts/sprite-collection.ts`)
-- `npm run sprites:export` draws every procedural sprite into `src/assets/sprite-collection.png` + `sprite-collection.json`.
+### F. Sprite Atlas Workflow (`src/scripts/sprite-collection.ts`)
+- `npm run sprites:export` draws every procedural sprite into `assets/sprite-collection.png` + `assets/sprite-collection.json` (and `assets/favicon.ico`).
 - After pixel-editing the PNG in an external editor, `npm run sprites:update` slices the PNG back out and writes base64 data URLs into `src/game/generatedSprites.ts`, which `ensureSpritesInitialized()` overlays onto the procedural cache at startup.
 - The Map Editor Image Editor can save per-map sprite overrides as PNG data URLs in `MapData.customSprites`; the runtime renderer uses these overrides for that map, and the editor can export the complete sprite atlas.
 

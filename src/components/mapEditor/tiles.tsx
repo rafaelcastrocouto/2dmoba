@@ -12,6 +12,7 @@ import {
   CustomTileLayerDef,
   MapData,
   MapEditorLayerSettings,
+  MapMirrorAxis,
   MapPattern,
   MapTerrainTileLayerSettings,
   WORLD_TILES_X,
@@ -23,6 +24,7 @@ import {
   EditorMode,
   EditorSnapshot,
   LayerKey,
+  mirrorGridCell,
   PaletteItem,
   SelectedMapEntity,
   TERRAIN_ITEMS,
@@ -114,6 +116,7 @@ export function paintTileSnapshot(params: {
   selectedTileLayerId?: string;
   activeBrush: PaletteItem;
   mirrorSymmetry: boolean;
+  mirrorAxis?: MapMirrorAxis;
   worldTilesX?: number;
   worldTilesY?: number;
   cellSize?: number;
@@ -127,6 +130,7 @@ export function paintTileSnapshot(params: {
     selectedTileLayerId,
     activeBrush,
     mirrorSymmetry,
+    mirrorAxis = 'diagonal_point',
     worldTilesX = WORLD_TILES_X,
     worldTilesY = WORLD_TILES_Y,
     cellSize = CELL_SIZE,
@@ -164,9 +168,8 @@ export function paintTileSnapshot(params: {
 
   applyAt(col, row);
   if (mirrorSymmetry) {
-    const mc = worldTilesX - 1 - col;
-    const mr = worldTilesY - 1 - row;
-    applyAt(mc, mr);
+    const mirrored = mirrorGridCell(col, row, worldTilesX, worldTilesY, mirrorAxis);
+    applyAt(mirrored.col, mirrored.row);
   }
 
   if (customSet && selectedTileLayerId) {
@@ -198,6 +201,7 @@ export function floodFillTileSnapshot(params: {
   selectedTileLayerId?: string;
   activeBrush: PaletteItem;
   mirrorSymmetry: boolean;
+  mirrorAxis?: MapMirrorAxis;
   worldTilesX?: number;
   worldTilesY?: number;
 }): { next: EditorSnapshot | null; filledCount: number } {
@@ -210,6 +214,7 @@ export function floodFillTileSnapshot(params: {
     selectedTileLayerId,
     activeBrush,
     mirrorSymmetry,
+    mirrorAxis = 'diagonal_point',
     worldTilesX = baseMap.world?.tilesX || WORLD_TILES_X,
     worldTilesY = baseMap.world?.tilesY || WORLD_TILES_Y,
   } = params;
@@ -243,7 +248,8 @@ export function floodFillTileSnapshot(params: {
 
       layerSet.add(k);
       if (mirrorSymmetry) {
-        layerSet.add(`${worldTilesX - 1 - c},${worldTilesY - 1 - r}`);
+        const mirrored = mirrorGridCell(c, r, worldTilesX, worldTilesY, mirrorAxis);
+        layerSet.add(`${mirrored.col},${mirrored.row}`);
       }
       filledCount++;
       if (c > 0) queue.push([c - 1, r]);
@@ -283,7 +289,8 @@ export function floodFillTileSnapshot(params: {
 
     next.paintedTiles[k] = tileId;
     if (mirrorSymmetry) {
-      next.paintedTiles[`${worldTilesX - 1 - c},${worldTilesY - 1 - r}`] = tileId;
+      const mirrored = mirrorGridCell(c, r, worldTilesX, worldTilesY, mirrorAxis);
+      next.paintedTiles[`${mirrored.col},${mirrored.row}`] = tileId;
     }
     filledCount++;
 
@@ -303,6 +310,7 @@ export function applyTileAreaSnapshot(params: {
   selectedTileLayerId?: string;
   baseDebrisByTile: Map<string, string>;
   mirrorSymmetry: boolean;
+  mirrorAxis?: MapMirrorAxis;
   clear: boolean;
   worldTilesX?: number;
   worldTilesY?: number;
@@ -314,6 +322,7 @@ export function applyTileAreaSnapshot(params: {
     selectedTileLayerId,
     baseDebrisByTile,
     mirrorSymmetry,
+    mirrorAxis = 'diagonal_point',
     clear,
     worldTilesX = WORLD_TILES_X,
     worldTilesY = WORLD_TILES_Y,
@@ -335,7 +344,8 @@ export function applyTileAreaSnapshot(params: {
       for (let col = selectedTileArea.col1; col <= selectedTileArea.col2; col++) {
         applyCustomAt(col, row);
         if (mirrorSymmetry) {
-          applyCustomAt(worldTilesX - 1 - col, worldTilesY - 1 - row);
+          const mirrored = mirrorGridCell(col, row, worldTilesX, worldTilesY, mirrorAxis);
+          applyCustomAt(mirrored.col, mirrored.row);
         }
       }
     }
@@ -361,7 +371,8 @@ export function applyTileAreaSnapshot(params: {
     for (let col = selectedTileArea.col1; col <= selectedTileArea.col2; col++) {
       applyAt(col, row);
       if (mirrorSymmetry) {
-        applyAt(worldTilesX - 1 - col, worldTilesY - 1 - row);
+        const mirrored = mirrorGridCell(col, row, worldTilesX, worldTilesY, mirrorAxis);
+        applyAt(mirrored.col, mirrored.row);
       }
     }
   }

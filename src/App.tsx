@@ -1141,6 +1141,15 @@ export default function App() {
       }
     };
 
+    const pauseIfPlaying = () => {
+      const engine = engineRef.current;
+      if (engine && engine.phase === 'PLAYING') {
+        engine.phase = 'PAUSED';
+        setSaveNotice(null);
+        syncUiFromEngine();
+      }
+    };
+
     const onBlur = () => {
       keysDownRef.current = {};
       mouseHoldRef.current.button = null;
@@ -1149,19 +1158,28 @@ export default function App() {
         engineRef.current.gamepadMove = null;
         engineRef.current.gamepadAim = null;
       }
+      pauseIfPlaying();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        onBlur();
+      }
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('mouseup', onMouseUp);
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [handlePause]);
+  }, [handlePause, syncUiFromEngine]);
 
   // Mouse movement gently looks toward pointer while keeping leader centered on screen
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {

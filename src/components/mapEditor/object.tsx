@@ -4,6 +4,7 @@ import type { SpriteSheetEntry } from '../../game/atlas';
 import {
   CELL_SIZE,
   MapData,
+  MapMirrorAxis,
   MapUnitStats,
   ProceduralMapObject,
   WORLD_HEIGHT,
@@ -19,6 +20,8 @@ import {
   EditorSnapshot,
   EditorToolId,
   getDefaultUnitStats,
+  mirrorGridCell,
+  mirrorWorldPoint,
   ObjectLayerKey,
   ObjectOverride,
   PaletteItem,
@@ -46,6 +49,7 @@ export function placeObjectSnapshot(params: {
   x: number;
   y: number;
   mirrorSymmetry: boolean;
+  mirrorAxis?: MapMirrorAxis;
   objectOverrides: Record<string, ObjectOverride>;
   paletteItems?: PaletteItem[];
   worldWidth?: number;
@@ -57,6 +61,7 @@ export function placeObjectSnapshot(params: {
     x,
     y,
     mirrorSymmetry,
+    mirrorAxis = 'diagonal_point',
     objectOverrides,
     paletteItems,
     worldWidth = WORLD_WIDTH,
@@ -91,8 +96,7 @@ export function placeObjectSnapshot(params: {
   if (mirrorSymmetry) {
     const mirroredItem = swapTeamItem(item, paletteItems);
     const mirrorOverride = objectOverrides[mirroredItem.id];
-    const mx = worldWidth - x;
-    const my = worldHeight - y;
+    const { x: mx, y: my } = mirrorWorldPoint(x, y, worldWidth, worldHeight, mirrorAxis);
     if (Math.hypot(mx - x, my - y) > 12) {
       next.placedItems.push({
         id: `placed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-m`,
@@ -144,6 +148,7 @@ export function eraseAtPointSnapshot(params: {
   col: number;
   row: number;
   mirrorSymmetry: boolean;
+  mirrorAxis?: MapMirrorAxis;
 }): { next: EditorSnapshot | null; message: string } {
   const {
     baseMap,
@@ -155,6 +160,7 @@ export function eraseAtPointSnapshot(params: {
     col,
     row,
     mirrorSymmetry,
+    mirrorAxis = 'diagonal_point',
   } = params;
   const cellSize = baseMap.world?.cellSize || CELL_SIZE;
   const worldTilesX = baseMap.world?.tilesX || WORLD_TILES_X;
@@ -162,10 +168,20 @@ export function eraseAtPointSnapshot(params: {
   const worldWidth = worldTilesX * cellSize;
   const worldHeight = worldTilesY * cellSize;
   const next = cloneSnapshot(snapshot);
-  const mirroredX = worldWidth - x;
-  const mirroredY = worldHeight - y;
-  const mirroredCol = worldTilesX - 1 - col;
-  const mirroredRow = worldTilesY - 1 - row;
+  const { x: mirroredX, y: mirroredY } = mirrorWorldPoint(
+    x,
+    y,
+    worldWidth,
+    worldHeight,
+    mirrorAxis
+  );
+  const { col: mirroredCol, row: mirroredRow } = mirrorGridCell(
+    col,
+    row,
+    worldTilesX,
+    worldTilesY,
+    mirrorAxis
+  );
   const hasDistinctMirror = mirrorSymmetry && Math.hypot(mirroredX - x, mirroredY - y) > 12;
 
   const hitPlacedIdx = [...next.placedItems]
@@ -227,14 +243,19 @@ export function eraseAtPointSnapshot(params: {
     next.removedObstacleIndices.push(obsIdx);
     if (hasDistinctMirror) {
       const obstacle = baseObstacles[obsIdx];
+      const mirroredObs = mirrorWorldPoint(
+        obstacle.x,
+        obstacle.y,
+        worldWidth,
+        worldHeight,
+        mirrorAxis
+      );
       const mirroredIdx = baseObstacles.findIndex(
         (candidate, index) =>
           index !== obsIdx &&
           !next.removedObstacleIndices.includes(index) &&
-          Math.hypot(
-            candidate.x - (worldWidth - obstacle.x),
-            candidate.y - (worldHeight - obstacle.y)
-          ) <= Math.max(24, candidate.radius)
+          Math.hypot(candidate.x - mirroredObs.x, candidate.y - mirroredObs.y) <=
+            Math.max(24, candidate.radius)
       );
       if (mirroredIdx >= 0) next.removedObstacleIndices.push(mirroredIdx);
     }
@@ -255,14 +276,19 @@ export function eraseAtPointSnapshot(params: {
     next.removedBuildingIndices.push(buildingIdx);
     if (hasDistinctMirror) {
       const building = baseMap.buildings.landmarks[buildingIdx];
+      const mirroredBldg = mirrorWorldPoint(
+        building.x,
+        building.y,
+        worldWidth,
+        worldHeight,
+        mirrorAxis
+      );
       const mirroredIdx = baseMap.buildings.landmarks.findIndex(
         (candidate, index) =>
           index !== buildingIdx &&
           !next.removedBuildingIndices.includes(index) &&
-          Math.hypot(
-            candidate.x - (worldWidth - building.x),
-            candidate.y - (worldHeight - building.y)
-          ) <= Math.max(24, candidate.radius)
+          Math.hypot(candidate.x - mirroredBldg.x, candidate.y - mirroredBldg.y) <=
+            Math.max(24, candidate.radius)
       );
       if (mirroredIdx >= 0) next.removedBuildingIndices.push(mirroredIdx);
     }
@@ -280,14 +306,18 @@ export function eraseAtPointSnapshot(params: {
   if (campHit) {
     next.removedCampIds.push(campHit.id);
     if (hasDistinctMirror) {
+      const mirroredCampPt = mirrorWorldPoint(
+        campHit.x,
+        campHit.y,
+        worldWidth,
+        worldHeight,
+        mirrorAxis
+      );
       const mirroredCamp = baseMap.camps.find(
         (candidate) =>
           candidate.id !== campHit.id &&
           !next.removedCampIds.includes(candidate.id) &&
-          Math.hypot(
-            candidate.x - (worldWidth - campHit.x),
-            candidate.y - (worldHeight - campHit.y)
-          ) <= 44
+          Math.hypot(candidate.x - mirroredCampPt.x, candidate.y - mirroredCampPt.y) <= 44
       );
       if (mirroredCamp) next.removedCampIds.push(mirroredCamp.id);
     }
