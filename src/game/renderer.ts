@@ -60,7 +60,9 @@ function drawSprite(
   else ctx.drawImage(sp, Math.round(x), Math.round(y), w, h);
 }
 
-const OBSTACLE_DRAW_SIZE = MAP_DATA.propDrawSizes;
+function getObstacleDrawSize(kind: string): { width: number; height: number } {
+  return MAP_DATA.propDrawSizes[kind] || { width: 32, height: 32 };
+}
 
 const CREEP_DRAW_SIZE: Record<'wolf' | 'snake' | 'lion', [number, number]> = {
   wolf: [40, 32],
@@ -267,13 +269,27 @@ export function renderGame(
           }
         }
       }
-      const variants = [terrainType.id, ...terrainType.variants];
-      const variantIndex =
-        terrainType.pattern === 'chess'
-          ? (c + r) % variants.length
-          : Math.floor(terrainHash(c, r) * variants.length);
-      const tileId = variants[variantIndex];
-      drawSprite(ctx, tileId, sp.x, sp.y, CELL_SIZE, CELL_SIZE);
+      const layerCfg =
+        character === 'l'
+          ? MAP_DATA.editorLayers?.tiles?.lane
+          : MAP_DATA.editorLayers?.tiles?.grass;
+      const variants =
+        layerCfg && layerCfg.sprites.length > 0
+          ? layerCfg.sprites
+          : terrainType.id
+            ? [terrainType.id, ...terrainType.variants]
+            : [...terrainType.variants];
+      if (variants.length > 0) {
+        const procedural = layerCfg ? layerCfg.procedural : true;
+        const pattern = layerCfg ? layerCfg.pattern : terrainType.pattern;
+        const variantIndex = procedural
+          ? pattern === 'chess'
+            ? (c + r) % variants.length
+            : Math.floor(terrainHash(c, r) * variants.length)
+          : 0;
+        const tileId = variants[variantIndex];
+        drawSprite(ctx, tileId, sp.x, sp.y, CELL_SIZE, CELL_SIZE);
+      }
     }
   }
 
@@ -281,7 +297,7 @@ export function renderGame(
   const customTileLayers = MAP_DATA.editorLayers?.tiles?.customLayers;
   if (customTileLayers && customTileLayers.length > 0) {
     for (const layer of customTileLayers) {
-      if (layer.tiles.length === 0) continue;
+      if (layer.visible === false || layer.tiles.length === 0) continue;
       const tileSet = getCustomLayerTileSet(layer.tiles);
       const autoSet =
         layer.pattern === 'autotile'
@@ -629,7 +645,7 @@ export function renderGame(
     const isForgeBuilding = obs.kind === 'forgeBuilding';
     const { width: w, height: h } = isForgeBuilding
       ? { width: 56, height: 68 }
-      : OBSTACLE_DRAW_SIZE[obs.kind] || { width: 32, height: 32 };
+      : getObstacleDrawSize(obs.kind);
     const spriteKey = isForgeBuilding
       ? obs.team === 'red'
         ? 'forgered'
@@ -671,6 +687,7 @@ export function renderGame(
         const isHovered = engine.hoveredTargetId === t.id;
         const isPredicted = engine.predictedTargetId === t.id;
         const p = engine.getPlayer();
+        const playerTeam = p?.team ?? 'blue';
         drawTargetHudHighlight(
           ctx,
           sp.x,
@@ -684,7 +701,7 @@ export function renderGame(
           15,
           isHovered,
           isPredicted,
-          t.team !== p.team,
+          t.team !== playerTeam,
           engine.matchTime
         );
         drawSprite(ctx, t.team === 'blue' ? 'towerblue' : 'towerred', sp.x, sp.y, 80, 120);
@@ -695,9 +712,9 @@ export function renderGame(
         const pct = t.hp / t.maxHp;
         ctx.fillStyle = t.team === 'blue' ? '#3b82f6' : '#ef4444';
         ctx.fillRect(sp.x - bw / 2 + 1, sp.y - 69, (bw - 2) * pct, bh);
-        if (dist(p.x, p.y, t.x, t.y) < t.range + 80) {
+        if (p && dist(p.x, p.y, t.x, t.y) < t.range + 80) {
           ctx.save();
-          ctx.strokeStyle = t.team === p.team ? 'rgba(125,211,252,0.3)' : 'rgba(252,165,165,0.35)';
+          ctx.strokeStyle = t.team === playerTeam ? 'rgba(125,211,252,0.3)' : 'rgba(252,165,165,0.35)';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(sp.x, sp.y, t.range, 0, Math.PI * 2);
@@ -892,7 +909,7 @@ export function renderGame(
           7,
           isHovered,
           isPredicted,
-          m.team !== p.team,
+          m.team !== (p?.team ?? 'blue'),
           engine.matchTime
         );
         ctx.save();
@@ -1018,7 +1035,7 @@ export function renderGame(
           13,
           isHovered,
           isPredicted,
-          h.team !== player.team,
+          h.team !== (player?.team ?? 'blue'),
           engine.matchTime
         );
 

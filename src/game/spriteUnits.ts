@@ -35,7 +35,7 @@ export function drawUnitSprites(
 
       if (creepKind === 'wolf') {
         // Dire Timber Wolf (40x32)
-        makeSprite('creep_wolf' + suffix, 'Structures & Creeps', 40, 32, (cx) => {
+        makeSprite('creep_wolf' + suffix, 'neutrals', 40, 32, (cx) => {
           const bx = isAtk1 ? -2 : isAtk2 ? 3 : 0;
           const by = isIdle2 ? 1 : isAtk1 ? 1 : isAtk2 ? -1 : 0;
           const legStride = isIdle2 ? 1 : isAtk1 ? -2 : isAtk2 ? 3 : 0;
@@ -96,7 +96,7 @@ export function drawUnitSprites(
         });
       } else if (creepKind === 'snake') {
         // Grove Viper (36x32)
-        makeSprite('creep_snake' + suffix, 'Structures & Creeps', 36, 32, (cx) => {
+        makeSprite('creep_snake' + suffix, 'neutrals', 36, 32, (cx) => {
           const coilX = isAtk1 ? -2 : isAtk2 ? 3 : 0;
           const headRaise = isIdle2 ? -1 : isAtk1 ? 2 : isAtk2 ? -2 : 0;
 
@@ -144,7 +144,7 @@ export function drawUnitSprites(
         });
       } else {
         // Nemean Lion Boss (54x44)
-        makeSprite('creep_lion' + suffix, 'Structures & Creeps', 54, 44, (cx) => {
+        makeSprite('creep_lion' + suffix, 'neutrals', 54, 44, (cx) => {
           const bx = isAtk1 ? -2 : isAtk2 ? 3 : 0;
           const by = isIdle2 ? 1 : isAtk1 ? 1 : isAtk2 ? -2 : 0;
           const pawStep = isIdle2 ? 1 : isAtk1 ? -2 : isAtk2 ? 4 : 0;
@@ -230,7 +230,7 @@ export function drawUnitSprites(
 
         if (heroKind === 'heracles') {
           // HERACLES (Bronze Lion-Champion with Heavy Oak Club)
-          makeSprite(`hero_heracles_${team}${suffix}`, 'Champions & Portraits', 64, 72, (cx) => {
+          makeSprite(`hero_heracles_${team}${suffix}`, 'heroes', 64, 72, (cx) => {
             cx.fillStyle = 'rgba(0,0,0,0.34)';
             cx.beginPath();
             cx.ellipse(31 + bodyX * 0.4, 66, 20, 6, 0, 0, Math.PI * 2);
@@ -343,7 +343,7 @@ export function drawUnitSprites(
           });
         } else if (heroKind === 'artemis') {
           // ARTEMIS (Moonlight Huntress with Silver Recurve Bow)
-          makeSprite(`hero_artemis_${team}${suffix}`, 'Champions & Portraits', 64, 72, (cx) => {
+          makeSprite(`hero_artemis_${team}${suffix}`, 'heroes', 64, 72, (cx) => {
             cx.fillStyle = 'rgba(0,0,0,0.3)';
             cx.beginPath();
             cx.ellipse(30 + bodyX * 0.4, 66, 17, 5, 0, 0, Math.PI * 2);
@@ -441,7 +441,7 @@ export function drawUnitSprites(
           });
         } else if (heroKind === 'hades') {
           // HADES (Lord of Tartarus with Horned Helm & Soul-Bident)
-          makeSprite(`hero_hades_${team}${suffix}`, 'Champions & Portraits', 64, 72, (cx) => {
+          makeSprite(`hero_hades_${team}${suffix}`, 'heroes', 64, 72, (cx) => {
             cx.fillStyle = 'rgba(0,0,0,0.35)';
             cx.beginPath();
             cx.ellipse(30 + bodyX * 0.4, 66, 19, 6, 0, 0, Math.PI * 2);
@@ -512,7 +512,7 @@ export function drawUnitSprites(
           });
         } else {
           // DIONYSUS (Festive God of Revelry with Ivy Crown & Thyrsus)
-          makeSprite(`hero_dionysus_${team}${suffix}`, 'Champions & Portraits', 64, 72, (cx) => {
+          makeSprite(`hero_dionysus_${team}${suffix}`, 'heroes', 64, 72, (cx) => {
             cx.fillStyle = 'rgba(0,0,0,0.3)';
             cx.beginPath();
             cx.ellipse(30 + bodyX * 0.4, 66, 18, 6, 0, 0, Math.PI * 2);
@@ -597,7 +597,7 @@ export function drawUnitSprites(
         const bx = isAtk1 ? -1 : isAtk2 ? 2 : 0;
         const legOff = isIdle2 ? 1 : isAtk2 ? 2 : 0;
 
-        makeSprite(`minion_${kind}_${team}${suffix}`, 'Minions, Projectiles & Icons', 26, 30, (cx) => {
+        makeSprite(`minion_${kind}_${team}${suffix}`, 'minions', 26, 30, (cx) => {
           const isBlue = team === 'blue';
           const armor = isBlue ? PAL.blueMid : PAL.redMid;
           const armorLight = isBlue ? PAL.blueBright : PAL.redBright;

@@ -1,17 +1,72 @@
 export type SpriteCategory =
-  | 'Terrain & Forest'
-  | 'Structures & Creeps'
-  | 'Champions & Portraits'
-  | 'Minions, Projectiles & Icons'
-  | 'UI & HUD';
+  | 'tiles'
+  | 'auto-tiles'
+  | 'debris'
+  | 'props'
+  | 'heroes'
+  | 'minions'
+  | 'neutrals'
+  | 'buildings'
+  | 'portraits'
+  | 'icons'
+  | 'ui';
 
 export const SPRITE_CATEGORIES: SpriteCategory[] = [
-  'Terrain & Forest',
-  'Structures & Creeps',
-  'Champions & Portraits',
-  'Minions, Projectiles & Icons',
-  'UI & HUD',
+  'tiles',
+  'auto-tiles',
+  'debris',
+  'props',
+  'heroes',
+  'minions',
+  'neutrals',
+  'buildings',
+  'portraits',
+  'icons',
+  'ui',
 ];
+
+export function normalizeSpriteCategory(
+  raw: string | undefined,
+  key: string,
+  autotileSlot?: string
+): SpriteCategory {
+  if (raw && (SPRITE_CATEGORIES as readonly string[]).includes(raw)) {
+    return raw as SpriteCategory;
+  }
+  const lowerKey = key.toLowerCase();
+  if (autotileSlot || lowerKey.includes('_auto_')) return 'auto-tiles';
+  if (lowerKey.startsWith('grass') || lowerKey.startsWith('stone')) return 'tiles';
+  if (lowerKey.startsWith('debris')) return 'debris';
+  if (lowerKey.startsWith('ro')) return 'props';
+  if (lowerKey.startsWith('hero_')) return 'heroes';
+  if (lowerKey.startsWith('minion_')) return 'minions';
+  if (lowerKey.startsWith('creep_')) return 'neutrals';
+  if (
+    lowerKey.startsWith('fountain') ||
+    lowerKey.startsWith('tower') ||
+    lowerKey.startsWith('forge') ||
+    lowerKey === 'goldmine' ||
+    lowerKey.startsWith('building')
+  ) {
+    return 'buildings';
+  }
+  if (lowerKey.startsWith('portrait_')) return 'portraits';
+  if (lowerKey.startsWith('ui_')) return 'ui';
+  if (
+    lowerKey.startsWith('icon_') ||
+    lowerKey.startsWith('arrow') ||
+    lowerKey.startsWith('orb') ||
+    lowerKey.startsWith('trap') ||
+    lowerKey === 'goldcoin'
+  ) {
+    return 'icons';
+  }
+  if (raw === 'UI & HUD') return 'ui';
+  if (raw === 'Structures & Creeps') return 'buildings';
+  if (raw === 'Champions & Portraits') return 'heroes';
+  if (raw === 'Minions, Projectiles & Icons') return 'icons';
+  return 'tiles';
+}
 
 export type AutotileSlot = 'tl' | 't' | 'tr' | 'l' | 'c' | 'r' | 'bl' | 'b' | 'br';
 
@@ -358,7 +413,11 @@ export function packSpritesFixedGrid(
             placedKeys.add(sprite.key);
             entries.push({
               key: sprite.key,
-              category: sprite.category,
+              category: normalizeSpriteCategory(
+                typeof sprite.category === 'string' ? sprite.category : undefined,
+                sprite.key,
+                slot
+              ),
               x: pos.x,
               y: pos.y,
               w: sprite.w,
@@ -383,9 +442,14 @@ export function packSpritesFixedGrid(
     const pos = computeSpritePositionInSlot(item.w, item.h, col, row, spanCols, spanRows, grid);
     const mapping = autoMap.get(item.key);
     placedKeys.add(item.key);
+    const resolvedSlot = item.autotileSlot ?? mapping?.slot;
     entries.push({
       key: item.key,
-      category: item.category,
+      category: normalizeSpriteCategory(
+        typeof item.category === 'string' ? item.category : undefined,
+        item.key,
+        resolvedSlot
+      ),
       x: pos.x,
       y: pos.y,
       w: item.w,
@@ -395,7 +459,7 @@ export function packSpritesFixedGrid(
       spanCols,
       spanRows,
       autotileGroup: item.autotileGroup ?? mapping?.groupId,
-      autotileSlot: item.autotileSlot ?? mapping?.slot,
+      autotileSlot: resolvedSlot,
     });
   }
 

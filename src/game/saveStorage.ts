@@ -199,7 +199,9 @@ export function createSavedMatchRecord(
   const redTower = engine.towers.find((t) => t.team === 'red');
   const state = engine.exportMatchState();
   const nowIso = new Date().toISOString();
-  const heroCfg = HERO_CONFIGS[player.heroId];
+  const playerHeroId = player?.heroId ?? engine.playerHeroId;
+  const enemyHeroId = enemy?.heroId ?? playerHeroId;
+  const heroCfg = HERO_CONFIGS[playerHeroId];
   const label =
     customName && customName.trim().length > 0
       ? customName.trim()
@@ -214,14 +216,14 @@ export function createSavedMatchRecord(
     meta: {
       mapId: state.mapId || MAP_DATA.id,
       difficulty: state.difficulty,
-      playerHeroId: player.heroId,
-      enemyHeroId: enemy.heroId,
+      playerHeroId,
+      enemyHeroId,
       matchTime: state.matchTime,
-      playerLevel: player.level,
-      kills: player.kills,
-      deaths: player.deaths,
-      cs: player.cs,
-      gold: Math.floor(player.gold),
+      playerLevel: player?.level ?? 1,
+      kills: player?.kills ?? 0,
+      deaths: player?.deaths ?? 0,
+      cs: player?.cs ?? 0,
+      gold: player ? Math.floor(player.gold) : 0,
       blueTowerHp: blueTower ? Math.max(0, Math.round(blueTower.hp)) : 0,
       redTowerHp: redTower ? Math.max(0, Math.round(redTower.hp)) : 0,
     },

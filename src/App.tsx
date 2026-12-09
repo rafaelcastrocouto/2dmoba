@@ -11,6 +11,8 @@ import {
   applyMapData,
   cloneMapData,
   DEFAULT_MAP_DATA,
+  getMapSettings,
+  HERO_CONFIGS,
   MAP_DATA,
   MapData,
   WORLD_HEIGHT,
@@ -77,6 +79,42 @@ function syncAudioPrefs(prefs: UserOptionsPrefs) {
 
 function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
   const p = engine.getPlayer();
+  if (!p) {
+    const heroId = engine.playerHeroId;
+    const cfg = HERO_CONFIGS[heroId];
+    return {
+      phase: engine.phase,
+      matchTime: engine.matchTime,
+      heroId,
+      level: 1,
+      gold: 0,
+      totalGold: 0,
+      kills: 0,
+      deaths: 0,
+      cs: 0,
+      towerDamage: 0,
+      hp: cfg.baseHp,
+      maxHp: cfg.baseHp,
+      mana: cfg.baseMana,
+      maxMana: cfg.baseMana,
+      ad: cfg.baseAd,
+      armor: cfg.armor,
+      attackSpeed: cfg.attackSpeed,
+      items: [],
+      cooldowns: { Q: 0, W: 0, E: 0, R: 0 },
+      passiveDisplay: '0',
+      jungleBuffTimer: 0,
+      recallTimer: 0,
+      respawnTimer: 0,
+      buybackCost: 135,
+      nearShop: false,
+      canShop: false,
+      statuses: [],
+      killFeed: engine.killFeed.map((k) => ({ ...k })),
+      endTitle: engine.endTitle,
+      endReason: engine.endReason,
+    };
+  }
   const st = engine.getEffectiveStats(p);
 
   let passiveDisplay = '0';
@@ -414,7 +452,7 @@ export default function App() {
         activeMapData.id === selectedMapId ? activeMapData : getInGameMapById(selectedMapId);
       const mapToUse = customMap ?? customTestMapRef.current ?? fallbackMap;
       if (customMap) {
-        customTestMapRef.current = customMap;
+        customTestMapRef.current = cloneMapData(customMap);
       }
       activateMap(mapToUse);
       enterFullscreenOnCompactScreen();
@@ -674,6 +712,7 @@ export default function App() {
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING') return;
     const p = engine.getPlayer();
+    if (!p) return;
     engine.castAbilityFromHud(p, key);
   }, []);
 
@@ -687,8 +726,10 @@ export default function App() {
   const handleRecall = useCallback(() => {
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING') return;
+    const p = engine.getPlayer();
+    if (!p) return;
     mouseHoldRef.current.button = null;
-    engine.startRecall(engine.getPlayer());
+    engine.startRecall(p);
   }, []);
 
   const handleAttackCommand = useCallback(() => {
@@ -708,7 +749,9 @@ export default function App() {
   const handleBuyItem = useCallback(
     (itemId: string) => {
       const engine = engineRef.current!;
-      if (engine.buyItem(engine.getPlayer(), itemId)) {
+      const p = engine.getPlayer();
+      if (!p) return;
+      if (engine.buyItem(p, itemId)) {
         syncUiFromEngine();
       }
     },
@@ -718,7 +761,9 @@ export default function App() {
   const handleSellItem = useCallback(
     (itemId: string) => {
       const engine = engineRef.current!;
-      if (engine.sellItem(engine.getPlayer(), itemId)) {
+      const p = engine.getPlayer();
+      if (!p) return;
+      if (engine.sellItem(p, itemId)) {
         syncUiFromEngine();
       }
     },
@@ -927,18 +972,20 @@ export default function App() {
 
           const gb = gamepadBindingsRef.current;
           const p = engine.getPlayer();
-          if (consumeGpButton(gb.abilityQ)) engine.castAbilityFromHud(p, 'Q');
-          if (consumeGpButton(gb.abilityW)) engine.castAbilityFromHud(p, 'W');
-          if (consumeGpButton(gb.abilityE)) engine.castAbilityFromHud(p, 'E');
-          if (consumeGpButton(gb.abilityR)) engine.castAbilityFromHud(p, 'R');
-          if (consumeGpButton(gb.attackMove)) engine.triggerAttackMoveCommand();
-          if (consumeGpButton(gb.stop)) {
-            mouseHoldRef.current.button = null;
-            engine.stopPlayerActions();
-          }
-          if (consumeGpButton(gb.recall)) {
-            mouseHoldRef.current.button = null;
-            engine.startRecall(p);
+          if (p) {
+            if (consumeGpButton(gb.abilityQ)) engine.castAbilityFromHud(p, 'Q');
+            if (consumeGpButton(gb.abilityW)) engine.castAbilityFromHud(p, 'W');
+            if (consumeGpButton(gb.abilityE)) engine.castAbilityFromHud(p, 'E');
+            if (consumeGpButton(gb.abilityR)) engine.castAbilityFromHud(p, 'R');
+            if (consumeGpButton(gb.attackMove)) engine.triggerAttackMoveCommand();
+            if (consumeGpButton(gb.stop)) {
+              mouseHoldRef.current.button = null;
+              engine.stopPlayerActions();
+            }
+            if (consumeGpButton(gb.recall)) {
+              mouseHoldRef.current.button = null;
+              engine.startRecall(p);
+            }
           }
         } else {
           engine.gamepadMove = null;
@@ -1064,20 +1111,20 @@ export default function App() {
         h
       );
 
-      if (key === kb.abilityQ) {
+      if (key === kb.abilityQ && p) {
         engine.castAbility(p, 'Q', target.x, target.y);
-      } else if (key === kb.abilityW) {
+      } else if (key === kb.abilityW && p) {
         engine.castAbility(p, 'W', target.x, target.y);
-      } else if (key === kb.abilityE) {
+      } else if (key === kb.abilityE && p) {
         engine.castAbility(p, 'E', target.x, target.y);
-      } else if (key === kb.abilityR) {
+      } else if (key === kb.abilityR && p) {
         engine.castAbility(p, 'R', target.x, target.y);
       } else if (key === kb.stop && !e.repeat) {
         mouseHoldRef.current.button = null;
         engine.stopPlayerActions();
       } else if (key === kb.attackMove) {
         engine.triggerAttackMoveCommand();
-      } else if (key === kb.recall) {
+      } else if (key === kb.recall && p) {
         engine.startRecall(p);
       } else if (key === kb.shop) {
         setShopOpen((prev) => !prev);
@@ -1131,7 +1178,7 @@ export default function App() {
     engine.pointerScreenY = e.clientY;
     engine.pointerActive = true;
     if (engine.phase !== 'PLAYING' || optionsOpen) return;
-    if (!engine.cameraPanEnabled) {
+    if (!engine.cameraPanEnabled || getMapSettings(MAP_DATA).cameraMode !== 'moba') {
       engine.camLookOffsetX = 0;
       engine.camLookOffsetY = 0;
       return;
@@ -1169,7 +1216,7 @@ export default function App() {
         button: e.button,
         startX: e.clientX,
         startY: e.clientY,
-        startedOnEnemy: Boolean(engine.getPlayer().attackTargetId),
+        startedOnEnemy: Boolean(engine.getPlayer()?.attackTargetId),
         dragging: false,
       };
     }
@@ -1211,7 +1258,7 @@ export default function App() {
       pan.moved = true;
     }
 
-    if (!engine.cameraPanEnabled) {
+    if (!engine.cameraPanEnabled || getMapSettings(MAP_DATA).cameraMode !== 'moba') {
       engine.camLookOffsetX = 0;
       engine.camLookOffsetY = 0;
       return;

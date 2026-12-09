@@ -1,5 +1,5 @@
-import React from 'react';
-import { Minus, Plus, RotateCcw, Trees } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Minus, Pencil, Plus, RotateCcw, Trees } from 'lucide-react';
 import type { SpriteSheetEntry } from '../../game/atlas';
 import {
   CELL_SIZE,
@@ -48,8 +48,20 @@ export function placeObjectSnapshot(params: {
   mirrorSymmetry: boolean;
   objectOverrides: Record<string, ObjectOverride>;
   paletteItems?: PaletteItem[];
+  worldWidth?: number;
+  worldHeight?: number;
 }): { next: EditorSnapshot; placed: PlacedMapItem; entity: SelectedMapEntity } {
-  const { snapshot, item, x, y, mirrorSymmetry, objectOverrides, paletteItems } = params;
+  const {
+    snapshot,
+    item,
+    x,
+    y,
+    mirrorSymmetry,
+    objectOverrides,
+    paletteItems,
+    worldWidth = WORLD_WIDTH,
+    worldHeight = WORLD_HEIGHT,
+  } = params;
   const next = cloneSnapshot(snapshot);
   const override = objectOverrides[item.id];
   const resolvedTeam =
@@ -79,8 +91,8 @@ export function placeObjectSnapshot(params: {
   if (mirrorSymmetry) {
     const mirroredItem = swapTeamItem(item, paletteItems);
     const mirrorOverride = objectOverrides[mirroredItem.id];
-    const mx = WORLD_WIDTH - x;
-    const my = WORLD_HEIGHT - y;
+    const mx = worldWidth - x;
+    const my = worldHeight - y;
     if (Math.hypot(mx - x, my - y) > 12) {
       next.placedItems.push({
         id: `placed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-m`,
@@ -144,11 +156,16 @@ export function eraseAtPointSnapshot(params: {
     row,
     mirrorSymmetry,
   } = params;
+  const cellSize = baseMap.world?.cellSize || CELL_SIZE;
+  const worldTilesX = baseMap.world?.tilesX || WORLD_TILES_X;
+  const worldTilesY = baseMap.world?.tilesY || WORLD_TILES_Y;
+  const worldWidth = worldTilesX * cellSize;
+  const worldHeight = worldTilesY * cellSize;
   const next = cloneSnapshot(snapshot);
-  const mirroredX = WORLD_WIDTH - x;
-  const mirroredY = WORLD_HEIGHT - y;
-  const mirroredCol = WORLD_TILES_X - 1 - col;
-  const mirroredRow = WORLD_TILES_Y - 1 - row;
+  const mirroredX = worldWidth - x;
+  const mirroredY = worldHeight - y;
+  const mirroredCol = worldTilesX - 1 - col;
+  const mirroredRow = worldTilesY - 1 - row;
   const hasDistinctMirror = mirrorSymmetry && Math.hypot(mirroredX - x, mirroredY - y) > 12;
 
   const hitPlacedIdx = [...next.placedItems]
@@ -215,8 +232,8 @@ export function eraseAtPointSnapshot(params: {
           index !== obsIdx &&
           !next.removedObstacleIndices.includes(index) &&
           Math.hypot(
-            candidate.x - (WORLD_WIDTH - obstacle.x),
-            candidate.y - (WORLD_HEIGHT - obstacle.y)
+            candidate.x - (worldWidth - obstacle.x),
+            candidate.y - (worldHeight - obstacle.y)
           ) <= Math.max(24, candidate.radius)
       );
       if (mirroredIdx >= 0) next.removedObstacleIndices.push(mirroredIdx);
@@ -243,8 +260,8 @@ export function eraseAtPointSnapshot(params: {
           index !== buildingIdx &&
           !next.removedBuildingIndices.includes(index) &&
           Math.hypot(
-            candidate.x - (WORLD_WIDTH - building.x),
-            candidate.y - (WORLD_HEIGHT - building.y)
+            candidate.x - (worldWidth - building.x),
+            candidate.y - (worldHeight - building.y)
           ) <= Math.max(24, candidate.radius)
       );
       if (mirroredIdx >= 0) next.removedBuildingIndices.push(mirroredIdx);
@@ -268,8 +285,8 @@ export function eraseAtPointSnapshot(params: {
           candidate.id !== campHit.id &&
           !next.removedCampIds.includes(candidate.id) &&
           Math.hypot(
-            candidate.x - (WORLD_WIDTH - campHit.x),
-            candidate.y - (WORLD_HEIGHT - campHit.y)
+            candidate.x - (worldWidth - campHit.x),
+            candidate.y - (worldHeight - campHit.y)
           ) <= 44
       );
       if (mirroredCamp) next.removedCampIds.push(mirroredCamp.id);
@@ -313,14 +330,15 @@ export function collectObjectsInSelection(params: {
   const selected: SelectedMapEntity[] = [];
 
   if (effectiveDebrisByTile && objectLayersVisible.debris) {
+    const cellSize = baseMap.world?.cellSize || CELL_SIZE;
     effectiveDebrisByTile.forEach((debrisKind, key) => {
       const [colStr, rowStr] = key.split(',');
       const col = Number(colStr);
       const row = Number(rowStr);
-      const x = Math.round(col * CELL_SIZE + CELL_SIZE / 2);
-      const y = Math.round(row * CELL_SIZE + CELL_SIZE / 2);
+      const x = Math.round(col * cellSize + cellSize / 2);
+      const y = Math.round(row * cellSize + cellSize / 2);
       const hit = isClick
-        ? Math.hypot(x - end.x, y - end.y) <= Math.max(20, CELL_SIZE * 0.45)
+        ? Math.hypot(x - end.x, y - end.y) <= Math.max(20, cellSize * 0.45)
         : intersectsSelection(x, y, 14);
       if (!hit) return;
       const debrisDef = DEBRIS_ITEMS.find((item) => item.id === debrisKind);
@@ -813,11 +831,13 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
 interface ObjectLayersBoxProps {
   activeUnitTab: UnitTab;
   objectLayersVisible: Record<ObjectLayerKey, boolean>;
+  layerLabels?: Partial<Record<ObjectLayerKey, string>>;
   counts: Record<ObjectLayerKey, number>;
   eyeIconUrl?: string;
   layersIconUrl?: string;
   onSelectObjectLayer: (key: ObjectLayerKey) => void;
   onToggleObjectLayer: (key: ObjectLayerKey) => void;
+  onRenameObjectLayer: (key: ObjectLayerKey, name: string) => void;
 }
 
 const OBJECT_LAYER_DEFS: Array<{ key: ObjectLayerKey; label: string }> = [
@@ -832,69 +852,142 @@ const OBJECT_LAYER_DEFS: Array<{ key: ObjectLayerKey; label: string }> = [
 export const ObjectLayersBox: React.FC<ObjectLayersBoxProps> = ({
   activeUnitTab,
   objectLayersVisible,
+  layerLabels,
   counts,
   eyeIconUrl,
   layersIconUrl,
   onSelectObjectLayer,
   onToggleObjectLayer,
-}) => (
-  <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
-    <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
-      {layersIconUrl && <img src={layersIconUrl} alt="" className="pixel-img w-3.5 h-3.5" />}
-      <span>LAYERS</span>
-    </div>
-    <div className="flex flex-col gap-1">
-      {OBJECT_LAYER_DEFS.map(({ key, label }) => {
-        const visible = objectLayersVisible[key];
-        const active = activeUnitTab === key;
-        return (
-          <div
-            key={key}
-            className={`flex items-center gap-1 ${active ? 'ring-1 ring-[#e6b85f]' : ''}`}
-          >
-            <button
-              type="button"
-              onClick={() => onSelectObjectLayer(key)}
-              aria-pressed={active}
-              className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-2 ${
-                visible ? '' : 'opacity-55'
-              } ${active ? 'rpg-btn-active' : ''}`}
+  onRenameObjectLayer,
+}) => {
+  const [editingKey, setEditingKey] = useState<ObjectLayerKey | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+
+  const commitRename = (key: ObjectLayerKey, fallback: string) => {
+    const trimmed = editDraft.trim();
+    if (trimmed && trimmed !== fallback) {
+      onRenameObjectLayer(key, trimmed);
+    }
+    setEditingKey(null);
+  };
+
+  return (
+    <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+      <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+        {layersIconUrl && <img src={layersIconUrl} alt="" className="pixel-img w-3.5 h-3.5" />}
+        <span>LAYERS</span>
+      </div>
+      <div className="flex flex-col gap-1">
+        {OBJECT_LAYER_DEFS.map(({ key, label: defaultLabel }) => {
+          const label = layerLabels?.[key]?.trim() || defaultLabel;
+          const visible = objectLayersVisible[key];
+          const active = activeUnitTab === key;
+          const isEditing = editingKey === key;
+          return (
+            <div
+              key={key}
+              className={`flex items-center gap-1 ${active ? 'ring-1 ring-[#e6b85f]' : ''}`}
             >
-              <span className="truncate">{label}</span>
-              <span className="font-rpg-num text-[9px] text-[#c7baaa] shrink-0">
-                {counts[key]}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleObjectLayer(key)}
-              aria-label={`${visible ? 'Hide' : 'Show'} ${label} layer`}
-              aria-pressed={visible}
-              className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
-            >
-              {eyeIconUrl && (
-                <img
-                  src={eyeIconUrl}
-                  alt=""
-                  className={`pixel-img w-3.5 h-3.5 ${visible ? '' : 'grayscale opacity-50'}`}
-                />
+              {isEditing ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    commitRename(key, label);
+                  }}
+                  className="flex-1 min-w-0 flex items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    onBlur={() => commitRename(key, label)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setEditingKey(null);
+                      }
+                    }}
+                    autoFocus
+                    aria-label={`Rename ${label} layer`}
+                    className="rpg-well flex-1 min-w-0 px-1.5 py-1 text-[9px] text-[#ffe9b3]"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Confirm layer name"
+                    className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0 text-[#6ee7b7]"
+                  >
+                    <Check size={10} />
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectObjectLayer(key)}
+                  onDoubleClick={() => {
+                    setEditingKey(key);
+                    setEditDraft(label);
+                  }}
+                  aria-pressed={active}
+                  title="Click to select, double-click to rename"
+                  className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-2 ${
+                    visible ? '' : 'opacity-55'
+                  } ${active ? 'rpg-btn-active' : ''}`}
+                >
+                  <span className="truncate">{label}</span>
+                  <span className="font-rpg-num text-[9px] text-[#c7baaa] shrink-0">
+                    {counts[key]}
+                  </span>
+                </button>
               )}
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  </section>
-);
+              {!isEditing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingKey(key);
+                    setEditDraft(label);
+                  }}
+                  aria-label={`Rename ${label} layer`}
+                  title={`Rename ${label}`}
+                  className="rpg-btn w-6 h-7 p-0 flex items-center justify-center shrink-0 text-[#d4c3a2]"
+                >
+                  <Pencil size={10} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onToggleObjectLayer(key)}
+                aria-label={`${visible ? 'Hide' : 'Show'} ${label} layer`}
+                aria-pressed={visible}
+                className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
+              >
+                {eyeIconUrl && (
+                  <img
+                    src={eyeIconUrl}
+                    alt=""
+                    className={`pixel-img w-3.5 h-3.5 ${visible ? '' : 'grayscale opacity-50'}`}
+                  />
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
 
 interface ObjectLayerOptionsProps {
   snapObjectsToGrid: boolean;
   onSnapObjectsToGridChange: (value: boolean) => void;
+  showFlowArrows?: boolean;
+  onShowFlowArrowsChange?: (value: boolean) => void;
 }
 
 export const ObjectLayerOptions: React.FC<ObjectLayerOptionsProps> = ({
   snapObjectsToGrid,
   onSnapObjectsToGridChange,
+  showFlowArrows = false,
+  onShowFlowArrowsChange,
 }) => (
   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
@@ -906,6 +999,17 @@ export const ObjectLayerOptions: React.FC<ObjectLayerOptionsProps> = ({
       />
       Snap objects to tile grid
     </label>
+    {onShowFlowArrowsChange && (
+      <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+        <input
+          type="checkbox"
+          checked={showFlowArrows}
+          onChange={(event) => onShowFlowArrowsChange(event.target.checked)}
+          className="rpg-checkbox"
+        />
+        Show flow arrows
+      </label>
+    )}
     <p className="text-[8px] text-[#c7baaa] m-0">
       Drag selected objects or debris with the Select tool to reposition them.
     </p>

@@ -141,7 +141,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   // 1. TERRAIN & FOREST (Painterly 16-bit mossy turf, flagstones, trees)
   // =====================================================================
   [0, 1, 2].forEach((variant) => {
-    makeSprite('grass' + variant, 'Terrain & Forest', 32, 32, (cx) => {
+    makeSprite('grass' + variant, 'tiles', 32, 32, (cx) => {
       const base = variant === 0 ? PAL.grassBase : variant === 1 ? PAL.grassMid : PAL.grassDark;
       px(cx, 0, 0, 32, 32, base);
       // Soft painterly mottled moss patches
@@ -191,7 +191,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   [0, 1].forEach((kind) => {
-    makeSprite('stone' + kind, 'Terrain & Forest', 32, 32, (cx) => {
+    makeSprite('stone' + kind, 'tiles', 32, 32, (cx) => {
       // Mossy earth mortar beneath weathered courtyard flagstones
       px(cx, 0, 0, 32, 32, PAL.grassDark);
       px(cx, 3, 2, 10, 28, PAL.stoneDeep);
@@ -233,7 +233,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   AUTOTILE_SLOT_ORDER.forEach((slot) => {
-    makeSprite(`stone_auto_${slot}`, 'Terrain & Forest', 32, 32, (cx) => {
+    makeSprite(`stone_auto_${slot}`, 'auto-tiles', 32, 32, (cx) => {
       const { top, bottom, left, right } = edgeFlags(slot);
       // Base weathered stone mortar & inner flagstones
       px(cx, 0, 0, 32, 32, PAL.stoneDeep);
@@ -299,7 +299,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   AUTOTILE_SLOT_ORDER.forEach((slot) => {
-    makeSprite(`grass_auto_${slot}`, 'Terrain & Forest', 32, 32, (cx) => {
+    makeSprite(`grass_auto_${slot}`, 'auto-tiles', 32, 32, (cx) => {
       const { top, bottom, left, right } = edgeFlags(slot);
       px(cx, 0, 0, 32, 32, PAL.grassBase);
       px(cx, 3, 4, 9, 6, PAL.grassMid);
@@ -346,7 +346,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     });
   });
 
-  makeSprite('roBoulder', 'Terrain & Forest', 30, 26, (cx) => {
+  makeSprite('roBoulder', 'props', 30, 26, (cx) => {
     px(cx, 3, 4, 24, 19, PAL.ink);
     px(cx, 2, 8, 26, 14, PAL.ink);
     px(cx, 4, 6, 22, 15, PAL.stoneDark);
@@ -357,7 +357,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Lush Painterly 16-bit Deciduous Tree (inspired by 01a23ee6 artist ref)
-  makeSprite('roTree', 'Terrain & Forest', 36, 44, (cx) => {
+  makeSprite('roTree', 'props', 36, 44, (cx) => {
     // Flared bark trunk with mossy root base
     px(cx, 13, 25, 10, 17, PAL.ink);
     px(cx, 11, 37, 14, 5, PAL.ink);
@@ -383,7 +383,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 13, 17, 6, 3, PAL.leafSun);
   });
 
-  makeSprite('roCypress', 'Terrain & Forest', 30, 52, (cx) => {
+  makeSprite('roCypress', 'props', 30, 52, (cx) => {
     px(cx, 12, 38, 6, 12, PAL.ink);
     px(cx, 13, 39, 4, 10, PAL.barkMid);
     px(cx, 11, 2, 8, 9, PAL.ink);
@@ -397,7 +397,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 16, 28, 5, 8, PAL.leafDeep);
   });
 
-  makeSprite('roPine', 'Terrain & Forest', 36, 46, (cx) => {
+  makeSprite('roPine', 'props', 36, 46, (cx) => {
     px(cx, 15, 32, 6, 12, PAL.ink);
     px(cx, 16, 33, 4, 10, PAL.barkDark);
     px(cx, 4, 22, 28, 12, PAL.ink);
@@ -411,7 +411,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Glowing Runestone Pillar inspired by l80wCt
-  makeSprite('roRuin', 'Terrain & Forest', 30, 34, (cx) => {
+  makeSprite('roRuin', 'props', 30, 34, (cx) => {
     px(cx, 5, 3, 20, 30, PAL.ink);
     px(cx, 6, 4, 18, 28, PAL.stoneMid);
     px(cx, 7, 5, 16, 6, PAL.stoneHi);
@@ -426,7 +426,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 5, 29, 6, 3, PAL.leafBright);
   });
 
-  makeSprite('roBrokenPillar', 'Terrain & Forest', 36, 24, (cx) => {
+  makeSprite('roBrokenPillar', 'props', 36, 24, (cx) => {
     px(cx, 2, 6, 32, 14, PAL.ink);
     px(cx, 4, 8, 28, 10, PAL.stoneMid);
     px(cx, 5, 9, 26, 4, PAL.stoneHi);
@@ -437,7 +437,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 12, 7, 5, 2, PAL.leafSun);
   });
 
-  makeSprite('roStump', 'Terrain & Forest', 26, 24, (cx) => {
+  makeSprite('roStump', 'props', 26, 24, (cx) => {
     px(cx, 5, 8, 16, 14, PAL.ink);
     px(cx, 7, 11, 12, 9, PAL.barkMid);
     px(cx, 8, 8, 10, 6, PAL.woodPale);
@@ -446,7 +446,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 18, 18, 4, 4, PAL.barkDark);
   });
 
-  makeSprite('roBush', 'Terrain & Forest', 28, 24, (cx) => {
+  makeSprite('roBush', 'props', 28, 24, (cx) => {
     px(cx, 2, 6, 24, 16, PAL.ink);
     px(cx, 4, 8, 20, 12, PAL.leafShadow);
     px(cx, 5, 7, 16, 9, PAL.leafMid);
@@ -457,20 +457,20 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 14, 15, 2, 2, PAL.goldShine);
   });
 
-  makeSprite('debrisLeaves', 'Terrain & Forest', 20, 16, (cx) => {
+  makeSprite('debrisLeaves', 'debris', 20, 16, (cx) => {
     px(cx, 2, 4, 4, 3, PAL.earthMid);
     px(cx, 8, 9, 5, 3, PAL.goldMid);
     px(cx, 14, 3, 4, 3, PAL.earthDark);
     px(cx, 4, 11, 3, 2, PAL.leafMid);
   });
-  makeSprite('debrisStones', 'Terrain & Forest', 20, 16, (cx) => {
+  makeSprite('debrisStones', 'debris', 20, 16, (cx) => {
     px(cx, 3, 5, 5, 4, PAL.stoneDark);
     px(cx, 4, 5, 3, 2, PAL.stoneHi);
     px(cx, 12, 9, 6, 4, PAL.stoneDeep);
     px(cx, 13, 9, 3, 2, PAL.stoneLight);
     px(cx, 9, 3, 3, 3, PAL.stoneMid);
   });
-  makeSprite('debrisFlowers', 'Terrain & Forest', 20, 16, (cx) => {
+  makeSprite('debrisFlowers', 'debris', 20, 16, (cx) => {
     px(cx, 4, 6, 3, 3, PAL.goldShine);
     px(cx, 5, 7, 1, 1, PAL.earthDark);
     px(cx, 12, 4, 3, 3, PAL.parchment);
@@ -485,26 +485,26 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   drawUnitSprites(makeSprite);
 
   (['heracles', 'artemis', 'hades', 'dionysus'] as HeroId[]).forEach((heroId) => {
-    makeSprite('portrait_' + heroId, 'Champions & Portraits', 64, 64, (cx) => {
+    makeSprite('portrait_' + heroId, 'portraits', 64, 64, (cx) => {
       drawHeroPortrait(cx, heroId);
     });
   });
 
-  makeSprite('arrowSilver', 'Minions, Projectiles & Icons', 20, 8, (cx) => {
+  makeSprite('arrowSilver', 'icons', 20, 8, (cx) => {
     px(cx, 0, 3, 14, 2, PAL.stoneHi);
     px(cx, 12, 1, 6, 6, PAL.parchment);
     px(cx, 14, 2, 3, 4, PAL.ink);
     px(cx, 0, 2, 4, 4, PAL.leafBright);
   });
 
-  makeSprite('arrowMoonshot', 'Minions, Projectiles & Icons', 26, 10, (cx) => {
+  makeSprite('arrowMoonshot', 'icons', 26, 10, (cx) => {
     px(cx, 0, 4, 20, 2, PAL.cyanBright);
     px(cx, 16, 1, 8, 8, PAL.cyanHi);
     px(cx, 19, 2, 4, 6, PAL.ink);
     px(cx, 0, 3, 5, 4, PAL.cyanBright);
   });
 
-  makeSprite('orbBlue', 'Minions, Projectiles & Icons', 18, 18, (cx) => {
+  makeSprite('orbBlue', 'icons', 18, 18, (cx) => {
     cx.beginPath();
     cx.arc(9, 9, 8, 0, Math.PI * 2);
     cx.fillStyle = PAL.ink;
@@ -519,7 +519,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     cx.fill();
   });
 
-  makeSprite('orbRed', 'Minions, Projectiles & Icons', 18, 18, (cx) => {
+  makeSprite('orbRed', 'icons', 18, 18, (cx) => {
     cx.beginPath();
     cx.arc(9, 9, 8, 0, Math.PI * 2);
     cx.fillStyle = PAL.ink;
@@ -534,7 +534,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     cx.fill();
   });
 
-  makeSprite('orbPurple', 'Minions, Projectiles & Icons', 18, 18, (cx) => {
+  makeSprite('orbPurple', 'icons', 18, 18, (cx) => {
     cx.beginPath();
     cx.arc(9, 9, 8, 0, Math.PI * 2);
     cx.fillStyle = PAL.ink;
@@ -549,7 +549,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     cx.fill();
   });
 
-  makeSprite('trapGrove', 'Minions, Projectiles & Icons', 32, 32, (cx) => {
+  makeSprite('trapGrove', 'icons', 32, 32, (cx) => {
     cx.strokeStyle = PAL.ink;
     cx.lineWidth = 3;
     cx.beginPath();
@@ -566,7 +566,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     }
   });
 
-  makeSprite('goldCoin', 'Minions, Projectiles & Icons', 16, 16, (cx) => {
+  makeSprite('goldCoin', 'icons', 16, 16, (cx) => {
     cx.beginPath();
     cx.arc(8, 8, 7, 0, Math.PI * 2);
     cx.fillStyle = PAL.ink;
@@ -609,7 +609,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   ];
 
   SKILL_AND_ITEM_KEYS.forEach((key) => {
-    makeSprite('icon_' + key, 'Minions, Projectiles & Icons', 32, 32, (cx) => {
+    makeSprite('icon_' + key, 'icons', 32, 32, (cx) => {
       drawSkillOrItemIcon(cx, key);
     });
   });
@@ -619,7 +619,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   // =====================================================================
 
   // 9-slice RPG Window Frame (48x48, warm espresso-bronze-gold trim)
-  makeSprite('ui_window_frame', 'UI & HUD', 48, 48, (cx) => {
+  makeSprite('ui_window_frame', 'ui', 48, 48, (cx) => {
     px(cx, 0, 0, 48, 48, PAL.inkDeep);
     px(cx, 2, 2, 44, 44, PAL.bronzeDark);
     px(cx, 4, 4, 40, 40, PAL.goldMid);
@@ -644,7 +644,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // 9-slice RPG Panel Frame (36x36)
-  makeSprite('ui_panel_frame', 'UI & HUD', 36, 36, (cx) => {
+  makeSprite('ui_panel_frame', 'ui', 36, 36, (cx) => {
     px(cx, 0, 0, 36, 36, PAL.inkDeep);
     px(cx, 2, 2, 32, 32, PAL.bronzeDark);
     px(cx, 4, 4, 28, 28, PAL.bronzeLight);
@@ -656,7 +656,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // 9-slice Selected Hero Card Frame (36x36)
-  makeSprite('ui_panel_selected', 'UI & HUD', 36, 36, (cx) => {
+  makeSprite('ui_panel_selected', 'ui', 36, 36, (cx) => {
     px(cx, 0, 0, 36, 36, PAL.inkDeep);
     px(cx, 2, 2, 32, 32, PAL.goldBright);
     px(cx, 4, 4, 28, 28, PAL.goldDeep);
@@ -668,7 +668,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // 9-slice Recessed Pill/Well Frame (24x24, Lumina Pixel bronze-dark groove)
-  makeSprite('ui_well_frame', 'UI & HUD', 24, 24, (cx) => {
+  makeSprite('ui_well_frame', 'ui', 24, 24, (cx) => {
     px(cx, 0, 0, 24, 24, PAL.inkDeep);
     px(cx, 1, 1, 22, 22, PAL.bronzeDark);
     px(cx, 3, 3, 18, 18, PAL.uiWell);
@@ -677,7 +677,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // 9-slice Normal RPG Button (32x24)
-  makeSprite('ui_btn_normal', 'UI & HUD', 32, 24, (cx) => {
+  makeSprite('ui_btn_normal', 'ui', 32, 24, (cx) => {
     px(cx, 0, 0, 32, 24, PAL.inkDeep);
     px(cx, 2, 2, 28, 20, PAL.uiBgLight);
     px(cx, 2, 2, 28, 2, PAL.bronzeLight);
@@ -688,7 +688,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // 9-slice Gold Primary RPG Button (32x24)
-  makeSprite('ui_btn_gold', 'UI & HUD', 32, 24, (cx) => {
+  makeSprite('ui_btn_gold', 'ui', 32, 24, (cx) => {
     px(cx, 0, 0, 32, 24, PAL.inkDeep);
     px(cx, 2, 2, 28, 20, PAL.goldMid);
     px(cx, 2, 2, 28, 2, PAL.goldShine);
@@ -699,7 +699,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Skill Slot Frame Overlay (48x48, transparent interior)
-  makeSprite('ui_skill_frame', 'UI & HUD', 48, 48, (cx) => {
+  makeSprite('ui_skill_frame', 'ui', 48, 48, (cx) => {
     px(cx, 0, 0, 48, 4, PAL.inkDeep);
     px(cx, 0, 44, 48, 4, PAL.inkDeep);
     px(cx, 0, 0, 4, 48, PAL.inkDeep);
@@ -715,7 +715,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Ornate Segmented Medieval HP/MP Bars (inspired by hpbar_ref_0b673034.webp)
-  makeSprite('ui_bar_hp', 'UI & HUD', 64, 14, (cx) => {
+  makeSprite('ui_bar_hp', 'ui', 64, 14, (cx) => {
     px(cx, 0, 0, 64, 14, PAL.goldDeep);
     px(cx, 0, 1, 64, 1, PAL.goldShine);
     px(cx, 0, 12, 64, 1, PAL.goldMid);
@@ -730,7 +730,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     }
   });
 
-  makeSprite('ui_bar_mp', 'UI & HUD', 64, 12, (cx) => {
+  makeSprite('ui_bar_mp', 'ui', 64, 12, (cx) => {
     px(cx, 0, 0, 64, 12, PAL.goldDeep);
     px(cx, 0, 1, 64, 1, PAL.goldBright);
     px(cx, 0, 10, 64, 1, PAL.goldDeep);
@@ -743,7 +743,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     }
   });
 
-  makeSprite('ui_bar_tower_blue', 'UI & HUD', 48, 10, (cx) => {
+  makeSprite('ui_bar_tower_blue', 'ui', 48, 10, (cx) => {
     px(cx, 0, 0, 48, 10, PAL.blueMid);
     px(cx, 0, 1, 48, 3, PAL.blueBright);
     px(cx, 0, 2, 48, 1, PAL.blueHi);
@@ -753,7 +753,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     }
   });
 
-  makeSprite('ui_bar_tower_red', 'UI & HUD', 48, 10, (cx) => {
+  makeSprite('ui_bar_tower_red', 'ui', 48, 10, (cx) => {
     px(cx, 0, 0, 48, 10, PAL.redMid);
     px(cx, 0, 1, 48, 3, PAL.redBright);
     px(cx, 0, 2, 48, 1, PAL.redHi);
@@ -764,7 +764,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Ornate Filigree Gold-Rimmed Heart & Mana Medallions (18x18, per hpbar_ref_0b673034.webp)
-  makeSprite('ui_badge_hp', 'UI & HUD', 18, 18, (cx) => {
+  makeSprite('ui_badge_hp', 'ui', 18, 18, (cx) => {
     // Decorative top scroll curl
     px(cx, 12, 1, 5, 3, PAL.inkDeep);
     px(cx, 13, 2, 3, 1, PAL.goldShine);
@@ -792,7 +792,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 5, 5, 1, 1, '#ffffff');
   });
 
-  makeSprite('ui_badge_mp', 'UI & HUD', 18, 18, (cx) => {
+  makeSprite('ui_badge_mp', 'ui', 18, 18, (cx) => {
     cx.beginPath();
     cx.arc(9, 9, 8, 0, Math.PI * 2);
     cx.fillStyle = PAL.inkDeep;
@@ -812,7 +812,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 6, 1, 2, '#ffffff');
   });
 
-  makeSprite('ui_badge_tower_blue', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_badge_tower_blue', 'ui', 16, 16, (cx) => {
     cx.beginPath();
     cx.arc(8, 8, 7.5, 0, Math.PI * 2);
     cx.fillStyle = PAL.inkDeep;
@@ -829,7 +829,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 5, 4, 6, 2, PAL.parchment);
   });
 
-  makeSprite('ui_badge_tower_red', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_badge_tower_red', 'ui', 16, 16, (cx) => {
     cx.beginPath();
     cx.arc(8, 8, 7.5, 0, Math.PI * 2);
     cx.fillStyle = PAL.inkDeep;
@@ -847,7 +847,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Compact HUD Button Icons (16x16)
-  makeSprite('ui_icon_shop', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_shop', 'ui', 16, 16, (cx) => {
     px(cx, 2, 5, 12, 4, PAL.inkDeep);
     px(cx, 3, 6, 10, 2, PAL.goldBright);
     px(cx, 5, 9, 6, 4, PAL.inkDeep);
@@ -856,7 +856,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 1, 3, 4, PAL.stoneHi);
   });
 
-  makeSprite('ui_icon_lock', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_lock', 'ui', 16, 16, (cx) => {
     px(cx, 5, 2, 6, 6, PAL.inkDeep);
     px(cx, 6, 3, 4, 4, PAL.stoneHi);
     px(cx, 7, 4, 2, 3, PAL.inkDeep);
@@ -865,7 +865,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 10, 2, 3, PAL.inkDeep);
   });
 
-  makeSprite('ui_icon_unlock', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_unlock', 'ui', 16, 16, (cx) => {
     px(cx, 7, 1, 6, 6, PAL.inkDeep);
     px(cx, 8, 2, 4, 4, PAL.stoneHi);
     px(cx, 9, 3, 2, 3, PAL.inkDeep);
@@ -874,14 +874,14 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 10, 2, 3, PAL.inkDeep);
   });
 
-  makeSprite('ui_icon_sound_on', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_sound_on', 'ui', 16, 16, (cx) => {
     px(cx, 2, 6, 4, 4, PAL.goldShine);
     px(cx, 5, 4, 4, 8, PAL.goldMid);
     px(cx, 11, 5, 2, 6, PAL.cyanBright);
     px(cx, 13, 3, 2, 10, PAL.cyanHi);
   });
 
-  makeSprite('ui_icon_sound_off', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_sound_off', 'ui', 16, 16, (cx) => {
     px(cx, 2, 6, 4, 4, PAL.stoneLight);
     px(cx, 5, 4, 4, 8, PAL.stoneDark);
     px(cx, 10, 5, 2, 2, PAL.redBright);
@@ -891,14 +891,14 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 13, 9, 2, 2, PAL.redBright);
   });
 
-  makeSprite('ui_icon_pause', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_pause', 'ui', 16, 16, (cx) => {
     px(cx, 3, 2, 4, 12, PAL.inkDeep);
     px(cx, 9, 2, 4, 12, PAL.inkDeep);
     px(cx, 4, 3, 2, 10, PAL.goldShine);
     px(cx, 10, 3, 2, 10, PAL.goldShine);
   });
 
-  makeSprite('ui_icon_recall', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_recall', 'ui', 16, 16, (cx) => {
     px(cx, 6, 1, 4, 14, PAL.inkDeep);
     px(cx, 4, 4, 8, 8, PAL.inkDeep);
     px(cx, 7, 2, 2, 12, PAL.blueBright);
@@ -906,7 +906,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 5, 2, 4, PAL.cyanHi);
   });
 
-  makeSprite('ui_icon_controls', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_controls', 'ui', 16, 16, (cx) => {
     px(cx, 1, 4, 14, 9, PAL.inkDeep);
     px(cx, 2, 5, 12, 7, PAL.stoneDark);
     px(cx, 4, 7, 2, 3, PAL.goldShine);
@@ -915,7 +915,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 12, 8, 2, 2, PAL.jadeBright);
   });
 
-  makeSprite('ui_icon_attack', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_attack', 'ui', 16, 16, (cx) => {
     // Diagonal bronze-steel sword from bottom-left hilt to top-right blade tip
     for (let i = 0; i < 8; i++) {
       const bx = 5 + i;
@@ -935,7 +935,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 11, 2, 3, 2, PAL.redHi);
   });
 
-  makeSprite('ui_icon_stop', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_stop', 'ui', 16, 16, (cx) => {
     // Octagonal bronze-rimmed crimson halt emblem
     px(cx, 4, 1, 8, 14, PAL.inkDeep);
     px(cx, 1, 4, 14, 8, PAL.inkDeep);
@@ -950,7 +950,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Map Editor & Utility Icons (16x16)
-  makeSprite('ui_icon_select', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_select', 'ui', 16, 16, (cx) => {
     // Crisp RPG pointer cursor
     px(cx, 3, 1, 2, 12, PAL.inkDeep);
     px(cx, 5, 2, 2, 10, PAL.inkDeep);
@@ -965,7 +965,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 8, 10, 2, 4, PAL.goldBright);
   });
 
-  makeSprite('ui_icon_brush', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_brush', 'ui', 16, 16, (cx) => {
     // Diagonal wooden handle, gold ferrule & cyan-tipped bristles
     for (let i = 0; i < 6; i++) {
       px(cx, 8 + i - 1, 6 - i - 1, 4, 4, PAL.inkDeep);
@@ -980,7 +980,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 3, 12, 2, 2, '#ffffff');
   });
 
-  makeSprite('ui_icon_fill', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_fill', 'ui', 16, 16, (cx) => {
     // Tilted silver-bronze paint bucket with pouring cyan paint
     px(cx, 4, 2, 8, 9, PAL.inkDeep);
     px(cx, 2, 5, 10, 6, PAL.inkDeep);
@@ -993,7 +993,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 11, 13, 3, 2, PAL.cyanHi);
   });
 
-  makeSprite('ui_icon_eraser', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_eraser', 'ui', 16, 16, (cx) => {
     // Two-tone angled eraser block
     px(cx, 5, 2, 9, 8, PAL.inkDeep);
     px(cx, 2, 5, 9, 8, PAL.inkDeep);
@@ -1004,7 +1004,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 2, 13, 12, 2, PAL.stoneLight);
   });
 
-  makeSprite('ui_icon_grid', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_grid', 'ui', 16, 16, (cx) => {
     px(cx, 1, 1, 14, 14, PAL.inkDeep);
     px(cx, 2, 2, 12, 12, PAL.uiBgMid);
     // Outer frame + 2 vertical + 2 horizontal grid lines
@@ -1018,7 +1018,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 3, 10, 10, 1, PAL.bronzeLight);
   });
 
-  makeSprite('ui_icon_layers', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_layers', 'ui', 16, 16, (cx) => {
     // Three stacked isometric map plates
     px(cx, 2, 9, 12, 5, PAL.inkDeep);
     px(cx, 3, 10, 10, 3, PAL.bronzeMid);
@@ -1029,7 +1029,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 4, 2, 6, 1, '#ffffff');
   });
 
-  makeSprite('ui_icon_undo', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_undo', 'ui', 16, 16, (cx) => {
     // Left-curved gold rewind arrow
     px(cx, 2, 4, 6, 6, PAL.inkDeep);
     px(cx, 6, 3, 8, 5, PAL.inkDeep);
@@ -1042,7 +1042,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 11, 6, 2, PAL.goldMid);
   });
 
-  makeSprite('ui_icon_redo', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_redo', 'ui', 16, 16, (cx) => {
     // Right-curved gold forward arrow
     px(cx, 8, 4, 6, 6, PAL.inkDeep);
     px(cx, 2, 3, 8, 5, PAL.inkDeep);
@@ -1055,7 +1055,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 4, 11, 6, 2, PAL.goldMid);
   });
 
-  makeSprite('ui_icon_zoom_in', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_zoom_in', 'ui', 16, 16, (cx) => {
     px(cx, 2, 1, 9, 9, PAL.inkDeep);
     px(cx, 3, 2, 7, 7, PAL.goldBright);
     px(cx, 4, 3, 5, 5, PAL.cyanDeep);
@@ -1066,7 +1066,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 11, 10, 3, 3, PAL.goldMid);
   });
 
-  makeSprite('ui_icon_zoom_out', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_zoom_out', 'ui', 16, 16, (cx) => {
     px(cx, 2, 1, 9, 9, PAL.inkDeep);
     px(cx, 3, 2, 7, 7, PAL.goldBright);
     px(cx, 4, 3, 5, 5, PAL.cyanDeep);
@@ -1076,7 +1076,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 11, 10, 3, 3, PAL.goldMid);
   });
 
-  makeSprite('ui_icon_save', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_save', 'ui', 16, 16, (cx) => {
     // Classic 16-bit save diskette in bronze/navy/gold
     px(cx, 1, 1, 14, 14, PAL.inkDeep);
     px(cx, 2, 2, 12, 12, PAL.blueMid);
@@ -1087,7 +1087,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 5, 12, 6, 1, PAL.stoneMid);
   });
 
-  makeSprite('ui_icon_load', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_load', 'ui', 16, 16, (cx) => {
     // Open bronze-gold folder with parchment sheet
     px(cx, 1, 3, 7, 3, PAL.inkDeep);
     px(cx, 1, 5, 14, 9, PAL.inkDeep);
@@ -1098,7 +1098,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 3, 8, 10, 1, PAL.goldShine);
   });
 
-  makeSprite('ui_icon_play', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_play', 'ui', 16, 16, (cx) => {
     // Emerald & gold play triangle
     px(cx, 3, 1, 4, 14, PAL.inkDeep);
     px(cx, 7, 3, 4, 10, PAL.inkDeep);
@@ -1110,7 +1110,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 12, 7, 1, 2, '#ffffff');
   });
 
-  makeSprite('ui_icon_trash', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_trash', 'ui', 16, 16, (cx) => {
     px(cx, 5, 1, 6, 3, PAL.inkDeep);
     px(cx, 2, 3, 12, 3, PAL.inkDeep);
     px(cx, 3, 5, 10, 10, PAL.inkDeep);
@@ -1121,7 +1121,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 9, 7, 2, 6, PAL.stoneDark);
   });
 
-  makeSprite('ui_icon_eye', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_eye', 'ui', 16, 16, (cx) => {
     px(cx, 3, 4, 10, 8, PAL.inkDeep);
     px(cx, 1, 6, 14, 4, PAL.inkDeep);
     px(cx, 4, 5, 8, 6, PAL.parchment);
@@ -1131,7 +1131,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 6, 1, 1, '#ffffff');
   });
 
-  makeSprite('ui_icon_mirror', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_mirror', 'ui', 16, 16, (cx) => {
     // Vertical gold symmetry axis with mirrored blue & red chevrons
     px(cx, 7, 1, 2, 14, PAL.inkDeep);
     px(cx, 7, 2, 2, 12, PAL.goldShine);
@@ -1143,7 +1143,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 11, 6, 2, 4, PAL.redHi);
   });
 
-  makeSprite('ui_icon_path', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_path', 'ui', 16, 16, (cx) => {
     // Curved lane route with two gold waypoints
     px(cx, 2, 10, 5, 5, PAL.inkDeep);
     px(cx, 3, 11, 3, 3, PAL.blueBright);
@@ -1154,7 +1154,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 9, 5, 2, 2, PAL.goldShine);
   });
 
-  makeSprite('ui_icon_settings', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_settings', 'ui', 16, 16, (cx) => {
     px(cx, 6, 1, 4, 14, PAL.inkDeep);
     px(cx, 1, 6, 14, 4, PAL.inkDeep);
     px(cx, 3, 3, 10, 10, PAL.inkDeep);
@@ -1165,7 +1165,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 7, 2, 2, PAL.goldShine);
   });
 
-  makeSprite('ui_icon_map', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_map', 'ui', 16, 16, (cx) => {
     // Folded parchment battlefield map with blue-to-red diagonal lane
     px(cx, 1, 2, 14, 12, PAL.inkDeep);
     px(cx, 2, 3, 12, 10, PAL.parchment);
@@ -1176,7 +1176,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 10, 4, 3, 3, PAL.redBright);
   });
 
-  makeSprite('ui_icon_flag', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_flag', 'ui', 16, 16, (cx) => {
     // Gold pennant staff + crimson banner
     px(cx, 3, 1, 3, 14, PAL.inkDeep);
     px(cx, 5, 2, 9, 7, PAL.inkDeep);
@@ -1185,7 +1185,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 4, 5, 2, PAL.goldBright);
   });
 
-  makeSprite('ui_icon_github', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_github', 'ui', 16, 16, (cx) => {
     // GitHub Octocat emblem inside dark circular crest
     px(cx, 2, 1, 12, 14, PAL.inkDeep);
     px(cx, 1, 2, 14, 12, PAL.inkDeep);
@@ -1205,7 +1205,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 2, 9, 2, 2, PAL.parchment);
   });
 
-  makeSprite('ui_icon_discord', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_icon_discord', 'ui', 16, 16, (cx) => {
     // Discordlyde crest inside blurple rounded badge
     px(cx, 2, 1, 12, 14, PAL.inkDeep);
     px(cx, 1, 2, 14, 12, PAL.inkDeep);
@@ -1226,7 +1226,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Default Page Favicon Emblem (32x32)
-  makeSprite('ui_favicon', 'UI & HUD', 32, 32, (cx) => {
+  makeSprite('ui_favicon', 'ui', 32, 32, (cx) => {
     // Rounded-corner dark obsidian crest
     px(cx, 2, 0, 28, 32, PAL.inkDeep);
     px(cx, 0, 2, 32, 28, PAL.inkDeep);
@@ -1269,7 +1269,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Hero Buff & Status Icons (16x16)
-  makeSprite('ui_buff_might', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_buff_might', 'ui', 16, 16, (cx) => {
     // Golden Nemean star/crest
     px(cx, 6, 1, 4, 14, PAL.inkDeep);
     px(cx, 1, 6, 14, 4, PAL.inkDeep);
@@ -1282,7 +1282,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 7, 2, 2, '#ffffff');
   });
 
-  makeSprite('ui_buff_shield', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_buff_shield', 'ui', 16, 16, (cx) => {
     // Golden Lion's Hide heater shield
     px(cx, 2, 1, 12, 9, PAL.inkDeep);
     px(cx, 4, 10, 8, 3, PAL.inkDeep);
@@ -1294,7 +1294,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 5, 3, 3, '#ffffff');
   });
 
-  makeSprite('ui_buff_speed', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_buff_speed', 'ui', 16, 16, (cx) => {
     // Cyan/gold wind wing swiftness icon
     px(cx, 2, 4, 12, 8, PAL.inkDeep);
     px(cx, 3, 5, 9, 2, PAL.cyanHi);
@@ -1304,7 +1304,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 11, 4, 2, 2, '#ffffff');
   });
 
-  makeSprite('ui_buff_stack', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_buff_stack', 'ui', 16, 16, (cx) => {
     // Glowing amber-emerald diamond sigil for hero passives/charges
     px(cx, 6, 1, 4, 14, PAL.inkDeep);
     px(cx, 1, 6, 14, 4, PAL.inkDeep);
@@ -1315,7 +1315,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 6, 4, 4, PAL.goldShine);
   });
 
-  makeSprite('ui_status_stun', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_status_stun', 'ui', 16, 16, (cx) => {
     // Crackling yellow-white stun bolt
     px(cx, 7, 1, 6, 6, PAL.inkDeep);
     px(cx, 4, 6, 8, 5, PAL.inkDeep);
@@ -1326,7 +1326,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 7, 2, 2, '#ffffff');
   });
 
-  makeSprite('ui_status_root', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_status_root', 'ui', 16, 16, (cx) => {
     // Thorny vine snare
     px(cx, 2, 3, 12, 10, PAL.inkDeep);
     px(cx, 3, 4, 10, 2, PAL.jadeBright);
@@ -1337,7 +1337,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 7, 7, 2, 2, PAL.goldShine);
   });
 
-  makeSprite('ui_status_slow', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_status_slow', 'ui', 16, 16, (cx) => {
     // Icy sapphire frost drop
     px(cx, 6, 1, 4, 4, PAL.inkDeep);
     px(cx, 4, 5, 8, 6, PAL.inkDeep);
@@ -1348,7 +1348,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 8, 2, 3, '#ffffff');
   });
 
-  makeSprite('ui_status_poison', 'UI & HUD', 16, 16, (cx) => {
+  makeSprite('ui_status_poison', 'ui', 16, 16, (cx) => {
     // Toxic violet-emerald venom drop
     px(cx, 6, 1, 4, 4, PAL.inkDeep);
     px(cx, 4, 5, 8, 6, PAL.inkDeep);
@@ -1360,7 +1360,7 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   });
 
   // Start Screen Pixel Diorama Background (180x60) in unified classic palette
-  makeSprite('ui_diorama_bg', 'UI & HUD', 180, 60, (cx) => {
+  makeSprite('ui_diorama_bg', 'ui', 180, 60, (cx) => {
     // Warm classic sky bands
     px(cx, 0, 0, 180, 10, PAL.blueDark);
     px(cx, 0, 10, 180, 10, PAL.blueMid);

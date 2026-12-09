@@ -10,6 +10,8 @@ import {
   MapData,
   MapTerrainTileLayerSettings,
 } from './constants';
+import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas';
+import { isValidMapActionRuleArray } from './mapActions';
 import type { HeroId } from './types';
 
 export const CUSTOM_MAPS_STORAGE_KEY = 'olympus_lane_custom_maps_v1';
@@ -49,7 +51,11 @@ function validTileSettings(settings: unknown): boolean {
     typeof (settings as unknown as MapTerrainTileLayerSettings).procedural === 'boolean' &&
     validPattern((settings as unknown as MapTerrainTileLayerSettings).pattern) &&
     ((settings as unknown as MapTerrainTileLayerSettings).autotileSetId === undefined ||
-      typeof (settings as unknown as MapTerrainTileLayerSettings).autotileSetId === 'string')
+      typeof (settings as unknown as MapTerrainTileLayerSettings).autotileSetId === 'string') &&
+    ((settings as unknown as MapTerrainTileLayerSettings).blocksPathfinding === undefined ||
+      typeof (settings as unknown as MapTerrainTileLayerSettings).blocksPathfinding === 'boolean') &&
+    ((settings as unknown as MapTerrainTileLayerSettings).label === undefined ||
+      typeof (settings as unknown as MapTerrainTileLayerSettings).label === 'string')
   );
 }
 
@@ -74,7 +80,8 @@ export function isValidMapJson(raw: unknown): raw is MapData {
           Array.isArray(layer.sprites) &&
           validPattern(layer.pattern) &&
           Array.isArray(layer.tiles) &&
-          (layer.autotileSetId === undefined || typeof layer.autotileSetId === 'string')
+          (layer.autotileSetId === undefined || typeof layer.autotileSetId === 'string') &&
+          (layer.blocksPathfinding === undefined || typeof layer.blocksPathfinding === 'boolean')
       ));
 
   const validLayers =
@@ -161,6 +168,9 @@ export function isValidMapJson(raw: unknown): raw is MapData {
               validPattern(path.scatter.pattern)))
       ));
 
+  const validActions =
+    candidate.actions === undefined || isValidMapActionRuleArray(candidate.actions);
+
   return (
     typeof candidate.name === 'string' &&
     candidate.name.trim().length > 0 &&
@@ -176,6 +186,8 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validCustomSprites &&
     validAtlasLayout &&
     validPaths &&
+    validActions &&
+    (candidate.settings === undefined || isRecord(candidate.settings)) &&
     isRecord(lane) &&
     isPoint(lane.start) &&
     isPoint(lane.end) &&
@@ -183,6 +195,8 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     isRecord(pathfinding) &&
     Number.isFinite(pathfinding.cellSize) &&
     Number.isFinite(pathfinding.heroClearance) &&
+    (pathfinding.enforceLaneBoundary === undefined ||
+      typeof pathfinding.enforceLaneBoundary === 'boolean') &&
     isRecord(buildings) &&
     isRecord(buildings.fountains) &&
     isPoint(buildings.fountains.blue) &&
@@ -231,6 +245,16 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
       ? source.id.trim()
       : slugifyMapName(resolvedName);
 
+  const normalizedAtlasLayout: SpriteCollectionManifest | undefined = rest.atlasLayout
+    ? {
+        ...rest.atlasLayout,
+        sprites: (rest.atlasLayout.sprites ?? []).map((sprite) => ({
+          ...sprite,
+          category: normalizeSpriteCategory(sprite.category, sprite.key, sprite.autotileSlot),
+        })),
+      }
+    : undefined;
+
   return cloneMapData({
     ...rest,
     id: resolvedId,
@@ -239,6 +263,7 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
       typeof source.description === 'string' && source.description.trim().length > 0
         ? source.description
         : 'Custom arena.',
+    ...(normalizedAtlasLayout ? { atlasLayout: normalizedAtlasLayout } : {}),
     obstacles,
     floorDebris: expandedDebris,
     buildings: {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Check, Minus, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { AutotileSetDef, AUTOTILE_SLOT_ORDER } from '../../game/atlas';
 import {
   AUTOTILE_MASK_FULL,
@@ -12,11 +12,10 @@ import {
   CustomTileLayerDef,
   MapData,
   MapEditorLayerSettings,
+  MapPattern,
   MapTerrainTileLayerSettings,
-  WORLD_HEIGHT,
   WORLD_TILES_X,
   WORLD_TILES_Y,
-  WORLD_WIDTH,
 } from '../../game/constants';
 import {
   ALL_PALETTE_ITEMS,
@@ -47,6 +46,23 @@ export function terrainHash(c: number, r: number): number {
   return value - Math.floor(value);
 }
 
+export function pickTerrainVariantSprite(
+  sprites: string[],
+  procedural: boolean,
+  pattern: MapPattern,
+  col: number,
+  row: number,
+  fallback: string
+): string {
+  if (sprites.length === 0) return fallback;
+  if (!procedural || sprites.length === 1) return sprites[0];
+  if (pattern === 'chess') {
+    return sprites[(col + row) % sprites.length];
+  }
+  const idx = Math.floor(terrainHash(col, row) * sprites.length);
+  return sprites[Math.max(0, Math.min(sprites.length - 1, idx))];
+}
+
 export function buildInspectedTileEntity(params: {
   baseMap: MapData;
   snapshot: EditorSnapshot;
@@ -56,29 +72,35 @@ export function buildInspectedTileEntity(params: {
   row: number;
 }): { entity: SelectedMapEntity; tileId: string } {
   const { baseMap, snapshot, effectiveDebrisByTile, layerSettings, col, row } = params;
+  const cellSize = baseMap.world?.cellSize || CELL_SIZE;
   const key = `${col},${row}`;
   const tileId = snapshot.paintedTiles[key] ?? getDefaultTileKindFromMap(baseMap, col, row);
   const debrisId = effectiveDebrisByTile.get(key);
+  const isLane = tileId.startsWith('stone');
+  const layerCfg = isLane ? layerSettings.tiles.lane : layerSettings.tiles.grass;
+  const resolvedSprite = pickTerrainVariantSprite(
+    layerCfg.sprites,
+    layerCfg.procedural,
+    layerCfg.pattern,
+    col,
+    row,
+    tileId
+  );
   return {
-    tileId,
+    tileId: resolvedSprite,
     entity: {
       id: key,
       source: 'tile',
       title: `Tile (${col}, ${row})`,
-      kind: debrisId ? `${tileId} + ${debrisId}` : `Terrain (${tileId})`,
+      kind: debrisId ? `${resolvedSprite} + ${debrisId}` : `Terrain (${resolvedSprite})`,
       behavior: `Procedural: ${
-        tileId.startsWith('stone')
-          ? layerSettings.tiles.lane.procedural
-            ? layerSettings.tiles.lane.pattern
-            : 'off'
-          : layerSettings.tiles.grass.procedural
-            ? layerSettings.tiles.grass.pattern
-            : 'off'
-      }`,
-      x: col * CELL_SIZE + CELL_SIZE / 2,
-      y: row * CELL_SIZE + CELL_SIZE / 2,
-      radius: CELL_SIZE / 2,
-      spriteKey: debrisId ?? tileId,
+        layerCfg.procedural ? layerCfg.pattern : 'off'
+      }${layerCfg.blocksPathfinding ? ' · Blocked' : ''}`,
+      x: col * cellSize + cellSize / 2,
+      y: row * cellSize + cellSize / 2,
+      radius: cellSize / 2,
+      blocksPathfinding: Boolean(layerCfg.blocksPathfinding),
+      spriteKey: debrisId ?? resolvedSprite,
     },
   };
 }
@@ -92,6 +114,9 @@ export function paintTileSnapshot(params: {
   selectedTileLayerId?: string;
   activeBrush: PaletteItem;
   mirrorSymmetry: boolean;
+  worldTilesX?: number;
+  worldTilesY?: number;
+  cellSize?: number;
 }): { next: EditorSnapshot; entity: SelectedMapEntity } {
   const {
     snapshot,
@@ -102,6 +127,9 @@ export function paintTileSnapshot(params: {
     selectedTileLayerId,
     activeBrush,
     mirrorSymmetry,
+    worldTilesX = WORLD_TILES_X,
+    worldTilesY = WORLD_TILES_Y,
+    cellSize = CELL_SIZE,
   } = params;
   const tileKey = `${col},${row}`;
   const next = cloneSnapshot(snapshot);
@@ -136,8 +164,8 @@ export function paintTileSnapshot(params: {
 
   applyAt(col, row);
   if (mirrorSymmetry) {
-    const mc = WORLD_TILES_X - 1 - col;
-    const mr = WORLD_TILES_Y - 1 - row;
+    const mc = worldTilesX - 1 - col;
+    const mr = worldTilesY - 1 - row;
     applyAt(mc, mr);
   }
 
@@ -153,9 +181,9 @@ export function paintTileSnapshot(params: {
       title: `${activeBrush.label} (${col}, ${row})`,
       kind: isCustomTileLayer ? 'Custom Tile Layer' : activeBrush.kindHint,
       behavior: 'Painted tile',
-      x: col * CELL_SIZE + CELL_SIZE / 2,
-      y: row * CELL_SIZE + CELL_SIZE / 2,
-      radius: CELL_SIZE / 2,
+      x: col * cellSize + cellSize / 2,
+      y: row * cellSize + cellSize / 2,
+      radius: cellSize / 2,
       spriteKey: activeBrush.spriteKey,
     },
   };
@@ -170,6 +198,8 @@ export function floodFillTileSnapshot(params: {
   selectedTileLayerId?: string;
   activeBrush: PaletteItem;
   mirrorSymmetry: boolean;
+  worldTilesX?: number;
+  worldTilesY?: number;
 }): { next: EditorSnapshot | null; filledCount: number } {
   const {
     baseMap,
@@ -180,6 +210,8 @@ export function floodFillTileSnapshot(params: {
     selectedTileLayerId,
     activeBrush,
     mirrorSymmetry,
+    worldTilesX = baseMap.world?.tilesX || WORLD_TILES_X,
+    worldTilesY = baseMap.world?.tilesY || WORLD_TILES_Y,
   } = params;
   const startKey = `${startCol},${startRow}`;
   const isCustomTileLayer =
@@ -211,13 +243,13 @@ export function floodFillTileSnapshot(params: {
 
       layerSet.add(k);
       if (mirrorSymmetry) {
-        layerSet.add(`${WORLD_TILES_X - 1 - c},${WORLD_TILES_Y - 1 - r}`);
+        layerSet.add(`${worldTilesX - 1 - c},${worldTilesY - 1 - r}`);
       }
       filledCount++;
       if (c > 0) queue.push([c - 1, r]);
-      if (c < WORLD_TILES_X - 1) queue.push([c + 1, r]);
+      if (c < worldTilesX - 1) queue.push([c + 1, r]);
       if (r > 0) queue.push([c, r - 1]);
-      if (r < WORLD_TILES_Y - 1) queue.push([c, r + 1]);
+      if (r < worldTilesY - 1) queue.push([c, r + 1]);
     }
     next.customLayerTiles[selectedTileLayerId] = Array.from(layerSet);
     return { next, filledCount };
@@ -251,14 +283,14 @@ export function floodFillTileSnapshot(params: {
 
     next.paintedTiles[k] = tileId;
     if (mirrorSymmetry) {
-      next.paintedTiles[`${WORLD_TILES_X - 1 - c},${WORLD_TILES_Y - 1 - r}`] = tileId;
+      next.paintedTiles[`${worldTilesX - 1 - c},${worldTilesY - 1 - r}`] = tileId;
     }
     filledCount++;
 
     if (c > 0) queue.push([c - 1, r]);
-    if (c < WORLD_TILES_X - 1) queue.push([c + 1, r]);
+    if (c < worldTilesX - 1) queue.push([c + 1, r]);
     if (r > 0) queue.push([c, r - 1]);
-    if (r < WORLD_TILES_Y - 1) queue.push([c, r + 1]);
+    if (r < worldTilesY - 1) queue.push([c, r + 1]);
   }
 
   return { next, filledCount };
@@ -272,6 +304,8 @@ export function applyTileAreaSnapshot(params: {
   baseDebrisByTile: Map<string, string>;
   mirrorSymmetry: boolean;
   clear: boolean;
+  worldTilesX?: number;
+  worldTilesY?: number;
 }): { next: EditorSnapshot; tileId: string } {
   const {
     snapshot,
@@ -281,6 +315,8 @@ export function applyTileAreaSnapshot(params: {
     baseDebrisByTile,
     mirrorSymmetry,
     clear,
+    worldTilesX = WORLD_TILES_X,
+    worldTilesY = WORLD_TILES_Y,
   } = params;
   const next = cloneSnapshot(snapshot);
   const isCustomTileLayer =
@@ -299,7 +335,7 @@ export function applyTileAreaSnapshot(params: {
       for (let col = selectedTileArea.col1; col <= selectedTileArea.col2; col++) {
         applyCustomAt(col, row);
         if (mirrorSymmetry) {
-          applyCustomAt(WORLD_TILES_X - 1 - col, WORLD_TILES_Y - 1 - row);
+          applyCustomAt(worldTilesX - 1 - col, worldTilesY - 1 - row);
         }
       }
     }
@@ -325,7 +361,7 @@ export function applyTileAreaSnapshot(params: {
     for (let col = selectedTileArea.col1; col <= selectedTileArea.col2; col++) {
       applyAt(col, row);
       if (mirrorSymmetry) {
-        applyAt(WORLD_TILES_X - 1 - col, WORLD_TILES_Y - 1 - row);
+        applyAt(worldTilesX - 1 - col, worldTilesY - 1 - row);
       }
     }
   }
@@ -334,8 +370,12 @@ export function applyTileAreaSnapshot(params: {
 
 interface TilesLayersBoxProps {
   selectedTileLayerId: string;
+  grassLabel: string;
+  laneLabel: string;
   grassVisible: boolean;
   laneVisible: boolean;
+  grassBlocks: boolean;
+  laneBlocks: boolean;
   grassPatternLabel: string;
   laneTileCount: number;
   lanePatternLabel: string;
@@ -346,13 +386,18 @@ interface TilesLayersBoxProps {
   onSelectTileLayer: (layerId: string) => void;
   onToggleTileLayerVisibility: (layerId: string) => void;
   onCreateTileLayer: (name: string) => void;
+  onRenameTileLayer: (layerId: string, name: string) => void;
   onDeleteCustomTileLayer: (layerId: string) => void;
 }
 
 export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
   selectedTileLayerId,
+  grassLabel,
+  laneLabel,
   grassVisible,
   laneVisible,
+  grassBlocks,
+  laneBlocks,
   grassPatternLabel,
   laneTileCount,
   lanePatternLabel,
@@ -363,10 +408,13 @@ export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
   onSelectTileLayer,
   onToggleTileLayerVisibility,
   onCreateTileLayer,
+  onRenameTileLayer,
   onDeleteCustomTileLayer,
 }) => {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,6 +422,133 @@ export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
     onCreateTileLayer(label);
     setNewName('');
     setCreating(false);
+  };
+
+  const commitRename = (layerId: string, fallback: string) => {
+    const trimmed = editDraft.trim();
+    if (trimmed && trimmed !== fallback) {
+      onRenameTileLayer(layerId, trimmed);
+    }
+    setEditingId(null);
+  };
+
+  const renderLayerRow = (params: {
+    id: string;
+    label: string;
+    meta: string;
+    visible: boolean;
+    blocks: boolean;
+    deletable?: boolean;
+  }) => {
+    const { id, label, meta, visible, blocks, deletable } = params;
+    const active = selectedTileLayerId === id;
+    const isEditing = editingId === id;
+
+    return (
+      <div
+        key={id}
+        className={`flex items-center gap-1 ${active ? 'ring-1 ring-[#e6b85f]' : ''}`}
+      >
+        {isEditing ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitRename(id, label);
+            }}
+            className="flex-1 min-w-0 flex items-center gap-1"
+          >
+            <input
+              type="text"
+              value={editDraft}
+              onChange={(e) => setEditDraft(e.target.value)}
+              onBlur={() => commitRename(id, label)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setEditingId(null);
+                }
+              }}
+              autoFocus
+              aria-label={`Rename ${label} layer`}
+              className="rpg-well flex-1 min-w-0 px-1.5 py-1 text-[9px] text-[#ffe9b3]"
+            />
+            <button
+              type="submit"
+              aria-label="Confirm layer name"
+              className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0 text-[#6ee7b7]"
+            >
+              <Check size={10} />
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onSelectTileLayer(id)}
+            onDoubleClick={() => {
+              setEditingId(id);
+              setEditDraft(label);
+            }}
+            aria-pressed={active}
+            title="Click to select, double-click to rename"
+            className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-1.5 ${
+              visible ? '' : 'opacity-55'
+            } ${active ? 'rpg-btn-active' : ''}`}
+          >
+            <span className="truncate flex items-center gap-1">
+              {blocks && (
+                <ShieldAlert
+                  size={10}
+                  className="text-[#f87171] shrink-0"
+                  aria-label="Blocks pathfinding"
+                />
+              )}
+              <span className="truncate">{label}</span>
+            </span>
+            <span className="font-rpg-num text-[8px] text-[#c7baaa] shrink-0">{meta}</span>
+          </button>
+        )}
+        {!isEditing && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(id);
+              setEditDraft(label);
+            }}
+            aria-label={`Rename ${label} layer`}
+            title={`Rename ${label}`}
+            className="rpg-btn w-6 h-7 p-0 flex items-center justify-center shrink-0 text-[#d4c3a2]"
+          >
+            <Pencil size={10} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => onToggleTileLayerVisibility(id)}
+          aria-label={`${visible ? 'Hide' : 'Show'} ${label} layer`}
+          aria-pressed={visible}
+          className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
+        >
+          {eyeIconUrl && (
+            <img
+              src={eyeIconUrl}
+              alt=""
+              className={`pixel-img w-3.5 h-3.5 ${visible ? '' : 'grayscale opacity-50'}`}
+            />
+          )}
+        </button>
+        {deletable && (
+          <button
+            type="button"
+            onClick={() => onDeleteCustomTileLayer(id)}
+            aria-label={`Delete ${label} layer`}
+            title={`Delete ${label}`}
+            className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0 text-[#fca5a5]"
+          >
+            <Trash2 size={11} />
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -413,125 +588,32 @@ export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
       )}
 
       <div className="flex flex-col gap-1">
-        <div
-          className={`flex items-center gap-1 ${
-            selectedTileLayerId === 'grass' ? 'ring-1 ring-[#e6b85f]' : ''
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => onSelectTileLayer('grass')}
-            aria-pressed={selectedTileLayerId === 'grass'}
-            className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-2 ${
-              grassVisible ? '' : 'opacity-55'
-            } ${selectedTileLayerId === 'grass' ? 'rpg-btn-active' : ''}`}
-          >
-            <span className="truncate">Grass</span>
-            <span className="font-rpg-num text-[9px] text-[#c7baaa] shrink-0">
-              {grassPatternLabel}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleTileLayerVisibility('grass')}
-            aria-label={`${grassVisible ? 'Hide' : 'Show'} Grass layer`}
-            aria-pressed={grassVisible}
-            className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
-          >
-            {eyeIconUrl && (
-              <img
-                src={eyeIconUrl}
-                alt=""
-                className={`pixel-img w-3.5 h-3.5 ${grassVisible ? '' : 'grayscale opacity-50'}`}
-              />
-            )}
-          </button>
-        </div>
-
-        <div
-          className={`flex items-center gap-1 ${
-            selectedTileLayerId === 'lane' ? 'ring-1 ring-[#e6b85f]' : ''
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => onSelectTileLayer('lane')}
-            aria-pressed={selectedTileLayerId === 'lane'}
-            className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-2 ${
-              laneVisible ? '' : 'opacity-55'
-            } ${selectedTileLayerId === 'lane' ? 'rpg-btn-active' : ''}`}
-          >
-            <span className="truncate">Lane</span>
-            <span className="font-rpg-num text-[9px] text-[#c7baaa] shrink-0">
-              {laneTileCount} · {lanePatternLabel}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleTileLayerVisibility('lane')}
-            aria-label={`${laneVisible ? 'Hide' : 'Show'} Lane layer`}
-            aria-pressed={laneVisible}
-            className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
-          >
-            {eyeIconUrl && (
-              <img
-                src={eyeIconUrl}
-                alt=""
-                className={`pixel-img w-3.5 h-3.5 ${laneVisible ? '' : 'grayscale opacity-50'}`}
-              />
-            )}
-          </button>
-        </div>
-
-        {customTileLayers.map((layer) => {
-          const visible = layer.visible !== false;
-          const active = selectedTileLayerId === layer.id;
-          const tileCount = (customLayerTiles[layer.id] ?? layer.tiles).length;
-          return (
-            <div
-              key={layer.id}
-              className={`flex items-center gap-1 ${active ? 'ring-1 ring-[#e6b85f]' : ''}`}
-            >
-              <button
-                type="button"
-                onClick={() => onSelectTileLayer(layer.id)}
-                aria-pressed={active}
-                className={`rpg-btn px-2 py-1 text-[9px] flex-1 min-w-0 flex items-center justify-between gap-1.5 ${
-                  visible ? '' : 'opacity-55'
-                } ${active ? 'rpg-btn-active' : ''}`}
-              >
-                <span className="truncate">{layer.name}</span>
-                <span className="font-rpg-num text-[8px] text-[#c7baaa] shrink-0">
-                  {tileCount} · {layer.pattern === 'autotile' ? '3×3' : layer.procedural ? layer.pattern : 'fixed'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onToggleTileLayerVisibility(layer.id)}
-                aria-label={`${visible ? 'Hide' : 'Show'} ${layer.name} layer`}
-                aria-pressed={visible}
-                className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0"
-              >
-                {eyeIconUrl && (
-                  <img
-                    src={eyeIconUrl}
-                    alt=""
-                    className={`pixel-img w-3.5 h-3.5 ${visible ? '' : 'grayscale opacity-50'}`}
-                  />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => onDeleteCustomTileLayer(layer.id)}
-                aria-label={`Delete ${layer.name} layer`}
-                title={`Delete ${layer.name}`}
-                className="rpg-btn w-7 h-7 p-0 flex items-center justify-center shrink-0 text-[#fca5a5]"
-              >
-                <Trash2 size={11} />
-              </button>
-            </div>
-          );
+        {renderLayerRow({
+          id: 'grass',
+          label: grassLabel,
+          meta: grassPatternLabel,
+          visible: grassVisible,
+          blocks: grassBlocks,
         })}
+        {renderLayerRow({
+          id: 'lane',
+          label: laneLabel,
+          meta: `${laneTileCount} · ${lanePatternLabel}`,
+          visible: laneVisible,
+          blocks: laneBlocks,
+        })}
+        {customTileLayers.map((layer) =>
+          renderLayerRow({
+            id: layer.id,
+            label: layer.name,
+            meta: `${(customLayerTiles[layer.id] ?? layer.tiles).length} · ${
+              layer.pattern === 'autotile' ? '3×3' : layer.procedural ? layer.pattern : 'fixed'
+            }`,
+            visible: layer.visible !== false,
+            blocks: Boolean(layer.blocksPathfinding),
+            deletable: true,
+          })
+        )}
       </div>
     </section>
   );
@@ -540,10 +622,9 @@ export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
 interface TilesLayerOptionsProps {
   activeTileLayerId: string;
   activeLayerName: string;
-  isCustomLayer: boolean;
   activeTerrainSettings: MapTerrainTileLayerSettings;
   autotileSets: AutotileSetDef[];
-  onRenameCustomLayer?: (name: string) => void;
+  onRenameLayer: (layerId: string, name: string) => void;
   onUpdateTerrainSettings: (
     layerId: string,
     updater: (current: MapTerrainTileLayerSettings) => MapTerrainTileLayerSettings
@@ -553,25 +634,22 @@ interface TilesLayerOptionsProps {
 export const TilesLayerOptions: React.FC<TilesLayerOptionsProps> = ({
   activeTileLayerId,
   activeLayerName,
-  isCustomLayer,
   activeTerrainSettings,
   autotileSets,
-  onRenameCustomLayer,
+  onRenameLayer,
   onUpdateTerrainSettings,
 }) => (
   <div className="rpg-well p-1.5 flex flex-col gap-1.5">
-    {isCustomLayer && onRenameCustomLayer && (
-      <label className="text-[8px] text-[#d4c3a2] flex items-center justify-between gap-1.5">
-        <span className="shrink-0">Layer name</span>
-        <input
-          type="text"
-          value={activeLayerName}
-          onChange={(e) => onRenameCustomLayer(e.target.value)}
-          aria-label="Tile layer name"
-          className="rpg-well min-w-0 flex-1 px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
-        />
-      </label>
-    )}
+    <label className="text-[8px] text-[#d4c3a2] flex items-center justify-between gap-1.5">
+      <span className="shrink-0">Layer name</span>
+      <input
+        type="text"
+        value={activeLayerName}
+        onChange={(e) => onRenameLayer(activeTileLayerId, e.target.value)}
+        aria-label="Tile layer name"
+        className="rpg-well min-w-0 flex-1 px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+      />
+    </label>
     <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
       <input
         type="checkbox"
@@ -585,6 +663,20 @@ export const TilesLayerOptions: React.FC<TilesLayerOptionsProps> = ({
         className="rpg-checkbox"
       />
       Procedural {activeLayerName.toLowerCase()} tiles
+    </label>
+    <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3]">
+      <input
+        type="checkbox"
+        checked={Boolean(activeTerrainSettings.blocksPathfinding)}
+        onChange={(event) =>
+          onUpdateTerrainSettings(activeTileLayerId, (current) => ({
+            ...current,
+            blocksPathfinding: event.target.checked,
+          }))
+        }
+        className="rpg-checkbox"
+      />
+      Block movement &amp; pathfinding
     </label>
     <div className="grid grid-cols-3 gap-1">
       {([
@@ -645,60 +737,204 @@ export const TilesLayerOptions: React.FC<TilesLayerOptionsProps> = ({
 interface TilesPalettePanelProps {
   activeTileLayerId: string;
   activeLayerName: string;
+  activePattern: MapPattern;
+  activeAutotileSetId?: string;
   enabledSprites: string[];
-  grassTerrainItems: PaletteItem[];
-  stoneTerrainItems: PaletteItem[];
-  extraTerrainItems?: PaletteItem[];
+  tileItems: PaletteItem[];
+  autotileSets: AutotileSetDef[];
+  autotileSpriteKeys: Array<{ key: string; label: string }>;
   tileSpriteUrls: Record<string, string>;
-  onToggleLayerSprite: (layerId: string, spriteId: string) => void;
+  onAddLayerSprite: (layerId: string, spriteId: string) => void;
+  onRemoveLayerSprite: (layerId: string, spriteId: string) => void;
+  onSelectAutotileSet: (layerId: string, setId: string) => void;
 }
 
 export const TilesPalettePanel: React.FC<TilesPalettePanelProps> = ({
   activeTileLayerId,
   activeLayerName,
+  activePattern,
+  activeAutotileSetId,
   enabledSprites,
-  grassTerrainItems,
-  stoneTerrainItems,
-  extraTerrainItems = [],
+  tileItems,
+  autotileSets,
+  autotileSpriteKeys,
   tileSpriteUrls,
-  onToggleLayerSprite,
+  onAddLayerSprite,
+  onRemoveLayerSprite,
+  onSelectAutotileSet,
 }) => {
-  const renderTerrainVariant = (item: PaletteItem) => {
-    const checked = enabledSprites.includes(item.id);
-    return (
-      <label
-        key={`${activeTileLayerId}-${item.id}`}
-        className={`rpg-btn p-1 flex flex-col items-center gap-1 text-center cursor-pointer ${
-          checked ? 'rpg-btn-active' : ''
-        }`}
-        title={`${item.label} ${checked ? 'included in' : 'excluded from'} ${activeLayerName}`}
-      >
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={() => onToggleLayerSprite(activeTileLayerId, item.id)}
-          aria-label={`${item.label} ${activeLayerName} tile`}
-          className="rpg-checkbox"
-        />
-        <span className="rpg-well w-8 h-8 flex items-center justify-center overflow-hidden">
-          {tileSpriteUrls[item.spriteKey] || tileSpriteUrls[item.id] ? (
-            <img
-              src={tileSpriteUrls[item.id] ?? tileSpriteUrls[item.spriteKey]}
-              alt=""
-              className="pixel-img max-w-[26px] max-h-[26px] object-contain"
-            />
-          ) : null}
-        </span>
-        <span className="text-[8px] leading-tight line-clamp-2 w-full">{item.label}</span>
-      </label>
-    );
-  };
+  const [addingSprite, setAddingSprite] = useState(false);
+
+  const labelFor = (id: string) =>
+    tileItems.find((i) => i.id === id)?.label ?? id;
+
+  const availableToAdd = tileItems.filter((item) => !enabledSprites.includes(item.id));
+  const showAutoTiles = activePattern === 'autotile';
 
   return (
-    <div className="grid grid-cols-3 gap-1 max-h-60 overflow-y-auto pr-0.5">
-      {grassTerrainItems.map(renderTerrainVariant)}
-      {stoneTerrainItems.map(renderTerrainVariant)}
-      {extraTerrainItems.map(renderTerrainVariant)}
+    <div className="flex flex-col gap-2">
+      <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[8px] uppercase tracking-wider text-[#b7d68b] truncate">
+            {activeLayerName} Sprites ({enabledSprites.length})
+          </span>
+          <button
+            type="button"
+            onClick={() => setAddingSprite((v) => !v)}
+            className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 ${
+              addingSprite ? 'rpg-btn-active' : ''
+            }`}
+            title="Add tile sprites to this layer"
+          >
+            <Plus size={10} />
+            <span>Add</span>
+          </button>
+        </div>
+
+        {enabledSprites.length === 0 ? (
+          <div className="text-[8px] text-[#c7baaa] py-1 text-center">
+            No sprites in {activeLayerName}. Click Add to assign tile sprites.
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-1 max-h-40 overflow-y-auto pr-0.5">
+            {enabledSprites.map((spriteId) => {
+              const url = tileSpriteUrls[spriteId];
+              return (
+                <div
+                  key={`active-${activeTileLayerId}-${spriteId}`}
+                  className="rpg-btn rpg-btn-active p-1 flex flex-col items-center gap-1 text-center relative"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onRemoveLayerSprite(activeTileLayerId, spriteId)}
+                    aria-label={`Remove ${labelFor(spriteId)} from ${activeLayerName}`}
+                    title={`Remove ${labelFor(spriteId)}`}
+                    className="absolute top-0.5 right-0.5 rpg-btn w-4 h-4 p-0 flex items-center justify-center text-[#fca5a5]"
+                  >
+                    <Minus size={9} />
+                  </button>
+                  <span className="rpg-well w-8 h-8 flex items-center justify-center overflow-hidden mt-1">
+                    {url && (
+                      <img
+                        src={url}
+                        alt=""
+                        className="pixel-img max-w-[26px] max-h-[26px] object-contain"
+                      />
+                    )}
+                  </span>
+                  <span className="text-[8px] leading-tight line-clamp-2 w-full">
+                    {labelFor(spriteId)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {addingSprite && (
+          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1">
+            <div className="text-[8px] text-[#ffe9b3]">Add Tile Sprite (category: tiles)</div>
+            {availableToAdd.length === 0 ? (
+              <div className="text-[8px] text-[#c7baaa]">All tile sprites are already added.</div>
+            ) : (
+              <div className="grid grid-cols-3 gap-1 max-h-36 overflow-y-auto pr-0.5">
+                {availableToAdd.map((item) => (
+                  <button
+                    key={`add-${activeTileLayerId}-${item.id}`}
+                    type="button"
+                    onClick={() => onAddLayerSprite(activeTileLayerId, item.id)}
+                    title={`Add ${item.label} to ${activeLayerName}`}
+                    className="rpg-btn p-1 flex flex-col items-center gap-1 text-center"
+                  >
+                    <span className="rpg-well w-8 h-8 flex items-center justify-center overflow-hidden">
+                      {(tileSpriteUrls[item.id] ?? tileSpriteUrls[item.spriteKey]) && (
+                        <img
+                          src={tileSpriteUrls[item.id] ?? tileSpriteUrls[item.spriteKey]}
+                          alt=""
+                          className="pixel-img max-w-[26px] max-h-[26px] object-contain"
+                        />
+                      )}
+                    </span>
+                    <span className="text-[8px] leading-tight line-clamp-2 w-full">
+                      + {item.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {showAutoTiles && (
+        <div className="rpg-well p-1.5 flex flex-col gap-1.5">
+          <div className="text-[8px] uppercase tracking-wider text-[#6ee7b7]">
+            Auto-Tiles (3×3 Auto)
+          </div>
+          {autotileSets.length > 0 && (
+            <div className="flex flex-col gap-1">
+              {autotileSets.map((set) => {
+                const isSelected = activeAutotileSetId === set.id;
+                const centerUrl = tileSpriteUrls[set.slots.c];
+                return (
+                  <button
+                    key={set.id}
+                    type="button"
+                    onClick={() => onSelectAutotileSet(activeTileLayerId, set.id)}
+                    aria-pressed={isSelected}
+                    className={`rpg-btn px-1.5 py-1 text-[8px] flex items-center gap-2 ${
+                      isSelected ? 'rpg-btn-active' : ''
+                    }`}
+                  >
+                    <span className="rpg-well w-6 h-6 flex items-center justify-center shrink-0 overflow-hidden">
+                      {centerUrl && (
+                        <img src={centerUrl} alt="" className="pixel-img w-5 h-5 object-contain" />
+                      )}
+                    </span>
+                    <span className="truncate flex-1 text-left">{set.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {autotileSpriteKeys.length > 0 && (
+            <div className="grid grid-cols-3 gap-1 max-h-32 overflow-y-auto pr-0.5 border-t border-[#3b2d22] pt-1">
+              {autotileSpriteKeys.map((entry) => {
+                const url = tileSpriteUrls[entry.key];
+                const included = enabledSprites.includes(entry.key);
+                return (
+                  <button
+                    key={`auto-${entry.key}`}
+                    type="button"
+                    onClick={() =>
+                      included
+                        ? onRemoveLayerSprite(activeTileLayerId, entry.key)
+                        : onAddLayerSprite(activeTileLayerId, entry.key)
+                    }
+                    className={`rpg-btn p-1 flex flex-col items-center gap-0.5 text-center ${
+                      included ? 'rpg-btn-active' : ''
+                    }`}
+                    title={entry.key}
+                  >
+                    <span className="rpg-well w-7 h-7 flex items-center justify-center overflow-hidden">
+                      {url && (
+                        <img
+                          src={url}
+                          alt=""
+                          className="pixel-img max-w-[24px] max-h-[24px] object-contain"
+                        />
+                      )}
+                    </span>
+                    <span className="text-[7px] leading-tight line-clamp-1 w-full">
+                      {entry.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -738,29 +974,37 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     () => new Map()
   );
 
+  const cellSize = baseMap.world?.cellSize || CELL_SIZE;
+  const worldTilesX = baseMap.world?.tilesX || WORLD_TILES_X;
+  const worldTilesY = baseMap.world?.tilesY || WORLD_TILES_Y;
+  const worldWidth = worldTilesX * cellSize;
+  const worldHeight = worldTilesY * cellSize;
+
   const customTileLayers = useMemo(
     () => layerSettings.tiles.customLayers ?? [],
     [layerSettings.tiles.customLayers]
   );
 
-  const grassAuto = layerSettings.tiles.grass.pattern === 'autotile';
-  const laneAuto = layerSettings.tiles.lane.pattern === 'autotile';
+  const grassCfg = layerSettings.tiles.grass;
+  const laneCfg = layerSettings.tiles.lane;
+  const grassAuto = grassCfg.pattern === 'autotile';
+  const laneAuto = laneCfg.pattern === 'autotile';
   const anyCustomAuto = customTileLayers.some(
     (layer) => layer.visible !== false && layer.pattern === 'autotile'
   );
   const grassAutoSet = useMemo(
     () =>
       grassAuto
-        ? resolveAutotileSet(layerSettings.tiles.grass.autotileSetId, autotileSets, 'grass_auto')
+        ? resolveAutotileSet(grassCfg.autotileSetId, autotileSets, 'grass_auto')
         : undefined,
-    [grassAuto, layerSettings.tiles.grass.autotileSetId, autotileSets]
+    [grassAuto, grassCfg.autotileSetId, autotileSets]
   );
   const stoneAutoSet = useMemo(
     () =>
       laneAuto
-        ? resolveAutotileSet(layerSettings.tiles.lane.autotileSetId, autotileSets, 'stone_auto')
+        ? resolveAutotileSet(laneCfg.autotileSetId, autotileSets, 'stone_auto')
         : undefined,
-    [laneAuto, layerSettings.tiles.lane.autotileSetId, autotileSets]
+    [laneAuto, laneCfg.autotileSetId, autotileSets]
   );
 
   useEffect(() => {
@@ -818,22 +1062,22 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     const painted = snapshot.paintedTiles;
     const terrainRows = baseMap.terrain;
     return (col: number, row: number): 'g' | 'l' => {
-      if (col < 0 || row < 0 || col >= WORLD_TILES_X || row >= WORLD_TILES_Y) return 'g';
+      if (col < 0 || row < 0 || col >= worldTilesX || row >= worldTilesY) return 'g';
       const override = painted[`${col},${row}`];
       if (override) return override.startsWith('stone') ? 'l' : 'g';
       return terrainRows[row]?.[col] === 'l' ? 'l' : 'g';
     };
-  }, [baseMap.terrain, snapshot.paintedTiles]);
+  }, [baseMap.terrain, snapshot.paintedTiles, worldTilesX, worldTilesY]);
 
   const grassEdgeTiles = useMemo(() => {
     if (!layersVisible.terrain || !grassAutoSet) return [];
     const list: Array<{ col: number; row: number; url: string }> = [];
     const isGrass = (c: number, r: number) => {
-      if (c < 0 || r < 0 || c >= WORLD_TILES_X || r >= WORLD_TILES_Y) return true;
+      if (c < 0 || r < 0 || c >= worldTilesX || r >= worldTilesY) return true;
       return terrainCharAt(c, r) === 'g';
     };
-    for (let r = 0; r < WORLD_TILES_Y; r++) {
-      for (let c = 0; c < WORLD_TILES_X; c++) {
+    for (let r = 0; r < worldTilesY; r++) {
+      for (let c = 0; c < worldTilesX; c++) {
         if (terrainCharAt(c, r) !== 'g') continue;
         const mask = computeAutotileMask(isGrass, c, r);
         if (mask === AUTOTILE_MASK_FULL) continue;
@@ -842,17 +1086,53 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
       }
     }
     return list;
-  }, [layersVisible.terrain, grassAutoSet, terrainCharAt, customImages, customToken]);
+  }, [layersVisible.terrain, grassAutoSet, terrainCharAt, customImages, customToken, worldTilesX, worldTilesY]);
+
+  const grassVariantOverlays = useMemo(() => {
+    if (!layersVisible.terrain || grassAutoSet || !grassCfg.procedural || grassCfg.sprites.length <= 1) {
+      return [];
+    }
+    const baseSprite = grassCfg.sprites[0];
+    const items: Array<{ col: number; row: number; url: string }> = [];
+    for (let r = 0; r < worldTilesY; r++) {
+      for (let c = 0; c < worldTilesX; c++) {
+        if (terrainCharAt(c, r) !== 'g') continue;
+        const spriteId = pickTerrainVariantSprite(
+          grassCfg.sprites,
+          grassCfg.procedural,
+          grassCfg.pattern,
+          c,
+          r,
+          grassPreviewId
+        );
+        if (spriteId === baseSprite) continue;
+        const url = tileSpriteUrls[spriteId];
+        if (url) items.push({ col: c, row: r, url });
+      }
+    }
+    return items;
+  }, [
+    layersVisible.terrain,
+    grassAutoSet,
+    grassCfg.procedural,
+    grassCfg.sprites,
+    grassCfg.pattern,
+    grassPreviewId,
+    terrainCharAt,
+    tileSpriteUrls,
+    worldTilesX,
+    worldTilesY,
+  ]);
 
   const laneAutotiles = useMemo(() => {
     if (!layersVisible.terrainLane || !stoneAutoSet) return [];
     const list: Array<{ col: number; row: number; url: string }> = [];
     const isLane = (c: number, r: number) => {
-      if (c < 0 || r < 0 || c >= WORLD_TILES_X || r >= WORLD_TILES_Y) return false;
+      if (c < 0 || r < 0 || c >= worldTilesX || r >= worldTilesY) return false;
       return terrainCharAt(c, r) === 'l';
     };
-    for (let r = 0; r < WORLD_TILES_Y; r++) {
-      for (let c = 0; c < WORLD_TILES_X; c++) {
+    for (let r = 0; r < worldTilesY; r++) {
+      for (let c = 0; c < worldTilesX; c++) {
         if (terrainCharAt(c, r) !== 'l') continue;
         const mask = computeAutotileMask(isLane, c, r);
         const url = getAutotileTileDataUrl(stoneAutoSet, mask, customImages, customToken);
@@ -860,7 +1140,7 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
       }
     }
     return list;
-  }, [layersVisible.terrainLane, stoneAutoSet, terrainCharAt, customImages, customToken]);
+  }, [layersVisible.terrainLane, stoneAutoSet, terrainCharAt, customImages, customToken, worldTilesX, worldTilesY]);
 
   const renderedCustomLayers = useMemo(() => {
     return customTileLayers
@@ -883,12 +1163,14 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
             const mask = computeAutotileMask((nc, nr) => tileSet.has(`${nc},${nr}`), col, row);
             url = getAutotileTileDataUrl(autoSet, mask, customImages, customToken) ?? undefined;
           } else if (layer.sprites.length > 0) {
-            const variantIndex = layer.procedural
-              ? layer.pattern === 'chess'
-                ? (col + row) % layer.sprites.length
-                : Math.floor(terrainHash(col, row) * layer.sprites.length)
-              : 0;
-            const spriteId = layer.sprites[variantIndex];
+            const spriteId = pickTerrainVariantSprite(
+              layer.sprites,
+              layer.procedural,
+              layer.pattern,
+              col,
+              row,
+              layer.sprites[0]
+            );
             url = tileSpriteUrls[spriteId];
           }
           items.push({ col, row, url, key });
@@ -904,6 +1186,7 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     tileSpriteUrls,
   ]);
 
+  const primaryGrassSprite = grassCfg.sprites[0];
   const grassBaseFill = useMemo(() => {
     if (!layersVisible.terrain) return '#1b2019';
     if (grassAutoSet) {
@@ -912,24 +1195,46 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
         return 'url(#editor-pattern-grass-auto-c)';
       }
     }
-    if (tileSpriteUrls[grassPreviewId] && layerSettings.tiles.grass.sprites.includes(grassPreviewId)) {
-      return 'url(#editor-pattern-grass0)';
+    if (primaryGrassSprite && tileSpriteUrls[primaryGrassSprite]) {
+      return `url(#editor-pattern-${primaryGrassSprite})`;
+    }
+    if (grassCfg.sprites.length > 0 && tileSpriteUrls[grassPreviewId]) {
+      return `url(#editor-pattern-${grassPreviewId})`;
     }
     return '#4a6e25';
-  }, [layersVisible.terrain, grassAutoSet, tileSpriteUrls, grassPreviewId, layerSettings.tiles.grass.sprites]);
+  }, [
+    layersVisible.terrain,
+    grassAutoSet,
+    tileSpriteUrls,
+    primaryGrassSprite,
+    grassCfg.sprites.length,
+    grassPreviewId,
+  ]);
 
   return (
     <>
-      <rect width={WORLD_WIDTH} height={WORLD_HEIGHT} fill={grassBaseFill} />
+      <rect width={worldWidth} height={worldHeight} fill={grassBaseFill} />
+
+      {grassVariantOverlays.map(({ col, row, url }) => (
+        <image
+          key={`gvar-${col}-${row}`}
+          href={url}
+          x={col * cellSize}
+          y={row * cellSize}
+          width={cellSize}
+          height={cellSize}
+          preserveAspectRatio="none"
+        />
+      ))}
 
       {grassEdgeTiles.map(({ col, row, url }) => (
         <image
           key={`gauto-${col}-${row}`}
           href={url}
-          x={col * CELL_SIZE}
-          y={row * CELL_SIZE}
-          width={CELL_SIZE}
-          height={CELL_SIZE}
+          x={col * cellSize}
+          y={row * cellSize}
+          width={cellSize}
+          height={cellSize}
           preserveAspectRatio="none"
         />
       ))}
@@ -940,29 +1245,46 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
             <image
               key={`lauto-${col}-${row}`}
               href={url}
-              x={col * CELL_SIZE}
-              y={row * CELL_SIZE}
-              width={CELL_SIZE}
-              height={CELL_SIZE}
+              x={col * cellSize}
+              y={row * cellSize}
+              width={cellSize}
+              height={cellSize}
               preserveAspectRatio="none"
             />
           ))
         ) : (
           baseStoneCells.map(({ col, row }) => {
             if (snapshot.paintedTiles[`${col},${row}`]) return null;
+            const spriteId = pickTerrainVariantSprite(
+              laneCfg.sprites,
+              laneCfg.procedural,
+              laneCfg.pattern,
+              col,
+              row,
+              stonePreviewId
+            );
+            const url = laneCfg.sprites.length > 0 ? tileSpriteUrls[spriteId] : undefined;
+            if (url) {
+              return (
+                <image
+                  key={`base-l-${col}-${row}`}
+                  href={url}
+                  x={col * cellSize}
+                  y={row * cellSize}
+                  width={cellSize}
+                  height={cellSize}
+                  preserveAspectRatio="none"
+                />
+              );
+            }
             return (
               <rect
                 key={`base-l-${col}-${row}`}
-                x={col * CELL_SIZE}
-                y={row * CELL_SIZE}
-                width={CELL_SIZE}
-                height={CELL_SIZE}
-                fill={
-                  tileSpriteUrls[stonePreviewId] &&
-                  layerSettings.tiles.lane.sprites.includes(stonePreviewId)
-                    ? 'url(#editor-pattern-stone0)'
-                    : '#7a6a4d'
-                }
+                x={col * cellSize}
+                y={row * cellSize}
+                width={cellSize}
+                height={cellSize}
+                fill="#7a6a4d"
               />
             );
           })
@@ -977,24 +1299,29 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
         if (laneTile && stoneAutoSet) return null;
         if (!laneTile && grassAutoSet) return null;
         if (laneTile ? !layersVisible.terrainLane : !layersVisible.terrain) return null;
+        const activeLayerCfg = laneTile ? laneCfg : grassCfg;
         const previewId = laneTile ? stonePreviewId : grassPreviewId;
-        const enabledSprites = laneTile
-          ? layerSettings.tiles.lane.sprites
-          : layerSettings.tiles.grass.sprites;
-        const hasSpecificSprite =
-          Boolean(tileSpriteUrls[itemId]) &&
-          (itemId !== 'grass0' && itemId !== 'stone0' ? true : enabledSprites.includes(itemId));
-        const displayId = hasSpecificSprite ? itemId : previewId;
-        const spriteUrl = tileSpriteUrls[displayId];
-        if ((hasSpecificSprite || enabledSprites.includes(previewId)) && spriteUrl) {
+        const variantId = pickTerrainVariantSprite(
+          activeLayerCfg.sprites,
+          activeLayerCfg.procedural,
+          activeLayerCfg.pattern,
+          col,
+          row,
+          previewId
+        );
+        const spriteUrl =
+          activeLayerCfg.sprites.length > 0
+            ? tileSpriteUrls[variantId] ?? tileSpriteUrls[itemId]
+            : undefined;
+        if (spriteUrl) {
           return (
             <image
               key={`tile-${key}`}
               href={spriteUrl}
-              x={col * CELL_SIZE}
-              y={row * CELL_SIZE}
-              width={CELL_SIZE}
-              height={CELL_SIZE}
+              x={col * cellSize}
+              y={row * cellSize}
+              width={cellSize}
+              height={cellSize}
               preserveAspectRatio="none"
             />
           );
@@ -1002,10 +1329,10 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
         return (
           <rect
             key={`tile-${key}`}
-            x={col * CELL_SIZE}
-            y={row * CELL_SIZE}
-            width={CELL_SIZE}
-            height={CELL_SIZE}
+            x={col * cellSize}
+            y={row * cellSize}
+            width={cellSize}
+            height={cellSize}
             fill={laneTile ? '#7a6a4d' : item?.previewColor ?? '#4a6e25'}
           />
         );
@@ -1018,19 +1345,19 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
               <image
                 key={`${layer.id}-${key}`}
                 href={url}
-                x={col * CELL_SIZE}
-                y={row * CELL_SIZE}
-                width={CELL_SIZE}
-                height={CELL_SIZE}
+                x={col * cellSize}
+                y={row * cellSize}
+                width={cellSize}
+                height={cellSize}
                 preserveAspectRatio="none"
               />
             ) : (
               <rect
                 key={`${layer.id}-${key}`}
-                x={col * CELL_SIZE}
-                y={row * CELL_SIZE}
-                width={CELL_SIZE}
-                height={CELL_SIZE}
+                x={col * cellSize}
+                y={row * cellSize}
+                width={cellSize}
+                height={cellSize}
                 fill="#4a6e25"
               />
             )
@@ -1050,18 +1377,18 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
               <image
                 key={`debris-${key}`}
                 href={spriteUrl}
-                x={col * CELL_SIZE + 8}
-                y={row * CELL_SIZE + 8}
-                width={CELL_SIZE - 16}
-                height={CELL_SIZE - 16}
+                x={col * cellSize + 8}
+                y={row * cellSize + 8}
+                width={cellSize - 16}
+                height={cellSize - 16}
               />
             );
           }
           return (
             <circle
               key={`debris-${key}`}
-              cx={col * CELL_SIZE + CELL_SIZE / 2}
-              cy={row * CELL_SIZE + CELL_SIZE / 2}
+              cx={col * cellSize + cellSize / 2}
+              cy={row * cellSize + cellSize / 2}
               r={10}
               fill={item?.previewColor ?? '#9f9482'}
             />

@@ -918,28 +918,55 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
   };
   for (const object of mapData.proceduralObjects ?? []) {
     const kind = proceduralBuildingKinds[object.itemId];
-    if (!kind) continue;
-    const radius = kind === 'goldMine' ? 36 : 32;
-    const team =
-      kind === 'forgeBuilding'
-        ? object.itemId === 'forgered'
-          ? 'red'
-          : 'blue'
-        : undefined;
-    obstacles.push(
-      team
-        ? { kind, team, x: object.x, y: object.y, radius }
-        : { kind, x: object.x, y: object.y, radius }
-    );
-    jps.setBlockedRect(object.x, object.y, radius, radius);
+    if (kind) {
+      const radius = kind === 'goldMine' ? 36 : 32;
+      const team =
+        kind === 'forgeBuilding'
+          ? object.itemId === 'forgered'
+            ? 'red'
+            : 'blue'
+          : undefined;
+      obstacles.push(
+        team
+          ? { kind, team, x: object.x, y: object.y, radius }
+          : { kind, x: object.x, y: object.y, radius }
+      );
+      if (object.blocksPathfinding !== false) {
+        jps.setBlockedRect(object.x, object.y, radius, radius);
+      }
+    } else if (object.blocksPathfinding) {
+      jps.setBlockedRect(object.x, object.y, 18, 18);
+    }
   }
   const floorDebris = getMapDebris(mapData);
   const lane = mapData.lane;
   const pathfinding = mapData.pathfinding;
+  const enforceLaneBoundary = pathfinding.enforceLaneBoundary !== false;
   const openPaths = getMapPaths(mapData).filter((p) => !p.closed && p.points.length >= 2);
+  const blockedTerrainChars = new Set<string>();
+  for (const entry of mapData.terrainLegend ?? []) {
+    if (entry.blocksPathfinding) blockedTerrainChars.add(entry.character);
+  }
+  if (mapData.editorLayers?.tiles?.grass?.blocksPathfinding) {
+    blockedTerrainChars.add('g');
+  }
+  if (mapData.editorLayers?.tiles?.lane?.blocksPathfinding) {
+    blockedTerrainChars.add('l');
+  }
 
   for (let r = 0; r < rows; r++) {
+    const terrainRow = mapData.terrain[r] ?? '';
     for (let c = 0; c < cols; c++) {
+      const ch = terrainRow[c] ?? 'g';
+      if (blockedTerrainChars.has(ch)) {
+        jps.setBlocked(c, r, true);
+        continue;
+      }
+      if (c === 0 || r === 0 || c === cols - 1 || r === rows - 1) {
+        jps.setBlocked(c, r, true);
+        continue;
+      }
+      if (!enforceLaneBoundary) continue;
       const { x, y } = jps.gridToWorld(c, r);
       let dLane = pointToSegmentDist(x, y, lane.start.x, lane.start.y, lane.end.x, lane.end.y);
       if (openPaths.length > 0) {
@@ -953,13 +980,19 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
           }
         }
       }
-      if (
-        dLane > pathfinding.laneBoundaryDistance ||
-        c === 0 ||
-        r === 0 ||
-        c === cols - 1 ||
-        r === rows - 1
-      ) {
+      if (dLane > pathfinding.laneBoundaryDistance) {
+        jps.setBlocked(c, r, true);
+      }
+    }
+  }
+
+  for (const customLayer of mapData.editorLayers?.tiles?.customLayers ?? []) {
+    if (customLayer.visible === false || !customLayer.blocksPathfinding) continue;
+    for (const tileKey of customLayer.tiles) {
+      const [colStr, rowStr] = tileKey.split(',');
+      const c = Number(colStr);
+      const r = Number(rowStr);
+      if (Number.isInteger(c) && Number.isInteger(r) && c >= 0 && r >= 0 && c < cols && r < rows) {
         jps.setBlocked(c, r, true);
       }
     }
@@ -969,11 +1002,18 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
   const hasPropGrid = Array.isArray(mapData.props) && Array.isArray(mapData.propsLegend);
   for (const obstacle of mapObstacles) {
     if (!obstacle.blocksPathfinding) continue;
-    if (hasPropGrid) {
+    if (hasPropGrid && obstacle.radius <= cellSize * 0.55) {
       const g = jps.worldToGrid(obstacle.x, obstacle.y);
       jps.setBlocked(g.c, g.r, true);
     } else {
       jps.setBlockedRect(obstacle.x, obstacle.y, obstacle.radius, obstacle.radius);
+    }
+  }
+
+  for (const camp of mapData.camps) {
+    if ((camp as { blocksPathfinding?: boolean }).blocksPathfinding) {
+      const campRadius = camp.kind === 'lion' ? 32 : 22;
+      jps.setBlockedRect(camp.x, camp.y, campRadius, campRadius);
     }
   }
 

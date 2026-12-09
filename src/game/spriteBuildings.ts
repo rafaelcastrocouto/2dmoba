@@ -9,7 +9,7 @@ function px(cx: SpriteCanvasContextLike, x: number, y: number, w: number, h: num
 export function drawStructureSprites(
   makeSprite: (
     key: string,
-    category: 'Structures & Creeps',
+    category: 'buildings',
     w: number,
     h: number,
     drawFn: (cx: SpriteCanvasContextLike, w: number, h: number) => void
@@ -17,7 +17,7 @@ export function drawStructureSprites(
 ): void {
   // 1. Isometric Tiered Stone Fountains (96x96)
   (['blue', 'red'] as const).forEach((team) => {
-    makeSprite('fountain' + team, 'Structures & Creeps', 96, 96, (cx) => {
+    makeSprite('fountain' + team, 'buildings', 96, 96, (cx) => {
       const waterDeep = team === 'blue' ? PAL.blueDark : PAL.redDark;
       const waterMid = team === 'blue' ? PAL.blueMid : PAL.redMid;
       const waterHi = team === 'blue' ? PAL.blueHi : PAL.redHi;
@@ -77,7 +77,7 @@ export function drawStructureSprites(
 
   // 2. Fortress Towers (80x120) — inspired by FSGGD7dVsAE5SOB & 01a23ee6
   (['blue', 'red'] as const).forEach((team) => {
-    makeSprite('tower' + team, 'Structures & Creeps', 80, 120, (cx) => {
+    makeSprite('tower' + team, 'buildings', 80, 120, (cx) => {
       const accentDeep = team === 'blue' ? PAL.blueDeep : PAL.redDeep;
       const accentMid = team === 'blue' ? PAL.blueMid : PAL.redMid;
       const accentHi = team === 'blue' ? PAL.blueHi : PAL.redHi;
@@ -139,7 +139,7 @@ export function drawStructureSprites(
 
   // 3. Olympian Forges (56x68) — detailed stone-and-timber shop buildings
   (['blue', 'red'] as const).forEach((team) => {
-    makeSprite('forge' + team, 'Structures & Creeps', 56, 68, (cx) => {
+    makeSprite('forge' + team, 'buildings', 56, 68, (cx) => {
       const banner = team === 'blue' ? PAL.blueMid : PAL.redMid;
       const bannerHi = team === 'blue' ? PAL.blueHi : PAL.redHi;
       px(cx, 2, 4, 52, 62, PAL.ink);
@@ -170,7 +170,7 @@ export function drawStructureSprites(
   });
 
   // 4. NEW BUILDING: Gold Mine (84x76) — inspired by gold_mine_73e9a416.jpg
-  makeSprite('goldMine', 'Structures & Creeps', 84, 76, (cx) => {
+  makeSprite('goldMine', 'buildings', 84, 76, (cx) => {
     cx.fillStyle = 'rgba(0,0,0,0.34)';
     cx.beginPath();
     cx.ellipse(42, 65, 38, 11, 0, 0, Math.PI * 2);
@@ -214,7 +214,7 @@ export function drawStructureSprites(
   });
 
   // 5. NEW BUILDING: Wooden Guard Watchtower (64x88) — inspired by FSGGD7dVsAE5SOB right
-  makeSprite('buildingWatchtower', 'Structures & Creeps', 64, 88, (cx) => {
+  makeSprite('buildingWatchtower', 'buildings', 64, 88, (cx) => {
     cx.fillStyle = PAL.leafShadow;
     cx.beginPath();
     cx.ellipse(32, 77, 24, 8, 0, 0, Math.PI * 2);

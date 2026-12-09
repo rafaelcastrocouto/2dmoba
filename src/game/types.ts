@@ -445,6 +445,7 @@ export interface SerializedMatchState {
   mapId: string;
   mapData?: MapData;
   difficulty: Difficulty;
+  playerHeroId?: HeroId;
   matchTime: number;
   winner: Team | null;
   endTitle: string;
@@ -459,6 +460,8 @@ export interface SerializedMatchState {
   cameraLocked: boolean;
   autoCastThirdSkill: boolean;
   mineProximityTimer: number;
+  actionTimerState?: Record<string, number>;
+  liveTileWalkability?: Record<string, 'walkable' | 'blocked'>;
   heroes: HeroEntity[];
   minions: MinionEntity[];
   creeps: JungleCreepEntity[];

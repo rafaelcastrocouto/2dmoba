@@ -1,5 +1,8 @@
 import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
-import type { SpriteCollectionManifest } from '../../game/atlas';
+import {
+  normalizeSpriteCategory,
+  type SpriteCollectionManifest,
+} from '../../game/atlas';
 import {
   CELL_SIZE,
   cloneMapData,
@@ -20,6 +23,7 @@ import {
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../game/constants';
+import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
 import {
   extractMapCandidatesFromJsonText,
   isValidMapJson,
@@ -43,11 +47,21 @@ export type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral'
 export type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
 export type ObjectLayerKey = 'props' | 'debris' | 'heroes' | 'minions' | 'neutrals' | 'buildings';
 export type EditorLayerMode = 'tiles' | 'path' | 'objects';
-export type EditorMode = 'image' | 'tiles' | 'atlas' | 'paths' | 'objects';
-export type EditorPanel = 'actions' | 'openMap' | 'saveMap' | null;
+export type EditorMode = 'image' | 'atlas' | 'tiles' | 'paths' | 'objects' | 'actions';
+export type EditorPanel = 'openMap' | 'saveMap' | 'mapSettings' | null;
+
+export type ActionPickTarget =
+  | {
+      ruleId: string;
+      scope: 'trigger' | 'condition' | 'action';
+      itemId: string;
+      kind: 'pathPoint' | 'unit' | 'closedPath';
+    }
+  | null;
 
 export interface ImageSpriteLayer {
   id: string;
+  name?: string;
   spriteKey: string;
   visible: boolean;
   opacity: number;
@@ -142,12 +156,6 @@ export interface ObjectOverride {
   drawSize: number;
   spriteKey?: string;
   stats?: MapUnitStats;
-}
-
-export interface ActionRow {
-  event: string;
-  condition: string;
-  action: string;
 }
 
 export const EDITOR_MAP_STORAGE_KEY = 'olympus_lane_editor_map_v1';
@@ -377,7 +385,7 @@ export function hydrateObjectOverridesFromMap(
   return result;
 }
 
-export const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+export const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5];
 
 export const DEFAULT_LAYER_SETTINGS: MapEditorLayerSettings = {
   tiles: {
@@ -512,6 +520,19 @@ export function hydrateEditorMapData(mapData: MapData): MapData {
   cloned.obstacles = getMapObstacles(cloned);
   cloned.floorDebris = getMapDebris(cloned);
   cloned.paths = getMapPaths(cloned);
+  delete cloned.props;
+  delete cloned.propsLegend;
+  delete cloned.debris;
+  delete cloned.debrisLegend;
+  if (cloned.atlasLayout) {
+    cloned.atlasLayout = {
+      ...cloned.atlasLayout,
+      sprites: (cloned.atlasLayout.sprites ?? []).map((sprite) => ({
+        ...sprite,
+        category: normalizeSpriteCategory(sprite.category, sprite.key, sprite.autotileSlot),
+      })),
+    };
+  }
   return cloned;
 }
 
@@ -541,6 +562,7 @@ export function serializeEditedMapData(params: {
   objectOverrides: Record<string, ObjectOverride>;
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
+  actions?: MapActionRule[];
   snapshot: EditorSnapshot;
   getProceduralObjects: (mapData: MapData, settings: MapEditorLayerSettings) => MapData['proceduralObjects'];
 }): MapData {
@@ -552,10 +574,16 @@ export function serializeEditedMapData(params: {
     objectOverrides,
     customUnits,
     removedPaletteUnitIds,
+    actions,
     snapshot,
     getProceduralObjects,
   } = params;
   const out = cloneMapData(baseMap);
+  if (actions !== undefined) {
+    out.actions = cloneMapActionRules(actions);
+  } else if (baseMap.actions) {
+    out.actions = cloneMapActionRules(baseMap.actions);
+  }
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
   out.atlasLayout = atlasManifest
     ? (JSON.parse(JSON.stringify(atlasManifest)) as SpriteCollectionManifest)
@@ -593,11 +621,22 @@ export function serializeEditedMapData(params: {
       })),
     },
     path: { ...layerSettings.path, sprites: [...layerSettings.path.sprites] },
-    objects: { ...layerSettings.objects, unitTypes: [...layerSettings.objects.unitTypes] },
+    objects: {
+      ...layerSettings.objects,
+      unitTypes: [...layerSettings.objects.unitTypes],
+      ...(layerSettings.objects.layerLabels
+        ? { layerLabels: { ...layerSettings.objects.layerLabels } }
+        : {}),
+    },
   };
   syncLaneFromPaths(out, getMapPaths(baseMap));
   out.lane.halfWidth = layerSettings.path.width / 2;
-  out.proceduralObjects = getProceduralObjects(out, layerSettings) ?? [];
+  out.proceduralObjects = (getProceduralObjects(out, layerSettings) ?? []).map((obj) => ({
+    ...obj,
+    ...(objectOverrides[obj.itemId]?.stats?.blocksPathfinding !== undefined
+      ? { blocksPathfinding: objectOverrides[obj.itemId]?.stats?.blocksPathfinding }
+      : {}),
+  }));
 
   const serializedOverrides: Record<string, MapUnitOverride> = {};
   for (const [itemId, override] of Object.entries(objectOverrides)) {
@@ -625,7 +664,7 @@ export function serializeEditedMapData(params: {
       entry.character === 'l' ? layerSettings.tiles.lane : layerSettings.tiles.grass;
     const group = entry.character === 'l' ? 'stone' : 'grass';
     const fallbackSprite = TERRAIN_ITEMS.find((item) => item.group === group)?.id ?? entry.id;
-    const variants = terrainSettings.sprites.filter((sprite) => TERRAIN_SPRITE_IDS.has(sprite));
+    const variants = terrainSettings.sprites.filter((sprite) => Boolean(sprite));
     const enabledSprites = variants.length > 0 ? variants : [fallbackSprite];
     return {
       ...entry,
@@ -633,6 +672,7 @@ export function serializeEditedMapData(params: {
       variants: terrainSettings.procedural ? enabledSprites.slice(1) : [],
       pattern: terrainSettings.pattern,
       autotileSetId: terrainSettings.autotileSetId ?? entry.autotileSetId,
+      blocksPathfinding: Boolean(terrainSettings.blocksPathfinding),
     };
   });
 
@@ -696,13 +736,20 @@ export function serializeEditedMapData(params: {
         x: placed.x,
         y: placed.y,
         count: kind === 'lion' ? 1 : 2,
-      });
+        ...(placed.blocksPathfinding ? { blocksPathfinding: true } : {}),
+      } as MapData['camps'][number]);
     }
   }
   out.proceduralObjects.push(
     ...snapshot.placedItems
       .filter((placed) => placed.paletteKind === 'hero' || placed.paletteKind === 'minion')
-      .map(({ id, itemId, x, y }) => ({ id, itemId, x, y }))
+      .map(({ id, itemId, x, y, blocksPathfinding }) => ({
+        id,
+        itemId,
+        x,
+        y,
+        ...(blocksPathfinding !== undefined ? { blocksPathfinding } : {}),
+      }))
   );
 
   const encodedProps = encodeMapProps(mergedObstacles, out.world, out.propsLegend);
@@ -711,10 +758,11 @@ export function serializeEditedMapData(params: {
   delete out.obstacles;
 
   // 3) Merge floor debris and encode as string grid + legend
+  const cellSize = out.world.cellSize || CELL_SIZE;
   const debrisByTile = new Map<string, FloorDebris>();
   for (const fd of out.floorDebris ?? []) {
-    const c = Math.max(0, Math.min(out.world.tilesX - 1, Math.floor(fd.x / CELL_SIZE)));
-    const r = Math.max(0, Math.min(out.world.tilesY - 1, Math.floor(fd.y / CELL_SIZE)));
+    const c = Math.max(0, Math.min(out.world.tilesX - 1, Math.floor(fd.x / cellSize)));
+    const r = Math.max(0, Math.min(out.world.tilesY - 1, Math.floor(fd.y / cellSize)));
     const overrideSize = objectOverrides[fd.kind]?.drawSize;
     debrisByTile.set(`${c},${r}`, overrideSize ? { ...fd, size: overrideSize } : fd);
   }
@@ -728,8 +776,8 @@ export function serializeEditedMapData(params: {
     const r = Number(rowStr);
     debrisByTile.set(key, {
       kind: debrisKind as FloorDebris['kind'],
-      x: c * CELL_SIZE + CELL_SIZE / 2,
-      y: r * CELL_SIZE + CELL_SIZE / 2,
+      x: c * cellSize + cellSize / 2,
+      y: r * cellSize + cellSize / 2,
       size: objectOverrides[debrisKind]?.drawSize ?? 20,
     });
   }

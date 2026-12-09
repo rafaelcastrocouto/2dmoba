@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Layers, Minus, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Layers, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   getGridSlotMetrics,
   SPRITE_CATEGORIES,
@@ -566,6 +566,7 @@ interface PaintLayersBoxProps {
   layersIconUrl?: string;
   onSelectLayer: (layerId: string) => void;
   onToggleLayerVisibility: (layerId: string) => void;
+  onRenameLayer: (layerId: string, name: string) => void;
   onChangeLayerOpacity: (layerId: string, opacity: number) => void;
   onMoveLayer: (layerId: string, direction: 'up' | 'down') => void;
   onAddLayer: () => void;
@@ -581,15 +582,26 @@ export const PaintLayersBox: React.FC<PaintLayersBoxProps> = ({
   layersIconUrl,
   onSelectLayer,
   onToggleLayerVisibility,
+  onRenameLayer,
   onChangeLayerOpacity,
   onMoveLayer,
   onAddLayer,
   onDeleteLayer,
   onMergeVisible,
 }) => {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
   const displayLayers = [...layers].reverse();
   const activeLayer = layers.find((l) => l.id === activeLayerId) ?? layers[layers.length - 1];
   const activeIndex = layers.findIndex((l) => l.id === activeLayer?.id);
+
+  const commitRename = (layerId: string, fallback: string) => {
+    const trimmed = editDraft.trim();
+    if (trimmed && trimmed !== fallback) {
+      onRenameLayer(layerId, trimmed);
+    }
+    setEditingId(null);
+  };
 
   return (
     <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
@@ -627,38 +639,91 @@ export const PaintLayersBox: React.FC<PaintLayersBoxProps> = ({
         {displayLayers.map((layer) => {
           const isActive = layer.id === activeLayer?.id;
           const thumbUrl = customSprites[layer.spriteKey] ?? getSpriteDataUrl(layer.spriteKey);
+          const layerLabel = layer.name || layer.spriteKey;
+          const isEditing = editingId === layer.id;
           return (
             <div
               key={layer.id}
               className={`flex items-center gap-1 ${isActive ? 'ring-1 ring-[#e6b85f]' : ''}`}
             >
-              <button
-                type="button"
-                onClick={() => onSelectLayer(layer.id)}
-                aria-pressed={isActive}
-                title={`Paint on sprite layer "${layer.spriteKey}"`}
-                className={`rpg-btn px-1.5 py-1 text-[8px] flex-1 min-w-0 flex items-center gap-1.5 text-left ${
-                  layer.visible ? '' : 'opacity-55'
-                } ${isActive ? 'rpg-btn-active' : ''}`}
-              >
-                <span className="rpg-well w-5 h-5 flex items-center justify-center shrink-0 overflow-hidden">
-                  {thumbUrl && (
-                    <img
-                      src={thumbUrl}
-                      alt=""
-                      className="pixel-img max-w-[18px] max-h-[18px] object-contain"
-                    />
-                  )}
-                </span>
-                <span className="truncate flex-1">{layer.spriteKey}</span>
-                <span className="font-rpg-num text-[7px] text-[#c7baaa] shrink-0">
-                  {Math.round(layer.opacity * 100)}%
-                </span>
-              </button>
+              {isEditing ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    commitRename(layer.id, layerLabel);
+                  }}
+                  className="flex-1 min-w-0 flex items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    onBlur={() => commitRename(layer.id, layerLabel)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setEditingId(null);
+                      }
+                    }}
+                    autoFocus
+                    aria-label={`Rename ${layerLabel} layer`}
+                    className="rpg-well flex-1 min-w-0 px-1.5 py-1 text-[8px] text-[#ffe9b3]"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Confirm layer name"
+                    className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0 text-[#6ee7b7]"
+                  >
+                    <Check size={10} />
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onSelectLayer(layer.id)}
+                  onDoubleClick={() => {
+                    setEditingId(layer.id);
+                    setEditDraft(layerLabel);
+                  }}
+                  aria-pressed={isActive}
+                  title={`Click to select "${layerLabel}", double-click to rename`}
+                  className={`rpg-btn px-1.5 py-1 text-[8px] flex-1 min-w-0 flex items-center gap-1.5 text-left ${
+                    layer.visible ? '' : 'opacity-55'
+                  } ${isActive ? 'rpg-btn-active' : ''}`}
+                >
+                  <span className="rpg-well w-5 h-5 flex items-center justify-center shrink-0 overflow-hidden">
+                    {thumbUrl && (
+                      <img
+                        src={thumbUrl}
+                        alt=""
+                        className="pixel-img max-w-[18px] max-h-[18px] object-contain"
+                      />
+                    )}
+                  </span>
+                  <span className="truncate flex-1">{layerLabel}</span>
+                  <span className="font-rpg-num text-[7px] text-[#c7baaa] shrink-0">
+                    {Math.round(layer.opacity * 100)}%
+                  </span>
+                </button>
+              )}
+              {!isEditing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingId(layer.id);
+                    setEditDraft(layerLabel);
+                  }}
+                  aria-label={`Rename ${layerLabel} layer`}
+                  title={`Rename ${layerLabel}`}
+                  className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0 text-[#d4c3a2]"
+                >
+                  <Pencil size={9} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onToggleLayerVisibility(layer.id)}
-                aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layer.spriteKey} layer`}
+                aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layerLabel} layer`}
                 aria-pressed={layer.visible}
                 className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0"
               >
@@ -674,7 +739,7 @@ export const PaintLayersBox: React.FC<PaintLayersBoxProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteLayer(layer.id)}
-                  aria-label={`Delete ${layer.spriteKey} layer`}
+                  aria-label={`Delete ${layerLabel} layer`}
                   title="Delete layer"
                   className="rpg-btn w-6 h-6 p-0 flex items-center justify-center shrink-0 text-[#fca5a5]"
                 >
@@ -817,7 +882,7 @@ export const PaintSpriteCollection: React.FC<PaintSpriteCollectionProps> = ({
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newKey, setNewKey] = useState('');
-  const [newCategory, setNewCategory] = useState<SpriteCategory>('Terrain & Forest');
+  const [newCategory, setNewCategory] = useState<SpriteCategory>('tiles');
   const [newW, setNewW] = useState(32);
   const [newH, setNewH] = useState(32);
   const [createError, setCreateError] = useState('');

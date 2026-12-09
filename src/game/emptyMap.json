@@ -11,7 +11,35 @@
   "pathfinding": {
     "cellSize": 48,
     "laneBoundaryDistance": 2500,
-    "heroClearance": 20
+    "heroClearance": 20,
+    "enforceLaneBoundary": true
+  },
+  "settings": {
+    "gameSpeedMultiplier": 0.8,
+    "initialMatchTime": 0,
+    "initialWaveTimer": 2.0,
+    "initialHeroGold": 0,
+    "startingHeroLevel": 1,
+    "passiveGoldAmount": 2,
+    "passiveGoldInterval": 1,
+    "shopInteractRange": 320,
+    "maxHeroItems": 4,
+    "recallDuration": 3.0,
+    "respawnTimeScale": 1.0,
+    "goldMineCaptureTime": 3.2,
+    "goldMineCooldown": 35,
+    "goldMineBonusGold": 150,
+    "goldMineBonusXp": 80,
+    "towerMaxHp": 2200,
+    "towerAd": 250,
+    "towerArmor": 20,
+    "towerAttackRange": 318,
+    "cameraMode": "moba",
+    "allowMouseMove": true,
+    "allowWasdMove": true,
+    "gravityEnabled": false,
+    "gravityStrength": 980,
+    "jumpImpulse": 420
   },
   "terrain": [
     "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
@@ -417,5 +445,150 @@
       "pattern": "random"
     }
   },
-  "proceduralObjects": []
+  "proceduralObjects": [],
+  "actions": [
+    {
+      "id": "rule_hero_spawn",
+      "name": "Hero Spawn & Respawn",
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "trig_hero_start",
+          "type": "map_start"
+        },
+        {
+          "id": "trig_hero_respawn",
+          "type": "hero_respawn_ready",
+          "unitKind": "hero"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "cond_hero_always",
+          "type": "always"
+        }
+      ],
+      "actions": [
+        {
+          "id": "act_hero_spawn",
+          "type": "spawn_hero",
+          "team": "matching",
+          "spawnMode": "fountain"
+        }
+      ]
+    },
+    {
+      "id": "rule_minion_waves",
+      "name": "Minion Wave Spawn",
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "trig_minion_wave",
+          "type": "interval",
+          "initialDelay": 2,
+          "seconds": 26
+        }
+      ],
+      "conditions": [
+        {
+          "id": "cond_wave_always",
+          "type": "always"
+        }
+      ],
+      "actions": [
+        {
+          "id": "act_minion_wave",
+          "type": "spawn_minion_wave",
+          "team": "both",
+          "meleeCount": 3,
+          "rangedCount": 2,
+          "pathId": ""
+        }
+      ]
+    },
+    {
+      "id": "rule_minion_follow",
+      "name": "Minion Lane Follow",
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "trig_minion_spawned",
+          "type": "unit_spawned",
+          "unitKind": "minion"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "cond_follow_always",
+          "type": "always"
+        }
+      ],
+      "actions": [
+        {
+          "id": "act_minion_follow",
+          "type": "follow_path",
+          "target": "triggering_unit",
+          "pathId": ""
+        }
+      ]
+    },
+    {
+      "id": "rule_mine_conquer",
+      "name": "Gold Mine Conquest",
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "trig_mine_tick",
+          "type": "tick",
+          "seconds": 0
+        }
+      ],
+      "conditions": [
+        {
+          "id": "cond_mine_ready",
+          "type": "mine_ready"
+        }
+      ],
+      "actions": [
+        {
+          "id": "act_mine_conquest",
+          "type": "update_mine_conquest",
+          "captureRadius": 155,
+          "captureTime": 3.2,
+          "cooldown": 35,
+          "bonusGold": 150,
+          "bonusXp": 80
+        }
+      ]
+    },
+    {
+      "id": "rule_win_condition",
+      "name": "Citadel Win Condition",
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "trig_tower_destroyed",
+          "type": "unit_destroyed",
+          "unitKind": "tower"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "cond_win_always",
+          "type": "always"
+        }
+      ],
+      "actions": [
+        {
+          "id": "act_end_match",
+          "type": "end_match",
+          "winner": "enemy_of_triggering",
+          "victoryTitle": "VICTORY",
+          "victoryReason": "Rival Citadel shattered!",
+          "defeatTitle": "DEFEAT",
+          "defeatReason": "Your tower has fallen."
+        }
+      ]
+    }
+  ]
 }

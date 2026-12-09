@@ -218,29 +218,6 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
 
         <rect width={manifest.sheetWidth} height={manifest.sheetHeight} fill="url(#atlas-checker)" />
 
-        {/* Fixed grid cells & spacing gutters */}
-        {showGrid && (
-          <g pointerEvents="none">
-            {Array.from({ length: totalRows }, (_, r) =>
-              Array.from({ length: grid.cols }, (_, c) => {
-                const m = getGridSlotMetrics(c, r, 1, 1, grid);
-                return (
-                  <rect
-                    key={`cell-${c}-${r}`}
-                    x={m.slotX}
-                    y={m.contentY}
-                    width={m.slotW}
-                    height={m.contentH}
-                    fill="none"
-                    stroke="rgba(212, 195, 162, 0.22)"
-                    strokeWidth={0.8}
-                  />
-                );
-              })
-            )}
-          </g>
-        )}
-
         {/* 3x3 Autotile group highlights */}
         {autotileBlocks.map((block) => (
           <g key={`auto-blk-${block.id}`} pointerEvents="none">
@@ -280,7 +257,8 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
               key={sprite.key}
               className="cursor-pointer"
               onPointerEnter={() => setHoveredKey(sprite.key)}
-              onClick={() => {
+              onClick={(e) => {
+                if (e.button !== 0) return;
                 if (activeTool === 'eraser') {
                   if (manifest.sprites.length > 1) {
                     onDeleteSprite(sprite.key);
@@ -349,6 +327,42 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
             </g>
           );
         })}
+
+        {/* Fixed grid cells & spacing gutters overlay */}
+        {showGrid && (
+          <g pointerEvents="none">
+            {Array.from({ length: totalRows }, (_, r) =>
+              Array.from({ length: grid.cols }, (_, c) => {
+                const m = getGridSlotMetrics(c, r, 1, 1, grid);
+                return (
+                  <g key={`grid-cell-${c}-${r}`}>
+                    {(grid.spacingX > 0 || grid.spacingY > 0 || (grid.showLabels && grid.labelHeight > 0)) && (
+                      <rect
+                        x={m.slotX}
+                        y={m.slotY}
+                        width={m.slotW}
+                        height={m.slotH}
+                        fill="none"
+                        stroke="rgba(212, 195, 162, 0.28)"
+                        strokeWidth={0.7}
+                        strokeDasharray="2 2"
+                      />
+                    )}
+                    <rect
+                      x={m.slotX}
+                      y={m.contentY}
+                      width={m.slotW}
+                      height={m.contentH}
+                      fill="none"
+                      stroke="rgba(246, 216, 135, 0.55)"
+                      strokeWidth={0.9}
+                    />
+                  </g>
+                );
+              })
+            )}
+          </g>
+        )}
       </svg>
     </div>
   );
@@ -940,7 +954,7 @@ export const AtlasSpriteCollection: React.FC<AtlasSpriteCollectionProps> = ({
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newKey, setNewKey] = useState('');
-  const [newCategory, setNewCategory] = useState<SpriteCategory>('Terrain & Forest');
+  const [newCategory, setNewCategory] = useState<SpriteCategory>('tiles');
   const [newW, setNewW] = useState(32);
   const [newH, setNewH] = useState(32);
   const [createError, setCreateError] = useState('');

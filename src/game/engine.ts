@@ -7,6 +7,7 @@ import {
   cloneMapData,
   DEFAULT_RANGE,
   getMapPaths,
+  getMapSettings,
   GOLD_MINE_BONUS_GOLD,
   GOLD_MINE_BONUS_XP,
   GOLD_MINE_CAPTURE_RADIUS,
@@ -32,6 +33,7 @@ import {
 } from './constants';
 import { getMapScale, screenToWorld } from './camera';
 import {
+  buildLaneFlowFields,
   buildMapObstaclesAndJPS,
   clamp,
   dist,
@@ -40,6 +42,14 @@ import {
   resolveLaneId,
   VectorFlowField,
 } from './pathfinding';
+import {
+  isPointInClosedPolygon,
+  type MapActionDef,
+  type MapActionRule,
+  type MapConditionDef,
+  type MapTriggerType,
+  type RuleUnitKindFilter,
+} from './mapActions';
 import { sfx } from './sound';
 import {
   AbilityKey,
@@ -159,6 +169,14 @@ function stepUnitWithTurn(
  * Owns all mutable match entities, AI behavior, pathfinding, and collision state so
  * the render loop can stay lightweight and full matches can serialize cleanly to JSON.
  */
+export interface ActionTriggerContext {
+  unit?: CombatEntity;
+  killer?: CombatEntity | { team: Team } | null;
+  team?: Team;
+  dt?: number;
+  pathId?: string;
+}
+
 export class MobaEngine {
   jps: JumpPointFinder;
   obstacles: Obstacle[];
@@ -166,8 +184,11 @@ export class MobaEngine {
   laneFlowFields: Map<UnitLane, VectorFlowField[]>;
   private mineProximityTimer = 0;
   private minePresence: { blue: boolean; red: boolean }[] = [];
+  private actionTimerState: Record<string, number> = {};
+  private liveTileWalkability: Record<string, 'walkable' | 'blocked'> = {};
 
   mapId: string = MAP_DATA.id;
+  playerHeroId: HeroId = 'heracles';
   phase: GamePhase = 'START_MENU';
   difficulty: Difficulty = 'champion';
   matchTime = 0;
@@ -212,6 +233,7 @@ export class MobaEngine {
   touchMove: { dx: number; dy: number } | null = null;
   gamepadMove: { dx: number; dy: number } | null = null;
   gamepadAim: { dx: number; dy: number } | null = null;
+  private heroGrounded = new Set<string>();
 
   constructor() {
     const built = buildMapObstaclesAndJPS();
@@ -227,7 +249,20 @@ export class MobaEngine {
     this.jps = built.jps;
     this.obstacles = built.obstacles;
     this.floorDebris = built.floorDebris;
-    this.laneFlowFields = built.laneFlowFields;
+    const walkEntries = Object.entries(this.liveTileWalkability);
+    if (walkEntries.length > 0) {
+      for (const [key, mode] of walkEntries) {
+        const [colStr, rowStr] = key.split(',');
+        const col = Number(colStr);
+        const row = Number(rowStr);
+        if (Number.isInteger(col) && Number.isInteger(row)) {
+          this.jps.setBlocked(col, row, mode === 'blocked');
+        }
+      }
+      this.laneFlowFields = buildLaneFlowFields(this.jps, getMapPaths(MAP_DATA));
+    } else {
+      this.laneFlowFields = built.laneFlowFields;
+    }
   }
 
   startNewMatch(
@@ -236,17 +271,23 @@ export class MobaEngine {
     phase: GamePhase = 'PLAYING',
     mapId: string = MAP_DATA.id
   ) {
+    this.liveTileWalkability = {};
+    this.actionTimerState = {};
+    this.heroGrounded.clear();
     this.rebuildMap();
+    const settings = getMapSettings(MAP_DATA);
     this.mapId = mapId || MAP_DATA.id;
+    this.playerHeroId = playerHeroId;
     this.difficulty = difficulty;
     this.phase = phase;
-    this.matchTime = 0;
+    this.matchTime = settings.initialMatchTime;
     this.winner = null;
     this.endTitle = 'VICTORY';
     this.endReason = '';
-    this.waveTimer = 2.0;
+    this.waveTimer = settings.initialWaveTimer;
     this.passiveGoldTimer = 0;
     this.aiDecisionTimer = 0;
+    this.heroes = [];
     this.minions = [];
     this.creeps = [];
     this.projectiles = [];
@@ -283,24 +324,10 @@ export class MobaEngine {
     this.minePresence = this.goldMines.map(() => ({ blue: false, red: false }));
     this.mineProximityTimer = 0.1;
 
-    const enemyHeroId: HeroId =
-      playerHeroId === 'heracles'
-        ? 'artemis'
-        : playerHeroId === 'artemis'
-          ? 'heracles'
-          : playerHeroId === 'hades'
-            ? 'dionysus'
-            : 'hades';
-
-    this.heroes = [
-      this.createHero(playerHeroId, 'blue', true),
-      this.createHero(enemyHeroId, 'red', false),
-    ];
-
     const blueTowerOv = MAP_DATA.unitOverrides?.towerblue;
     const redTowerOv = MAP_DATA.unitOverrides?.towerred;
-    const blueTowerHp = blueTowerOv?.hp ?? 2200;
-    const redTowerHp = redTowerOv?.hp ?? 2200;
+    const blueTowerHp = blueTowerOv?.hp ?? settings.towerMaxHp;
+    const redTowerHp = redTowerOv?.hp ?? settings.towerMaxHp;
     this.towers = [
       {
         id: 'tower_blue',
@@ -311,10 +338,10 @@ export class MobaEngine {
         radius: BLUE_TOWER_POS.radius,
         hp: blueTowerHp,
         maxHp: blueTowerHp,
-        ad: blueTowerOv?.ad ?? 250,
-        armor: blueTowerOv?.armor ?? 20,
+        ad: blueTowerOv?.ad ?? settings.towerAd,
+        armor: blueTowerOv?.armor ?? settings.towerArmor,
         attackSpeed: blueTowerOv?.attackSpeed ?? 0.9,
-        range: blueTowerOv?.attackRange ?? 318,
+        range: blueTowerOv?.attackRange ?? settings.towerAttackRange,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -330,10 +357,10 @@ export class MobaEngine {
         radius: RED_TOWER_POS.radius,
         hp: redTowerHp,
         maxHp: redTowerHp,
-        ad: redTowerOv?.ad ?? 250,
-        armor: redTowerOv?.armor ?? 20,
+        ad: redTowerOv?.ad ?? settings.towerAd,
+        armor: redTowerOv?.armor ?? settings.towerArmor,
         attackSpeed: redTowerOv?.attackSpeed ?? 0.9,
-        range: redTowerOv?.attackRange ?? 318,
+        range: redTowerOv?.attackRange ?? settings.towerAttackRange,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -342,11 +369,13 @@ export class MobaEngine {
       },
     ];
 
+    this.initializeActionTimers();
+    this.dispatchActionTrigger('map_start', {});
     this.spawnJungleCreeps();
 
     const p = this.getPlayer();
-    this.camX = p.x;
-    this.camY = p.y;
+    this.camX = p ? p.x : BLUE_FOUNTAIN.x + 250;
+    this.camY = p ? p.y : BLUE_FOUNTAIN.y - 180;
   }
 
   spawnJungleCreeps() {
@@ -493,8 +522,8 @@ export class MobaEngine {
         rootTimer: 0,
         stunTimer: 0,
       };
-      this.assignMinionLanePath(minion);
       this.minions.push(minion);
+      this.dispatchActionTrigger('unit_spawned', { unit: minion, team: minion.team });
     }
   }
 
@@ -572,7 +601,8 @@ export class MobaEngine {
       HERO_RADIUS
     );
 
-    return {
+    const settings = getMapSettings(MAP_DATA);
+    const hero: HeroEntity = {
       id: 'hero_' + team,
       heroId,
       team,
@@ -595,8 +625,8 @@ export class MobaEngine {
       level: 1,
       xp: 0,
       xpToNext: 120,
-      gold: 0,
-      totalGold: 0,
+      gold: settings.initialHeroGold,
+      totalGold: settings.initialHeroGold,
       kills: 0,
       deaths: 0,
       cs: 0,
@@ -643,14 +673,25 @@ export class MobaEngine {
       poisonTickTimer: 0,
       voidStacks: 0,
     };
+    const startLvl = Math.max(1, settings.startingHeroLevel);
+    for (let lvl = 1; lvl < startLvl; lvl++) {
+      hero.level++;
+      hero.xpToNext = Math.round(hero.xpToNext * 1.25);
+      hero.maxHp *= 1.05;
+      hero.hp = hero.maxHp;
+      hero.maxMana += cfg.manaPerLevel;
+      hero.mana = hero.maxMana;
+      hero.ad += cfg.adPerLevel;
+    }
+    return hero;
   }
 
   getPlayer(): HeroEntity {
-    return this.heroes[0];
+    return (this.heroes.find((h) => h.isPlayer) ?? this.heroes[0]) as HeroEntity;
   }
 
   getEnemy(): HeroEntity {
-    return this.heroes[1];
+    return (this.heroes.find((h) => !h.isPlayer) ?? this.heroes[1]) as HeroEntity;
   }
 
   getEffectiveStats(hero: HeroEntity): EffectiveStats {
@@ -785,15 +826,10 @@ export class MobaEngine {
     return Math.round(100 + hero.level * 35 + hero.buybacksUsed * 40);
   }
 
-  // Shared rebirth routine for both natural respawn and buyback: restores full HP & MP
-  // and clears active dashes, recalls, and lingering debuffs so pre-death state never carries over.
-  respawnHeroAtFountain(h: HeroEntity) {
-    const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-    const spawnPos = this.clampWalkable(
-      f.x + (h.team === 'blue' ? 85 : -85),
-      f.y + (h.team === 'blue' ? -65 : 65),
-      h.radius || HERO_RADIUS
-    );
+  // Shared rebirth routine for natural respawn, rule spawns, and buyback:
+  // restores full HP & MP and clears active dashes, recalls, and lingering debuffs.
+  respawnHeroAtPosition(h: HeroEntity, x: number, y: number) {
+    const spawnPos = this.clampWalkable(x, y, h.radius || HERO_RADIUS);
     h.respawnTimer = 0;
     h.x = spawnPos.x;
     h.y = spawnPos.y;
@@ -818,10 +854,19 @@ export class MobaEngine {
     h.shieldTimer = 0;
   }
 
+  respawnHeroAtFountain(h: HeroEntity) {
+    const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    this.respawnHeroAtPosition(
+      h,
+      f.x + (h.team === 'blue' ? 85 : -85),
+      f.y + (h.team === 'blue' ? -65 : 65)
+    );
+  }
+
   buybackPlayer(): boolean {
     if (this.phase !== 'PLAYING') return false;
     const p = this.getPlayer();
-    if (p.respawnTimer <= 0) return false;
+    if (!p || p.respawnTimer <= 0) return false;
     const cost = this.getBuybackCost(p);
     if (p.gold < cost) return false;
 
@@ -976,7 +1021,11 @@ export class MobaEngine {
     return team === 'blue' ? blueStartsFirst : !blueStartsFirst;
   }
 
-  private assignMinionLanePath(m: MinionEntity, preferredPathId?: string) {
+  private assignMinionLanePath(
+    m: MinionEntity,
+    preferredPathId?: string,
+    preferredPointIndex?: number
+  ) {
     const paths = this.getLanePaths();
     if (paths.length === 0) {
       m.lane = m.lane || 'mid';
@@ -1014,7 +1063,14 @@ export class MobaEngine {
 
     const forward = this.resolveMinionLaneForward(chosen, m.team);
     let pointIndex = 0;
-    if (chosen.points.length > 1) {
+    if (
+      typeof preferredPointIndex === 'number' &&
+      Number.isInteger(preferredPointIndex) &&
+      preferredPointIndex >= 0 &&
+      preferredPointIndex < chosen.points.length
+    ) {
+      pointIndex = preferredPointIndex;
+    } else if (chosen.points.length > 1) {
       let bestSegIdx = 0;
       let bestSegDist = Infinity;
       for (let i = 0; i < chosen.points.length - 1; i++) {
@@ -1093,7 +1149,7 @@ export class MobaEngine {
   handleGroundOrAttackClick(wx: number, wy: number, isAttackMove = false) {
     if (this.phase !== 'PLAYING') return;
     const p = this.getPlayer();
-    if (p.respawnTimer > 0 || p.dash) return;
+    if (!p || p.respawnTimer > 0 || p.dash) return;
     this.cancelRecall(p);
     p.stopped = false;
 
@@ -1106,6 +1162,11 @@ export class MobaEngine {
       p.lastPathGoal = null;
       this.attackMovePending = false;
       this.moveClickPulse = { x: hit.x, y: hit.y, t: 0 };
+      return;
+    }
+
+    if (!getMapSettings(MAP_DATA).allowMouseMove) {
+      this.attackMovePending = false;
       return;
     }
 
@@ -1128,8 +1189,9 @@ export class MobaEngine {
 
   followCursor(wx: number, wy: number) {
     if (this.phase !== 'PLAYING') return;
+    if (!getMapSettings(MAP_DATA).allowMouseMove) return;
     const p = this.getPlayer();
-    if (p.respawnTimer > 0 || p.dash) return;
+    if (!p || p.respawnTimer > 0 || p.dash) return;
     this.cancelRecall(p);
     p.stopped = false;
     p.attackTargetId = null;
@@ -1159,7 +1221,7 @@ export class MobaEngine {
   stopPlayerActions() {
     if (this.phase !== 'PLAYING') return;
     const p = this.getPlayer();
-    if (p.respawnTimer > 0) return;
+    if (!p || p.respawnTimer > 0) return;
     p.path = [];
     p.lastPathGoal = null;
     p.attackTargetId = null;
@@ -1174,7 +1236,7 @@ export class MobaEngine {
   triggerAttackMoveCommand(wx?: number, wy?: number) {
     if (this.phase !== 'PLAYING') return;
     const p = this.getPlayer();
-    if (p.respawnTimer > 0 || p.dash) return;
+    if (!p || p.respawnTimer > 0 || p.dash) return;
     this.cancelRecall(p);
     p.stopped = false;
 
@@ -1854,32 +1916,25 @@ export class MobaEngine {
         return;
       }
       const killerIsHero = killer && 'heroId' in killer;
-      const teamBeneficiary = unit.team === 'red' ? this.getPlayer() : this.getEnemy();
-      if (killerIsHero && killer.team === teamBeneficiary.team) {
+      const teamBeneficiary =
+        unit.team === 'red'
+          ? this.getPlayer()
+          : this.getEnemy() ?? this.heroes.find((h) => h.team !== unit.team);
+      if (killerIsHero && (!teamBeneficiary || killer.team === teamBeneficiary.team)) {
         killer.cs++;
         killer.gold += 25;
         killer.totalGold += 25;
         killer.xp += 35;
         if (killer.isPlayer) sfx.gold();
-      } else if (dist(teamBeneficiary.x, teamBeneficiary.y, unit.x, unit.y) <= 520) {
+      } else if (teamBeneficiary && dist(teamBeneficiary.x, teamBeneficiary.y, unit.x, unit.y) <= 520) {
         teamBeneficiary.gold += 12;
         teamBeneficiary.totalGold += 12;
         teamBeneficiary.xp += 25;
       }
       this.spawnBurst(unit.x, unit.y, '#fbbf24', 6);
-    } else if (isTower(unit)) {
-      if (unit.team === 'red') {
-        this.winner = 'blue';
-        this.endMatch('VICTORY', 'Rival Citadel shattered!');
-        sfx.victory();
-      } else {
-        this.winner = 'red';
-        this.endMatch('DEFEAT', 'Your tower has fallen.');
-        sfx.defeat();
-      }
     } else if (isHero(unit)) {
       unit.deaths++;
-      unit.respawnTimer = 5 + unit.level * 1.5;
+      unit.respawnTimer = (5 + unit.level * 1.5) * getMapSettings(MAP_DATA).respawnTimeScale;
       unit.poisonStacks = 0;
       unit.poisonTimer = 0;
       unit.poisonTickTimer = 0;
@@ -1895,16 +1950,28 @@ export class MobaEngine {
       unit.attackTargetId = null;
       unit.attackMoveTarget = null;
       unit.attackInPlace = false;
-      const k = unit.team === 'blue' ? this.getEnemy() : this.getPlayer();
-      k.kills++;
-      k.gold += 300;
-      k.totalGold += 300;
-      k.xp += 150;
-      this.addKillFeed(`${HERO_CONFIGS[k.heroId].name} slayed ${HERO_CONFIGS[unit.heroId].name}!`);
+      const k =
+        (unit.team === 'blue' ? this.getEnemy() : this.getPlayer()) ??
+        this.heroes.find((h) => h.team !== unit.team);
+      if (k) {
+        k.kills++;
+        k.gold += 300;
+        k.totalGold += 300;
+        k.xp += 150;
+        this.addKillFeed(`${HERO_CONFIGS[k.heroId].name} slayed ${HERO_CONFIGS[unit.heroId].name}!`);
+        if (k.isPlayer) sfx.kill();
+      } else {
+        this.addKillFeed(`${HERO_CONFIGS[unit.heroId].name} fell!`);
+      }
       this.spawnBurst(unit.x, unit.y, '#ef4444', 20);
-      if (k.isPlayer) sfx.kill();
       if (unit.isPlayer) sfx.impact();
     }
+
+    this.dispatchActionTrigger('unit_destroyed', {
+      unit,
+      killer,
+      team: unit.team,
+    });
   }
 
   endMatch(title: string, reason: string) {
@@ -1941,18 +2008,21 @@ export class MobaEngine {
 
   updateCamera(dt: number, viewW = 1280, viewH = 720) {
     const p = this.getPlayer();
+    if (!p) return;
     const mapScale = getMapScale(viewW, viewH);
     const worldViewW = viewW / mapScale;
     const worldViewH = viewH / mapScale;
-    if (!this.cameraPanEnabled) {
+    const cameraMode = getMapSettings(MAP_DATA).cameraMode;
+    const allowLookOffset = this.cameraPanEnabled && cameraMode === 'moba';
+    if (!allowLookOffset) {
       this.camLookOffsetX = 0;
       this.camLookOffsetY = 0;
     }
-    const maxOffsetX = this.cameraPanEnabled
+    const maxOffsetX = allowLookOffset
       ? Math.max(30, Math.min(viewW * 0.4, Math.min(180, viewW * 0.22) * this.cameraPanAmount)) /
         mapScale
       : 0;
-    const maxOffsetY = this.cameraPanEnabled
+    const maxOffsetY = allowLookOffset
       ? Math.max(24, Math.min(viewH * 0.38, Math.min(130, viewH * 0.22) * this.cameraPanAmount)) /
         mapScale
       : 0;
@@ -1962,16 +2032,18 @@ export class MobaEngine {
     const maxCamX = Math.max(WORLD_WIDTH - worldViewW / 2, WORLD_WIDTH / 2);
     const minCamY = Math.min(worldViewH / 2, WORLD_HEIGHT / 2);
     const maxCamY = Math.max(WORLD_HEIGHT - worldViewH / 2, WORLD_HEIGHT / 2);
-    const targetX = clamp(p.x + clampedOx, minCamX, maxCamX);
+    const leadX = cameraMode === 'side_scroller' ? p.facing * Math.min(110, worldViewW * 0.1) : 0;
+    const targetX = clamp(p.x + leadX + clampedOx, minCamX, maxCamX);
     const targetY = clamp(p.y + clampedOy, minCamY, maxCamY);
-    const maxStep = 900 * dt;
+    const maxStep = (cameraMode === 'side_scroller' ? 1400 : 900) * dt;
     const moveTowardTarget = (current: number, target: number) => {
       if (dt <= 0) return target;
       const easedDelta = (target - current) * Math.min(1, dt * 10);
       return current + clamp(easedDelta, -maxStep, maxStep);
     };
-    const minHeroCamX = clamp(p.x - maxOffsetX, minCamX, maxCamX);
-    const maxHeroCamX = clamp(p.x + maxOffsetX, minCamX, maxCamX);
+    const lockMarginX = cameraMode === 'side_scroller' ? Math.max(120, Math.abs(leadX) + 20) : maxOffsetX;
+    const minHeroCamX = clamp(p.x - lockMarginX, minCamX, maxCamX);
+    const maxHeroCamX = clamp(p.x + lockMarginX, minCamX, maxCamX);
     const minHeroCamY = clamp(p.y - maxOffsetY, minCamY, maxCamY);
     const maxHeroCamY = clamp(p.y + maxOffsetY, minCamY, maxCamY);
     this.camX = clamp(
@@ -1986,14 +2058,22 @@ export class MobaEngine {
     );
   }
 
-  updateGoldMines(dt: number) {
+  updateGoldMines(
+    dt: number,
+    captureRadius = GOLD_MINE_CAPTURE_RADIUS,
+    captureTime = GOLD_MINE_CAPTURE_TIME,
+    cooldownDuration = GOLD_MINE_COOLDOWN,
+    bonusGold = GOLD_MINE_BONUS_GOLD,
+    bonusXp = GOLD_MINE_BONUS_XP
+  ) {
     this.mineProximityTimer += dt;
     if (this.mineProximityTimer >= 0.1) {
       this.mineProximityTimer %= 0.1;
-      const captureRadiusSq = GOLD_MINE_CAPTURE_RADIUS * GOLD_MINE_CAPTURE_RADIUS;
+      const captureRadiusSq = captureRadius * captureRadius;
       for (let i = 0; i < this.goldMines.length; i++) {
         const mine = this.goldMines[i];
         const presence = this.minePresence[i];
+        if (!presence) continue;
         presence.blue = false;
         presence.red = false;
         for (const hero of this.heroes) {
@@ -2017,7 +2097,8 @@ export class MobaEngine {
         continue;
       }
 
-      const { blue: blueNear, red: redNear } = this.minePresence[i];
+      const presence = this.minePresence[i] ?? { blue: false, red: false };
+      const { blue: blueNear, red: redNear } = presence;
 
       if (blueNear && redNear) {
         mine.contested = true;
@@ -2026,39 +2107,40 @@ export class MobaEngine {
 
       mine.contested = false;
       const activeTeam: Team | null = blueNear ? 'blue' : redNear ? 'red' : null;
+      const safeCaptureTime = Math.max(0.2, captureTime);
 
       if (activeTeam) {
         if (mine.capturingTeam && mine.capturingTeam !== activeTeam && mine.progress > 0) {
-          mine.progress = Math.max(0, mine.progress - (dt / GOLD_MINE_CAPTURE_TIME) * 1.5);
+          mine.progress = Math.max(0, mine.progress - (dt / safeCaptureTime) * 1.5);
           if (mine.progress <= 0) {
             mine.capturingTeam = activeTeam;
           }
         } else {
           mine.capturingTeam = activeTeam;
-          mine.progress = Math.min(1, mine.progress + dt / GOLD_MINE_CAPTURE_TIME);
+          mine.progress = Math.min(1, mine.progress + dt / safeCaptureTime);
         }
 
         if (mine.progress >= 1) {
           mine.owner = activeTeam;
           mine.capturingTeam = null;
           mine.progress = 0;
-          mine.cooldownTimer = GOLD_MINE_COOLDOWN;
+          mine.cooldownTimer = cooldownDuration;
 
           const hero = this.heroes.find((h) => h.team === activeTeam);
           if (hero) {
-            hero.gold += GOLD_MINE_BONUS_GOLD;
-            hero.totalGold += GOLD_MINE_BONUS_GOLD;
-            hero.xp += GOLD_MINE_BONUS_XP;
+            hero.gold += bonusGold;
+            hero.totalGold += bonusGold;
+            hero.xp += bonusXp;
             if (hero.isPlayer) sfx.gold();
             this.addFloatingText(
               mine.x,
               mine.y - 48,
-              `+${GOLD_MINE_BONUS_GOLD}g CONQUERED!`,
+              `+${bonusGold}g CONQUERED!`,
               '#fde047',
               1.15
             );
             this.addKillFeed(
-              `${HERO_CONFIGS[hero.heroId].name} conquered a Gold Mine (+${GOLD_MINE_BONUS_GOLD}g)!`
+              `${HERO_CONFIGS[hero.heroId].name} conquered a Gold Mine (+${bonusGold}g)!`
             );
           }
           this.spawnBurst(mine.x, mine.y, '#fbbf24', 18);
@@ -2072,32 +2154,495 @@ export class MobaEngine {
     }
   }
 
-  update(dt: number, viewW = 1280, viewH = 720) {
-    if (this.phase !== 'PLAYING') return;
+  private getActiveActionRules(): MapActionRule[] {
+    return (MAP_DATA.actions ?? []).filter((r) => r.enabled);
+  }
 
-    dt *= GAME_SPEED_MULTIPLIER;
-    this.matchTime += dt;
-    this.waveTimer -= dt;
-    if (this.waveTimer <= 0) {
-      this.spawnWave();
-      this.waveTimer = 26;
+  private initializeActionTimers() {
+    this.actionTimerState = {};
+    for (const rule of this.getActiveActionRules()) {
+      for (const trigger of rule.triggers) {
+        if (trigger.type === 'interval') {
+          const initial = trigger.initialDelay ?? trigger.seconds ?? 26;
+          this.actionTimerState[trigger.id] = Math.max(0, initial);
+        } else if (trigger.type === 'tick' && trigger.seconds && trigger.seconds > 0) {
+          this.actionTimerState[trigger.id] = trigger.seconds;
+        }
+      }
     }
+  }
 
-    this.passiveGoldTimer += dt;
-    if (this.passiveGoldTimer >= 1) {
-      this.passiveGoldTimer -= 1;
-      for (const h of this.heroes) {
-        h.gold += 2;
-        h.totalGold += 2;
+  private updateMapActionRules(dt: number) {
+    for (const rule of this.getActiveActionRules()) {
+      for (const trigger of rule.triggers) {
+        if (trigger.type === 'tick') {
+          if (trigger.seconds && trigger.seconds > 0) {
+            const rem = (this.actionTimerState[trigger.id] ?? trigger.seconds) - dt;
+            if (rem <= 0) {
+              this.actionTimerState[trigger.id] = Math.max(0.05, trigger.seconds + rem);
+              this.executeActionRuleIfMatch(rule, { dt: trigger.seconds });
+            } else {
+              this.actionTimerState[trigger.id] = rem;
+            }
+          } else {
+            this.executeActionRuleIfMatch(rule, { dt });
+          }
+        } else if (trigger.type === 'interval') {
+          const fallbackPeriod = Math.max(0.1, trigger.seconds ?? 26);
+          const nextRemaining =
+            (this.actionTimerState[trigger.id] ?? trigger.initialDelay ?? fallbackPeriod) - dt;
+          if (nextRemaining <= 0) {
+            this.actionTimerState[trigger.id] = fallbackPeriod;
+            this.executeActionRuleIfMatch(rule, { dt });
+          } else {
+            this.actionTimerState[trigger.id] = nextRemaining;
+          }
+        }
+      }
+    }
+  }
+
+  private matchesUnitKindFilter(unit: CombatEntity | undefined, filter?: RuleUnitKindFilter): boolean {
+    if (!filter || filter === 'any') return true;
+    if (!unit) return false;
+    if (filter === 'hero') return isHero(unit);
+    if (filter === 'minion') return isMinion(unit);
+    if (filter === 'creep') return isCreep(unit);
+    if (filter === 'tower') return isTower(unit);
+    return false;
+  }
+
+  private matchesTargetRef(unit: CombatEntity | undefined, targetRef?: string): boolean {
+    if (!targetRef) return true;
+    if (!unit) return false;
+    if (unit.id === targetRef) return true;
+    if (targetRef === 'tower-blue') return unit.id === 'tower_blue';
+    if (targetRef === 'tower-red') return unit.id === 'tower_red';
+    if (targetRef.startsWith('camp:')) {
+      const campId = targetRef.slice(5);
+      return unit.id === campId || unit.id.startsWith(`${campId}_`);
+    }
+    return false;
+  }
+
+  private dispatchActionTrigger(eventType: MapTriggerType, ctx: ActionTriggerContext) {
+    for (const rule of this.getActiveActionRules()) {
+      const matched = rule.triggers.some((t) => {
+        if (t.type !== eventType) return false;
+        if (!this.matchesUnitKindFilter(ctx.unit, t.unitKind)) return false;
+        if (!this.matchesTargetRef(ctx.unit, t.targetRef)) return false;
+        return true;
+      });
+      if (!matched) continue;
+      this.executeActionRuleIfMatch(rule, ctx);
+    }
+  }
+
+  private evaluateCondition(cond: MapConditionDef, ctx: ActionTriggerContext): boolean {
+    switch (cond.type) {
+      case 'always':
+        return true;
+      case 'team_is': {
+        const team = ctx.unit?.team ?? ctx.team;
+        if (!cond.team || cond.team === 'matching') return Boolean(team);
+        return team === cond.team;
+      }
+      case 'unit_matches':
+        return (
+          this.matchesUnitKindFilter(ctx.unit, cond.unitKind) &&
+          this.matchesTargetRef(ctx.unit, cond.targetRef)
+        );
+      case 'mine_ready':
+        return this.goldMines.some((m) => m.cooldownTimer <= 0 || m.progress > 0);
+      case 'entity_in_region': {
+        if (!cond.regionPathId) return false;
+        const region = getMapPaths(MAP_DATA).find(
+          (p) => p.id === cond.regionPathId && p.points.length >= 3
+        );
+        if (!region) return false;
+        const pool: CombatEntity[] = [...this.heroes, ...this.minions, ...this.creeps];
+        return pool.some((e) => {
+          if (e.hp <= 0) return false;
+          if (cond.team && cond.team !== 'matching' && e.team !== cond.team) return false;
+          return isPointInClosedPolygon(e.x, e.y, region.points);
+        });
+      }
+      default:
+        return true;
+    }
+  }
+
+  private executeActionRuleIfMatch(rule: MapActionRule, ctx: ActionTriggerContext) {
+    if (!rule.enabled) return;
+    if (!rule.conditions.every((cond) => this.evaluateCondition(cond, ctx))) return;
+    for (const action of rule.actions) {
+      this.executeAction(action, ctx);
+    }
+  }
+
+  private resolveSpawnCoordinates(
+    action: MapActionDef,
+    team: Team
+  ): { x: number; y: number; pathId?: string } {
+    const mode = action.spawnMode ?? (action.pathId ? 'path_point' : 'fountain');
+    if (mode === 'path_point' && action.pathId) {
+      const path = getMapPaths(MAP_DATA).find((p) => p.id === action.pathId);
+      if (path && path.points.length > 0) {
+        const idx = clamp(action.pointIndex ?? 0, 0, path.points.length - 1);
+        const pt = path.points[idx];
+        const safe = this.clampWalkable(pt.x, pt.y, HERO_RADIUS);
+        return { x: safe.x, y: safe.y, pathId: path.id };
+      }
+    }
+    if (mode === 'coords' && typeof action.x === 'number' && typeof action.y === 'number') {
+      const safe = this.clampWalkable(action.x, action.y, HERO_RADIUS);
+      return { x: safe.x, y: safe.y };
+    }
+    const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    const safe = this.clampWalkable(
+      team === 'blue' ? f.x + 85 : f.x - 85,
+      team === 'blue' ? f.y - 65 : f.y + 65,
+      HERO_RADIUS
+    );
+    return { x: safe.x, y: safe.y };
+  }
+
+  private getOpposingHeroId(playerHeroId: HeroId): HeroId {
+    return playerHeroId === 'heracles'
+      ? 'artemis'
+      : playerHeroId === 'artemis'
+        ? 'heracles'
+        : playerHeroId === 'hades'
+          ? 'dionysus'
+          : 'hades';
+  }
+
+  private executeAction(action: MapActionDef, ctx: ActionTriggerContext) {
+    switch (action.type) {
+      case 'spawn_hero': {
+        if (ctx.unit && isHero(ctx.unit)) {
+          if (action.team === 'blue' && ctx.unit.team !== 'blue') return;
+          if (action.team === 'red' && ctx.unit.team !== 'red') return;
+          const pos = this.resolveSpawnCoordinates(action, ctx.unit.team);
+          this.respawnHeroAtPosition(ctx.unit, pos.x, pos.y);
+          return;
+        }
+        const teams: Team[] =
+          action.team === 'blue'
+            ? ['blue']
+            : action.team === 'red'
+              ? ['red']
+              : ['blue', 'red'];
+        for (const team of teams) {
+          const existing = this.heroes.find((h) => h.team === team);
+          const pos = this.resolveSpawnCoordinates(action, team);
+          if (existing) {
+            if (existing.hp <= 0 || existing.respawnTimer > 0) {
+              this.respawnHeroAtPosition(existing, pos.x, pos.y);
+            }
+          } else {
+            const heroId =
+              team === 'blue' ? this.playerHeroId : this.getOpposingHeroId(this.playerHeroId);
+            const created = this.createHero(heroId, team, team === 'blue');
+            created.x = pos.x;
+            created.y = pos.y;
+            created.lane = this.resolveNearestLane(pos.x, pos.y);
+            this.heroes.push(created);
+            this.dispatchActionTrigger('unit_spawned', { unit: created, team: created.team });
+          }
+        }
+        break;
+      }
+
+      case 'spawn_minion_wave': {
+        this.spawnWaveFromAction(action);
+        break;
+      }
+
+      case 'follow_path': {
+        const targets: MinionEntity[] =
+          action.target === 'all_minions'
+            ? this.minions.filter((m) => m.hp > 0)
+            : ctx.unit && isMinion(ctx.unit)
+              ? [ctx.unit]
+              : [];
+        const chosenPathId = action.pathId || ctx.pathId;
+        for (const minion of targets) {
+          this.assignMinionLanePath(minion, chosenPathId, action.pointIndex);
+        }
+        break;
+      }
+
+      case 'update_mine_conquest': {
+        this.updateGoldMines(
+          ctx.dt ?? 0,
+          action.captureRadius ?? GOLD_MINE_CAPTURE_RADIUS,
+          action.captureTime ?? GOLD_MINE_CAPTURE_TIME,
+          action.cooldown ?? GOLD_MINE_COOLDOWN,
+          action.bonusGold ?? GOLD_MINE_BONUS_GOLD,
+          action.bonusXp ?? GOLD_MINE_BONUS_XP
+        );
+        break;
+      }
+
+      case 'destroy_unit': {
+        this.executeDestroyUnitAction(action, ctx);
+        break;
+      }
+
+      case 'end_match': {
+        if (this.phase === 'GAME_OVER') return;
+        const unitTeam = ctx.unit?.team ?? ctx.team;
+        let winner: Team = 'blue';
+        if (action.winner === 'blue' || action.winner === 'red') {
+          winner = action.winner;
+        } else if (unitTeam === 'blue' || unitTeam === 'red') {
+          winner = enemyOf(unitTeam);
+        }
+        this.winner = winner;
+        if (winner === 'blue') {
+          this.endMatch(
+            action.victoryTitle || 'VICTORY',
+            action.victoryReason || 'Rival Citadel shattered!'
+          );
+          sfx.victory();
+        } else {
+          this.endMatch(
+            action.defeatTitle || 'DEFEAT',
+            action.defeatReason || 'Your tower has fallen.'
+          );
+          sfx.defeat();
+        }
+        break;
+      }
+
+      case 'set_region_tiles': {
+        this.executeSetRegionTiles(action);
+        break;
+      }
+
+      case 'show_message': {
+        const msg = action.message?.trim();
+        if (msg) {
+          this.addKillFeed(msg);
+          const p = this.getPlayer();
+          if (p) this.addFloatingText(p.x, p.y - 54, msg, '#fde047', 1.1);
+        }
+        break;
+      }
+
+      case 'grant_gold_xp': {
+        const goldAmt = action.gold ?? 0;
+        const xpAmt = action.xp ?? 0;
+        for (const hero of this.heroes) {
+          if (action.team === 'blue' && hero.team !== 'blue') continue;
+          if (action.team === 'red' && hero.team !== 'red') continue;
+          if (action.team === 'matching' && ctx.team && hero.team !== ctx.team) continue;
+          hero.gold += goldAmt;
+          hero.totalGold += Math.max(0, goldAmt);
+          hero.xp += xpAmt;
+        }
+        break;
+      }
+    }
+  }
+
+  private executeDestroyUnitAction(action: MapActionDef, ctx: ActionTriggerContext) {
+    const candidates: CombatEntity[] = [
+      ...this.towers,
+      ...this.heroes,
+      ...this.creeps,
+      ...this.minions,
+    ].filter((e) => e.hp > 0);
+
+    let matchedUnit: CombatEntity | undefined;
+    if (action.targetRef) {
+      matchedUnit = candidates.find((c) => this.matchesTargetRef(c, action.targetRef));
+    }
+    if (!matchedUnit && typeof action.x === 'number' && typeof action.y === 'number') {
+      let bestDist = 72;
+      for (const candidate of candidates) {
+        if (!this.matchesUnitKindFilter(candidate, action.unitKind)) continue;
+        const d = dist(candidate.x, candidate.y, action.x, action.y);
+        if (d < bestDist) {
+          bestDist = d;
+          matchedUnit = candidate;
+        }
+      }
+    }
+    if (!matchedUnit && ctx.unit && ctx.unit.hp > 0) {
+      if (this.matchesUnitKindFilter(ctx.unit, action.unitKind)) {
+        matchedUnit = ctx.unit;
       }
     }
 
+    if (matchedUnit) {
+      matchedUnit.hp = 0;
+      this.spawnBurst(matchedUnit.x, matchedUnit.y, '#ef4444', 18);
+      this.onUnitDeath(matchedUnit, null);
+      return;
+    }
+
+    // Also support destroying static map obstacles, landmarks, or gold mines picked on the editor canvas
+    const refX = action.x;
+    const refY = action.y;
+    let mapChanged = false;
+    if (action.targetRef?.startsWith('building:') || action.targetRef?.startsWith('landmark:')) {
+      const idx = Number(action.targetRef.split(':')[1]);
+      if (Number.isInteger(idx) && MAP_DATA.buildings.landmarks[idx]) {
+        const target = MAP_DATA.buildings.landmarks[idx];
+        this.spawnBurst(target.x, target.y, '#fbbf24', 14);
+        MAP_DATA.buildings.landmarks.splice(idx, 1);
+        mapChanged = true;
+      }
+    }
+    if (!mapChanged && typeof refX === 'number' && typeof refY === 'number') {
+      const mineIdx = this.goldMines.findIndex((m) => dist(m.x, m.y, refX, refY) <= 56);
+      if (mineIdx >= 0) {
+        const mine = this.goldMines[mineIdx];
+        this.spawnBurst(mine.x, mine.y, '#fbbf24', 16);
+        this.goldMines.splice(mineIdx, 1);
+        this.minePresence.splice(mineIdx, 1);
+        if (MAP_DATA.obstacles) {
+          MAP_DATA.obstacles = MAP_DATA.obstacles.filter(
+            (obs) => !(obs.kind === 'goldMine' && dist(obs.x, obs.y, refX, refY) <= 56)
+          );
+        }
+        mapChanged = true;
+      } else if (MAP_DATA.obstacles) {
+        const obsIdx = MAP_DATA.obstacles.findIndex((obs) => dist(obs.x, obs.y, refX, refY) <= 56);
+        if (obsIdx >= 0) {
+          const obs = MAP_DATA.obstacles[obsIdx];
+          this.spawnBurst(obs.x, obs.y, '#cbd5e1', 12);
+          MAP_DATA.obstacles.splice(obsIdx, 1);
+          mapChanged = true;
+        }
+      }
+    }
+    if (mapChanged) {
+      this.rebuildMap();
+    }
+  }
+
+  private executeSetRegionTiles(action: MapActionDef) {
+    if (!action.regionPathId) return;
+    const region = getMapPaths(MAP_DATA).find(
+      (p) => p.id === action.regionPathId && p.points.length >= 3
+    );
+    if (!region) return;
+
+    const tileId = action.tileId || 'stone0';
+    const isStone = tileId.startsWith('stone') || tileId === 'l';
+    const isGrass = tileId.startsWith('grass') || tileId === 'g';
+    const nextChar = isStone ? 'l' : 'g';
+
+    const rows = MAP_DATA.terrain.length;
+    const cols = MAP_DATA.terrain[0]?.length ?? 0;
+    const terrainGrid = MAP_DATA.terrain.map((row) => row.split(''));
+    const customCellKeys: string[] = [];
+    const customEraseKeys = new Set<string>();
+    let changedCount = 0;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const wx = (c + 0.5) * CELL_SIZE;
+        const wy = (r + 0.5) * CELL_SIZE;
+        if (!isPointInClosedPolygon(wx, wy, region.points)) continue;
+        changedCount++;
+        const key = `${c},${r}`;
+        if (isStone || isGrass) {
+          if (terrainGrid[r] && terrainGrid[r][c] !== nextChar) {
+            terrainGrid[r][c] = nextChar;
+          }
+          customEraseKeys.add(key);
+        } else {
+          customCellKeys.push(key);
+        }
+        if (action.walkability === 'walkable' || action.walkability === 'blocked') {
+          this.liveTileWalkability[key] = action.walkability;
+        }
+      }
+    }
+
+    if (changedCount === 0) return;
+
+    if (isStone || isGrass) {
+      MAP_DATA.terrain = terrainGrid.map((chars) => chars.join(''));
+    }
+
+    if (customCellKeys.length > 0 || customEraseKeys.size > 0) {
+      if (!MAP_DATA.editorLayers) {
+        MAP_DATA.editorLayers = {
+          tiles: {
+            procedural: true,
+            sprites: ['grass0', 'stone0'],
+            pattern: 'random',
+            grass: { procedural: true, sprites: ['grass0', 'grass1', 'grass2'], pattern: 'random' },
+            lane: { procedural: true, sprites: ['stone0', 'stone1'], pattern: 'chess' },
+            customLayers: [],
+          },
+          path: { width: 350, procedural: true, sprites: ['stone0', 'stone1'], pattern: 'chess' },
+          objects: { procedural: false, spreadCount: 12, unitTypes: [], pattern: 'random' },
+        };
+      }
+      const existingCustom = (MAP_DATA.editorLayers.tiles.customLayers ?? []).map((layer) => {
+        if (customEraseKeys.size === 0) return layer;
+        const filtered = layer.tiles.filter((k) => !customEraseKeys.has(k));
+        return filtered.length === layer.tiles.length ? layer : { ...layer, tiles: filtered };
+      });
+      if (customCellKeys.length > 0) {
+        const runtimeLayerId = `action_region_${tileId}`;
+        const existingIdx = existingCustom.findIndex((l) => l.id === runtimeLayerId);
+        if (existingIdx >= 0) {
+          const merged = Array.from(new Set([...existingCustom[existingIdx].tiles, ...customCellKeys]));
+          existingCustom[existingIdx] = { ...existingCustom[existingIdx], tiles: merged, visible: true };
+        } else {
+          existingCustom.push({
+            id: runtimeLayerId,
+            name: `Action ${tileId}`,
+            visible: true,
+            procedural: false,
+            sprites: [tileId],
+            pattern: 'random',
+            tiles: customCellKeys,
+          });
+        }
+      }
+      MAP_DATA.editorLayers.tiles.customLayers = existingCustom;
+    }
+
+    this.rebuildMap();
+    for (const h of this.heroes) {
+      if (h.hp > 0 && h.respawnTimer <= 0 && h.path.length > 0 && h.lastPathGoal) {
+        this.setHeroPath(h, h.lastPathGoal.x, h.lastPathGoal.y);
+      }
+    }
+  }
+
+  update(dt: number, viewW = 1280, viewH = 720) {
+    if (this.phase !== 'PLAYING') return;
+
+    const settings = getMapSettings(MAP_DATA);
+    dt *= settings.gameSpeedMultiplier;
+    this.matchTime += dt;
+
+    this.passiveGoldTimer += dt;
+    if (this.passiveGoldTimer >= settings.passiveGoldInterval) {
+      this.passiveGoldTimer -= settings.passiveGoldInterval;
+      if (settings.passiveGoldAmount > 0) {
+        for (const h of this.heroes) {
+          h.gold += settings.passiveGoldAmount;
+          h.totalGold += settings.passiveGoldAmount;
+        }
+      }
+    }
+
+    this.updateMapActionRules(dt);
     for (const h of this.heroes) this.updateHero(h, dt);
     for (const m of this.minions) this.updateMinion(m, dt);
     for (const c of this.creeps) this.updateCreep(c, dt);
     this.resolveUnitCollisions();
     for (const t of this.towers) this.updateTower(t, dt);
-    this.updateGoldMines(dt);
     this.updateProjectiles(dt);
     this.updateZones(dt);
     this.updateTraps(dt);
@@ -2117,20 +2662,56 @@ export class MobaEngine {
     this.updateTargetHighlights(viewW, viewH);
   }
 
-  spawnWave() {
+  spawnWaveFromAction(action?: MapActionDef) {
+    const allPaths = getMapPaths(MAP_DATA);
+    const explicitPath = action?.pathId
+      ? allPaths.find((p) => p.id === action.pathId)
+      : undefined;
     const lanePaths = this.getLanePaths();
-    const lanesToSpawn: Array<MapPath | undefined> = lanePaths.length > 0 ? lanePaths : [undefined];
+    const lanesToSpawn: Array<MapPath | undefined> = explicitPath
+      ? [explicitPath]
+      : lanePaths.length > 0
+        ? lanePaths
+        : [undefined];
+
+    const meleeCount = Math.max(0, Math.min(20, Math.round(action?.meleeCount ?? 3)));
+    const rangedCount = Math.max(0, Math.min(20, Math.round(action?.rangedCount ?? 2)));
+    const teams: Team[] =
+      action?.team === 'blue'
+        ? ['blue']
+        : action?.team === 'red'
+          ? ['red']
+          : ['blue', 'red'];
 
     for (const wavePath of lanesToSpawn) {
       const laneId: UnitLane = wavePath ? this.resolvePathLaneKey(wavePath) : 'mid';
-      for (const team of ['blue', 'red'] as const) {
+      for (const team of teams) {
         const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
         const dir = team === 'blue' ? 1 : -1;
         let sx = f.x + dir * 130;
         let sy = f.y - dir * 100;
         let headingAngle = team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
 
-        if (lanesToSpawn.length > 1 && wavePath && wavePath.points.length >= 2) {
+        if (
+          explicitPath &&
+          typeof action?.pointIndex === 'number' &&
+          explicitPath.points[action.pointIndex]
+        ) {
+          const pickedPt = explicitPath.points[action.pointIndex];
+          const clamped = this.clampWalkable(pickedPt.x, pickedPt.y);
+          sx = clamped.x;
+          sy = clamped.y;
+          const nextPt =
+            explicitPath.points[action.pointIndex + 1] ??
+            explicitPath.points[action.pointIndex - 1];
+          if (nextPt) {
+            headingAngle = Math.atan2(nextPt.y - pickedPt.y, nextPt.x - pickedPt.x);
+          }
+        } else if (typeof action?.x === 'number' && typeof action?.y === 'number') {
+          const clamped = this.clampWalkable(action.x, action.y);
+          sx = clamped.x;
+          sy = clamped.y;
+        } else if ((lanesToSpawn.length > 1 || explicitPath) && wavePath && wavePath.points.length >= 2) {
           const forward = this.resolveMinionLaneForward(wavePath, team);
           const startPt = forward ? wavePath.points[0] : wavePath.points[wavePath.points.length - 1];
           const nextPt = forward ? wavePath.points[1] : wavePath.points[wavePath.points.length - 2];
@@ -2146,7 +2727,7 @@ export class MobaEngine {
           headingAngle = Math.atan2(vy, vx);
         }
 
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < meleeCount; i++) {
           const melee: MinionEntity = {
             id: nextId('minion'),
             type: 'minion',
@@ -2184,10 +2765,14 @@ export class MobaEngine {
             stunTimer: 0,
           };
           this.resolveWorldCollisions(melee);
-          this.assignMinionLanePath(melee, wavePath?.id);
           this.minions.push(melee);
+          this.dispatchActionTrigger('unit_spawned', {
+            unit: melee,
+            team: melee.team,
+            pathId: wavePath?.id,
+          });
         }
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < rangedCount; i++) {
           const rangedOv = MAP_DATA.unitOverrides?.[`minion_ranged_${team}`];
           const rangedHp = rangedOv?.hp ?? 140;
           const ranged: MinionEntity = {
@@ -2227,8 +2812,12 @@ export class MobaEngine {
             stunTimer: 0,
           };
           this.resolveWorldCollisions(ranged);
-          this.assignMinionLanePath(ranged, wavePath?.id);
           this.minions.push(ranged);
+          this.dispatchActionTrigger('unit_spawned', {
+            unit: ranged,
+            team: ranged.team,
+            pathId: wavePath?.id,
+          });
         }
       }
     }
@@ -2401,11 +2990,12 @@ export class MobaEngine {
 
   updateHero(h: HeroEntity, dt: number) {
     if (h.hp <= 0 || h.respawnTimer > 0) {
-      if (h.respawnTimer > 0) {
-        h.respawnTimer -= dt;
+      const wasCounting = h.respawnTimer > 0;
+      if (wasCounting) {
+        h.respawnTimer = Math.max(0, h.respawnTimer - dt);
       }
-      if (h.respawnTimer <= 0) {
-        this.respawnHeroAtFountain(h);
+      if (wasCounting && h.respawnTimer <= 0) {
+        this.dispatchActionTrigger('hero_respawn_ready', { unit: h, team: h.team, dt });
       }
       return;
     }
@@ -2446,8 +3036,9 @@ export class MobaEngine {
       return;
     }
 
+    const settings = getMapSettings(MAP_DATA);
     const st = this.getEffectiveStats(h);
-    const km = h.isPlayer ? this.keyboardMove : null;
+    const km = h.isPlayer && settings.allowWasdMove ? this.keyboardMove : null;
     const tm = h.isPlayer ? this.touchMove : null;
     const gm = h.isPlayer ? this.gamepadMove : null;
     const kbDx = km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0;
@@ -2457,10 +3048,35 @@ export class MobaEngine {
     const gpDx = gm ? gm.dx : 0;
     const gpDy = gm ? gm.dy : 0;
     const rawMoveDx = kbDx + touchDx + gpDx;
-    const rawMoveDy = kbDy + touchDy + gpDy;
-    const isDirectMoving = Math.hypot(rawMoveDx, rawMoveDy) > 0.08;
+    const rawMoveDy = settings.gravityEnabled ? 0 : kbDy + touchDy + gpDy;
+    const isDirectMoving = settings.gravityEnabled
+      ? Math.abs(rawMoveDx) > 0.08
+      : Math.hypot(rawMoveDx, rawMoveDy) > 0.08;
 
-    if (h.rootTimer <= 0 && !h.dash && isDirectMoving) {
+    if (settings.gravityEnabled) {
+      if (h.rootTimer <= 0 && !h.dash) {
+        const horizMag = clamp(rawMoveDx, -1, 1);
+        if (Math.abs(horizMag) > 0.08) {
+          const moveStep = st.moveSpeed * horizMag * dt;
+          h.x += moveStep;
+          h.facing = horizMag >= 0 ? 1 : -1;
+          h.headingAngle = horizMag >= 0 ? 0 : Math.PI;
+          h.walkAnimTimer += Math.abs(moveStep) * 0.06;
+          h.path = [];
+          h.attackTargetId = null;
+          h.attackMoveTarget = null;
+          h.attackInPlace = false;
+          this.cancelRecall(h);
+          h.stopped = false;
+        }
+        const wantsJump = (km?.up ?? false) || gpDy < -0.5 || touchDy < -0.5;
+        if (wantsJump && this.heroGrounded.has(h.id)) {
+          h.vy = -settings.jumpImpulse;
+          this.heroGrounded.delete(h.id);
+          this.cancelRecall(h);
+        }
+      }
+    } else if (h.rootTimer <= 0 && !h.dash && isDirectMoving) {
       const mag = Math.hypot(rawMoveDx, rawMoveDy) || 1;
       const scale = Math.min(1, mag);
       const desiredAngle = Math.atan2(rawMoveDy, rawMoveDx);
@@ -2580,7 +3196,23 @@ export class MobaEngine {
       }
     }
 
-    this.resolveWorldCollisions(h);
+    if (settings.gravityEnabled && !h.dash) {
+      h.vy = Math.min(1400, h.vy + settings.gravityStrength * dt);
+      const predictedY = h.y + h.vy * dt;
+      h.y = predictedY;
+      this.resolveWorldCollisions(h);
+      if (h.vy >= 0 && (h.y < predictedY - 0.1 || h.y >= WORLD_HEIGHT - (h.radius || HERO_RADIUS) - 0.5)) {
+        h.vy = 0;
+        this.heroGrounded.add(h.id);
+      } else if (h.vy < 0 && h.y > predictedY + 0.1) {
+        h.vy = 0;
+        this.heroGrounded.delete(h.id);
+      } else {
+        this.heroGrounded.delete(h.id);
+      }
+    } else {
+      this.resolveWorldCollisions(h);
+    }
 
     const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
     if (dist(h.x, h.y, f.x, f.y) <= f.radius) {
@@ -3001,7 +3633,7 @@ export class MobaEngine {
           }
         }
       }
-    } else if (m.rootTimer <= 0) {
+    } else if (m.rootTimer <= 0 && m.lanePointIndex !== undefined) {
       // Lane march follows precomputed cached Vector Flow Fields without per-minion pathfinding
       m.path = [];
       m.lastPathGoal = null;
@@ -3371,14 +4003,14 @@ export class MobaEngine {
 
   runAI() {
     const ai = this.getEnemy();
-    if (ai.respawnTimer > 0 || ai.stunTimer > 0) return;
+    if (!ai || ai.hp <= 0 || ai.respawnTimer > 0 || ai.stunTimer > 0) return;
 
     const p = this.getPlayer();
     const difficulty = this.difficulty;
     const aggroRange = difficulty === 'titan' ? 650 : difficulty === 'champion' ? 480 : 350;
     const skillChance = difficulty === 'titan' ? 0.65 : difficulty === 'champion' ? 0.4 : 0.22;
 
-    const dPlayer = p.hp > 0 ? dist(ai.x, ai.y, p.x, p.y) : Infinity;
+    const dPlayer = p && p.hp > 0 ? dist(ai.x, ai.y, p.x, p.y) : Infinity;
     const st = this.getEffectiveStats(ai);
     const enemyTower = this.towers.find((t) => t.team === 'blue' && t.hp > 0) || null;
     const targetedByEnemyTower = Boolean(enemyTower && enemyTower.targetId === ai.id);
@@ -3408,11 +4040,13 @@ export class MobaEngine {
     }
 
     const playerSafeToEngage =
+      Boolean(p) &&
       p.hp > 0 &&
       !this.isPointInEnemyFountainDanger(ai, p.x, p.y) &&
       !this.isPointInUntankedEnemyTower(ai, p.x, p.y);
 
     if (
+      p &&
       p.hp > 0 &&
       dPlayer < HERO_CONFIGS[ai.heroId].abilities.Q.range + 100 &&
       Math.random() < skillChance
@@ -3444,6 +4078,7 @@ export class MobaEngine {
 
     // Poke player only if within safe range from current safe spot, or if player isn't sheltered under untanked tower/fountain
     if (
+      p &&
       p.hp > 0 &&
       dPlayer <= st.attackRange + p.radius + 16 &&
       !this.isPointInEnemyFountainDanger(ai, p.x, p.y) &&
@@ -3471,6 +4106,7 @@ export class MobaEngine {
 
     ai.attackTargetId = null;
     if (
+      p &&
       playerSafeToEngage &&
       (dPlayer < aggroRange || (p.hp < p.maxHp * 0.5 && dPlayer < 750))
     ) {
@@ -3518,6 +4154,7 @@ export class MobaEngine {
       mapId: this.mapId || MAP_DATA.id,
       mapData: cloneMapData(MAP_DATA),
       difficulty: this.difficulty,
+      playerHeroId: this.playerHeroId,
       matchTime: this.matchTime,
       winner: this.winner,
       endTitle: this.endTitle,
@@ -3532,6 +4169,8 @@ export class MobaEngine {
       cameraLocked: this.cameraLocked,
       autoCastThirdSkill: this.autoCastThirdSkill,
       mineProximityTimer: this.mineProximityTimer,
+      actionTimerState: { ...this.actionTimerState },
+      liveTileWalkability: { ...this.liveTileWalkability },
       heroes: JSON.parse(JSON.stringify(this.heroes)) as HeroEntity[],
       minions: JSON.parse(JSON.stringify(this.minions)) as MinionEntity[],
       creeps: JSON.parse(JSON.stringify(this.creeps)) as JungleCreepEntity[],
@@ -3545,12 +4184,21 @@ export class MobaEngine {
   }
 
   restoreMatchState(snapshot: SerializedMatchState, targetPhase: GamePhase = 'PLAYING') {
+    this.liveTileWalkability = snapshot.liveTileWalkability
+      ? { ...snapshot.liveTileWalkability }
+      : {};
     if (snapshot.mapData) {
       applyMapData(snapshot.mapData);
+      this.rebuildMap();
+    } else {
       this.rebuildMap();
     }
     this.mapId = snapshot.mapId || MAP_DATA.id;
     this.difficulty = snapshot.difficulty || 'champion';
+    this.playerHeroId =
+      snapshot.playerHeroId ??
+      snapshot.heroes?.find((h) => h.isPlayer)?.heroId ??
+      'heracles';
     this.matchTime = typeof snapshot.matchTime === 'number' ? snapshot.matchTime : 0;
     this.winner = snapshot.winner ?? null;
     this.endTitle = snapshot.endTitle || 'VICTORY';
@@ -3563,6 +4211,9 @@ export class MobaEngine {
     this.killFeedId = typeof snapshot.killFeedId === 'number' ? snapshot.killFeedId : 1;
     this.mineProximityTimer =
       typeof snapshot.mineProximityTimer === 'number' ? snapshot.mineProximityTimer : 0.1;
+    this.actionTimerState = snapshot.actionTimerState
+      ? { ...snapshot.actionTimerState }
+      : {};
 
     this.heroes = JSON.parse(JSON.stringify(snapshot.heroes || [])) as HeroEntity[];
     this.minions = JSON.parse(JSON.stringify(snapshot.minions || [])) as MinionEntity[];

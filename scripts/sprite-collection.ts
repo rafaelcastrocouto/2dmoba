@@ -865,11 +865,17 @@ export function exportSpriteCollection(
   };
 
   const categories: SpriteCategory[] = [
-    'Terrain & Forest',
-    'Structures & Creeps',
-    'Champions & Portraits',
-    'Minions, Projectiles & Icons',
-    'UI & HUD',
+    'tiles',
+    'auto-tiles',
+    'debris',
+    'props',
+    'heroes',
+    'minions',
+    'neutrals',
+    'buildings',
+    'portraits',
+    'icons',
+    'ui',
   ];
 
   const orderedItems: SpriteAtlasInputItem[] = [];

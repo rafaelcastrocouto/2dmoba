@@ -3,6 +3,7 @@ import rawEmptyMapData from './emptyMap.json';
 import rawMapData from './map.json';
 import { setMapCustomSprites } from './sprites';
 import type { SpriteCollectionManifest } from './atlas';
+import { cloneMapActionRules, type MapActionRule } from './mapActions';
 import type { FloorDebris, Obstacle, Point } from './types';
 
 export interface JungleCampDef {
@@ -21,6 +22,8 @@ export interface MapTerrainTileLayerSettings {
   sprites: string[];
   pattern: MapPattern;
   autotileSetId?: string;
+  blocksPathfinding?: boolean;
+  label?: string;
 }
 
 export interface CustomTileLayerDef {
@@ -31,7 +34,38 @@ export interface CustomTileLayerDef {
   sprites: string[];
   pattern: MapPattern;
   autotileSetId?: string;
+  blocksPathfinding?: boolean;
   tiles: string[];
+}
+
+export type MapCameraMode = 'moba' | 'follow' | 'side_scroller';
+
+export interface MapGameSettings {
+  gameSpeedMultiplier: number;
+  initialMatchTime: number;
+  initialWaveTimer: number;
+  initialHeroGold: number;
+  startingHeroLevel: number;
+  passiveGoldAmount: number;
+  passiveGoldInterval: number;
+  shopInteractRange: number;
+  maxHeroItems: number;
+  recallDuration: number;
+  respawnTimeScale: number;
+  goldMineCaptureTime: number;
+  goldMineCooldown: number;
+  goldMineBonusGold: number;
+  goldMineBonusXp: number;
+  towerMaxHp: number;
+  towerAd: number;
+  towerArmor: number;
+  towerAttackRange: number;
+  cameraMode: MapCameraMode;
+  allowMouseMove: boolean;
+  allowWasdMove: boolean;
+  gravityEnabled: boolean;
+  gravityStrength: number;
+  jumpImpulse: number;
 }
 
 export interface MapEditorLayerSettings {
@@ -55,6 +89,9 @@ export interface MapEditorLayerSettings {
     spreadCount: number;
     unitTypes: string[];
     pattern: MapPattern;
+    layerLabels?: Partial<
+      Record<'props' | 'debris' | 'heroes' | 'minions' | 'neutrals' | 'buildings', string>
+    >;
   };
 }
 
@@ -73,6 +110,7 @@ export interface ProceduralMapObject {
   itemId: string;
   x: number;
   y: number;
+  blocksPathfinding?: boolean;
 }
 
 export interface PropsLegendEntry {
@@ -150,7 +188,12 @@ export interface MapData {
   name: string;
   description: string;
   world: { cellSize: number; tilesX: number; tilesY: number };
-  pathfinding: { cellSize: number; laneBoundaryDistance: number; heroClearance: number };
+  pathfinding: {
+    cellSize: number;
+    laneBoundaryDistance: number;
+    heroClearance: number;
+    enforceLaneBoundary?: boolean;
+  };
   goldMine: { captureRadius: number; ringRadius: number };
   terrain: string[];
   lane: { start: Point; end: Point; halfWidth: number };
@@ -164,6 +207,7 @@ export interface MapData {
     pattern: MapPattern;
     variants: string[];
     autotileSetId?: string;
+    blocksPathfinding?: boolean;
   }[];
   props?: string[];
   propsLegend?: PropsLegendEntry[];
@@ -179,6 +223,136 @@ export interface MapData {
   unitOverrides?: Record<string, MapUnitOverride>;
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
+  actions?: MapActionRule[];
+  settings?: Partial<MapGameSettings>;
+}
+
+export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
+  gameSpeedMultiplier: 0.8,
+  initialMatchTime: 0,
+  initialWaveTimer: 2.0,
+  initialHeroGold: 0,
+  startingHeroLevel: 1,
+  passiveGoldAmount: 2,
+  passiveGoldInterval: 1,
+  shopInteractRange: 320,
+  maxHeroItems: 4,
+  recallDuration: 3.0,
+  respawnTimeScale: 1.0,
+  goldMineCaptureTime: 3.2,
+  goldMineCooldown: 35,
+  goldMineBonusGold: 150,
+  goldMineBonusXp: 80,
+  towerMaxHp: 2200,
+  towerAd: 250,
+  towerArmor: 20,
+  towerAttackRange: 318,
+  cameraMode: 'moba',
+  allowMouseMove: true,
+  allowWasdMove: true,
+  gravityEnabled: false,
+  gravityStrength: 980,
+  jumpImpulse: 420,
+};
+
+export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): MapGameSettings {
+  const raw = mapData?.settings;
+  if (!raw) return { ...DEFAULT_MAP_SETTINGS };
+  return {
+    ...DEFAULT_MAP_SETTINGS,
+    ...raw,
+    gameSpeedMultiplier:
+      typeof raw.gameSpeedMultiplier === 'number' && Number.isFinite(raw.gameSpeedMultiplier)
+        ? Math.max(0.1, Math.min(4, raw.gameSpeedMultiplier))
+        : DEFAULT_MAP_SETTINGS.gameSpeedMultiplier,
+    initialMatchTime:
+      typeof raw.initialMatchTime === 'number' && Number.isFinite(raw.initialMatchTime)
+        ? Math.max(0, raw.initialMatchTime)
+        : DEFAULT_MAP_SETTINGS.initialMatchTime,
+    initialWaveTimer:
+      typeof raw.initialWaveTimer === 'number' && Number.isFinite(raw.initialWaveTimer)
+        ? Math.max(0, raw.initialWaveTimer)
+        : DEFAULT_MAP_SETTINGS.initialWaveTimer,
+    initialHeroGold:
+      typeof raw.initialHeroGold === 'number' && Number.isFinite(raw.initialHeroGold)
+        ? Math.max(0, Math.round(raw.initialHeroGold))
+        : DEFAULT_MAP_SETTINGS.initialHeroGold,
+    startingHeroLevel:
+      typeof raw.startingHeroLevel === 'number' && Number.isFinite(raw.startingHeroLevel)
+        ? Math.max(1, Math.min(18, Math.round(raw.startingHeroLevel)))
+        : DEFAULT_MAP_SETTINGS.startingHeroLevel,
+    passiveGoldAmount:
+      typeof raw.passiveGoldAmount === 'number' && Number.isFinite(raw.passiveGoldAmount)
+        ? Math.max(0, raw.passiveGoldAmount)
+        : DEFAULT_MAP_SETTINGS.passiveGoldAmount,
+    passiveGoldInterval:
+      typeof raw.passiveGoldInterval === 'number' && Number.isFinite(raw.passiveGoldInterval)
+        ? Math.max(0.1, raw.passiveGoldInterval)
+        : DEFAULT_MAP_SETTINGS.passiveGoldInterval,
+    shopInteractRange:
+      typeof raw.shopInteractRange === 'number' && Number.isFinite(raw.shopInteractRange)
+        ? Math.max(60, raw.shopInteractRange)
+        : DEFAULT_MAP_SETTINGS.shopInteractRange,
+    maxHeroItems:
+      typeof raw.maxHeroItems === 'number' && Number.isFinite(raw.maxHeroItems)
+        ? Math.max(0, Math.min(6, Math.round(raw.maxHeroItems)))
+        : DEFAULT_MAP_SETTINGS.maxHeroItems,
+    recallDuration:
+      typeof raw.recallDuration === 'number' && Number.isFinite(raw.recallDuration)
+        ? Math.max(0.2, raw.recallDuration)
+        : DEFAULT_MAP_SETTINGS.recallDuration,
+    respawnTimeScale:
+      typeof raw.respawnTimeScale === 'number' && Number.isFinite(raw.respawnTimeScale)
+        ? Math.max(0.1, Math.min(5, raw.respawnTimeScale))
+        : DEFAULT_MAP_SETTINGS.respawnTimeScale,
+    goldMineCaptureTime:
+      typeof raw.goldMineCaptureTime === 'number' && Number.isFinite(raw.goldMineCaptureTime)
+        ? Math.max(0.2, raw.goldMineCaptureTime)
+        : DEFAULT_MAP_SETTINGS.goldMineCaptureTime,
+    goldMineCooldown:
+      typeof raw.goldMineCooldown === 'number' && Number.isFinite(raw.goldMineCooldown)
+        ? Math.max(0, raw.goldMineCooldown)
+        : DEFAULT_MAP_SETTINGS.goldMineCooldown,
+    goldMineBonusGold:
+      typeof raw.goldMineBonusGold === 'number' && Number.isFinite(raw.goldMineBonusGold)
+        ? Math.max(0, Math.round(raw.goldMineBonusGold))
+        : DEFAULT_MAP_SETTINGS.goldMineBonusGold,
+    goldMineBonusXp:
+      typeof raw.goldMineBonusXp === 'number' && Number.isFinite(raw.goldMineBonusXp)
+        ? Math.max(0, Math.round(raw.goldMineBonusXp))
+        : DEFAULT_MAP_SETTINGS.goldMineBonusXp,
+    towerMaxHp:
+      typeof raw.towerMaxHp === 'number' && Number.isFinite(raw.towerMaxHp)
+        ? Math.max(100, Math.round(raw.towerMaxHp))
+        : DEFAULT_MAP_SETTINGS.towerMaxHp,
+    towerAd:
+      typeof raw.towerAd === 'number' && Number.isFinite(raw.towerAd)
+        ? Math.max(0, Math.round(raw.towerAd))
+        : DEFAULT_MAP_SETTINGS.towerAd,
+    towerArmor:
+      typeof raw.towerArmor === 'number' && Number.isFinite(raw.towerArmor)
+        ? Math.max(0, Math.round(raw.towerArmor))
+        : DEFAULT_MAP_SETTINGS.towerArmor,
+    towerAttackRange:
+      typeof raw.towerAttackRange === 'number' && Number.isFinite(raw.towerAttackRange)
+        ? Math.max(60, Math.round(raw.towerAttackRange))
+        : DEFAULT_MAP_SETTINGS.towerAttackRange,
+    cameraMode:
+      raw.cameraMode === 'follow' || raw.cameraMode === 'side_scroller'
+        ? raw.cameraMode
+        : 'moba',
+    allowMouseMove: raw.allowMouseMove ?? DEFAULT_MAP_SETTINGS.allowMouseMove,
+    allowWasdMove: raw.allowWasdMove ?? DEFAULT_MAP_SETTINGS.allowWasdMove,
+    gravityEnabled: raw.gravityEnabled ?? DEFAULT_MAP_SETTINGS.gravityEnabled,
+    gravityStrength:
+      typeof raw.gravityStrength === 'number' && Number.isFinite(raw.gravityStrength)
+        ? Math.max(50, raw.gravityStrength)
+        : DEFAULT_MAP_SETTINGS.gravityStrength,
+    jumpImpulse:
+      typeof raw.jumpImpulse === 'number' && Number.isFinite(raw.jumpImpulse)
+        ? Math.max(50, raw.jumpImpulse)
+        : DEFAULT_MAP_SETTINGS.jumpImpulse,
+  };
 }
 
 export const DEFAULT_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawMapData)) as MapData;
@@ -186,15 +360,16 @@ export const EMPTY_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawEmptyMapData
 export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, EMPTY_MAP_DATA];
 export const MAP_DATA = rawMapData as MapData;
 
-export const CELL_SIZE = MAP_DATA.world.cellSize;
-export const GAME_SPEED_MULTIPLIER = 0.8;
-export const WORLD_TILES_X = MAP_DATA.world.tilesX;
-export const WORLD_TILES_Y = MAP_DATA.world.tilesY;
-export const WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
-export const WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
-export const JPF_CELL_SIZE = CELL_SIZE;
-export const GRID_COLS = WORLD_TILES_X;
-export const GRID_ROWS = WORLD_TILES_Y;
+const INITIAL_SETTINGS = getMapSettings(MAP_DATA);
+export let CELL_SIZE = MAP_DATA.world.cellSize;
+export let GAME_SPEED_MULTIPLIER = INITIAL_SETTINGS.gameSpeedMultiplier;
+export let WORLD_TILES_X = MAP_DATA.world.tilesX;
+export let WORLD_TILES_Y = MAP_DATA.world.tilesY;
+export let WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
+export let WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
+export let JPF_CELL_SIZE = CELL_SIZE;
+export let GRID_COLS = WORLD_TILES_X;
+export let GRID_ROWS = WORLD_TILES_Y;
 
 // Discrete integer radii/ranges used to cap distinct Quadtree query radii for cache efficiency
 export const MINION_RADIUS = 12;
@@ -226,24 +401,24 @@ export function quantizeQuadtreeRange(range: number): number {
 
 export const LANE_START = MAP_DATA.lane.start;
 export const LANE_END = MAP_DATA.lane.end;
-export const LANE_HALF_WIDTH = MAP_DATA.lane.halfWidth;
+export let LANE_HALF_WIDTH = MAP_DATA.lane.halfWidth;
 
 export const BLUE_FOUNTAIN = MAP_DATA.buildings.fountains.blue;
 export const RED_FOUNTAIN = MAP_DATA.buildings.fountains.red;
 export const BLUE_FORGE_POS = MAP_DATA.buildings.forges.blue;
 export const RED_FORGE_POS = MAP_DATA.buildings.forges.red;
-export const SHOP_INTERACT_RANGE = DEFAULT_RANGE;
-export const MAX_HERO_ITEMS = 4;
-export const RECALL_DURATION = 3.0;
+export let SHOP_INTERACT_RANGE = INITIAL_SETTINGS.shopInteractRange;
+export let MAX_HERO_ITEMS = INITIAL_SETTINGS.maxHeroItems;
+export let RECALL_DURATION = INITIAL_SETTINGS.recallDuration;
 export const BLUE_TOWER_POS = MAP_DATA.buildings.towers.blue;
 export const RED_TOWER_POS = MAP_DATA.buildings.towers.red;
 
-export const GOLD_MINE_CAPTURE_RADIUS = MAP_DATA.goldMine.captureRadius;
-export const GOLD_MINE_RING_RADIUS = MAP_DATA.goldMine.ringRadius;
-export const GOLD_MINE_CAPTURE_TIME = 3.2;
-export const GOLD_MINE_COOLDOWN = 35;
-export const GOLD_MINE_BONUS_GOLD = 150;
-export const GOLD_MINE_BONUS_XP = 80;
+export let GOLD_MINE_CAPTURE_RADIUS = MAP_DATA.goldMine.captureRadius;
+export let GOLD_MINE_RING_RADIUS = MAP_DATA.goldMine.ringRadius;
+export let GOLD_MINE_CAPTURE_TIME = INITIAL_SETTINGS.goldMineCaptureTime;
+export let GOLD_MINE_COOLDOWN = INITIAL_SETTINGS.goldMineCooldown;
+export let GOLD_MINE_BONUS_GOLD = INITIAL_SETTINGS.goldMineBonusGold;
+export let GOLD_MINE_BONUS_XP = INITIAL_SETTINGS.goldMineBonusXp;
 
 export const JUNGLE_CAMPS = MAP_DATA.camps;
 
@@ -523,9 +698,38 @@ export function cloneMapData(source: MapData): MapData {
 }
 
 export function applyMapData(next: MapData): void {
+  const nextSettings = getMapSettings(next);
   MAP_DATA.id = next.id;
   MAP_DATA.name = next.name;
   MAP_DATA.description = next.description;
+  MAP_DATA.world = { ...next.world };
+  MAP_DATA.goldMine = { ...next.goldMine };
+  MAP_DATA.settings = next.settings ? { ...next.settings } : undefined;
+  MAP_DATA.propDrawSizes = JSON.parse(JSON.stringify(next.propDrawSizes)) as Record<
+    string,
+    { width: number; height: number }
+  >;
+
+  CELL_SIZE = next.world.cellSize;
+  WORLD_TILES_X = next.world.tilesX;
+  WORLD_TILES_Y = next.world.tilesY;
+  WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
+  WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
+  JPF_CELL_SIZE = CELL_SIZE;
+  GRID_COLS = WORLD_TILES_X;
+  GRID_ROWS = WORLD_TILES_Y;
+  LANE_HALF_WIDTH = next.lane.halfWidth;
+  GAME_SPEED_MULTIPLIER = nextSettings.gameSpeedMultiplier;
+  SHOP_INTERACT_RANGE = nextSettings.shopInteractRange;
+  MAX_HERO_ITEMS = nextSettings.maxHeroItems;
+  RECALL_DURATION = nextSettings.recallDuration;
+  GOLD_MINE_CAPTURE_RADIUS = next.goldMine.captureRadius;
+  GOLD_MINE_RING_RADIUS = next.goldMine.ringRadius;
+  GOLD_MINE_CAPTURE_TIME = nextSettings.goldMineCaptureTime;
+  GOLD_MINE_COOLDOWN = nextSettings.goldMineCooldown;
+  GOLD_MINE_BONUS_GOLD = nextSettings.goldMineBonusGold;
+  GOLD_MINE_BONUS_XP = nextSettings.goldMineBonusXp;
+
   MAP_DATA.customSprites = next.customSprites ? { ...next.customSprites } : undefined;
   setMapCustomSprites(MAP_DATA.customSprites);
   MAP_DATA.atlasLayout = next.atlasLayout
@@ -577,6 +781,7 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.removedPaletteUnitIds = next.removedPaletteUnitIds
     ? [...next.removedPaletteUnitIds]
     : undefined;
+  MAP_DATA.actions = next.actions ? cloneMapActionRules(next.actions) : undefined;
 }
 
 export function resetMapData(): void {
