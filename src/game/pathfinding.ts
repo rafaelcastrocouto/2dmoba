@@ -1,5 +1,6 @@
 import {
   CELL_SIZE,
+  decodeCustomLayerTiles,
   getMapDebris,
   getMapObstacles,
   getMapPaths,
@@ -924,7 +925,18 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
     roStump: { kind: 'roStump', radius: 17 },
     roBush: { kind: 'roBush', radius: 17 },
   };
+  const floorDebris = getMapDebris(mapData);
+  const proceduralDebrisKinds = new Set(['debrisLeaves', 'debrisFlowers', 'debrisStones']);
   for (const object of mapData.proceduralObjects ?? []) {
+    if (proceduralDebrisKinds.has(object.itemId)) {
+      floorDebris.push({
+        kind: object.itemId as FloorDebris['kind'],
+        x: object.x,
+        y: object.y,
+        size: 20,
+      });
+      continue;
+    }
     const spec = proceduralBuildingKinds[object.itemId];
     if (spec) {
       const { kind, radius } = spec;
@@ -946,10 +958,10 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
       jps.setBlockedRect(object.x, object.y, 18, 18);
     }
   }
-  const floorDebris = getMapDebris(mapData);
   const lane = mapData.lane;
   const pathfinding = mapData.pathfinding;
-  const enforceLaneBoundary = pathfinding.enforceLaneBoundary !== false;
+  const enforceLaneBoundary = pathfinding.enforceLaneBoundary === true;
+  const laneDeleted = Boolean(mapData.editorLayers?.tiles?.laneDeleted);
   const openPaths = getMapPaths(mapData).filter((p) => !p.closed && p.points.length >= 2);
   const blockedTerrainChars = new Set<string>();
   for (const entry of mapData.terrainLegend ?? []) {
@@ -958,14 +970,15 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
   if (mapData.editorLayers?.tiles?.grass?.blocksPathfinding) {
     blockedTerrainChars.add('g');
   }
-  if (mapData.editorLayers?.tiles?.lane?.blocksPathfinding) {
+  if (!laneDeleted && mapData.editorLayers?.tiles?.lane?.blocksPathfinding) {
     blockedTerrainChars.add('l');
   }
 
   for (let r = 0; r < rows; r++) {
     const terrainRow = mapData.terrain[r] ?? '';
     for (let c = 0; c < cols; c++) {
-      const ch = terrainRow[c] ?? 'g';
+      const rawCh = terrainRow[c] ?? 'g';
+      const ch = laneDeleted && rawCh === 'l' ? 'g' : rawCh;
       if (blockedTerrainChars.has(ch)) {
         jps.setBlocked(c, r, true);
         continue;
@@ -996,7 +1009,7 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
 
   for (const customLayer of mapData.editorLayers?.tiles?.customLayers ?? []) {
     if (customLayer.visible === false || !customLayer.blocksPathfinding) continue;
-    for (const tileKey of customLayer.tiles) {
+    for (const tileKey of decodeCustomLayerTiles(customLayer.tiles)) {
       const [colStr, rowStr] = tileKey.split(',');
       const c = Number(colStr);
       const r = Number(rowStr);

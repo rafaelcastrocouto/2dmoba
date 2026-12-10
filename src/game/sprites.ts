@@ -1359,6 +1359,13 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 9, 2, 2, PAL.purpHi);
   });
 
+  // Single Lane thumbnail & menu background artwork (330x184)
+  makeSprite('ui_single_lane', 'ui', 330, 184, (cx) => {
+    px(cx, 0, 0, 330, 184, PAL.uiBgDeep);
+    px(cx, 0, 0, 165, 184, PAL.grassMid);
+    px(cx, 165, 0, 165, 184, '#3d2236');
+  });
+
   return metas;
 }
 

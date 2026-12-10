@@ -82,6 +82,7 @@ export interface MapEditorLayerSettings {
     pattern: MapPattern;
     grass: MapTerrainTileLayerSettings;
     lane: MapTerrainTileLayerSettings;
+    laneDeleted?: boolean;
     customLayers?: CustomTileLayerDef[];
   };
   path: {
@@ -140,6 +141,7 @@ export interface MapPathScatterSettings {
   pattern: MapPattern;
   areaMode?: 'region' | 'border';
   seed?: number;
+  alignToGrid?: boolean;
 }
 
 export interface MapPath {
@@ -196,6 +198,7 @@ export interface MapData {
   id: string;
   name: string;
   description: string;
+  thumbSprite?: string;
   world: { cellSize: number; tilesX: number; tilesY: number };
   pathfinding: {
     cellSize: number;
@@ -229,6 +232,7 @@ export interface MapData {
   proceduralObjects?: ProceduralMapObject[];
   customSprites?: Record<string, string>;
   atlasLayout?: SpriteCollectionManifest;
+  colorPalette?: string[];
   unitOverrides?: Record<string, MapUnitOverride>;
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
@@ -541,6 +545,11 @@ export function getMapPaths(mapData: MapData): MapPath[] {
                 : path.scatter.pattern === 'autotile'
                   ? 'autotile'
                   : 'random') as MapPattern,
+              ...(path.scatter.areaMode ? { areaMode: path.scatter.areaMode } : {}),
+              ...(path.scatter.seed !== undefined ? { seed: path.scatter.seed } : {}),
+              ...(path.scatter.alignToGrid !== undefined
+                ? { alignToGrid: path.scatter.alignToGrid }
+                : {}),
             },
           }
         : {}),
@@ -682,6 +691,60 @@ export function encodeMapDebris(
   };
 }
 
+export function isCustomLayerCoordList(tiles: string[]): boolean {
+  return tiles.length > 0 && tiles.every((entry) => /^-?\d+,-?\d+$/.test(entry));
+}
+
+export function decodeCustomLayerTiles(tiles: string[] | undefined | null): string[] {
+  if (!Array.isArray(tiles) || tiles.length === 0) return [];
+  if (isCustomLayerCoordList(tiles)) return [...tiles];
+  const coords: string[] = [];
+  for (let r = 0; r < tiles.length; r++) {
+    const row = tiles[r];
+    if (typeof row !== 'string') continue;
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch !== '.' && ch !== ' ') {
+        coords.push(`${c},${r}`);
+      }
+    }
+  }
+  return coords;
+}
+
+export function encodeCustomLayerTilesToAscii(
+  tiles: string[] | undefined | null,
+  tilesX: number,
+  tilesY: number,
+  char = '#'
+): string[] {
+  const safeCols = Math.max(1, Math.floor(tilesX));
+  const safeRows = Math.max(1, Math.floor(tilesY));
+  const grid = Array.from({ length: safeRows }, () =>
+    Array.from({ length: safeCols }, () => '.')
+  );
+  const coords = decodeCustomLayerTiles(tiles);
+  for (const key of coords) {
+    const [colStr, rowStr] = key.split(',');
+    const c = Number(colStr);
+    const r = Number(rowStr);
+    if (Number.isInteger(c) && Number.isInteger(r) && c >= 0 && r >= 0 && c < safeCols && r < safeRows) {
+      grid[r][c] = char;
+    }
+  }
+  return grid.map((row) => row.join(''));
+}
+
+const decodedCustomTileSetCache = new WeakMap<string[], Set<string>>();
+export function getCustomLayerTileSet(tiles: string[]): Set<string> {
+  let set = decodedCustomTileSetCache.get(tiles);
+  if (!set) {
+    set = new Set(decodeCustomLayerTiles(tiles));
+    decodedCustomTileSetCache.set(tiles, set);
+  }
+  return set;
+}
+
 export function cloneMapData(source: MapData): MapData {
   const copy = JSON.parse(JSON.stringify(source)) as MapData;
   if (copy.buildings && 'centerPlaza' in copy.buildings) {
@@ -695,6 +758,7 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.id = next.id;
   MAP_DATA.name = next.name;
   MAP_DATA.description = next.description;
+  MAP_DATA.thumbSprite = next.thumbSprite;
   MAP_DATA.world = { ...next.world };
   MAP_DATA.goldMine = { ...next.goldMine };
   MAP_DATA.settings = next.settings ? { ...next.settings } : undefined;
@@ -726,6 +790,7 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.atlasLayout = next.atlasLayout
     ? (JSON.parse(JSON.stringify(next.atlasLayout)) as SpriteCollectionManifest)
     : undefined;
+  MAP_DATA.colorPalette = next.colorPalette ? [...next.colorPalette] : undefined;
   MAP_DATA.terrain = [...next.terrain];
   MAP_DATA.terrainLegend.splice(
     0,

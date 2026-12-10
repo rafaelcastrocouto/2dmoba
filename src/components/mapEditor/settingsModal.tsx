@@ -1,18 +1,30 @@
 import React, { useState } from 'react';
 import { RotateCcw, Sliders, X } from 'lucide-react';
+import SPRITE_COLLECTION from '../../../assets/sprite-collection.json';
+import {
+  normalizeSpriteCategory,
+  SPRITE_CATEGORIES,
+  SpriteCategory,
+  SpriteSheetEntry,
+} from '../../game/atlas';
 import {
   cloneMapData,
+  decodeCustomLayerTiles,
   DEFAULT_MAP_SETTINGS,
+  encodeCustomLayerTilesToAscii,
   getMapSettings,
   MapCameraMode,
   MapData,
   MapGameSettings,
   MapMirrorAxis,
 } from '../../game/constants';
+import { MapPreviewSvg } from '../MapPreviewSvg';
 
 interface MapSettingsModalProps {
   open: boolean;
   baseMap: MapData;
+  sprites?: SpriteSheetEntry[];
+  customSprites?: Record<string, string>;
   onClose: () => void;
   onApplySettings: (updatedMap: MapData) => void;
 }
@@ -33,28 +45,71 @@ function resizeTerrainRows(terrain: string[], tilesX: number, tilesY: number): s
 export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   open,
   baseMap,
+  sprites,
+  customSprites,
   onClose,
   onApplySettings,
 }) => {
   const [name, setName] = useState(baseMap.name);
   const [description, setDescription] = useState(baseMap.description);
+  const [thumbSprite, setThumbSprite] = useState(baseMap.thumbSprite ?? '');
   const [cellSize, setCellSize] = useState(baseMap.world.cellSize);
   const [tilesX, setTilesX] = useState(baseMap.world.tilesX);
   const [tilesY, setTilesY] = useState(baseMap.world.tilesY);
   const [laneHalfWidth, setLaneHalfWidth] = useState(baseMap.lane.halfWidth);
   const [enforceLaneBoundary, setEnforceLaneBoundary] = useState(
-    baseMap.pathfinding.enforceLaneBoundary !== false
+    baseMap.pathfinding.enforceLaneBoundary === true
   );
   const [laneBoundaryDistance, setLaneBoundaryDistance] = useState(
     baseMap.pathfinding.laneBoundaryDistance
   );
   const [heroClearance, setHeroClearance] = useState(baseMap.pathfinding.heroClearance);
-  const [mineCaptureRadius, setMineCaptureRadius] = useState(baseMap.goldMine.captureRadius);
-  const [mineRingRadius, setMineRingRadius] = useState(baseMap.goldMine.ringRadius);
   const [settings, setSettings] = useState<MapGameSettings>(() => getMapSettings(baseMap));
   const [activeTab, setActiveTab] = useState<'general' | 'gameplay' | 'economy'>('general');
 
   if (!open) return null;
+
+  const availableSprites = sprites ?? (SPRITE_COLLECTION.sprites as SpriteSheetEntry[]);
+  const mergedCustomSprites = customSprites ?? baseMap.customSprites;
+  const groupedSprites = new Map<SpriteCategory, Array<{ key: string; label: string }>>();
+  for (const cat of SPRITE_CATEGORIES) groupedSprites.set(cat, []);
+  const seenKeys = new Set<string>();
+  for (const entry of availableSprites) {
+    seenKeys.add(entry.key);
+    const cat = normalizeSpriteCategory(
+      typeof entry.category === 'string' ? entry.category : undefined,
+      entry.key,
+      entry.autotileSlot
+    );
+    groupedSprites.get(cat)?.push({
+      key: entry.key,
+      label: `${entry.key} (${entry.w}×${entry.h})`,
+    });
+  }
+  if (mergedCustomSprites) {
+    for (const key of Object.keys(mergedCustomSprites)) {
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        const cat = normalizeSpriteCategory(undefined, key);
+        groupedSprites.get(cat)?.push({
+          key,
+          label: `${key} (custom)`,
+        });
+      }
+    }
+  }
+  const orderedThumbCategories: SpriteCategory[] = [
+    'ui',
+    ...SPRITE_CATEGORIES.filter((cat) => cat !== 'ui'),
+  ];
+  const trimmedThumb = thumbSprite.trim();
+  const hasMissingThumbKey = Boolean(trimmedThumb && !seenKeys.has(trimmedThumb));
+  const thumbPreviewMap: MapData = {
+    ...baseMap,
+    name: name.trim() || baseMap.name,
+    thumbSprite: trimmedThumb || undefined,
+    customSprites: mergedCustomSprites,
+  };
 
   const updateSetting = <K extends keyof MapGameSettings>(key: K, value: MapGameSettings[K]) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
@@ -80,7 +135,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
         gravityEnabled: false,
       }));
     } else {
-      setEnforceLaneBoundary(true);
+      setEnforceLaneBoundary(false);
       setSettings((prev) => ({
         ...prev,
         cameraMode: 'moba',
@@ -99,6 +154,11 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
     const next = cloneMapData(baseMap);
     next.name = name.trim() || 'Custom Map';
     next.description = description.trim() || 'Custom arena.';
+    if (trimmedThumb) {
+      next.thumbSprite = trimmedThumb;
+    } else {
+      delete next.thumbSprite;
+    }
     next.world = {
       cellSize: safeCell,
       tilesX: safeX,
@@ -106,15 +166,18 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
     };
     next.terrain = resizeTerrainRows(next.terrain, safeX, safeY);
     if (next.editorLayers?.tiles?.customLayers) {
-      next.editorLayers.tiles.customLayers = next.editorLayers.tiles.customLayers.map((layer) => ({
-        ...layer,
-        tiles: layer.tiles.filter((k) => {
+      next.editorLayers.tiles.customLayers = next.editorLayers.tiles.customLayers.map((layer) => {
+        const filtered = decodeCustomLayerTiles(layer.tiles).filter((k) => {
           const [cStr, rStr] = k.split(',');
           const c = Number(cStr);
           const r = Number(rStr);
           return Number.isInteger(c) && Number.isInteger(r) && c >= 0 && r >= 0 && c < safeX && r < safeY;
-        }),
-      }));
+        });
+        return {
+          ...layer,
+          tiles: encodeCustomLayerTilesToAscii(filtered, safeX, safeY),
+        };
+      });
     }
     next.lane.halfWidth = Math.max(40, Math.min(800, Math.round(laneHalfWidth) || 175));
     if (next.editorLayers?.path) {
@@ -125,10 +188,6 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
       laneBoundaryDistance: Math.max(80, Math.round(laneBoundaryDistance) || 780),
       heroClearance: Math.max(8, Math.min(64, Math.round(heroClearance) || 20)),
       enforceLaneBoundary,
-    };
-    next.goldMine = {
-      captureRadius: Math.max(40, Math.min(500, Math.round(mineCaptureRadius) || 155)),
-      ringRadius: Math.max(40, Math.min(500, Math.round(mineRingRadius) || 120)),
     };
     next.settings = { ...settings };
     onApplySettings(next);
@@ -230,6 +289,61 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
 
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
                   <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
+                    Map Thumbnail Sprite
+                  </div>
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
+                    <MapPreviewSvg
+                      mapData={thumbPreviewMap}
+                      className="rpg-well w-36 h-20 shrink-0 bg-[#4f7328]"
+                    />
+                    <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                      <label className="flex flex-col gap-1 text-[9px] text-[#d4c3a2]">
+                        <span>Thumbnail Sprite</span>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label="Thumbnail Sprite"
+                            value={thumbSprite}
+                            onChange={(e) => setThumbSprite(e.target.value)}
+                            className="rpg-well flex-1 min-w-0 px-2 py-1 text-[10px] text-[#ffe9b3]"
+                          >
+                            <option value="">Auto (Map Geometry Preview)</option>
+                            {hasMissingThumbKey && (
+                              <option value={trimmedThumb}>{trimmedThumb}</option>
+                            )}
+                            {orderedThumbCategories.map((cat) => {
+                              const items = groupedSprites.get(cat) ?? [];
+                              if (items.length === 0) return null;
+                              return (
+                                <optgroup key={cat} label={cat}>
+                                  {items.map((item) => (
+                                    <option key={item.key} value={item.key}>
+                                      {item.label}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            })}
+                          </select>
+                          {trimmedThumb && (
+                            <button
+                              type="button"
+                              onClick={() => setThumbSprite('')}
+                              className="rpg-btn px-2 py-1 text-[9px] shrink-0"
+                            >
+                              Auto
+                            </button>
+                          )}
+                        </div>
+                      </label>
+                      <p className="text-[8px] text-[#b7ab9a] m-0">
+                        Shown on Map Select and Hero Select cards. Pick any collection or custom sprite, or Auto for live geometry.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rpg-well p-2.5 flex flex-col gap-2">
+                  <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
                     World Grid &amp; Pathfinding
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -256,17 +370,9 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
 
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
                   <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                    Objective Zones &amp; Editor Symmetry
+                    Editor Symmetry
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {numInput('Gold Mine Capture Radius', mineCaptureRadius, setMineCaptureRadius, {
-                      min: 40,
-                      max: 500,
-                    })}
-                    {numInput('Gold Mine Ring Radius', mineRingRadius, setMineRingRadius, {
-                      min: 40,
-                      max: 500,
-                    })}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label className="flex flex-col gap-1 text-[9px] text-[#d4c3a2]">
                       <span>Mirror Symmetry Axis</span>
                       <select
@@ -421,12 +527,6 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       { min: 0, max: 300, step: 0.5 }
                     )}
                     {numInput(
-                      'Starting Hero Gold',
-                      settings.initialHeroGold,
-                      (v) => updateSetting('initialHeroGold', v),
-                      { min: 0, max: 50000, step: 25 }
-                    )}
-                    {numInput(
                       'Starting Hero Level',
                       settings.startingHeroLevel,
                       (v) => updateSetting('startingHeroLevel', v),
@@ -443,21 +543,9 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
 
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
                   <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                    Economy, Shop &amp; Gold Mines
+                    Shop &amp; Recall Constants
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {numInput(
-                      'Passive Gold Amount',
-                      settings.passiveGoldAmount,
-                      (v) => updateSetting('passiveGoldAmount', v),
-                      { min: 0, max: 1000 }
-                    )}
-                    {numInput(
-                      'Passive Gold Interval (s)',
-                      settings.passiveGoldInterval,
-                      (v) => updateSetting('passiveGoldInterval', v),
-                      { min: 0.1, max: 60, step: 0.1 }
-                    )}
                     {numInput(
                       'Shop Interact Range',
                       settings.shopInteractRange,
@@ -476,31 +564,10 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       (v) => updateSetting('recallDuration', v),
                       { min: 0.2, max: 30, step: 0.1 }
                     )}
-                    {numInput(
-                      'Mine Capture Time (s)',
-                      settings.goldMineCaptureTime,
-                      (v) => updateSetting('goldMineCaptureTime', v),
-                      { min: 0.2, max: 30, step: 0.1 }
-                    )}
-                    {numInput(
-                      'Mine Cooldown (s)',
-                      settings.goldMineCooldown,
-                      (v) => updateSetting('goldMineCooldown', v),
-                      { min: 0, max: 300 }
-                    )}
-                    {numInput(
-                      'Mine Bonus Gold',
-                      settings.goldMineBonusGold,
-                      (v) => updateSetting('goldMineBonusGold', v),
-                      { min: 0, max: 5000, step: 10 }
-                    )}
-                    {numInput(
-                      'Mine Bonus XP',
-                      settings.goldMineBonusXp,
-                      (v) => updateSetting('goldMineBonusXp', v),
-                      { min: 0, max: 5000, step: 10 }
-                    )}
                   </div>
+                  <p className="text-[8px] text-[#b7ab9a] m-0">
+                    Starting gold, passive gold income, and gold mine rewards are configured in Action rules.
+                  </p>
                 </div>
 
                 <div className="rpg-well p-2.5 flex flex-col gap-2">

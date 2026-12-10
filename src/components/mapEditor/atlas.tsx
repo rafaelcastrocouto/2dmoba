@@ -148,9 +148,11 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
     const availW = Math.max(180, viewportSize.w - pad);
     const availH = Math.max(160, viewportSize.h - pad);
     const fitScale = Math.min(availW / manifest.sheetWidth, availH / manifest.sheetHeight);
+    const minScale = Math.min(1, Math.max(140 / manifest.sheetWidth, 140 / manifest.sheetHeight));
+    const scale = Math.max(minScale, fitScale * zoom);
     return {
-      displayW: Math.max(160, Math.round(manifest.sheetWidth * fitScale * zoom)),
-      displayH: Math.max(140, Math.round(manifest.sheetHeight * fitScale * zoom)),
+      displayW: Math.round(manifest.sheetWidth * scale),
+      displayH: Math.round(manifest.sheetHeight * scale),
     };
   }, [manifest.sheetWidth, manifest.sheetHeight, viewportSize, zoom]);
 
@@ -203,7 +205,7 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
     >
       <svg
         viewBox={`0 0 ${manifest.sheetWidth} ${manifest.sheetHeight}`}
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid meet"
         className="w-full h-full block select-none"
         onPointerLeave={() => setHoveredKey(null)}
       >
@@ -1047,9 +1049,9 @@ export const AtlasSpriteCollection: React.FC<AtlasSpriteCollectionProps> = ({
               <input
                 type="number"
                 min={4}
-                max={256}
+                max={512}
                 value={newW}
-                onChange={(e) => setNewW(Math.max(4, Math.min(256, Number(e.target.value) || 32)))}
+                onChange={(e) => setNewW(Math.max(4, Math.min(512, Number(e.target.value) || 32)))}
                 className="rpg-well font-rpg-num w-14 px-1 py-0.5 text-right text-[9px] text-[#ffe9b3]"
               />
             </label>
@@ -1058,9 +1060,9 @@ export const AtlasSpriteCollection: React.FC<AtlasSpriteCollectionProps> = ({
               <input
                 type="number"
                 min={4}
-                max={256}
+                max={512}
                 value={newH}
-                onChange={(e) => setNewH(Math.max(4, Math.min(256, Number(e.target.value) || 32)))}
+                onChange={(e) => setNewH(Math.max(4, Math.min(512, Number(e.target.value) || 32)))}
                 className="rpg-well font-rpg-num w-14 px-1 py-0.5 text-right text-[9px] text-[#ffe9b3]"
               />
             </label>

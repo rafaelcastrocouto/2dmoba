@@ -53,6 +53,7 @@ import {
 import { sfx } from './game/sound';
 import {
   ensureSpritesInitialized,
+  getSpriteDataUrl,
   subscribeSpritesUpdated,
 } from './game/sprites';
 import {
@@ -1325,6 +1326,10 @@ export default function App() {
     }
   };
 
+  const showMenuBackdrop =
+    phase !== 'PLAYING' && phase !== 'PAUSED' && phase !== 'GAME_OVER';
+  const menuBackdropUrl = showMenuBackdrop ? getSpriteDataUrl('ui_single_lane') : '';
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
@@ -1342,6 +1347,21 @@ export default function App() {
         onContextMenu={(e) => e.preventDefault()}
         className="block w-screen h-screen cursor-crosshair touch-none"
       />
+
+      {showMenuBackdrop && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-10 overflow-hidden bg-[#14101a]"
+        >
+          {menuBackdropUrl && (
+            <img
+              src={menuBackdropUrl}
+              alt=""
+              className="pixel-img block h-full w-full object-cover object-center"
+            />
+          )}
+        </div>
+      )}
 
       {phase === 'START_MENU' && (
         <StartMenu

@@ -120,6 +120,7 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 ### G. Map Editor Layer Model (`src/components/mapEditor/MapEditorMenu.tsx`, `maps/map.json`)
 - Map data is ordered as pathfinding settings, fixed terrain tiles, the editable lane, obstacles, buildings, and jungle camps. Buildings hold core faction structures and landmark buildings separately from obstacle props.
 - The editor has Image, Atlas, Tiles, Paths, Object, and Actions modes. Terrain is split into Grass and Lane layers plus custom layers; each terrain layer has independent procedural settings and tile variants, while Paths, Object, and Actions expose their corresponding editable layers, rules, and palettes.
+- **ASCII Tile-Grid Data Convention:** Whenever possible, bundle map tile-aligned grid data (terrain, props, floor debris, and custom tile layers via `.`/`#` rows alongside legend mappings) in compact ASCII string-grid arrays (`string[]` of `tilesY` rows × `tilesX` columns) rather than verbose cell-by-cell coordinate lists. Reserve explicit `{ x, y }` coordinate objects only for entities and geometry that require arbitrary pixel/sub-tile coordinates (placed units, landmarks, path waypoints, and free-form objects).
 
 ---
 

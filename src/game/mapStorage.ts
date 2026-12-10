@@ -80,6 +80,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
           Array.isArray(layer.sprites) &&
           validPattern(layer.pattern) &&
           Array.isArray(layer.tiles) &&
+          layer.tiles.every((row) => typeof row === 'string') &&
           (layer.autotileSetId === undefined || typeof layer.autotileSetId === 'string') &&
           (layer.blocksPathfinding === undefined || typeof layer.blocksPathfinding === 'boolean')
       ));
@@ -91,6 +92,8 @@ export function isValidMapJson(raw: unknown): raw is MapData {
       validPattern(layerSettings.tiles.pattern) &&
       validTileSettings(layerSettings.tiles.grass) &&
       validTileSettings(layerSettings.tiles.lane) &&
+      (layerSettings.tiles.laneDeleted === undefined ||
+        typeof layerSettings.tiles.laneDeleted === 'boolean') &&
       validCustomTileLayers &&
       Array.isArray(layerSettings.path?.sprites) &&
       typeof layerSettings.path.width === 'number' &&
@@ -171,9 +174,15 @@ export function isValidMapJson(raw: unknown): raw is MapData {
   const validActions =
     candidate.actions === undefined || isValidMapActionRuleArray(candidate.actions);
 
+  const validColorPalette =
+    candidate.colorPalette === undefined ||
+    (Array.isArray(candidate.colorPalette) &&
+      candidate.colorPalette.every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)));
+
   return (
     typeof candidate.name === 'string' &&
     candidate.name.trim().length > 0 &&
+    (candidate.thumbSprite === undefined || typeof candidate.thumbSprite === 'string') &&
     Array.isArray(candidate.terrain) &&
     candidate.terrain.length > 0 &&
     candidate.terrain.every((row) => typeof row === 'string') &&
@@ -185,6 +194,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validProceduralObjects &&
     validCustomSprites &&
     validAtlasLayout &&
+    validColorPalette &&
     validPaths &&
     validActions &&
     (candidate.settings === undefined || isRecord(candidate.settings)) &&

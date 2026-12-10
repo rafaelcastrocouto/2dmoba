@@ -579,6 +579,7 @@ const NUMERIC_STAT_FIELDS: Array<{
 ];
 
 interface ObjectEditorPanelProps {
+  embedded?: boolean;
   objectEditorItem: PaletteItem;
   objectEditorItemId: string;
   propItems: PaletteItem[];
@@ -593,6 +594,7 @@ interface ObjectEditorPanelProps {
 }
 
 export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
+  embedded = false,
   objectEditorItem,
   objectEditorItemId,
   propItems,
@@ -646,31 +648,32 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
     }));
   };
 
-  return (
-    <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
-          <Trees size={13} className="shrink-0" />
-          <span>OBJECT EDITOR</span>
+  const innerContent = (
+    <>
+      {embedded && (
+        <div className="flex items-center justify-between gap-2 border-t border-[#3b2d22] pt-1.5">
+          <div className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3] tracking-wider">
+            <Trees size={11} className="shrink-0" />
+            <span>OBJECT TEMPLATE</span>
+          </div>
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="text-[8px] text-[#c7baaa] truncate">{objectEditorItem.kindHint}</span>
+            {currentOverride && (
+              <button
+                type="button"
+                onClick={() => onResetItemOverride(objectEditorItem.id)}
+                title="Reset object properties to defaults"
+                aria-label="Reset object properties"
+                className="rpg-btn p-0.5 text-[8px] inline-flex items-center"
+              >
+                <RotateCcw size={10} />
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-1 min-w-0">
-          <span className="text-[8px] text-[#c7baaa] truncate">{objectEditorItem.kindHint}</span>
-          {currentOverride && (
-            <button
-              type="button"
-              onClick={() => onResetItemOverride(objectEditorItem.id)}
-              title="Reset object properties to defaults"
-              aria-label="Reset object properties"
-              className="rpg-btn p-0.5 text-[8px] inline-flex items-center"
-            >
-              <RotateCcw size={10} />
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="rpg-well p-2 flex flex-col gap-2 text-[9px]">
-        <div className="flex items-center gap-2">
-          <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
+      )}
+      <div className="flex items-center gap-2">
+        <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
             {previewUrl && (
               <img
                 src={previewUrl}
@@ -853,7 +856,36 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
             )}
           </div>
         )}
+    </>
+  );
+
+  if (embedded) {
+    return <div className="flex flex-col gap-2 text-[9px]">{innerContent}</div>;
+  }
+
+  return (
+    <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+          <Trees size={13} className="shrink-0" />
+          <span>OBJECT EDITOR</span>
+        </div>
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="text-[8px] text-[#c7baaa] truncate">{objectEditorItem.kindHint}</span>
+          {currentOverride && (
+            <button
+              type="button"
+              onClick={() => onResetItemOverride(objectEditorItem.id)}
+              title="Reset object properties to defaults"
+              aria-label="Reset object properties"
+              className="rpg-btn p-0.5 text-[8px] inline-flex items-center"
+            >
+              <RotateCcw size={10} />
+            </button>
+          )}
+        </div>
       </div>
+      <div className="rpg-well p-2 flex flex-col gap-2 text-[9px]">{innerContent}</div>
     </section>
   );
 };

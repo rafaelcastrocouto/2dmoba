@@ -19,11 +19,13 @@ import {
 } from '../../game/pathfinding';
 import {
   cloneSnapshot,
+  DEBRIS_ITEMS,
   EditorLayerMode,
   EditorMode,
   EditorSnapshot,
   EditorToolId,
   mirrorGridCell,
+  mirrorWorldPoint,
   PaletteItem,
   PROP_ITEMS,
   SelectedMapEntity,
@@ -58,17 +60,27 @@ export function scatterObjectsAlongPath(
   pathWidth: number,
   worldW: number,
   worldH: number,
-  validUnitIds?: Set<string>
+  validUnitIds?: Set<string>,
+  cellSize: number = CELL_SIZE,
+  mirrorSymmetry: boolean = false,
+  mirrorAxis: MapMirrorAxis = 'diagonal_point'
 ): ProceduralMapObject[] {
   const allowedIds =
     validUnitIds ??
-    new Set([...UNIT_ITEMS.map((item) => item.id), ...PROP_ITEMS.map((item) => item.id)]);
+    new Set([
+      ...UNIT_ITEMS.map((item) => item.id),
+      ...PROP_ITEMS.map((item) => item.id),
+      ...DEBRIS_ITEMS.map((item) => item.id),
+    ]);
   const unitTypes = scatter.unitTypes.filter((id) => allowedIds.has(id));
   const count = scatter.procedural
     ? Math.max(0, Math.min(100, Math.floor(scatter.spreadCount)))
     : 0;
   if (count === 0 || unitTypes.length === 0 || path.points.length === 0) return [];
 
+  const alignToGrid = scatter.alignToGrid !== false;
+  const maxCols = Math.max(1, Math.floor(worldW / cellSize));
+  const maxRows = Math.max(1, Math.floor(worldH / cellSize));
   const seedOffset = (scatter.seed ?? 0) * 19.37;
   const hash = (a: number, b: number, c: number) => {
     const value =
@@ -77,12 +89,49 @@ export function scatterObjectsAlongPath(
   };
   const clampX = (val: number) => Math.max(0, Math.min(worldW, Math.round(val)));
   const clampY = (val: number) => Math.max(0, Math.min(worldH, Math.round(val)));
+  const snapX = (val: number) => {
+    const clamped = clampX(val);
+    if (!alignToGrid) return clamped;
+    const col = Math.max(0, Math.min(maxCols - 1, Math.floor(clamped / cellSize)));
+    return clampX(col * cellSize + cellSize / 2);
+  };
+  const snapY = (val: number) => {
+    const clamped = clampY(val);
+    if (!alignToGrid) return clamped;
+    const row = Math.max(0, Math.min(maxRows - 1, Math.floor(clamped / cellSize)));
+    return clampY(row * cellSize + cellSize / 2);
+  };
   const pickUnitId = (index: number) => {
     const unitIndex =
       scatter.pattern === 'chess'
         ? index % unitTypes.length
         : Math.floor(hash(pathIndex, index, 1) * unitTypes.length);
     return unitTypes[unitIndex];
+  };
+
+  const applyGridAndMirror = (rawObjects: ProceduralMapObject[]): ProceduralMapObject[] => {
+    const snapped = rawObjects.map((obj) => ({
+      ...obj,
+      x: snapX(obj.x),
+      y: snapY(obj.y),
+    }));
+    if (!mirrorSymmetry) return snapped;
+    const result: ProceduralMapObject[] = [];
+    for (const obj of snapped) {
+      result.push(obj);
+      const mirrored = mirrorWorldPoint(obj.x, obj.y, worldW, worldH, mirrorAxis);
+      const mx = snapX(mirrored.x);
+      const my = snapY(mirrored.y);
+      if (Math.hypot(mx - obj.x, my - obj.y) >= Math.max(8, cellSize * 0.25)) {
+        result.push({
+          ...obj,
+          id: `${obj.id}-m`,
+          x: mx,
+          y: my,
+        });
+      }
+    }
+    return result;
   };
 
   const fillRegion = Boolean(path.closed && path.points.length >= 3 && scatter.areaMode !== 'border');
@@ -117,27 +166,49 @@ export function scatterObjectsAlongPath(
         }
         return pts;
       };
+      const collectTileCentersInside = (): Array<{ x: number; y: number }> => {
+        const pts: Array<{ x: number; y: number }> = [];
+        const cStart = Math.max(0, Math.floor(minX / cellSize));
+        const cEnd = Math.min(maxCols - 1, Math.floor(maxX / cellSize));
+        const rStart = Math.max(0, Math.floor(minY / cellSize));
+        const rEnd = Math.min(maxRows - 1, Math.floor(maxY / cellSize));
+        for (let r = rStart; r <= rEnd; r++) {
+          for (let c = cStart; c <= cEnd; c++) {
+            const cx = c * cellSize + cellSize / 2;
+            const cy = r * cellSize + cellSize / 2;
+            if (isPointInPolygon(cx, cy, path.points)) {
+              pts.push({ x: cx, y: cy });
+            }
+          }
+        }
+        return pts;
+      };
 
       if (scatter.pattern === 'chess') {
-        let step = Math.max(24, Math.sqrt(area / Math.max(1, count * 1.25)));
-        let insidePts = collectGridInside(step);
-        if (insidePts.length < count && step > 14) {
-          step = Math.max(12, step * 0.5);
+        let insidePts = alignToGrid ? collectTileCentersInside() : [];
+        if (insidePts.length === 0) {
+          let step = Math.max(24, Math.sqrt(area / Math.max(1, count * 1.25)));
           insidePts = collectGridInside(step);
+          if (insidePts.length < count && step > 14) {
+            step = Math.max(12, step * 0.5);
+            insidePts = collectGridInside(step);
+          }
         }
         if (insidePts.length > 0) {
-          return Array.from({ length: count }, (_, index) => {
-            const pt =
-              insidePts.length >= count
-                ? insidePts[Math.floor(((index + 0.5) * insidePts.length) / count)]
-                : insidePts[index % insidePts.length];
-            return {
-              id: `procedural-${path.id}-${index}`,
-              itemId: pickUnitId(index),
-              x: clampX(pt.x),
-              y: clampY(pt.y),
-            };
-          });
+          return applyGridAndMirror(
+            Array.from({ length: count }, (_, index) => {
+              const pt =
+                insidePts.length >= count
+                  ? insidePts[Math.floor(((index + 0.5) * insidePts.length) / count)]
+                  : insidePts[index % insidePts.length];
+              return {
+                id: `procedural-${path.id}-${index}`,
+                itemId: pickUnitId(index),
+                x: clampX(pt.x),
+                y: clampY(pt.y),
+              };
+            })
+          );
         }
       } else {
         const centroid = path.points.reduce(
@@ -154,25 +225,29 @@ export function scatterObjectsAlongPath(
           const coarse = collectGridInside(Math.max(12, Math.min(spanX, spanY) / 8));
           if (coarse.length > 0) fallbackPt = coarse[0];
         }
-        return Array.from({ length: count }, (_, index) => {
-          let chosenX = clampX(fallbackPt.x);
-          let chosenY = clampY(fallbackPt.y);
-          for (let attempt = 0; attempt < 64; attempt++) {
-            const rx = clampX(minX + hash(pathIndex, index * 65 + attempt, 2) * spanX);
-            const ry = clampY(minY + hash(pathIndex, index * 65 + attempt, 3) * spanY);
-            if (isPointInPolygon(rx, ry, path.points)) {
-              chosenX = rx;
-              chosenY = ry;
-              break;
+        return applyGridAndMirror(
+          Array.from({ length: count }, (_, index) => {
+            let chosenX = clampX(fallbackPt.x);
+            let chosenY = clampY(fallbackPt.y);
+            for (let attempt = 0; attempt < 64; attempt++) {
+              const rx = clampX(minX + hash(pathIndex, index * 65 + attempt, 2) * spanX);
+              const ry = clampY(minY + hash(pathIndex, index * 65 + attempt, 3) * spanY);
+              const testX = alignToGrid ? snapX(rx) : rx;
+              const testY = alignToGrid ? snapY(ry) : ry;
+              if (isPointInPolygon(testX, testY, path.points)) {
+                chosenX = testX;
+                chosenY = testY;
+                break;
+              }
             }
-          }
-          return {
-            id: `procedural-${path.id}-${index}`,
-            itemId: pickUnitId(index),
-            x: chosenX,
-            y: chosenY,
-          };
-        });
+            return {
+              id: `procedural-${path.id}-${index}`,
+              itemId: pickUnitId(index),
+              x: chosenX,
+              y: chosenY,
+            };
+          })
+        );
       }
     }
   }
@@ -194,82 +269,91 @@ export function scatterObjectsAlongPath(
   if (segments.length === 0) {
     const origin = path.points[0];
     const radiusMax = Math.max(24, pathWidth / 2);
-    return Array.from({ length: count }, (_, index) => {
-      const angle =
-        scatter.pattern === 'chess'
-          ? (index / count) * Math.PI * 2
-          : hash(pathIndex, index, 4) * Math.PI * 2;
-      const dist =
-        scatter.pattern === 'chess'
-          ? radiusMax * 0.65
-          : (0.2 + 0.8 * hash(pathIndex, index, 5)) * radiusMax;
-      return {
-        id: `procedural-${path.id}-${index}`,
-        itemId: pickUnitId(index),
-        x: clampX(origin.x + Math.cos(angle) * dist),
-        y: clampY(origin.y + Math.sin(angle) * dist),
-      };
-    });
+    return applyGridAndMirror(
+      Array.from({ length: count }, (_, index) => {
+        const angle =
+          scatter.pattern === 'chess'
+            ? (index / count) * Math.PI * 2
+            : hash(pathIndex, index, 4) * Math.PI * 2;
+        const dist =
+          scatter.pattern === 'chess'
+            ? radiusMax * 0.65
+            : (0.2 + 0.8 * hash(pathIndex, index, 5)) * radiusMax;
+        return {
+          id: `procedural-${path.id}-${index}`,
+          itemId: pickUnitId(index),
+          x: clampX(origin.x + Math.cos(angle) * dist),
+          y: clampY(origin.y + Math.sin(angle) * dist),
+        };
+      })
+    );
   }
 
   const totalLength = segments.reduce((sum, seg) => sum + seg.len, 0);
   const maxHalf = Math.max(12, pathWidth / 2);
-  return Array.from({ length: count }, (_, index) => {
-    const posRand = hash(pathIndex, index, 6);
-    const sideRand = hash(pathIndex, index, 7);
-    const t =
-      scatter.pattern === 'chess'
-        ? (index + 1) / (count + 1)
-        : Math.min(0.9999, (index + posRand * 0.8) / count);
-    let remaining = t * totalLength;
-    let activeSeg = segments[segments.length - 1];
-    for (const seg of segments) {
-      if (remaining <= seg.len) {
-        activeSeg = seg;
-        break;
-      }
-      remaining -= seg.len;
-    }
-    const localT = activeSeg.len > 0 ? remaining / activeSeg.len : 0;
-    const dx = activeSeg.x2 - activeSeg.x1;
-    const dy = activeSeg.y2 - activeSeg.y1;
-    const normalX = -dy / activeSeg.len;
-    const normalY = dx / activeSeg.len;
-    const side =
-      scatter.pattern === 'chess'
-        ? index % 2 === 0
-          ? 1
-          : -1
-        : sideRand < 0.5
-          ? 1
-          : -1;
-    const offset =
-      side *
-      Math.min(
-        maxHalf,
+  return applyGridAndMirror(
+    Array.from({ length: count }, (_, index) => {
+      const posRand = hash(pathIndex, index, 6);
+      const sideRand = hash(pathIndex, index, 7);
+      const t =
         scatter.pattern === 'chess'
-          ? Math.min(72, maxHalf)
-          : 16 + Math.round(posRand * Math.max(24, maxHalf - 16))
-      );
-    return {
-      id: `procedural-${path.id}-${index}`,
-      itemId: pickUnitId(index),
-      x: clampX(activeSeg.x1 + dx * localT + normalX * offset),
-      y: clampY(activeSeg.y1 + dy * localT + normalY * offset),
-    };
-  });
+          ? (index + 1) / (count + 1)
+          : Math.min(0.9999, (index + posRand * 0.8) / count);
+      let remaining = t * totalLength;
+      let activeSeg = segments[segments.length - 1];
+      for (const seg of segments) {
+        if (remaining <= seg.len) {
+          activeSeg = seg;
+          break;
+        }
+        remaining -= seg.len;
+      }
+      const localT = activeSeg.len > 0 ? remaining / activeSeg.len : 0;
+      const dx = activeSeg.x2 - activeSeg.x1;
+      const dy = activeSeg.y2 - activeSeg.y1;
+      const normalX = -dy / activeSeg.len;
+      const normalY = dx / activeSeg.len;
+      const side =
+        scatter.pattern === 'chess'
+          ? index % 2 === 0
+            ? 1
+            : -1
+          : sideRand < 0.5
+            ? 1
+            : -1;
+      const offset =
+        side *
+        Math.min(
+          maxHalf,
+          scatter.pattern === 'chess'
+            ? Math.min(72, maxHalf)
+            : 16 + Math.round(posRand * Math.max(24, maxHalf - 16))
+        );
+      return {
+        id: `procedural-${path.id}-${index}`,
+        itemId: pickUnitId(index),
+        x: clampX(activeSeg.x1 + dx * localT + normalX * offset),
+        y: clampY(activeSeg.y1 + dy * localT + normalY * offset),
+      };
+    })
+  );
 }
 
 export function getProceduralMapObjects(
   mapData: MapData,
-  settings: MapEditorLayerSettings
+  settings: MapEditorLayerSettings,
+  mirrorSymmetry: boolean = false,
+  mirrorAxis?: MapMirrorAxis
 ): ProceduralMapObject[] {
   const paths = getMapPaths(mapData);
-  const worldW = mapData.world.tilesX * mapData.world.cellSize;
-  const worldH = mapData.world.tilesY * mapData.world.cellSize;
+  const cellSize = mapData.world.cellSize || CELL_SIZE;
+  const worldW = mapData.world.tilesX * cellSize;
+  const worldH = mapData.world.tilesY * cellSize;
+  const resolvedMirrorAxis = mirrorAxis ?? mapData.settings?.mirrorAxis ?? 'diagonal_point';
   const validUnitIds = new Set<string>([
     ...UNIT_ITEMS.map((item) => item.id),
     ...PROP_ITEMS.map((item) => item.id),
+    ...DEBRIS_ITEMS.map((item) => item.id),
     ...(mapData.customUnits ?? []).map((u) => u.id),
   ]);
   const hasPerPathScatter = paths.some((path) => path.scatter !== undefined);
@@ -284,7 +368,10 @@ export function getProceduralMapObjects(
             settings.path.width,
             worldW,
             worldH,
-            validUnitIds
+            validUnitIds,
+            cellSize,
+            mirrorSymmetry,
+            resolvedMirrorAxis
           )
         : []
     );
@@ -304,7 +391,10 @@ export function getProceduralMapObjects(
     settings.path.width,
     worldW,
     worldH,
-    validUnitIds
+    validUnitIds,
+    cellSize,
+    mirrorSymmetry,
+    resolvedMirrorAxis
   );
 }
 
@@ -829,7 +919,7 @@ export const UnitsScatterControls: React.FC<UnitsScatterControlsProps> = ({
             }
             className="rpg-checkbox"
           />
-          {isClosedRegion ? 'Scatter units in region' : 'Scatter units along path'}
+          {isClosedRegion ? 'Scatter objects in region' : 'Scatter objects along path'}
         </label>
         {isClosedRegion && (
           <div className="grid grid-cols-2 gap-1">
@@ -858,7 +948,7 @@ export const UnitsScatterControls: React.FC<UnitsScatterControlsProps> = ({
           </div>
         )}
         <label className="flex items-center justify-between gap-2 text-[9px] text-[#d4c3a2]">
-          <span>Units to scatter</span>
+          <span>Objects to scatter</span>
           <input
             type="number"
             min="0"
@@ -895,6 +985,21 @@ export const UnitsScatterControls: React.FC<UnitsScatterControlsProps> = ({
             </button>
           ))}
         </div>
+        <label className="flex items-center gap-1.5 text-[9px] text-[#ffe9b3] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={activePathScatter.alignToGrid !== false}
+            disabled={!activePathScatter.procedural}
+            onChange={(event) =>
+              onUpdateSelectedPathScatter((current) => ({
+                ...current,
+                alignToGrid: event.target.checked,
+              }))
+            }
+            className="rpg-checkbox"
+          />
+          Align to grid
+        </label>
         {activePathScatter.procedural && (onReseedScatter || onStampScatteredUnits) && (
           <div className="grid grid-cols-2 gap-1 pt-0.5">
             {onReseedScatter && (
@@ -916,8 +1021,8 @@ export const UnitsScatterControls: React.FC<UnitsScatterControlsProps> = ({
                 disabled={scatteredCount === 0}
                 title={
                   isClosedRegion
-                    ? 'Stamp scattered units inside this region as editable placed objects'
-                    : 'Stamp scattered units along this path as editable placed objects'
+                    ? 'Stamp scattered objects inside this region as editable placed objects'
+                    : 'Stamp scattered objects along this path as editable placed objects'
                 }
                 className="rpg-btn rpg-btn-gold px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1 disabled:opacity-45"
               >
@@ -930,7 +1035,7 @@ export const UnitsScatterControls: React.FC<UnitsScatterControlsProps> = ({
       </div>
 
       <div className="grid grid-cols-3 gap-1">
-        {(['heroes', 'minions', 'neutrals', 'buildings', 'props'] as const).map((tab) => (
+        {(['props', 'debris', 'heroes', 'minions', 'neutrals', 'buildings'] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -1198,12 +1303,21 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
             .slice(1)
             .map((pt) => `L ${pt.x} ${pt.y}`)
             .join(' ')} Z`;
+          const isRegionSelected = selectedPathId === path.id && selectedEntity.source === 'path';
+          const isRegionHovered = hoveredPathId === path.id;
           return (
             <path
               key={`region-${path.id}`}
               d={regionD}
-              fill="rgba(56, 189, 248, 0.18)"
-              stroke="none"
+              fill={
+                isRegionSelected
+                  ? 'rgba(56, 189, 248, 0.3)'
+                  : isRegionHovered
+                    ? 'rgba(253, 224, 71, 0.22)'
+                    : 'rgba(56, 189, 248, 0.16)'
+              }
+              stroke={isRegionSelected ? '#38bdf8' : isRegionHovered ? '#fde047' : 'none'}
+              strokeWidth={isRegionSelected || isRegionHovered ? 4 : 0}
               pointerEvents="none"
             />
           );

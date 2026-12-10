@@ -2,6 +2,7 @@ import {
   BLUE_FORGE_POS,
   BLUE_FOUNTAIN,
   CELL_SIZE,
+  getCustomLayerTileSet,
   GOLD_MINE_CAPTURE_RADIUS,
   GOLD_MINE_RING_RADIUS,
   JUNGLE_CAMPS,
@@ -29,16 +30,6 @@ import { getSpriteCanvas } from './sprites';
 function terrainHash(c: number, r: number) {
   const value = Math.sin(c * 127.1 + r * 311.7) * 43758.5453123;
   return value - Math.floor(value);
-}
-
-const customTileSetCache = new WeakMap<string[], Set<string>>();
-function getCustomLayerTileSet(tiles: string[]): Set<string> {
-  let set = customTileSetCache.get(tiles);
-  if (!set) {
-    set = new Set(tiles);
-    customTileSetCache.set(tiles, set);
-  }
-  return set;
 }
 
 function worldToScreen(wx: number, wy: number, camX: number, camY: number, viewW: number, viewH: number) {
@@ -228,6 +219,8 @@ export function renderGame(
 
   const autotileSets = MAP_DATA.atlasLayout?.autotileSets;
 
+  const laneDeleted = Boolean(MAP_DATA.editorLayers?.tiles?.laneDeleted);
+
   // Terrain tiles
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
@@ -240,7 +233,8 @@ export function renderGame(
         viewH
       );
       if (sp.x < -CELL_SIZE || sp.x > viewW + CELL_SIZE || sp.y < -CELL_SIZE || sp.y > viewH + CELL_SIZE) continue;
-      const character = MAP_DATA.terrain[r][c];
+      const rawCharacter = MAP_DATA.terrain[r][c];
+      const character = laneDeleted && rawCharacter === 'l' ? 'g' : rawCharacter;
       const terrainType = terrainTypesByCharacter.get(character);
       if (!terrainType) throw new Error(`Unknown terrain character "${character}" at (${c}, ${r})`);
       if (terrainType.pattern === 'autotile') {
@@ -254,7 +248,9 @@ export function renderGame(
             if (nc < 0 || nr < 0 || nr >= MAP_DATA.terrain.length || nc >= (MAP_DATA.terrain[nr]?.length ?? 0)) {
               return true;
             }
-            return MAP_DATA.terrain[nr][nc] === character;
+            const ncRaw = MAP_DATA.terrain[nr][nc];
+            const ncChar = laneDeleted && ncRaw === 'l' ? 'g' : ncRaw;
+            return ncChar === character;
           }, c, r);
           const autoCanvas = getAutotileTileCanvas(autoSet, mask);
           if (autoCanvas) {

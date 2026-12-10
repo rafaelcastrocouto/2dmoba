@@ -5,7 +5,9 @@ import {
   applyMapData,
   CELL_SIZE,
   cloneMapData,
+  decodeCustomLayerTiles,
   DEFAULT_RANGE,
+  encodeCustomLayerTilesToAscii,
   getMapPaths,
   getMapSettings,
   GOLD_MINE_BONUS_GOLD,
@@ -2587,15 +2589,23 @@ export class MobaEngine {
       }
       const existingCustom = (MAP_DATA.editorLayers.tiles.customLayers ?? []).map((layer) => {
         if (customEraseKeys.size === 0) return layer;
-        const filtered = layer.tiles.filter((k) => !customEraseKeys.has(k));
-        return filtered.length === layer.tiles.length ? layer : { ...layer, tiles: filtered };
+        const decoded = decodeCustomLayerTiles(layer.tiles);
+        const filtered = decoded.filter((k) => !customEraseKeys.has(k));
+        return filtered.length === decoded.length
+          ? layer
+          : { ...layer, tiles: encodeCustomLayerTilesToAscii(filtered, cols, rows) };
       });
       if (customCellKeys.length > 0) {
         const runtimeLayerId = `action_region_${tileId}`;
         const existingIdx = existingCustom.findIndex((l) => l.id === runtimeLayerId);
         if (existingIdx >= 0) {
-          const merged = Array.from(new Set([...existingCustom[existingIdx].tiles, ...customCellKeys]));
-          existingCustom[existingIdx] = { ...existingCustom[existingIdx], tiles: merged, visible: true };
+          const decoded = decodeCustomLayerTiles(existingCustom[existingIdx].tiles);
+          const merged = Array.from(new Set([...decoded, ...customCellKeys]));
+          existingCustom[existingIdx] = {
+            ...existingCustom[existingIdx],
+            tiles: encodeCustomLayerTilesToAscii(merged, cols, rows),
+            visible: true,
+          };
         } else {
           existingCustom.push({
             id: runtimeLayerId,
@@ -2604,7 +2614,7 @@ export class MobaEngine {
             procedural: false,
             sprites: [tileId],
             pattern: 'random',
-            tiles: customCellKeys,
+            tiles: encodeCustomLayerTilesToAscii(customCellKeys, cols, rows),
           });
         }
       }
@@ -2626,13 +2636,15 @@ export class MobaEngine {
     dt *= settings.gameSpeedMultiplier;
     this.matchTime += dt;
 
-    this.passiveGoldTimer += dt;
-    if (this.passiveGoldTimer >= settings.passiveGoldInterval) {
-      this.passiveGoldTimer -= settings.passiveGoldInterval;
-      if (settings.passiveGoldAmount > 0) {
-        for (const h of this.heroes) {
-          h.gold += settings.passiveGoldAmount;
-          h.totalGold += settings.passiveGoldAmount;
+    if (!MAP_DATA.actions) {
+      this.passiveGoldTimer += dt;
+      if (this.passiveGoldTimer >= settings.passiveGoldInterval) {
+        this.passiveGoldTimer -= settings.passiveGoldInterval;
+        if (settings.passiveGoldAmount > 0) {
+          for (const h of this.heroes) {
+            h.gold += settings.passiveGoldAmount;
+            h.totalGold += settings.passiveGoldAmount;
+          }
         }
       }
     }

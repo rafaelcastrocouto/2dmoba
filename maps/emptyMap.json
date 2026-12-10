@@ -12,7 +12,7 @@
     "cellSize": 48,
     "laneBoundaryDistance": 2500,
     "heroClearance": 20,
-    "enforceLaneBoundary": true
+    "enforceLaneBoundary": false
   },
   "settings": {
     "gameSpeedMultiplier": 0.8,
@@ -558,6 +558,34 @@
           "cooldown": 35,
           "bonusGold": 150,
           "bonusXp": 80
+        }
+      ]
+    },
+    {
+      "id": "rule_passive_gold",
+      "name": "Passive Gold Income",
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "trig_passive_gold",
+          "type": "interval",
+          "initialDelay": 1,
+          "seconds": 1
+        }
+      ],
+      "conditions": [
+        {
+          "id": "cond_passive_gold",
+          "type": "always"
+        }
+      ],
+      "actions": [
+        {
+          "id": "act_passive_gold",
+          "type": "grant_gold_xp",
+          "team": "all",
+          "gold": 2,
+          "xp": 0
         }
       ]
     },

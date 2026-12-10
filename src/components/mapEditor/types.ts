@@ -6,6 +6,7 @@ import {
   CELL_SIZE,
   cloneMapData,
   DEFAULT_MAP_DATA,
+  encodeCustomLayerTilesToAscii,
   encodeMapDebris,
   encodeMapProps,
   getMapDebris,
@@ -30,6 +31,7 @@ export type EditorToolId =
   | 'select'
   | 'brush'
   | 'fill'
+  | 'eyedropper'
   | 'eraser'
   | 'addPoint'
   | 'erasePath'
@@ -643,6 +645,7 @@ export function hydrateEditorMapData(mapData: MapData): MapData {
 export function serializeEditedMapData(params: {
   baseMap: MapData;
   customSprites: Record<string, string>;
+  colorPalette?: string[];
   atlasManifest?: SpriteCollectionManifest;
   layerSettings: MapEditorLayerSettings;
   objectOverrides: Record<string, ObjectOverride>;
@@ -655,6 +658,7 @@ export function serializeEditedMapData(params: {
   const {
     baseMap,
     customSprites,
+    colorPalette,
     atlasManifest,
     layerSettings,
     objectOverrides,
@@ -671,6 +675,7 @@ export function serializeEditedMapData(params: {
     out.actions = cloneMapActionRules(baseMap.actions);
   }
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
+  out.colorPalette = colorPalette && colorPalette.length > 0 ? [...colorPalette] : undefined;
   out.atlasLayout = atlasManifest
     ? (JSON.parse(JSON.stringify(atlasManifest)) as SpriteCollectionManifest)
     : out.atlasLayout;
@@ -700,10 +705,15 @@ export function serializeEditedMapData(params: {
         ...layerSettings.tiles.lane,
         sprites: [...layerSettings.tiles.lane.sprites],
       },
+      ...(layerSettings.tiles.laneDeleted ? { laneDeleted: true } : {}),
       customLayers: (layerSettings.tiles.customLayers ?? []).map((layer) => ({
         ...layer,
         sprites: [...layer.sprites],
-        tiles: [...(snapshot.customLayerTiles[layer.id] ?? layer.tiles)],
+        tiles: encodeCustomLayerTilesToAscii(
+          snapshot.customLayerTiles[layer.id] ?? layer.tiles,
+          out.world.tilesX,
+          out.world.tilesY
+        ),
       })),
     },
     path: { ...layerSettings.path, sprites: [...layerSettings.path.sprites] },

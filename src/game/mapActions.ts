@@ -226,6 +226,14 @@ export function createDefaultMapActionRules(): MapActionRule[] {
       ],
     },
     {
+      id: 'rule_passive_gold',
+      name: 'Passive Gold Income',
+      enabled: true,
+      triggers: [{ id: 'trig_passive_gold', type: 'interval', initialDelay: 1, seconds: 1 }],
+      conditions: [{ id: 'cond_passive_gold', type: 'always' }],
+      actions: [{ id: 'act_passive_gold', type: 'grant_gold_xp', team: 'all', gold: 2, xp: 0 }],
+    },
+    {
       id: 'rule_win_condition',
       name: 'Citadel Win Condition',
       enabled: true,

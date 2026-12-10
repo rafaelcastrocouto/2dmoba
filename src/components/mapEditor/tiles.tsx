@@ -10,6 +10,7 @@ import {
 import {
   CELL_SIZE,
   CustomTileLayerDef,
+  decodeCustomLayerTiles,
   MapData,
   MapEditorLayerSettings,
   MapMirrorAxis,
@@ -38,6 +39,7 @@ export interface TileArea {
 }
 
 export function getDefaultTileKindFromMap(mapData: MapData, col: number, row: number): string {
+  if (mapData.editorLayers?.tiles?.laneDeleted) return 'grass0';
   const line = mapData.terrain[row];
   const ch = line ? line[col] : 'g';
   return ch === 'l' ? 'stone0' : 'grass0';
@@ -385,6 +387,7 @@ interface TilesLayersBoxProps {
   laneLabel: string;
   grassVisible: boolean;
   laneVisible: boolean;
+  laneDeleted?: boolean;
   grassBlocks: boolean;
   laneBlocks: boolean;
   grassPatternLabel: string;
@@ -407,6 +410,7 @@ export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
   laneLabel,
   grassVisible,
   laneVisible,
+  laneDeleted = false,
   grassBlocks,
   laneBlocks,
   grassPatternLabel,
@@ -599,25 +603,11 @@ export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
       )}
 
       <div className="flex flex-col gap-1">
-        {renderLayerRow({
-          id: 'grass',
-          label: grassLabel,
-          meta: grassPatternLabel,
-          visible: grassVisible,
-          blocks: grassBlocks,
-        })}
-        {renderLayerRow({
-          id: 'lane',
-          label: laneLabel,
-          meta: `${laneTileCount} · ${lanePatternLabel}`,
-          visible: laneVisible,
-          blocks: laneBlocks,
-        })}
-        {customTileLayers.map((layer) =>
+        {[...customTileLayers].reverse().map((layer) =>
           renderLayerRow({
             id: layer.id,
             label: layer.name,
-            meta: `${(customLayerTiles[layer.id] ?? layer.tiles).length} · ${
+            meta: `${(customLayerTiles[layer.id] ?? decodeCustomLayerTiles(layer.tiles)).length} · ${
               layer.pattern === 'autotile' ? '3×3' : layer.procedural ? layer.pattern : 'fixed'
             }`,
             visible: layer.visible !== false,
@@ -625,6 +615,22 @@ export const TilesLayersBox: React.FC<TilesLayersBoxProps> = ({
             deletable: true,
           })
         )}
+        {!laneDeleted &&
+          renderLayerRow({
+            id: 'lane',
+            label: laneLabel,
+            meta: `${laneTileCount} · ${lanePatternLabel}`,
+            visible: laneVisible,
+            blocks: laneBlocks,
+            deletable: true,
+          })}
+        {renderLayerRow({
+          id: 'grass',
+          label: grassLabel,
+          meta: grassPatternLabel,
+          visible: grassVisible,
+          blocks: grassBlocks,
+        })}
       </div>
     </section>
   );
@@ -998,8 +1004,9 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
 
   const grassCfg = layerSettings.tiles.grass;
   const laneCfg = layerSettings.tiles.lane;
+  const laneDeleted = Boolean(layerSettings.tiles.laneDeleted);
   const grassAuto = grassCfg.pattern === 'autotile';
-  const laneAuto = laneCfg.pattern === 'autotile';
+  const laneAuto = !laneDeleted && laneCfg.pattern === 'autotile';
   const anyCustomAuto = customTileLayers.some(
     (layer) => layer.visible !== false && layer.pattern === 'autotile'
   );
@@ -1075,10 +1082,10 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     return (col: number, row: number): 'g' | 'l' => {
       if (col < 0 || row < 0 || col >= worldTilesX || row >= worldTilesY) return 'g';
       const override = painted[`${col},${row}`];
-      if (override) return override.startsWith('stone') ? 'l' : 'g';
-      return terrainRows[row]?.[col] === 'l' ? 'l' : 'g';
+      if (override) return override.startsWith('stone') && !laneDeleted ? 'l' : 'g';
+      return !laneDeleted && terrainRows[row]?.[col] === 'l' ? 'l' : 'g';
     };
-  }, [baseMap.terrain, snapshot.paintedTiles, worldTilesX, worldTilesY]);
+  }, [baseMap.terrain, snapshot.paintedTiles, worldTilesX, worldTilesY, laneDeleted]);
 
   const grassEdgeTiles = useMemo(() => {
     if (!layersVisible.terrain || !grassAutoSet) return [];
@@ -1136,7 +1143,7 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
   ]);
 
   const laneAutotiles = useMemo(() => {
-    if (!layersVisible.terrainLane || !stoneAutoSet) return [];
+    if (laneDeleted || !layersVisible.terrainLane || !stoneAutoSet) return [];
     const list: Array<{ col: number; row: number; url: string }> = [];
     const isLane = (c: number, r: number) => {
       if (c < 0 || r < 0 || c >= worldTilesX || r >= worldTilesY) return false;
@@ -1151,13 +1158,13 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
       }
     }
     return list;
-  }, [layersVisible.terrainLane, stoneAutoSet, terrainCharAt, customImages, customToken, worldTilesX, worldTilesY]);
+  }, [laneDeleted, layersVisible.terrainLane, stoneAutoSet, terrainCharAt, customImages, customToken, worldTilesX, worldTilesY]);
 
   const renderedCustomLayers = useMemo(() => {
     return customTileLayers
       .filter((layer) => layer.visible !== false)
       .map((layer) => {
-        const tiles = snapshot.customLayerTiles[layer.id] ?? layer.tiles;
+        const tiles = snapshot.customLayerTiles[layer.id] ?? decodeCustomLayerTiles(layer.tiles);
         const tileSet = new Set(tiles);
         const autoSet =
           layer.pattern === 'autotile'
@@ -1250,7 +1257,8 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
         />
       ))}
 
-      {layersVisible.terrainLane &&
+      {!laneDeleted &&
+        layersVisible.terrainLane &&
         (stoneAutoSet ? (
           laneAutotiles.map(({ col, row, url }) => (
             <image
@@ -1307,7 +1315,7 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
         const row = Number(rowStr);
         const item = ALL_PALETTE_ITEMS.find((p) => p.id === itemId);
         const laneTile = itemId.startsWith('stone');
-        if (laneTile && stoneAutoSet) return null;
+        if (laneTile && (laneDeleted || stoneAutoSet)) return null;
         if (!laneTile && grassAutoSet) return null;
         if (laneTile ? !layersVisible.terrainLane : !layersVisible.terrain) return null;
         const activeLayerCfg = laneTile ? laneCfg : grassCfg;

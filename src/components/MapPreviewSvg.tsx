@@ -8,6 +8,7 @@ import {
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../game/constants';
+import { getSpriteDataUrl } from '../game/sprites';
 
 const BUILT_IN_MAP_IDS = new Set(BUILT_IN_MAPS.map((m) => m.id));
 
@@ -21,6 +22,27 @@ interface MapPreviewSvgProps {
 }
 
 export const MapPreviewSvg: React.FC<MapPreviewSvgProps> = ({ mapData, className = '' }) => {
+  const thumbKey = mapData.thumbSprite?.trim();
+  const thumbUrl = thumbKey
+    ? (mapData.customSprites?.[thumbKey] ?? getSpriteDataUrl(thumbKey))
+    : '';
+
+  if (thumbUrl) {
+    return (
+      <div
+        role="img"
+        aria-label={`${mapData.name} map preview`}
+        className={`${className} overflow-hidden flex items-center justify-center`}
+      >
+        <img
+          src={thumbUrl}
+          alt={`${mapData.name} map preview`}
+          className="pixel-img block w-full h-full object-cover"
+        />
+      </div>
+    );
+  }
+
   const cellSize = mapData.world?.cellSize || CELL_SIZE;
   const tilesX = mapData.world?.tilesX || mapData.terrain[0]?.length || WORLD_TILES_X;
   const tilesY = mapData.world?.tilesY || mapData.terrain.length || WORLD_TILES_Y;

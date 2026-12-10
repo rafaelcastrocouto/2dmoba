@@ -38,6 +38,7 @@ import {
   CELL_SIZE,
   cloneMapData,
   CustomTileLayerDef,
+  decodeCustomLayerTiles,
   DEFAULT_MAP_DATA,
   getMapPaths,
   getMapSettings,
@@ -121,6 +122,7 @@ import {
   ImageBox,
   InspectedPixel,
   normalizeHexColor,
+  PAINT_PALETTE_COLORS,
   PaintColorPalette,
   PaintLayerOptions,
   PaintLayersBox,
@@ -196,6 +198,27 @@ import {
   ZOOM_LEVELS,
 } from './types';
 import { MapSettingsModal } from './settingsModal';
+
+function findClosedPathHit(paths: MapPath[], px: number, py: number): MapPath | null {
+  let bestPath: MapPath | null = null;
+  let bestArea = Infinity;
+  for (const path of paths) {
+    if (!path.closed || path.points.length < 3) continue;
+    if (!isPointInClosedPolygon(px, py, path.points)) continue;
+    let twiceArea = 0;
+    for (let i = 0; i < path.points.length; i++) {
+      const curr = path.points[i];
+      const next = path.points[(i + 1) % path.points.length];
+      twiceArea += curr.x * next.y - next.x * curr.y;
+    }
+    const area = Math.abs(twiceArea) / 2;
+    if (area < bestArea) {
+      bestArea = area;
+      bestPath = path;
+    }
+  }
+  return bestPath;
+}
 
 interface MapEditorMenuProps {
   onBack: () => void;
@@ -273,6 +296,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [imageSpriteSearch, setImageSpriteSearch] = useState('');
   const [imageColor, setImageColor] = useState('#f4d35e');
   const [imageColorInput, setImageColorInput] = useState('#f4d35e');
+  const [imagePaletteColors, setImagePaletteColors] = useState<string[]>(() =>
+    initialMap?.colorPalette?.length ? [...initialMap.colorPalette] : [...PAINT_PALETTE_COLORS]
+  );
   const [imageReady, setImageReady] = useState(false);
   const [imageReloadNonce, setImageReloadNonce] = useState(0);
   const [hoverImagePixel, setHoverImagePixel] = useState<{ x: number; y: number } | null>(null);
@@ -316,7 +342,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
   const [layersVisible, setLayersVisible] = useState<Record<LayerKey, boolean>>({
     terrain: true,
-    terrainLane: true,
+    terrainLane: !(initialMap ?? DEFAULT_MAP_DATA)?.editorLayers?.tiles?.laneDeleted,
     lane: true,
     obstacles: true,
     buildings: true,
@@ -363,7 +389,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [snapshot, setSnapshot] = useState<EditorSnapshot>(() => {
     const base = cloneSnapshot(EMPTY_SNAPSHOT);
     for (const layer of initialMap?.editorLayers?.tiles?.customLayers ?? []) {
-      base.customLayerTiles[layer.id] = [...layer.tiles];
+      base.customLayerTiles[layer.id] = decodeCustomLayerTiles(layer.tiles);
     }
     return base;
   });
@@ -701,7 +727,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     }
     if (editorMode === 'paths') {
       if (unitTab === 'props') return PROP_ITEMS;
-      if (unitTab === 'debris') return activeUnitItems.filter((item) => item.unitTab === 'heroes');
+      if (unitTab === 'debris') return DEBRIS_ITEMS;
       return activeUnitItems.filter((item) => item.unitTab === unitTab);
     }
     if (selectedLayerKey === 'obstacles') return PROP_ITEMS;
@@ -716,11 +742,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     );
   }, [activeUnitItems, editorMode, selectedLayerKey, unitTab]);
   const proceduralObjects = useMemo(
-    () => getProceduralMapObjects(baseMap, layerSettings),
-    [baseMap, layerSettings]
+    () => getProceduralMapObjects(baseMap, layerSettings, mirrorSymmetry, mirrorAxis),
+    [baseMap, layerSettings, mirrorSymmetry, mirrorAxis]
   );
 
   const baseStoneCells = useMemo(() => {
+    if (layerSettings.tiles.laneDeleted) return [];
     const cells: Array<{ col: number; row: number }> = [];
     for (let r = 0; r < baseMap.terrain.length; r++) {
       const rowStr = baseMap.terrain[r];
@@ -729,7 +756,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       }
     }
     return cells;
-  }, [baseMap]);
+  }, [baseMap, layerSettings.tiles.laneDeleted]);
 
   const mapPaths = useMemo(() => getMapPaths(baseMap), [baseMap]);
   const visibleMapPaths = useMemo(
@@ -817,7 +844,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       ...current,
       seed: ((current.seed ?? 0) + 1) % 10000,
     }));
-    setStatusMessage(`Reseeded scattered units for ${selectedPathObj.name}.`);
+    setStatusMessage(`Reseeded scattered objects for ${selectedPathObj.name}.`);
   };
 
   const handleStampScatteredUnits = () => {
@@ -826,7 +853,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     let stampedCount = 0;
     for (const procObj of selectedPathScatteredObjects) {
       const paletteItem = allEditorPaletteItems.find((item) => item.id === procObj.itemId);
-      if (!paletteItem || paletteItem.paletteKind === 'terrain' || paletteItem.paletteKind === 'debris') {
+      if (!paletteItem || paletteItem.paletteKind === 'terrain') {
+        continue;
+      }
+      if (paletteItem.paletteKind === 'debris') {
+        const col = Math.max(0, Math.min(worldTilesX - 1, Math.floor(procObj.x / worldCellSize)));
+        const row = Math.max(0, Math.min(worldTilesY - 1, Math.floor(procObj.y / worldCellSize)));
+        next.paintedDebris[`${col},${row}`] = paletteItem.id;
+        stampedCount++;
         continue;
       }
       const res = placeObjectSnapshot({
@@ -1023,8 +1057,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      colorPalette: imagePaletteColors,
       snapshot,
-      getProceduralObjects: getProceduralMapObjects,
+      getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
     });
 
   const flowFieldPreview = useMemo(() => {
@@ -1064,8 +1099,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      colorPalette: imagePaletteColors,
       snapshot,
-      getProceduralObjects: getProceduralMapObjects,
+      getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
     });
     const { jps } = buildNavigationGrid(editedMap);
     const field = new VectorFlowField(jps, targetPt.x, targetPt.y);
@@ -1080,6 +1116,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    imagePaletteColors,
+    mirrorSymmetry,
+    mirrorAxis,
     snapshot,
     mapPaths,
     selectedPathId,
@@ -1115,12 +1154,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setImageWorkspaceKey(nextSpriteKey);
     setImageLayerStacks({});
     setActiveImageLayerIds({});
+    setImagePaletteColors(
+      hydrated.colorPalette?.length ? [...hydrated.colorPalette] : [...PAINT_PALETTE_COLORS]
+    );
     setImageReloadNonce((n) => n + 1);
     const hydratedSnapshot = cloneSnapshot(EMPTY_SNAPSHOT);
     for (const layer of hydrated.editorLayers?.tiles?.customLayers ?? []) {
-      hydratedSnapshot.customLayerTiles[layer.id] = [...layer.tiles];
+      hydratedSnapshot.customLayerTiles[layer.id] = decodeCustomLayerTiles(layer.tiles);
     }
     setSnapshot(hydratedSnapshot);
+    setLayersVisible((prev) => ({
+      ...prev,
+      terrainLane: !hydrated.editorLayers?.tiles?.laneDeleted,
+    }));
     setUndoStack([]);
     setRedoStack([]);
     setImageUndoStack([]);
@@ -2089,6 +2135,35 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const handleDeleteCustomTileLayer = (layerId: string) => {
+    if (layerId === 'lane') {
+      const nextSnap = cloneSnapshot(snapshot);
+      for (const [key, tileId] of Object.entries(nextSnap.paintedTiles)) {
+        if (tileId.startsWith('stone')) {
+          delete nextSnap.paintedTiles[key];
+        }
+      }
+      commitSnapshot(nextSnap);
+      setBaseMap((current) => {
+        const next = cloneMapData(current);
+        next.terrain = next.terrain.map((row) => row.replace(/l/g, 'g'));
+        return next;
+      });
+      setLayerSettings((current) => ({
+        ...current,
+        tiles: {
+          ...current.tiles,
+          laneDeleted: true,
+        },
+      }));
+      setLayersVisible((prev) => ({ ...prev, terrainLane: false }));
+      if (selectedTileLayerId === 'lane') {
+        setSelectedTileLayerId('grass');
+        setSelectedLayerKey('terrain');
+        setSelectedBrushId('grass0');
+      }
+      setStatusMessage(`Deleted "${layerSettings.tiles.lane.label ?? 'Lane'}" tile layer.`);
+      return;
+    }
     const target = customTileLayers.find((l) => l.id === layerId);
     setLayerSettings((current) => ({
       ...current,
@@ -2102,6 +2177,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     commitSnapshot(nextSnap);
     if (selectedTileLayerId === layerId) {
       setSelectedTileLayerId('grass');
+      setSelectedLayerKey('terrain');
+      setSelectedBrushId('grass0');
     }
     if (target) setStatusMessage(`Deleted tile layer "${target.name}".`);
   };
@@ -2634,6 +2711,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         return { pathId: hitLine.id, pointId: null };
       }
     }
+    if (showPathRegions) {
+      const hitRegion = findClosedPathHit(visibleMapPaths, hoverCoords.x, hoverCoords.y);
+      if (hitRegion) {
+        return { pathId: hitRegion.id, pointId: null };
+      }
+    }
     return { pathId: null, pointId: null };
   }, [
     activeTool,
@@ -2641,6 +2724,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     hoverCoords,
     selectionBox,
     showLanePath,
+    showPathRegions,
     visibleMapPaths,
     hidePathLines,
   ]);
@@ -2720,8 +2804,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
     if (
       selectedLayerKey === 'lane' &&
-      item.paletteKind !== 'terrain' &&
-      item.paletteKind !== 'debris'
+      item.paletteKind !== 'terrain'
     ) {
       if (!selectedPathObj) return;
       const alreadyIncluded = activePathScatter.unitTypes.includes(item.id);
@@ -4369,6 +4452,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           return;
         }
 
+        const hitRegionPath = showPathRegions
+          ? findClosedPathHit(currentPaths, end.x, end.y)
+          : null;
+        if (hitRegionPath) {
+          selectPathLine(hitRegionPath);
+          stopPainting();
+          return;
+        }
+
         setSelectedPathId(null);
         setBoxSelectedEntities([]);
         setSelectedEntity({
@@ -4546,7 +4638,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       selectedLayerKey === 'lane'
         ? item.paletteKind === 'terrain'
           ? layerSettings.path.sprites.includes(item.id)
-          : item.paletteKind !== 'debris' && activePathScatter.unitTypes.includes(item.id)
+          : activePathScatter.unitTypes.includes(item.id)
         : selectedBrushId === item.id;
     return (
       <button
@@ -4615,6 +4707,133 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     }
   };
 
+  const handleAddPaletteColor = (rawHex: string) => {
+    const normalized = normalizeHexColor(rawHex);
+    if (!normalized) return;
+    setImagePaletteColors((curr) => (curr.includes(normalized) ? curr : [...curr, normalized]));
+    selectPaletteColor(normalized, false);
+    setStatusMessage(`Added ${normalized.toUpperCase()} to color palette.`);
+  };
+
+  const handleRemovePaletteColor = (hex: string) => {
+    const normalized = (normalizeHexColor(hex) ?? hex).toLowerCase();
+    setImagePaletteColors((curr) => curr.filter((c) => c.toLowerCase() !== normalized));
+    setStatusMessage(`Removed ${normalized.toUpperCase()} from color palette.`);
+  };
+
+  const pickImageColorAt = (
+    canvas: HTMLCanvasElement,
+    x: number,
+    y: number,
+    switchToBrush: boolean
+  ) => {
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const [r, g, b, alpha] = context.getImageData(x, y, 1, 1).data;
+    const hex = rgbToHex(r, g, b);
+    setInspectedPixel({ x, y, color: hex, alpha });
+    if (alpha > 0) {
+      selectPaletteColor(hex, switchToBrush);
+      setStatusMessage(`Picked ${hex.toUpperCase()} at pixel (${x}, ${y}).`);
+    } else {
+      setStatusMessage(`Transparent pixel at (${x}, ${y}) — nothing picked.`);
+    }
+  };
+
+  const floodFillImageCanvasAt = (
+    canvas: HTMLCanvasElement,
+    startX: number,
+    startY: number
+  ) => {
+    const context = canvas.getContext('2d');
+    if (!context || !selectedImageSprite) return;
+    const normalized = normalizeHexColor(imageColor) ?? '#ffffff';
+    const fr = parseInt(normalized.slice(1, 3), 16);
+    const fg = parseInt(normalized.slice(3, 5), 16);
+    const fb = parseInt(normalized.slice(5, 7), 16);
+    const fa = 255;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const imgData = context.getImageData(0, 0, w, h);
+    const data = imgData.data;
+
+    const floodSeed = (sx: number, sy: number): number => {
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h) return 0;
+      const baseIdx = (sy * w + sx) * 4;
+      const tr = data[baseIdx];
+      const tg = data[baseIdx + 1];
+      const tb = data[baseIdx + 2];
+      const ta = data[baseIdx + 3];
+      if (tr === fr && tg === fg && tb === fb && ta === fa) return 0;
+
+      const visited = new Uint8Array(w * h);
+      const queue = [sy * w + sx];
+      visited[sy * w + sx] = 1;
+      let head = 0;
+      let filled = 0;
+
+      while (head < queue.length) {
+        const pos = queue[head++];
+        const idx = pos * 4;
+        if (
+          data[idx] !== tr ||
+          data[idx + 1] !== tg ||
+          data[idx + 2] !== tb ||
+          data[idx + 3] !== ta
+        ) {
+          continue;
+        }
+        data[idx] = fr;
+        data[idx + 1] = fg;
+        data[idx + 2] = fb;
+        data[idx + 3] = fa;
+        filled++;
+
+        const px = pos % w;
+        const py = (pos - px) / w;
+        if (px > 0 && !visited[pos - 1]) {
+          visited[pos - 1] = 1;
+          queue.push(pos - 1);
+        }
+        if (px + 1 < w && !visited[pos + 1]) {
+          visited[pos + 1] = 1;
+          queue.push(pos + 1);
+        }
+        if (py > 0 && !visited[pos - w]) {
+          visited[pos - w] = 1;
+          queue.push(pos - w);
+        }
+        if (py + 1 < h && !visited[pos + w]) {
+          visited[pos + w] = 1;
+          queue.push(pos + w);
+        }
+      }
+      return filled;
+    };
+
+    let filledCount = floodSeed(startX, startY);
+    if (mirrorSymmetry) {
+      const mirrored = mirrorGridCell(startX, startY, w, h, mirrorAxis);
+      if (mirrored.col !== startX || mirrored.row !== startY) {
+        filledCount += floodSeed(mirrored.col, mirrored.row);
+      }
+    }
+
+    if (filledCount === 0) {
+      setStatusMessage('Connected pixels already match selected color.');
+      return;
+    }
+
+    context.putImageData(imgData, 0, 0);
+    imageStrokeDirtyRef.current = true;
+    commitImageEdit(
+      `Filled ${filledCount} pixel${filledCount === 1 ? '' : 's'} with ${normalized.toUpperCase()}${
+        mirrorSymmetry ? ' (+ mirrored)' : ''
+      } in "${selectedImageSprite.key}".`
+    );
+  };
+
   const commitImageEdit = (statusText?: string) => {
     const canvas = imageCanvasRef.current;
     if (!canvas || !selectedImageSprite || !imageReady) return null;
@@ -4648,7 +4867,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     if (!selectedImageSprite || !imageReady) return;
     const { canvas, x, y } = getCanvasPixelCoords(event);
     setHoverImagePixel({ x, y });
-    if (activeTool === 'select') return;
+    if (activeTool === 'select' || activeTool === 'eyedropper' || activeTool === 'fill') return;
     const isPressed = isPointerDown || (event.buttons & 1) !== 0;
     if (!isPressed) return;
     const context = canvas.getContext('2d');
@@ -4676,8 +4895,29 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const handleImagePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (event.button !== 0) return;
     if (!selectedImageSprite || !imageReady) return;
+    if (event.button === 2 && activeTool === 'brush') {
+      const { canvas, x, y } = getCanvasPixelCoords(event);
+      setHoverImagePixel({ x, y });
+      pickImageColorAt(canvas, x, y, false);
+      event.preventDefault();
+      return;
+    }
+    if (event.button !== 0) return;
+    if (activeTool === 'eyedropper') {
+      const { canvas, x, y } = getCanvasPixelCoords(event);
+      setHoverImagePixel({ x, y });
+      pickImageColorAt(canvas, x, y, true);
+      event.preventDefault();
+      return;
+    }
+    if (activeTool === 'fill') {
+      const { canvas, x, y } = getCanvasPixelCoords(event);
+      setHoverImagePixel({ x, y });
+      floodFillImageCanvasAt(canvas, x, y);
+      event.preventDefault();
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     if (activeTool === 'select') {
       const { x, y } = getCanvasPixelCoords(event);
@@ -4692,11 +4932,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const handleImagePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (activeTool === 'select') {
+    if (activeTool === 'select' || activeTool === 'eyedropper' || activeTool === 'fill') {
       if (!selectedImageSprite || !imageReady) return;
       const { x, y } = getCanvasPixelCoords(event);
       setHoverImagePixel({ x, y });
-      const start = imageSelectionDragRef.current;
+      const start = activeTool === 'select' ? imageSelectionDragRef.current : null;
       if (start) {
         setImageSelectionBox({ x1: start.x, y1: start.y, x2: x, y2: y });
       }
@@ -5359,6 +5599,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       ? [
           { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
           { id: 'brush' as const, label: 'Draw', icon: <Paintbrush size={16} /> },
+          { id: 'fill' as const, label: 'Fill', icon: <PaintBucket size={16} /> },
           { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
         ]
       : editorMode === 'atlas'
@@ -5813,9 +6054,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                 {editorMode === 'image'
                   ? activeTool === 'select'
                     ? `Drag a rectangle to select pixels for fill; click a pixel to pick color (${selectedImageSprite?.key ?? 'sprite'})`
-                    : activeTool === 'eraser'
-                      ? `Click or drag pixels to erase · auto-saved to map`
-                      : `Click or drag pixels to draw (${imageColor}) · auto-saved to map`
+                    : activeTool === 'eyedropper'
+                      ? `Click any pixel to pick its color (${selectedImageSprite?.key ?? 'sprite'})`
+                      : activeTool === 'fill'
+                        ? `Click a pixel to flood fill connected area (${imageColor})`
+                        : activeTool === 'eraser'
+                          ? `Click or drag pixels to erase · auto-saved to map`
+                          : `Click or drag pixels to draw (${imageColor}) · right-click to pick color`
                   : editorMode === 'atlas'
                     ? activeTool === 'eraser'
                       ? 'Click a sprite cell in the atlas to remove it from the collection'
@@ -5831,7 +6076,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                       : editorMode === 'tiles' && activeTool === 'select'
                       ? 'Drag a rectangle to select tiles; click a tile to inspect it'
                       : editorMode === 'paths' && activeTool === 'select'
-                        ? 'Click a path line or point, or drag a box to select points'
+                        ? 'Click a path, closed region, or point, or drag a box to select points'
                         : editorMode === 'paths' && activeTool === 'addPoint'
                           ? selectedPathObj
                             ? `Click map to add a point to ${selectedPathObj.name}`
@@ -6473,6 +6718,30 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                         </>
                       )}
                     </div>
+
+                    {editorMode === 'objects' && (
+                      <ObjectEditorPanel
+                        embedded
+                        objectEditorItem={objectEditorItem}
+                        objectEditorItemId={objectEditorItemId}
+                        propItems={PROP_ITEMS}
+                        debrisItems={DEBRIS_ITEMS}
+                        unitItems={activeUnitItems}
+                        spriteEntries={atlasManifest.sprites}
+                        objectOverrides={objectOverrides}
+                        tileSpriteUrls={tileSpriteUrls}
+                        onSelectItemId={setObjectEditorItemId}
+                        onUpdateOverrides={setObjectOverrides}
+                        onResetItemOverride={(itemId) => {
+                          setObjectOverrides((current) => {
+                            const next = { ...current };
+                            delete next[itemId];
+                            return next;
+                          });
+                          setStatusMessage(`Reset ${objectEditorItem.label} properties to defaults.`);
+                        }}
+                      />
+                    )}
                   </div>
                 )}
               </section>
@@ -6480,37 +6749,25 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               {/* Color Palette (below Properties in Image mode) */}
               {editorMode === 'image' && (
                 <PaintColorPalette
+                  paletteColors={imagePaletteColors}
                   imageColor={imageColor}
                   imageColorInput={imageColorInput}
                   activeTool={activeTool}
                   onSelectPaletteColor={(hex) => selectPaletteColor(hex)}
+                  onAddPaletteColor={handleAddPaletteColor}
+                  onRemovePaletteColor={handleRemovePaletteColor}
+                  onToggleEyedropper={() => {
+                    const nextTool = activeTool === 'eyedropper' ? 'brush' : 'eyedropper';
+                    setActiveTool(nextTool);
+                    setStatusMessage(
+                      nextTool === 'eyedropper'
+                        ? 'Color picker active — click any pixel on the sprite.'
+                        : 'Draw tool active.'
+                    );
+                  }}
                   onChangeColorInput={setImageColorInput}
                   onApplyParsedColor={setImageColor}
                   onResetColorInput={() => setImageColorInput(imageColor)}
-                />
-              )}
-
-              {/* Object Editor (under Properties, shown only in Object mode) */}
-              {editorMode === 'objects' && (
-                <ObjectEditorPanel
-                  objectEditorItem={objectEditorItem}
-                  objectEditorItemId={objectEditorItemId}
-                  propItems={PROP_ITEMS}
-                  debrisItems={DEBRIS_ITEMS}
-                  unitItems={activeUnitItems}
-                  spriteEntries={atlasManifest.sprites}
-                  objectOverrides={objectOverrides}
-                  tileSpriteUrls={tileSpriteUrls}
-                  onSelectItemId={setObjectEditorItemId}
-                  onUpdateOverrides={setObjectOverrides}
-                  onResetItemOverride={(itemId) => {
-                    setObjectOverrides((current) => {
-                      const next = { ...current };
-                      delete next[itemId];
-                      return next;
-                    });
-                    setStatusMessage(`Reset ${objectEditorItem.label} properties to defaults.`);
-                  }}
                 />
               )}
 
@@ -6540,6 +6797,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                   laneLabel={layerSettings.tiles.lane.label ?? 'Lane'}
                   grassVisible={layersVisible.terrain}
                   laneVisible={layersVisible.terrainLane}
+                  laneDeleted={Boolean(layerSettings.tiles.laneDeleted)}
                   grassBlocks={Boolean(layerSettings.tiles.grass.blocksPathfinding)}
                   laneBlocks={Boolean(layerSettings.tiles.lane.blocksPathfinding)}
                   grassPatternLabel={
@@ -6840,11 +7098,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] text-[#ffe9b3] tracking-wider">
-                          {editorMode === 'objects'
-                            ? 'OBJECTS PALETTE'
-                            : selectedPathObj?.closed && selectedPathObj.points.length >= 3
-                              ? 'REGION SCATTER'
-                              : 'UNITS SCATTER'}
+                          {editorMode === 'objects' ? 'OBJECTS PALETTE' : 'OBJECT SCATTER'}
                         </span>
                         <span className="text-[8px] text-[#c7baaa]">
                           {editorMode === 'paths'
@@ -6924,6 +7178,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           <MapSettingsModal
             open
             baseMap={baseMap}
+            sprites={atlasManifest.sprites}
+            customSprites={customSprites}
             onClose={() => setEditorPanel(null)}
             onApplySettings={(updated) => {
               const hydratedUpdated = hydrateEditorMapData(updated);
@@ -6967,7 +7223,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           <span className="truncate text-[#ffe9b3]">{statusMessage}</span>
           <span className="font-rpg-num text-[9px] text-[#b7ab9a] whitespace-nowrap">
             {editorMode === 'image'
-              ? `TOOL: ${activeTool === 'brush' ? 'DRAW' : activeTool === 'eraser' ? 'ERASE' : 'SELECT'} · SPRITE: ${(selectedImageSprite?.key ?? 'NONE').toUpperCase()} · EDITED: ${Object.keys(customSprites).length}`
+              ? `TOOL: ${
+                  activeTool === 'brush'
+                    ? 'DRAW'
+                    : activeTool === 'fill'
+                      ? 'FILL'
+                      : activeTool === 'eyedropper'
+                        ? 'PICK'
+                        : activeTool === 'eraser'
+                          ? 'ERASE'
+                          : 'SELECT'
+                } · SPRITE: ${(selectedImageSprite?.key ?? 'NONE').toUpperCase()} · EDITED: ${Object.keys(customSprites).length}`
               : editorMode === 'atlas'
                 ? `ATLAS · SPRITES: ${atlasManifest.sprites.length} · GRID: ${atlasManifest.grid.cols} COLS (${atlasManifest.grid.cellW}×${atlasManifest.grid.cellH})`
                 : editorMode === 'actions'

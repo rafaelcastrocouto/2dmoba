@@ -1,7 +1,7 @@
 {
   "version": 2,
   "sheetWidth": 746,
-  "sheetHeight": 1512,
+  "sheetHeight": 1692,
   "grid": {
     "cols": 16,
     "cellW": 32,
@@ -2399,6 +2399,18 @@
       "row": 24,
       "spanCols": 1,
       "spanRows": 1
+    },
+    {
+      "key": "ui_single_lane",
+      "category": "ui",
+      "x": 392,
+      "y": 1482,
+      "w": 330,
+      "h": 184,
+      "col": 8,
+      "row": 24,
+      "spanCols": 8,
+      "spanRows": 4
     }
   ]
 }
