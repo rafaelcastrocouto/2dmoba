@@ -1,7 +1,7 @@
 {
   "version": 2,
   "sheetWidth": 746,
-  "sheetHeight": 1692,
+  "sheetHeight": 1512,
   "grid": {
     "cols": 16,
     "cellW": 32,
@@ -2399,18 +2399,6 @@
       "row": 24,
       "spanCols": 1,
       "spanRows": 1
-    },
-    {
-      "key": "ui_diorama_bg",
-      "category": "ui",
-      "x": 389,
-      "y": 1479,
-      "w": 336,
-      "h": 189,
-      "col": 8,
-      "row": 24,
-      "spanCols": 8,
-      "spanRows": 4
     }
   ]
 }

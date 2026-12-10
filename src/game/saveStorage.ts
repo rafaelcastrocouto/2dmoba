@@ -8,7 +8,7 @@ import {
 } from './types';
 
 // Versioned localStorage collection storing full match snapshots + lightweight list metadata.
-export const SAVE_STORAGE_KEY = 'olympus_lane_saves_v1';
+export const SAVE_STORAGE_KEY = '2dmoba_saves_v1';
 export const SAVE_SCHEMA_VERSION = 1 as const;
 
 export interface ImportConflict {
@@ -257,7 +257,7 @@ export function exportSavesToFile(): { count: number; filename: string } {
   const saves = loadSavedMatches();
   const bundle = buildExportBundle(saves);
   const datePart = new Date().toISOString().slice(0, 10);
-  const filename = `olympus-lane-saves-${datePart}.json`;
+  const filename = `2dmoba-saves-${datePart}.json`;
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -301,7 +301,7 @@ export function analyzeAndApplyImport(rawJsonText: string): {
   } else {
     return {
       ok: false,
-      error: 'File does not match Olympus Lane save format.',
+      error: 'File does not match 2DMOBA save format.',
     };
   }
 

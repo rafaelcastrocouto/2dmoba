@@ -3,7 +3,7 @@ import { GamepadSimulatorOverlay } from './components/GamepadSimulatorOverlay';
 import { GameHud, HudSnapshot } from './components/GameHud';
 import { HeroSelectMenu } from './components/HeroSelectMenu';
 import { LoadMenu } from './components/LoadMenu';
-import { MapEditorMenu } from './components/MapEditorMenu';
+import { MapEditorMenu } from './components/mapEditor/MapEditorMenu';
 import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
 import { StartMenu } from './components/StartMenu';
@@ -53,7 +53,6 @@ import {
 import { sfx } from './game/sound';
 import {
   ensureSpritesInitialized,
-  getSpriteDataUrl,
   subscribeSpritesUpdated,
 } from './game/sprites';
 import {
@@ -316,6 +315,7 @@ export default function App() {
   const [inGameMaps, setInGameMaps] = useState<InGameMapEntry[]>(() => getInGameMaps());
   const [selectedMapId, setSelectedMapId] = useState(MAP_DATA.id);
   const [activeMapData, setActiveMapData] = useState<MapData>(() => cloneMapData(DEFAULT_MAP_DATA));
+  const [editorMapTitle, setEditorMapTitle] = useState<string>(DEFAULT_MAP_DATA.name);
   const [selectedHero, setSelectedHero] = useState<HeroId>('heracles');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('champion');
   const [shopOpen, setShopOpen] = useState(false);
@@ -346,6 +346,18 @@ export default function App() {
   useEffect(() => {
     return subscribeSpritesUpdated(() => setSpriteRevision((r) => r + 1));
   }, []);
+
+  useEffect(() => {
+    let title = '2DMOBA';
+    if (phase === 'MAP_EDITOR') {
+      const name = editorMapTitle.trim();
+      if (name) title = `2DMOBA - ${name}`;
+    } else if (phase === 'PLAYING' || phase === 'PAUSED' || phase === 'GAME_OVER') {
+      const name = activeMapData.name.trim();
+      if (name) title = `2DMOBA - ${name}`;
+    }
+    document.title = title;
+  }, [phase, activeMapData.name, editorMapTitle]);
 
   const keyBindingsRef = useRef<KeyBindings>(keyBindings);
   keyBindingsRef.current = keyBindings;
@@ -1313,14 +1325,6 @@ export default function App() {
     }
   };
 
-  const isOutOfMatchMenu =
-    phase === 'START_MENU' ||
-    phase === 'LOAD_MENU' ||
-    phase === 'MAP_SELECT' ||
-    phase === 'MAP_EDITOR' ||
-    phase === 'HERO_SELECT';
-  const dioramaBgSrc = isOutOfMatchMenu ? getSpriteDataUrl('ui_diorama_bg') : '';
-
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
@@ -1338,22 +1342,6 @@ export default function App() {
         onContextMenu={(e) => e.preventDefault()}
         className="block w-screen h-screen cursor-crosshair touch-none"
       />
-
-      {isOutOfMatchMenu && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-10 pointer-events-none overflow-hidden bg-[#14101a]"
-        >
-          {dioramaBgSrc && (
-            <img
-              src={dioramaBgSrc}
-              alt=""
-              className="pixel-img w-full h-full object-cover object-center"
-            />
-          )}
-          <div className="absolute inset-0 bg-[#0c0910]/25" />
-        </div>
-      )}
 
       {phase === 'START_MENU' && (
         <StartMenu
@@ -1394,6 +1382,7 @@ export default function App() {
           onBack={handleBackToStart}
           onTestMap={handleTestEditorMap}
           onSavedMap={handleSavedCustomMap}
+          onMapNameChange={setEditorMapTitle}
           initialMap={customTestMapRef.current}
         />
       )}

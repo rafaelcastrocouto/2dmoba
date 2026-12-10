@@ -14,7 +14,7 @@ import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas'
 import { isValidMapActionRuleArray } from './mapActions';
 import type { HeroId } from './types';
 
-export const CUSTOM_MAPS_STORAGE_KEY = 'olympus_lane_custom_maps_v1';
+export const CUSTOM_MAPS_STORAGE_KEY = '2dmoba_custom_maps_v1';
 
 export interface InGameMapEntry {
   mapData: MapData;

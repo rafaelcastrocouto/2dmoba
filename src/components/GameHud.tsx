@@ -134,7 +134,6 @@ export const GameHud: React.FC<GameHudProps> = ({
   const recallIconSrc = getSpriteDataUrl('ui_icon_recall');
   const attackIconSrc = getSpriteDataUrl('ui_icon_attack');
   const stopIconSrc = getSpriteDataUrl('ui_icon_stop');
-  const optionsIconSrc = getSpriteDataUrl('ui_icon_controls');
   const skillFrameSrc = getSpriteDataUrl('ui_skill_frame');
   const badgeHpSrc = getSpriteDataUrl('ui_badge_hp');
   const badgeMpSrc = getSpriteDataUrl('ui_badge_mp');
@@ -238,6 +237,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   };
 
   const canBuyback = hud.respawnTimer > 0 && hud.gold >= hud.buybackCost;
+  const canAffordShopItem =
+    hud.items.length < MAX_HERO_ITEMS &&
+    SHOP_ITEMS.some((item) => !hud.items.includes(item.id) && hud.gold >= item.cost);
 
   return (
     <>
@@ -290,7 +292,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   onClick={onToggleShop}
                   title={`Open Shop (${formatKeyLabel(keyBindings.shop)})`}
                   className={`rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0 ${
-                    shopOpen ? 'rpg-btn-gold' : ''
+                    shopOpen || canAffordShopItem ? 'rpg-btn-gold' : ''
                   }`}
                 >
                   {shopIconSrc && <img src={shopIconSrc} alt="Shop" className="pixel-img w-3 h-3" />}

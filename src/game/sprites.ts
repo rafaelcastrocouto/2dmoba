@@ -1359,44 +1359,6 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     px(cx, 6, 9, 2, 2, PAL.purpHi);
   });
 
-  // Start Screen Pixel Diorama Background (180x60) in unified classic palette
-  makeSprite('ui_diorama_bg', 'ui', 180, 60, (cx) => {
-    // Warm classic sky bands
-    px(cx, 0, 0, 180, 10, PAL.blueDark);
-    px(cx, 0, 10, 180, 10, PAL.blueMid);
-    px(cx, 0, 20, 180, 9, PAL.bronzeLight);
-    px(cx, 0, 29, 180, 8, PAL.goldBright);
-    // Golden Sun
-    cx.fillStyle = PAL.goldShine;
-    cx.beginPath();
-    cx.arc(90, 19, 13, 0, Math.PI * 2);
-    cx.fill();
-    cx.fillStyle = PAL.parchment;
-    cx.beginPath();
-    cx.arc(88, 17, 7, 0, Math.PI * 2);
-    cx.fill();
-    // Distant Mount Olympus peaks
-    for (let y = 0; y < 24; y++) {
-      const half = Math.round(y * 1.9);
-      px(cx, 44 - half, 13 + y, half * 2, 1, PAL.stoneDeep);
-    }
-    for (let y = 0; y < 20; y++) {
-      const half = Math.round(y * 2.1);
-      px(cx, 138 - half, 17 + y, half * 2, 1, PAL.leafDeep);
-    }
-    // Classic olive meadow turf bands
-    px(cx, 0, 36, 180, 10, PAL.grassMid);
-    px(cx, 0, 46, 180, 14, PAL.grassDark);
-    // Perspective weathered stone causeway
-    for (let row = 0; row < 24; row++) {
-      const halfW = 11 + Math.round(row * 0.95);
-      const y = 36 + row;
-      px(cx, 90 - halfW - 2, y, 2, 1, PAL.stoneHi);
-      px(cx, 90 + halfW, y, 2, 1, PAL.stoneHi);
-      px(cx, 90 - halfW, y, halfW * 2, 1, row % 4 === 0 ? PAL.stoneDark : PAL.stoneMid);
-    }
-  });
-
   return metas;
 }
 

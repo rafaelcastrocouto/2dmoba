@@ -1,4 +1,3 @@
-import SPRITE_COLLECTION from '../../../assets/sprite-collection.json';
 import {
   normalizeSpriteCategory,
   type SpriteCollectionManifest,
@@ -25,11 +24,6 @@ import {
   WORLD_TILES_Y,
 } from '../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
-import {
-  extractMapCandidatesFromJsonText,
-  isValidMapJson,
-  normalizeMapDataFromJson,
-} from '../../game/mapStorage';
 import { FloorDebris, HeroId, Obstacle } from '../../game/types';
 
 export type EditorToolId =
@@ -42,7 +36,6 @@ export type EditorToolId =
   | 'erasePoint'
   | 'add'
   | 'spawn';
-export type AssetTab = 'terrain' | 'props';
 export type UnitTab = 'props' | 'debris' | 'buildings' | 'neutrals' | 'heroes' | 'minions';
 export type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral' | 'hero' | 'minion';
 export type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
@@ -197,7 +190,6 @@ export interface PaletteItem {
   spriteKey: string;
   group?: 'grass' | 'stone' | 'debris';
   paletteKind: PaletteKind;
-  assetTab?: AssetTab;
   unitTab?: UnitTab;
   kindHint: string;
   defaultRadius: number;
@@ -273,30 +265,30 @@ export interface ObjectOverride {
   stats?: MapUnitStats;
 }
 
-export const EDITOR_MAP_STORAGE_KEY = 'olympus_lane_editor_map_v1';
+export const EDITOR_MAP_STORAGE_KEY = '2dmoba_editor_map_v1';
 
 export const TERRAIN_ITEMS: PaletteItem[] = [
-  { id: 'grass0', label: 'Meadow', spriteKey: 'grass0', group: 'grass', paletteKind: 'terrain', assetTab: 'terrain', kindHint: 'Grass Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#567e2c' },
-  { id: 'grass1', label: 'Clover', spriteKey: 'grass1', group: 'grass', paletteKind: 'terrain', assetTab: 'terrain', kindHint: 'Grass Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#4c7325' },
-  { id: 'grass2', label: 'Wild', spriteKey: 'grass2', group: 'grass', paletteKind: 'terrain', assetTab: 'terrain', kindHint: 'Grass Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#618b33' },
+  { id: 'grass0', label: 'Meadow', spriteKey: 'grass0', group: 'grass', paletteKind: 'terrain', kindHint: 'Grass Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#567e2c' },
+  { id: 'grass1', label: 'Clover', spriteKey: 'grass1', group: 'grass', paletteKind: 'terrain', kindHint: 'Grass Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#4c7325' },
+  { id: 'grass2', label: 'Wild', spriteKey: 'grass2', group: 'grass', paletteKind: 'terrain', kindHint: 'Grass Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#618b33' },
 
-  { id: 'stone0', label: 'Stone A', spriteKey: 'stone0', group: 'stone', paletteKind: 'terrain', assetTab: 'terrain', kindHint: 'Stone Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#8d7d63' },
-  { id: 'stone1', label: 'Stone B', spriteKey: 'stone1', group: 'stone', paletteKind: 'terrain', assetTab: 'terrain', kindHint: 'Stone Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#78694c' },
+  { id: 'stone0', label: 'Stone A', spriteKey: 'stone0', group: 'stone', paletteKind: 'terrain', kindHint: 'Stone Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#8d7d63' },
+  { id: 'stone1', label: 'Stone B', spriteKey: 'stone1', group: 'stone', paletteKind: 'terrain', kindHint: 'Stone Tile', defaultRadius: 24, drawSize: CELL_SIZE, previewColor: '#78694c' },
 
-  { id: 'debrisLeaves', label: 'Leaves', spriteKey: 'debrisLeaves', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#6f8e3b' },
-  { id: 'debrisFlowers', label: 'Flowers', spriteKey: 'debrisFlowers', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#e6c86b' },
-  { id: 'debrisStones', label: 'Pebbles', spriteKey: 'debrisStones', group: 'debris', paletteKind: 'debris', assetTab: 'terrain', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#9f9482' },
+  { id: 'debrisLeaves', label: 'Leaves', spriteKey: 'debrisLeaves', group: 'debris', paletteKind: 'debris', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#6f8e3b' },
+  { id: 'debrisFlowers', label: 'Flowers', spriteKey: 'debrisFlowers', group: 'debris', paletteKind: 'debris', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#e6c86b' },
+  { id: 'debrisStones', label: 'Pebbles', spriteKey: 'debrisStones', group: 'debris', paletteKind: 'debris', kindHint: 'Floor Debris', defaultRadius: 14, drawSize: 28, previewColor: '#9f9482' },
 ];
 
 export const PROP_ITEMS: PaletteItem[] = [
-  { id: 'roTree', label: 'Oak Tree', spriteKey: 'roTree', paletteKind: 'prop', assetTab: 'props', kindHint: 'Forest Prop', defaultRadius: 24, drawSize: 72, previewColor: '#315d29' },
-  { id: 'roCypress', label: 'Cypress', spriteKey: 'roCypress', paletteKind: 'prop', assetTab: 'props', kindHint: 'Forest Prop', defaultRadius: 22, drawSize: 76, previewColor: '#294c24' },
-  { id: 'roPine', label: 'Alpine Pine', spriteKey: 'roPine', paletteKind: 'prop', assetTab: 'props', kindHint: 'Forest Prop', defaultRadius: 24, drawSize: 72, previewColor: '#254328' },
-  { id: 'roBoulder', label: 'Boulder', spriteKey: 'roBoulder', paletteKind: 'prop', assetTab: 'props', kindHint: 'Rock Prop', defaultRadius: 22, drawSize: 56, previewColor: '#828791' },
-  { id: 'roRuin', label: 'Temple Ruin', spriteKey: 'roRuin', paletteKind: 'prop', assetTab: 'props', kindHint: 'Ruin Prop', defaultRadius: 26, drawSize: 66, previewColor: '#a69a87' },
-  { id: 'roBrokenPillar', label: 'Pillar', spriteKey: 'roBrokenPillar', paletteKind: 'prop', assetTab: 'props', kindHint: 'Ruin Prop', defaultRadius: 22, drawSize: 54, previewColor: '#b7ab98' },
-  { id: 'roStump', label: 'Stump', spriteKey: 'roStump', paletteKind: 'prop', assetTab: 'props', kindHint: 'Forest Prop', defaultRadius: 17, drawSize: 46, previewColor: '#7a5738' },
-  { id: 'roBush', label: 'Bush', spriteKey: 'roBush', paletteKind: 'prop', assetTab: 'props', kindHint: 'Foliage Prop', defaultRadius: 17, drawSize: 48, previewColor: '#48742f' },
+  { id: 'roTree', label: 'Oak Tree', spriteKey: 'roTree', paletteKind: 'prop', kindHint: 'Forest Prop', defaultRadius: 24, drawSize: 72, previewColor: '#315d29' },
+  { id: 'roCypress', label: 'Cypress', spriteKey: 'roCypress', paletteKind: 'prop', kindHint: 'Forest Prop', defaultRadius: 22, drawSize: 76, previewColor: '#294c24' },
+  { id: 'roPine', label: 'Alpine Pine', spriteKey: 'roPine', paletteKind: 'prop', kindHint: 'Forest Prop', defaultRadius: 24, drawSize: 72, previewColor: '#254328' },
+  { id: 'roBoulder', label: 'Boulder', spriteKey: 'roBoulder', paletteKind: 'prop', kindHint: 'Rock Prop', defaultRadius: 22, drawSize: 56, previewColor: '#828791' },
+  { id: 'roRuin', label: 'Temple Ruin', spriteKey: 'roRuin', paletteKind: 'prop', kindHint: 'Ruin Prop', defaultRadius: 26, drawSize: 66, previewColor: '#a69a87' },
+  { id: 'roBrokenPillar', label: 'Pillar', spriteKey: 'roBrokenPillar', paletteKind: 'prop', kindHint: 'Ruin Prop', defaultRadius: 22, drawSize: 54, previewColor: '#b7ab98' },
+  { id: 'roStump', label: 'Stump', spriteKey: 'roStump', paletteKind: 'prop', kindHint: 'Forest Prop', defaultRadius: 17, drawSize: 46, previewColor: '#7a5738' },
+  { id: 'roBush', label: 'Bush', spriteKey: 'roBush', paletteKind: 'prop', kindHint: 'Foliage Prop', defaultRadius: 17, drawSize: 48, previewColor: '#48742f' },
 ];
 
 export const UNIT_ITEMS: PaletteItem[] = [
@@ -342,9 +334,6 @@ export const TILE_MODE_ITEMS = TERRAIN_ITEMS
   .map((item) => ({ ...item, label: item.id === 'stone0' ? 'Lane' : 'Grass' }));
 export const TERRAIN_SPRITE_IDS = new Set(
   TERRAIN_ITEMS.filter((item) => item.paletteKind === 'terrain').map((item) => item.id)
-);
-export const SPRITE_COLLECTION_KEYS = new Set(
-  SPRITE_COLLECTION.sprites.map((sprite) => sprite.key)
 );
 
 export function customUnitDefToPaletteItem(def: MapCustomUnitDef): PaletteItem {
@@ -649,24 +638,6 @@ export function hydrateEditorMapData(mapData: MapData): MapData {
     };
   }
   return cloned;
-}
-
-export function isValidMapData(raw: unknown): raw is MapData {
-  return isValidMapJson(raw);
-}
-
-export function normalizeMapData(raw: unknown): MapData {
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const root = raw as Record<string, unknown>;
-    if (root.state || Array.isArray(root.saves) || Array.isArray(root.maps)) {
-      const extracted = extractMapCandidatesFromJsonText(JSON.stringify(raw));
-      if (!extracted.ok || !extracted.candidates || extracted.candidates.length === 0) {
-        throw new Error(extracted.error ?? 'File does not contain valid map data.');
-      }
-      return extracted.candidates[0].mapData;
-    }
-  }
-  return normalizeMapDataFromJson(raw);
 }
 
 export function serializeEditedMapData(params: {

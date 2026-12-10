@@ -1063,5 +1063,3 @@ export function buildMapObstaclesAndJPS(mapData: MapData = MAP_DATA): {
   const laneFlowFields = buildLaneFlowFields(jps, getMapPaths(mapData));
   return { jps, obstacles, floorDebris, laneFlowFields };
 }
-
-export const WORLD_BOUNDS = { WORLD_WIDTH, WORLD_HEIGHT };

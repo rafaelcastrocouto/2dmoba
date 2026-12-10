@@ -1,12 +1,8 @@
 import { BindableAction, GamepadAction, GamepadBindings, KeyBindings } from './types';
 
-const STORAGE_KEY = 'olympus_lane_keybinds_v4';
-const GAMEPAD_STORAGE_KEY = 'olympus_lane_gamepad_v1';
-const PREFS_STORAGE_KEY = 'olympus_lane_options_v4';
-const LEGACY_PREFS_STORAGE_KEYS = [
-  'olympus_lane_options_v3',
-  'olympus_lane_options_v2',
-];
+const STORAGE_KEY = '2dmoba_keybinds_v4';
+const GAMEPAD_STORAGE_KEY = '2dmoba_gamepad_v1';
+const PREFS_STORAGE_KEY = '2dmoba_options_v4';
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
   moveUp: 'arrowup',
@@ -116,17 +112,9 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
 
 export function loadOptionsPrefs(): UserOptionsPrefs {
   try {
-    const currentRaw = localStorage.getItem(PREFS_STORAGE_KEY);
-    const raw =
-      currentRaw ??
-      LEGACY_PREFS_STORAGE_KEYS.map((key) => localStorage.getItem(key)).find(
-        (value) => value !== null
-      ) ??
-      null;
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_OPTIONS_PREFS };
     const parsed = JSON.parse(raw) as Partial<UserOptionsPrefs>;
-    // When migrating from pre-v4 prefs, adopt the new 30 FPS / non-vsync defaults rather than keeping old 60+ FPS caps
-    const isLegacy = currentRaw === null;
     return {
       topSwapped: Boolean(parsed.topSwapped),
       bottomSwapped: Boolean(parsed.bottomSwapped),
@@ -155,11 +143,11 @@ export function loadOptionsPrefs(): UserOptionsPrefs {
           ? parsed.gamepadSimulator
           : DEFAULT_OPTIONS_PREFS.gamepadSimulator,
       maxFps:
-        !isLegacy && typeof parsed.maxFps === 'number' && Number.isFinite(parsed.maxFps)
+        typeof parsed.maxFps === 'number' && Number.isFinite(parsed.maxFps)
           ? Math.max(20, Math.min(144, Math.round(parsed.maxFps)))
           : DEFAULT_OPTIONS_PREFS.maxFps,
       vsync:
-        !isLegacy && typeof parsed.vsync === 'boolean'
+        typeof parsed.vsync === 'boolean'
           ? parsed.vsync
           : DEFAULT_OPTIONS_PREFS.vsync,
       showFps:

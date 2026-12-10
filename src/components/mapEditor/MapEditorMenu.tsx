@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   ClipboardPaste,
@@ -21,7 +21,7 @@ import {
   X,
   Trees,
 } from 'lucide-react';
-import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
+import SPRITE_COLLECTION from '../../../assets/sprite-collection.json';
 import {
   AUTOTILE_SLOT_ORDER,
   AutotileSetDef,
@@ -32,8 +32,8 @@ import {
   SpriteCategory,
   SpriteCollectionManifest,
   SpriteGridConfig,
-} from '../game/atlas';
-import { resolveAutotileSet } from '../game/autotile';
+} from '../../game/atlas';
+import { resolveAutotileSet } from '../../game/autotile';
 import {
   CELL_SIZE,
   cloneMapData,
@@ -51,7 +51,7 @@ import {
   WORLD_TILES_X,
   WORLD_TILES_Y,
   WORLD_WIDTH,
-} from '../game/constants';
+} from '../../game/constants';
 import {
   cloneMapActionRules,
   createDefaultMapActionRules,
@@ -60,7 +60,7 @@ import {
   isPointInClosedPolygon,
   MapActionRule,
   RuleUnitKindFilter,
-} from '../game/mapActions';
+} from '../../game/mapActions';
 import {
   deleteCustomInGameMap,
   extractMapCandidatesFromJsonText,
@@ -68,10 +68,10 @@ import {
   ImportedMapCandidate,
   InGameMapEntry,
   saveCustomInGameMap,
-} from '../game/mapStorage';
-import { buildNavigationGrid, VectorFlowField } from '../game/pathfinding';
-import { getSpriteDataUrl } from '../game/sprites';
-import { MapImportPickerModal } from './MapImportPickerModal';
+} from '../../game/mapStorage';
+import { buildNavigationGrid, VectorFlowField } from '../../game/pathfinding';
+import { getSpriteDataUrl } from '../../game/sprites';
+import { MapImportPickerModal } from '../MapImportPickerModal';
 import {
   ActionLayerOptions,
   ActionLayersBox,
@@ -79,7 +79,7 @@ import {
   ActionRuleEditorBox,
   ActionsSvgLayer,
   EditorPanelModal,
-} from './mapEditor/actions';
+} from './actions';
 import {
   AtlasAutotileSection,
   AtlasGridOptions,
@@ -88,7 +88,7 @@ import {
   AtlasViewport,
   createStarterAutotileSlotDataUrl,
   normalizeSpriteCollectionManifest,
-} from './mapEditor/atlas';
+} from './atlas';
 import {
   applyCutPathFromBaseMap,
   cloneRuleForClipboard,
@@ -103,7 +103,7 @@ import {
   pasteTilesToSnapshot,
   serializeEntitiesToClipboardItems,
   snapCoordToTileCenter,
-} from './mapEditor/clipboard';
+} from './clipboard';
 import {
   collectObjectsInSelection,
   eraseAtPointSnapshot,
@@ -113,7 +113,7 @@ import {
   ObjectPaletteControls,
   ObjectsSvgLayer,
   placeObjectSnapshot,
-} from './mapEditor/object';
+} from './object';
 import {
   createBlankSpriteDataUrl,
   exportSpriteCollectionSheet,
@@ -128,7 +128,7 @@ import {
   PaintSpriteCollection,
   PaintViewport,
   rgbToHex,
-} from './mapEditor/paint';
+} from './paint';
 import {
   applyPathPaintSnapshot,
   buildFlowFieldArrowPaths,
@@ -143,7 +143,7 @@ import {
   PathPropertiesSection,
   PathSvgLayer,
   UnitsScatterControls,
-} from './mapEditor/path';
+} from './path';
 import {
   applyTileAreaSnapshot,
   buildInspectedTileEntity,
@@ -155,11 +155,10 @@ import {
   TilesLayersBox,
   TilesPalettePanel,
   TilesSvgLayer,
-} from './mapEditor/tiles';
+} from './tiles';
 import {
   ActionPickTarget,
   ALL_PALETTE_ITEMS,
-  AssetTab,
   cloneSnapshot,
   customUnitDefToPaletteItem,
   DEBRIS_ITEMS,
@@ -195,13 +194,14 @@ import {
   UNIT_ITEMS,
   UnitTab,
   ZOOM_LEVELS,
-} from './mapEditor/types';
-import { MapSettingsModal } from './mapEditor/settingsModal';
+} from './types';
+import { MapSettingsModal } from './settingsModal';
 
 interface MapEditorMenuProps {
   onBack: () => void;
   onTestMap: (mapData: MapData) => void;
   onSavedMap?: (savedMap: MapData) => void;
+  onMapNameChange?: (mapName: string) => void;
   initialMap?: MapData | null;
 }
 
@@ -209,6 +209,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   onBack,
   onTestMap,
   onSavedMap,
+  onMapNameChange,
   initialMap,
 }) => {
   const [baseMap, setBaseMap] = useState<MapData>(() =>
@@ -221,7 +222,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const worldHeight = worldTilesY * worldCellSize;
   const mirrorAxis = getMapSettings(baseMap).mirrorAxis;
   const [activeTool, setActiveTool] = useState<EditorToolId>('brush');
-  const [, setAssetTab] = useState<AssetTab>('terrain');
   const [unitTab, setUnitTab] = useState<UnitTab>('buildings');
   const [selectedBrushId, setSelectedBrushId] = useState<string>('grass0');
   const [showGrid, setShowGrid] = useState(true);
@@ -428,8 +428,30 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const latestCustomSpritesRef = useRef(customSprites);
   latestCustomSpritesRef.current = customSprites;
   const viewportMainRef = useRef<HTMLElement | null>(null);
+  const viewportBoundsRef = useRef<HTMLDivElement | null>(null);
   const viewportScrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollByModeRef = useRef<Record<EditorMode, { left: number; top: number }>>({
+    image: { left: 0, top: 0 },
+    atlas: { left: 0, top: 0 },
+    tiles: { left: 0, top: 0 },
+    paths: { left: 0, top: 0 },
+    objects: { left: 0, top: 0 },
+    actions: { left: 0, top: 0 },
+  });
+  const isRestoringScrollRef = useRef(false);
+  const saveCurrentModeScroll = () => {
+    const el = viewportScrollRef.current;
+    if (!el || isRestoringScrollRef.current) return;
+    scrollByModeRef.current[editorModeRef.current] = {
+      left: el.scrollLeft,
+      top: el.scrollTop,
+    };
+  };
   const [viewportSize, setViewportSize] = useState<{ w: number; h: number }>({ w: 720, h: 520 });
+
+  useEffect(() => {
+    onMapNameChange?.(baseMap.name);
+  }, [baseMap.name, onMapNameChange]);
 
   const [statusMessage, setStatusMessage] = useState<string>(
     'Paint Terrain tiles, place Props or Units, or Save / Load / Test your map.'
@@ -460,7 +482,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   );
 
   useEffect(() => {
-    const el = viewportScrollRef.current;
+    const el = viewportBoundsRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const updateSize = () => {
       setViewportSize({
@@ -473,6 +495,27 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const el = viewportScrollRef.current;
+    if (!el) return;
+    const saved = scrollByModeRef.current[editorMode] ?? { left: 0, top: 0 };
+    isRestoringScrollRef.current = true;
+    el.scrollLeft = saved.left;
+    el.scrollTop = saved.top;
+    const rafId = window.requestAnimationFrame(() => {
+      const currentEl = viewportScrollRef.current;
+      if (currentEl) {
+        currentEl.scrollLeft = saved.left;
+        currentEl.scrollTop = saved.top;
+      }
+      isRestoringScrollRef.current = false;
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      isRestoringScrollRef.current = false;
+    };
+  }, [editorMode]);
 
   useEffect(() => {
     const el = viewportMainRef.current;
@@ -494,6 +537,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       if (!pan || !el) return;
       el.scrollLeft = pan.scrollLeft - (event.clientX - pan.startX);
       el.scrollTop = pan.scrollTop - (event.clientY - pan.startY);
+      scrollByModeRef.current[editorModeRef.current] = {
+        left: el.scrollLeft,
+        top: el.scrollTop,
+      };
     };
     const onWindowMouseUp = (event: MouseEvent) => {
       if (event.button === 1 || middlePanRef.current) {
@@ -621,7 +668,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         spriteKey: s.key,
         group: 'grass',
         paletteKind: 'terrain',
-        assetTab: 'terrain',
         kindHint: 'Custom Tile Sprite',
         defaultRadius: 24,
         drawSize: worldCellSize,
@@ -1158,12 +1204,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${edited.id || 'olympus-lane'}-map.json`;
+    link.download = `${edited.id || '2dmoba'}-map.json`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setStatusMessage(`Exported ${edited.id || 'olympus-lane'}-map.json.`);
+    setStatusMessage(`Exported ${edited.id || '2dmoba'}-map.json.`);
   };
 
   const handleTriggerLoad = () => {
@@ -1972,12 +2018,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   );
 
   const handleSelectTileLayer = (layerId: string) => {
+    saveCurrentModeScroll();
     setSelectedTileLayerId(layerId);
     setEditorMode('tiles');
     setSelectedLayerMode('tiles');
     setSelectedLayerKey(layerId === 'lane' ? 'terrainLane' : 'terrain');
     setSelectedBrushId(layerId === 'lane' ? 'stone0' : 'grass0');
-    setAssetTab('terrain');
     if (activeTool === 'select') setActiveTool('brush');
     const name =
       layerId === 'grass'
@@ -2274,6 +2320,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const handleSelectObjectLayer = (key: ObjectLayerKey) => {
+    saveCurrentModeScroll();
     setEditorMode('objects');
     setSelectedLayerMode('objects');
     setUnitTab(key);
@@ -2299,6 +2346,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const selectEditorMode = (mode: EditorMode) => {
+    saveCurrentModeScroll();
     setEditorMode(mode);
     setPickTarget(null);
     setSelectedPathId(null);
@@ -2331,7 +2379,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       setSelectedLayerMode('tiles');
       setSelectedLayerKey(selectedTileLayerId === 'lane' ? 'terrainLane' : 'terrain');
       setSelectedBrushId(selectedTileLayerId === 'lane' ? 'stone0' : 'grass0');
-      setAssetTab('terrain');
       setSelectedEntity({
         source: 'none',
         title: 'Tiles Mode',
@@ -2694,7 +2741,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     }
 
     setSelectedBrushId(item.id);
-    if (item.assetTab) setAssetTab(item.assetTab);
     if (item.unitTab) setUnitTab(item.unitTab);
     if (item.paletteKind === 'debris' && editorMode === 'objects') {
       setObjectEditorItemId(item.id);
@@ -5880,28 +5926,30 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               )}
             </div>
 
-            <div
-              ref={viewportScrollRef}
-              onMouseDownCapture={(event) => {
-                if (event.button !== 1) return;
-                const el = viewportScrollRef.current;
-                if (!el) return;
-                event.preventDefault();
-                event.stopPropagation();
-                middlePanRef.current = {
-                  startX: event.clientX,
-                  startY: event.clientY,
-                  scrollLeft: el.scrollLeft,
-                  scrollTop: el.scrollTop,
-                };
-              }}
-              onAuxClick={(event) => {
-                if (event.button === 1) {
+            <div ref={viewportBoundsRef} className="flex-1 min-h-0 relative overflow-hidden">
+              <div
+                ref={viewportScrollRef}
+                onScroll={saveCurrentModeScroll}
+                onMouseDownCapture={(event) => {
+                  if (event.button !== 1) return;
+                  const el = viewportScrollRef.current;
+                  if (!el) return;
                   event.preventDefault();
-                }
-              }}
-              className="flex-1 min-h-0 overflow-auto p-2.5 flex"
-            >
+                  event.stopPropagation();
+                  middlePanRef.current = {
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    scrollLeft: el.scrollLeft,
+                    scrollTop: el.scrollTop,
+                  };
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) {
+                    event.preventDefault();
+                  }
+                }}
+                className="absolute inset-0 overflow-auto p-2.5 flex"
+              >
               {editorMode === 'image' ? (
                 <PaintViewport
                   imageDisplayW={imageDisplayW}
@@ -5961,7 +6009,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                   <svg
                     viewBox={`0 0 ${worldWidth} ${worldHeight}`}
                     role="img"
-                    aria-label="Olympus Lane map editor canvas"
+                    aria-label="2DMOBA map editor canvas"
                     onMouseDown={handleCanvasPointerDown}
                     onMouseMove={handleCanvasPointerMove}
                     onMouseLeave={() => {
@@ -6234,6 +6282,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                   </svg>
                 </div>
               )}
+              </div>
             </div>
           </main>
 

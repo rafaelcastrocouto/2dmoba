@@ -15,7 +15,7 @@ No installation is needed to play the hosted game. For the best experience, use 
 
 ![pixel-art sprite collection](assets/sprite-collection.png)
 
-The sprite sheet above contains the game's visual assets that are not defined in CSS, including characters, terrain, structures, icons, UI frames, and the diorama backdrop.
+The sprite sheet above contains the game's visual assets that are not defined in CSS, including characters, terrain, structures, icons, and UI frames.
 
 ## ✨ Features
 
@@ -73,9 +73,10 @@ See [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) for a deep dive into the engine
 ```text
 index.html        Standalone root singleton (automatically generated)
 assets/           Exported sprite atlas assets and favicon.ico
+maps/             Built-in map JSON definitions (map.json and emptyMap.json)
 src/
-├── components/   Menus, options, save/load screen, and the in-game HUD
-├── game/         Game engine, rendering, pathfinding, gamepad, saves, sprites, and map data
+├── components/   Menus, options, save/load screen, map editor, and the in-game HUD
+├── game/         Game engine, rendering, pathfinding, gamepad, saves, and sprites
 ├── scripts/      Sprite atlas export/update tooling
 ├── App.tsx       Application state, input routing, and game loop
 └── index.html    Vite HTML entry point

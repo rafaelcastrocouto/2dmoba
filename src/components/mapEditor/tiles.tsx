@@ -1408,5 +1408,3 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     </>
   );
 };
-
-export const TILE_INSPECT_OPTIONS = TERRAIN_ITEMS;

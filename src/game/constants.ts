@@ -1,6 +1,6 @@
 import { HeroConfig, HeroId, ShopItem } from './types';
-import rawEmptyMapData from './emptyMap.json';
-import rawMapData from './map.json';
+import rawEmptyMapData from '../../maps/emptyMap.json';
+import rawMapData from '../../maps/map.json';
 import { setMapCustomSprites } from './sprites';
 import type { SpriteCollectionManifest } from './atlas';
 import { cloneMapActionRules, type MapActionRule } from './mapActions';
@@ -385,41 +385,16 @@ export let WORLD_TILES_X = MAP_DATA.world.tilesX;
 export let WORLD_TILES_Y = MAP_DATA.world.tilesY;
 export let WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
 export let WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
-export let JPF_CELL_SIZE = CELL_SIZE;
 export let GRID_COLS = WORLD_TILES_X;
 export let GRID_ROWS = WORLD_TILES_Y;
 
-// Discrete integer radii/ranges used to cap distinct Quadtree query radii for cache efficiency
 export const MINION_RADIUS = 12;
 export const HERO_RADIUS = 20;
 export const MELEE_RANGE = 80;
-export const CLOSE_RANGE = 160;
-export const MID_RANGE = 240;
 export const DEFAULT_RANGE = 320;
-export const FAR_RANGE = 480;
-export const CATAPULT_RANGE = 640;
-
-export const QUADTREE_RANGES = [
-  MINION_RADIUS,
-  HERO_RADIUS,
-  MELEE_RANGE,
-  CLOSE_RANGE,
-  MID_RANGE,
-  DEFAULT_RANGE,
-  FAR_RANGE,
-  CATAPULT_RANGE,
-] as const;
-
-export function quantizeQuadtreeRange(range: number): number {
-  for (const bucket of QUADTREE_RANGES) {
-    if (range <= bucket) return bucket;
-  }
-  return CATAPULT_RANGE;
-}
 
 export const LANE_START = MAP_DATA.lane.start;
 export const LANE_END = MAP_DATA.lane.end;
-export let LANE_HALF_WIDTH = MAP_DATA.lane.halfWidth;
 
 export const BLUE_FOUNTAIN = MAP_DATA.buildings.fountains.blue;
 export const RED_FOUNTAIN = MAP_DATA.buildings.fountains.red;
@@ -733,10 +708,8 @@ export function applyMapData(next: MapData): void {
   WORLD_TILES_Y = next.world.tilesY;
   WORLD_WIDTH = WORLD_TILES_X * CELL_SIZE;
   WORLD_HEIGHT = WORLD_TILES_Y * CELL_SIZE;
-  JPF_CELL_SIZE = CELL_SIZE;
   GRID_COLS = WORLD_TILES_X;
   GRID_ROWS = WORLD_TILES_Y;
-  LANE_HALF_WIDTH = next.lane.halfWidth;
   GAME_SPEED_MULTIPLIER = nextSettings.gameSpeedMultiplier;
   SHOP_INTERACT_RANGE = nextSettings.shopInteractRange;
   MAX_HERO_ITEMS = nextSettings.maxHeroItems;
@@ -800,10 +773,6 @@ export function applyMapData(next: MapData): void {
     ? [...next.removedPaletteUnitIds]
     : undefined;
   MAP_DATA.actions = next.actions ? cloneMapActionRules(next.actions) : undefined;
-}
-
-export function resetMapData(): void {
-  applyMapData(DEFAULT_MAP_DATA);
 }
 
 export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {

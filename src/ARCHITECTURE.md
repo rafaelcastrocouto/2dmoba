@@ -33,6 +33,7 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 ├── AGENTS.md                        # Mandatory build & workflow rules for AI agents
 ├── vite.config.ts                   # Single-file IIFE bundler + dev HTML middleware
 ├── assets/                          # Exported sprite atlas (`sprite-collection.png/.json`) & `favicon.ico`
+├── maps/                            # Built-in JSON battlefields (`map.json`, `emptyMap.json`)
 └── src/
     ├── ARCHITECTURE.md              # This architectural & rationale guide
     ├── scripts/
@@ -44,7 +45,8 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
     │   ├── StartMenu.tsx            # Title screen + Start / Load / Map Editor / Options
     │   ├── LoadMenu.tsx             # Saved matches list, Export All JSON, Import JSON + conflict modal
     │   ├── MapSelectMenu.tsx        # Battlefield selector + live SVG tactical preview from map.json
-    │   ├── MapEditorMenu.tsx        # Raster/vector/point map editor with per-layer settings and playtest export
+    │   ├── mapEditor/
+    │   │   └── MapEditorMenu.tsx    # Raster/vector/point map editor with per-layer settings and playtest export
     │   ├── HeroSelectMenu.tsx       # Champion & difficulty picker
     │   ├── OptionsModal.tsx         # HUD, camera, FPS, audio, keyboard, and gamepad remapping/simulator
     │   ├── GameHud.tsx              # Desktop + mobile HUD, Shop drawer, Pause/Buyback/Game Over overlays
@@ -52,7 +54,6 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
     └── game/
         ├── types.ts                 # Shared TypeScript interfaces & save-file schema types
         ├── palette.ts               # Shared 16-bit dark-fantasy color palette (`PAL`)
-        ├── map.json                 # Data-driven battlefield layout: terrain, lane, obstacles, buildings, camps
         ├── constants.ts             # Map bindings, hero stats, abilities, shop items, balance constants
         ├── camera.ts                # Area-normalized viewport scaling & screen-to-world math
         ├── pathfinding.ts           # Jump Point Search (JPS), lane Vector Flow Fields + cached static Quadtree
@@ -116,9 +117,9 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 - After pixel-editing the PNG in an external editor, `npm run sprites:update` slices the PNG back out and writes base64 data URLs into `src/game/generatedSprites.ts`, which `ensureSpritesInitialized()` overlays onto the procedural cache at startup.
 - The Map Editor Image Editor can save per-map sprite overrides as PNG data URLs in `MapData.customSprites`; the runtime renderer uses these overrides for that map, and the editor can export the complete sprite atlas.
 
-### G. Map Editor Layer Model (`src/components/MapEditorMenu.tsx`, `src/game/map.json`)
+### G. Map Editor Layer Model (`src/components/mapEditor/MapEditorMenu.tsx`, `maps/map.json`)
 - Map data is ordered as pathfinding settings, fixed terrain tiles, the editable lane, obstacles, buildings, and jungle camps. Buildings hold core faction structures and landmark buildings separately from obstacle props.
-- The editor has Tiles, Paths, Props, and Units modes. Terrain is split into Grass and Lane layers, separate from the vector Path layer; each terrain layer has independent procedural settings and tile variants, while Paths, Props, and Units expose their corresponding editable layers and palettes.
+- The editor has Image, Atlas, Tiles, Paths, Object, and Actions modes. Terrain is split into Grass and Lane layers plus custom layers; each terrain layer has independent procedural settings and tile variants, while Paths, Object, and Actions expose their corresponding editable layers, rules, and palettes.
 
 ---
 
@@ -130,7 +131,7 @@ This document explains how **2DMOBA** is structured and **why** key subsystems a
 - **Adding Hero or Combat State:**
   - If stored on `HeroEntity`, `MinionEntity`, etc., keep it JSON-serializable (no `Set`/`Map`/functions on entities unless converted in `exportMatchState` / `restoreMatchState`).
   - Update `respawnHeroAtFountain` and `onUnitDeath` if the field represents a temporary buff, debuff, or movement lock that must clear on death/rebirth.
-- **Changing `src/game/map.json`:**
+- **Changing `maps/map.json`:**
   - Verify lane coordinates, tower/fountain radii, and obstacle `blocksPathfinding` flags align with `pathfinding.ts` clearance; both `MobaEngine` and `MapSelectMenu` SVG preview read directly from `MAP_DATA`.
 - **Before Finishing Any Edit:**
   - Run `npm run lint` (`tsc --noEmit`) and `npm run build` so the standalone root `index.html` stays in sync with `src/`.

@@ -119,30 +119,6 @@ export function snapCoordToTileCenter(
   return Math.round(cell * cellSize + cellSize / 2);
 }
 
-export function getObjectLayerForEntity(
-  entity: SelectedMapEntity,
-  allPaletteItems: PaletteItem[]
-): ObjectLayerKey | null {
-  if (entity.source === 'debris') return 'debris';
-  if (entity.source === 'camp') return 'neutrals';
-  if (entity.source === 'building' || entity.source === 'structure') return 'buildings';
-  if (entity.source === 'obstacle') {
-    const id = entity.itemId ?? '';
-    return id === 'goldMine' || id.startsWith('building') || id.startsWith('forge')
-      ? 'buildings'
-      : 'props';
-  }
-  if (entity.source === 'placed') {
-    const match = allPaletteItems.find((item) => item.id === entity.itemId);
-    if (match?.paletteKind === 'prop') return 'props';
-    if (match?.paletteKind === 'hero') return 'heroes';
-    if (match?.paletteKind === 'minion') return 'minions';
-    if (match?.paletteKind === 'neutral') return 'neutrals';
-    if (match?.paletteKind === 'building') return 'buildings';
-  }
-  return null;
-}
-
 export function collectAllEntitiesInObjectLayer(params: {
   layer: ObjectLayerKey;
   baseMap: MapData;

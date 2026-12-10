@@ -59,7 +59,9 @@ export const StartMenu: React.FC<StartMenuProps> = ({
           <h1
             className="start-menu-title font-rpg-title animate-logo-float m-0 text-[#fff0c9] tracking-[3px]"
           >
-            2DMOBA
+            <span className="start-menu-title-shine" data-text="2DMOBA">
+              2DMOBA
+            </span>
           </h1>
           <p className="start-menu-tagline text-[11px] tracking-wider text-[#efe2c6] mt-3 mb-0 drop-shadow-[0_2px_2px_rgba(12,9,16,0.95)]">
             Build you own browser MOBA.
@@ -73,7 +75,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             onClick={onNewGame}
             data-gamepad-default="true"
             data-gamepad-start="true"
-            className="start-menu-action rpg-btn rpg-btn-gold animate-start-pulse w-full px-6 py-3 text-[13px] whitespace-nowrap"
+            className="start-menu-action rpg-btn rpg-btn-gold w-full px-6 py-3 text-[13px] whitespace-nowrap"
           >
             New Game
           </button>
