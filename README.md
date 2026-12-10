@@ -1,13 +1,10 @@
-# 2DMOBA 
+# 🎮 [2DMOBA][1]
 
-Template for open source in browser MOBA and RTS games.
+[![pixel-art sprite collection](assets/2DMOBA_banner.jpg)][1]
 
-A 90s-inspired pixel-art, single-player MOBA open source template. 
-Choose a hero, battle an AI rival, capture gold mines, and push through the opposing defenses to destroy the enemy towers.
+A 90s-inspired pixel-art, open source game editor. 
 
-## 🎮 Play
-
-**[Play 2dmoba!][1]**
+Support for editing sprites, atlas, tiles, paths, units and all kinds of game mechanics, allowing the user to build RTS, MOBA, dungeon slasher, side scroller, car racer, space ship battle, dating simulator or any kind of 2D game they might imagine.
 
 No installation is needed to play the hosted game. For the best experience, use a modern desktop or mobile browser.
 
@@ -15,13 +12,15 @@ No installation is needed to play the hosted game. For the best experience, use 
 
 ![pixel-art sprite collection](assets/sprite-collection.png)
 
-The sprite sheet above contains the game's visual assets that are not defined in CSS, including characters, terrain, structures, icons, and UI frames.
+The sprite sheet above contains the game's visual assets for the map that are not defined in CSS, including characters, terrain, structures, icons, and UI frames.
+
+It was generated automatically in the map editor and you can edit with your favorite image editor or with our own pixel art image editor.
 
 ## ✨ Features
 
-- Heroes with a distinct attributes, attacks and abilities:
+- Heroes with customizable attributes, attacks and abilities.
 - Three AI difficulty levels: Acolyte, Champion, and Titan.
-- A single-lane battlefield with towers, jungle camps, and capturable gold mines.
+- Lane control for MOBAs and TDs, towers, minions, neutrals and capturable gold mines.
 - A tactical HUD with a minimap, hero stats, ability cooldowns, items, and status effects.
 - Keyboard, mouse, touch, and gamepad controls (including a built-in virtual gamepad simulator), with remappable keys/buttons and configurable options.
 - Match save/load persistence in `localStorage` with JSON export/import.
@@ -84,9 +83,6 @@ src/
 
 The production build bundles the game into the root `index.html` for standalone hosting. Edit source files under `src/`; running `npm run build` regenerates the root HTML.
 
-## 📜 License
-
-No license is currently specified. Contact the repository owner before redistributing or reusing the game's code or assets.
-
-
 [1]: https://rafaelcastrocouto.github.io/2dmoba
+
+
