@@ -10,10 +10,11 @@ Reference for engineers and AI agents modifying **2DMOBA**. Keep edits grounded 
    - Editable source lives in `src/`, static sprite assets in `assets/`, and built-in maps in `maps/`.
    - `vite.config.ts` (`singleFileBuildPlugin`, `format: 'iife'`) bundles JS, CSS, and data-URL assets into root `index.html` and `dist/index.html`. Never hand-edit root `index.html`.
 2. **Decoupled Simulation vs. React UI (`MobaEngine` vs. `App.tsx`)**
-   - `MobaEngine` (`src/game/engine.ts`) owns all mutable match state and runs independent of React.
-   - `App.tsx` drives `requestAnimationFrame`, feeds inputs into `MobaEngine`, invokes canvas `renderGame`/`renderMinimap`, and syncs immutable `HudSnapshot` slices to React (`hudSyncAccum >= 0.08s`).
-3. **Zero External Runtime Asset Fetches**
-   - Sprites and 9-slice UI skins are generated procedurally onto offscreen canvases (`src/game/sprites.ts`, `sprite*.ts`) with optional overrides from `src/game/generatedSprites.ts` and `MapData.customSprites`.
+   - `MobaEngine` (`src/game/engine/`) owns all mutable match state and runs independent of React.
+   - `App.tsx` drives `requestAnimationFrame`, feeds inputs into `MobaEngine`, invokes canvas `renderGame`/`renderMinimap`, and syncs immutable `HudSnapshot` slices (`src/app/hudSnapshot.ts`) to React (`hudSyncAccum >= 0.08s`).
+3. **Static Bundled Assets (`assets/` & `sprites.ts`)**
+   - Sprites load from bundled static artwork (`assets/sprite-collection.png` + `assets/sprite-collection.json`) via `ensureSpritesInitialized` / `subscribeSpritesUpdated` (`src/game/sprites.ts`), with optional map-level `MapData.customSprites` overrides and UI theme CSS variables.
+   - Menu screens render the static `assets/background.jpg` artwork backdrop.
    - Audio is synthesized procedurally via Web Audio (`src/game/sound.ts`).
 4. **Iframe, Input & Layout Safety**
    - Never use `window.alert`, `window.confirm`, or `window.open`; build in-app modals instead.
@@ -25,60 +26,58 @@ Reference for engineers and AI agents modifying **2DMOBA**. Keep edits grounded 
 ## 2. Directory & Module Map
 
 ```text
-├── AGENTS.md                        # Mandatory workflow, UI, gamepad, and build invariants
-├── vite.config.ts                   # Single-file IIFE build + dev HTML middleware
-├── assets/                          # sprite-collection.png/.json & favicon.ico
-├── maps/                            # Built-in JSON maps (`map.json`, `emptyMap.json`)
+├── AGENTS.md                         # Mandatory workflow, UI, gamepad, and build invariants
+├── vite.config.ts                    # Single-file IIFE build + dev HTML middleware
+├── assets/                           # sprite-collection.png/.json, background.jpg, banner & favicon
+├── maps/                             # Built-in JSON maps (`map.json`, `emptyMap.json`)
 └── src/
-    ├── ARCHITECTURE.md              # This guide
-    ├── index.html / index.css       # Vite entry + Tailwind + 9-slice pixel-art RPG CSS
-    ├── App.tsx                      # Root router, rAF loop (30fps default), input bridge, save/playtest wiring
-    ├── scripts/sprite-collection.ts # CLI sprite atlas export/import (`SoftwareCanvas` / `SoftwareContext2D`)
+    ├── ARCHITECTURE.md               # This guide
+    ├── index.html / index.css        # Vite entry + Tailwind + 9-slice pixel-art RPG CSS
+    ├── App.tsx                       # Root router, rAF loop (30fps default), input bridge, save/playtest wiring
+    ├── app/
+    │   └── hudSnapshot.ts            # `syncAudioPrefs` & `buildHudSnapshot` React HUD serializer
+    ├── scripts/sprite-collection/    # CLI sprite atlas tools (`pngCodec.ts`, `favicon.ts`, `softwareCanvas.ts`, `index.ts`)
     ├── components/
-    │   ├── StartMenu.tsx            # Title screen -> Start / Load / Map Editor / Options
-    │   ├── MapSelectMenu.tsx        # Map browser + import/export JSON + play/clone to editor
-    │   ├── MapPreviewSvg.tsx        # Pure SVG tactical map renderer (menu cards & thumbnails)
-    │   ├── MapImportPickerModal.tsx # Extract mapData from map JSON or save-bundle JSON
-    │   ├── HeroSelectMenu.tsx       # Champion & AI difficulty selector
-    │   ├── LoadMenu.tsx             # Saved matches list, JSON export/import, conflict resolution modal
-    │   ├── OptionsModal.tsx         # Graphics, FPS/VSync, HUD scale, audio, keyboard/gamepad bindings
-    │   ├── GameHud.tsx              # Desktop + mobile HUD, Shop drawer, Pause/Buyback/Game Over modals
+    │   ├── StartMenu.tsx             # Title screen & banner logo -> Start / Load / Map Editor / Options
+    │   ├── MapSelectMenu.tsx         # Map browser + import/export JSON + play/clone to editor
+    │   ├── MapPreviewSvg.tsx         # Pure SVG tactical map renderer (menu cards & thumbnails)
+    │   ├── MapImportPickerModal.tsx  # Extract mapData from map JSON or save-bundle JSON
+    │   ├── HeroSelectMenu.tsx        # Champion & AI difficulty selector
+    │   ├── LoadMenu.tsx              # Saved matches list, JSON export/import, conflict resolution modal
+    │   ├── OptionsModal.tsx          # Graphics, FPS/VSync, HUD scale, audio, keyboard/gamepad bindings
+    │   ├── GameHud.tsx               # Desktop + mobile HUD, Shop drawer, Pause/Buyback/Game Over modals
     │   ├── GamepadSimulatorOverlay.tsx # Floating virtual controller (`data-gamepad-ignore="true"`)
     │   └── mapEditor/
-    │       ├── MapEditorMenu.tsx    # Top-level editor shell: toolbar, viewport, zoom/pan, shortcuts, playtest
-    │       ├── types.ts             # EditorMode, EditorSnapshot, PaletteItem, mirror math, map serialize/hydrate
-    │       ├── clipboard.ts         # Cut/Copy/Paste payloads across Image, Tiles, Paths, Objects
-    │       ├── paint.tsx            # Image mode: pixel canvas, brush/fill/eyedropper, custom color palette
-    │       ├── atlas.tsx            # Atlas mode: sprite packing, grid snap, categories, autotile slots
-    │       ├── tiles.tsx            # Tiles mode: Grass/Lane/Custom ASCII layers, 3x3 autotiling, layer blocking
-    │       ├── path.tsx             # Paths mode: waypoints, closed regions, vector flow preview, scatter tool
-    │       ├── object.tsx           # Objects mode: palette placement, unit stat/override & custom unit editor
-    │       ├── actions.tsx          # Actions mode: trigger/condition/action rule builder + Open/Save modals
-    │       └── settingsModal.tsx    # MapSettingsModal: General/World/Thumb, Gameplay/Camera/Gravity, Economy
+    │       ├── MapEditorMenu.tsx     # Barrel re-exporting `./editor`
+    │       ├── types.ts              # EditorMode, EditorSnapshot, PaletteItem, mirror math, map serialize/hydrate
+    │       ├── clipboard.ts          # Cut/Copy/Paste payloads across Image, Tiles, Paths, Objects
+    │       ├── settingsModal.tsx     # MapSettingsModal: General/World/Thumb, Gameplay/Camera/Gravity, Fog, Economy
+    │       ├── editor/               # Shell, header toolbar, viewport, sidebar & mode action hooks (`index.tsx`, `useMap*.ts`)
+    │       ├── paint/                # Image mode: pixel canvas, brush/fill/eyedropper, palette, layer stack
+    │       ├── atlas/                # Atlas mode: sprite packing, grid snap, categories, autotile slots
+    │       ├── tiles/                # Tiles mode: Grass/Lane/Custom ASCII layers, 3x3 autotiling, layer blocking
+    │       ├── path/                 # Paths mode: waypoints, closed regions, vector flow preview, object scatter
+    │       ├── object/               # Objects mode: palette placement, properties & unified unit/custom-unit editor
+    │       └── actions/              # Actions mode: trigger/condition/action rule builder + Open/Save modals
     └── game/
-        ├── types.ts                 # Runtime entity interfaces, ability/item/HUD/save schemas
-        ├── palette.ts               # Shared 16-bit dark fantasy color palette (`PAL`)
-        ├── constants.ts             # MapData/MapGameSettings types, HERO_CONFIGS, SHOP_ITEMS, balance constants
-        ├── mapActions.ts            # MapActionRule schema, trigger/condition/action factories, default 6 rules
-        ├── mapStorage.ts            # Built-in + localStorage map registry, strict JSON validation & migration
-        ├── saveStorage.ts           # Match save persistence, export bundles, conflict diffing
-        ├── engine.ts                # `MobaEngine` simulation, AI, Action rule runner, physics, serialization
-        ├── pathfinding.ts           # `Quadtree`, `JumpPointFinder`, `VectorFlowField`, obstacle grid builder
-        ├── autotile.ts              # 8-neighbor bitmask -> 47-tile (3x3) slot lookup & adjacency resolution
-        ├── camera.ts                # Area-normalized viewport scaling (`getMapScale`) & screen<->world math
-        ├── renderer.ts              # 2D canvas world, tiles, entities, FOV/particles & minimap renderer
-        ├── atlas.ts                 # Sprite categories & atlas layout types/normalizers
-        ├── sprites.ts               # Sprite cache, procedural bootstrap, generated/custom PNG overlay + CSS vars
-        ├── spriteBuildings.ts       # Procedural fountains, forges, towers, gold mines, landmarks
-        ├── spriteUnits.ts           # 4-frame hero, minion, and jungle creep sprite sheets
-        ├── spritePortraits.ts       # 64x64 hero portraits
-        ├── spriteIcons.ts           # 32x32 ability & shop item icons
-        ├── generatedSprites.ts      # Auto-generated base64 PNG overrides (`npm run sprites:update`)
-        ├── sound.ts                 # `SoundFX` Web Audio synth singleton (`sfx`)
-        ├── keybindings.ts           # Keyboard/gamepad bindings & user prefs (`localStorage` + migration)
-        ├── gamepadInput.ts          # HTML5 Gamepad API polling, radial deadzone, D-pad action guard
-        ├── gamepadSimulator.ts      # `GamepadSimulatorController` virtual Gamepad API shim (`gamepadSimulator`)
-        └── gamepadUiNav.ts          # `GamepadUiNavigator` spatial DOM focus & button-edge router (`gamepadUiNav`)
+        ├── types.ts                  # Runtime entity interfaces, ability/item/HUD/save schemas
+        ├── palette.ts                # Shared 16-bit dark fantasy color palette (`PAL`)
+        ├── constants/                # MapData/MapGameSettings, ASCII tile codecs, HERO_CONFIGS, SHOP_ITEMS
+        ├── mapActions.ts             # MapActionRule schema, trigger/condition/action factories, default 6 rules
+        ├── mapStorage.ts             # Built-in + localStorage map registry, strict JSON validation & migration
+        ├── saveStorage.ts            # Match save persistence, export bundles, conflict diffing
+        ├── engine/                   # `MobaEngine` simulation (`fog.ts`, `paths.ts`, `combat.ts`, `abilities.ts`, `actions.ts`, `updates.ts`, `ai.ts`, `persistence.ts`, `math.ts`, `types.ts`)
+        ├── pathfinding/              # `Quadtree`, `JumpPointFinder`, `VectorFlowField`, navigation grid builder
+        ├── autotile.ts               # 8-neighbor bitmask -> 47-tile (3x3) slot lookup & adjacency resolution
+        ├── camera.ts                 # Area-normalized viewport scaling (`getMapScale`) & screen<->world math
+        ├── renderer/                 # 2D canvas world, tiles, entities, FOV fog pass & minimap renderer (`worldPass.ts`, `fogLayer.ts`, `minimap.ts`, `helpers.ts`)
+        ├── atlas.ts                  # Sprite categories & atlas layout types/normalizers
+        ├── sprites.ts                # Static sprite-collection sheet loader/slicer, custom PNG overrides & CSS vars
+        ├── sound.ts                  # `SoundFX` Web Audio synth singleton (`sfx`)
+        ├── keybindings.ts            # Keyboard/gamepad bindings & user prefs (`localStorage` + migration)
+        ├── gamepadInput.ts           # HTML5 Gamepad API polling, radial deadzone, D-pad action guard
+        ├── gamepadSimulator.ts       # `GamepadSimulatorController` virtual Gamepad API shim (`gamepadSimulator`)
+        └── gamepadUiNav.ts           # `GamepadUiNavigator` spatial DOM focus & button-edge router (`gamepadUiNav`)
 ```
 
 ---
@@ -94,23 +93,23 @@ MobaEngine.update(dt)  ──► Action Rules (tick / interval / entity events)
    │                   ──► Hero AI & Player Input, Physics (camera/world bounds/gravity)
    │                   ──► Minion Flow-Field Steering, Combat, Projectiles, Zones
    │                   ──► JPS Collisions (`resolveCircleCollision`) & Unit Separation
-   ├──► renderer.ts: renderGame(ctx, engine) + renderMinimap(ctx, engine) [smoothing=false]
-   └──► hudSyncAccum >= 0.08s ─► engine.getHudSnapshot() ─► React (GameHud.tsx / OptionsModal.tsx)
+   ├──► renderer/: renderGame(ctx, engine) + renderMinimap(ctx, engine) [smoothing=false]
+   └──► hudSyncAccum >= 0.08s ─► buildHudSnapshot(engine) ─► React (GameHud.tsx / OptionsModal.tsx)
 ```
 - **Tab Visibility Auto-Pause:** `App.tsx` listens for `visibilitychange` / `blur` while playing and calls `engine.setPaused(true)` when focus leaves the tab.
-- **Map Agnosticism:** `engine.ts` pulls world dimensions, `settings`, terrain/props/debris, buildings, paths, unit overrides, custom units, and `actions` dynamically from `MAP_DATA` (`setActiveMapData`). Editing and re-importing `maps/map.json` drives the entire game without code changes.
+- **Map Agnosticism:** `src/game/engine/` pulls world dimensions, `settings`, terrain/props/debris, buildings, paths, unit overrides, custom units, and `actions` dynamically from `MAP_DATA` (`setActiveMapData`). Editing and re-importing `maps/map.json` drives the entire game without code changes.
 
-### B. Menu & Map Editor Flow (`MapEditorMenu.tsx` <-> Sub-Editors <-> Storage)
+### B. Menu & Map Editor Flow (`mapEditor/editor/` <-> Sub-Editors <-> Storage)
 ```text
 MapData (maps/*.json or mapStorage)
   └─► hydrateEditorMapData() ─► EditorSnapshot (history stack: undo/redo + clipboard.ts)
-        ├── paint.tsx      (Image pixels -> MapData.customSprites PNG + custom colorPalette)
-        ├── atlas.tsx      (Atlas rects & categories -> MapData.atlasLayout)
-        ├── tiles.tsx      (Terrain/Lane/Custom ASCII tile layers -> terrain / editorLayers.tiles)
-        ├── path.tsx       (Waypoints, closed regions, scatter -> MapData.paths / flow preview)
-        ├── object.tsx     (Placed items, unit stats & custom defs -> props/debris/buildings/camps/unitOverrides)
-        ├── actions.tsx    (Action Rules -> MapData.actions)
-        └── settingsModal  (World, Pathfinding, Mirror, Thumb, Camera/Gravity, Economy -> MapData.settings)
+        ├── paint/         (Image pixels -> MapData.customSprites PNG + custom colorPalette)
+        ├── atlas/         (Atlas rects & categories -> MapData.atlasLayout)
+        ├── tiles/         (Terrain/Lane/Custom ASCII tile layers -> terrain / editorLayers.tiles)
+        ├── path/          (Waypoints, closed regions, scatter -> MapData.paths / flow preview)
+        ├── object/        (Placed items, unit stats & custom defs -> props/debris/buildings/camps/unitOverrides)
+        ├── actions/       (Action Rules -> MapData.actions)
+        └── settingsModal  (World, Pathfinding, Mirror, Thumb, Fog, Camera/Gravity, Economy -> MapData.settings)
               └─► serializeEditedMapData() ─► mapStorage / JSON Export / Live Playtest in App.tsx
 ```
 
@@ -120,14 +119,14 @@ MapData (maps/*.json or mapStorage)
 
 | Class / Singleton | File | Responsibilities & Key APIs |
 | :--- | :--- | :--- |
-| `MobaEngine` | `src/game/engine.ts` | Authoritative match simulation. Owns `jps`, `obstacles`, `floorDebris`, `laneFlowFields`, `actionTimerState`, `liveTileWalkability`, and all runtime entity arrays. Key methods: `rebuildMap()`, `update(dt)`, `dispatchActionTrigger(type, ctx)`, `getEffectiveStats(hero)`, `useAbility()`, `buyItem()`, `setHeroPath()`, `exportMatchState()`, `restoreMatchState()`. |
-| `Quadtree<T>` | `src/game/pathfinding.ts` | Static spatial tree (`capacity=6`, `maxDepth=6`) storing `{ x, y, radius, ref }` for O(log n) radius obstacle queries (`insert`, `queryRadius`). |
-| `JumpPointFinder` | `src/game/pathfinding.ts` | Grid JPS pathfinder (`cols × rows`, `walkable: Uint8Array`) with octile heuristic + internal `MinHeap`. `findPath()` returns LOS-smoothed waypoints; `resolveCircleCollision()` separates moving circles cleanly against rectangular grid walls. |
-| `VectorFlowField` | `src/game/pathfinding.ts` | Multi-target backward-BFS vector grid per `MapPath` + `UnitLane` (`dirX`, `dirY`, `dist`). Built once via `buildLaneFlowFields()` for O(1) per-frame minion steering. |
+| `MobaEngine` | `src/game/engine/` | Authoritative match simulation. Owns `jps`, `obstacles`, `floorDebris`, `laneFlowFields`, `actionTimerState`, `liveTileWalkability`, `fogGrid`, and all runtime entity arrays. Key methods: `rebuildMap()`, `update(dt)`, `dispatchActionTrigger(type, ctx)`, `getEffectiveStats(hero)`, `useAbility()`, `buyItem()`, `setHeroPath()`, `exportMatchState()`, `restoreMatchState()`. |
+| `Quadtree<T>` | `src/game/pathfinding/` | Static spatial tree (`capacity=6`, `maxDepth=6`) storing `{ x, y, radius, ref }` for O(log n) radius obstacle queries (`insert`, `queryRadius`). |
+| `JumpPointFinder` | `src/game/pathfinding/` | Grid JPS pathfinder (`cols × rows`, `walkable: Uint8Array`) with octile heuristic + internal `MinHeap`. `findPath()` returns LOS-smoothed waypoints; `resolveCircleCollision()` separates moving circles cleanly against rectangular grid walls. |
+| `VectorFlowField` | `src/game/pathfinding/` | Multi-target backward-BFS vector grid per `MapPath` + `UnitLane` (`dirX`, `dirY`, `dist`). Built once via `buildLaneFlowFields()` for O(1) per-frame minion steering. |
 | `SoundFX` (`sfx`) | `src/game/sound.ts` | Procedural Web Audio SFX (`melee`, `bow`, `spellBolt`, `skill`, `impact`, `tower`, `gold`, `levelUp`, `kill`, `victory`, `defeat`, `uiConfirm`). |
 | `GamepadSimulatorController` (`gamepadSimulator`) | `src/game/gamepadSimulator.ts` | Virtual Gamepad API shim (`create`, `connect`, `disconnect`, `destroy`, `pressButton`, `moveStick`). |
 | `GamepadUiNavigator` (`gamepadUiNav`) | `src/game/gamepadUiNav.ts` | Priority-scoped DOM focus manager (`options > shop > modal > screen > buyback`). Handles A/B/Start buttons, range sliders, and `[data-gamepad-listening]` debounce. |
-| `SoftwareCanvas` / `SoftwareContext2D` | `src/scripts/sprite-collection.ts` | Zero-dependency TS software rasterizer (`fillRect`, `drawImage`, pixel buffer) used by CLI scripts `sprites:export` and `sprites:update`. |
+| `SoftwareCanvas` / `SoftwareContext2D` | `src/scripts/sprite-collection/` | Zero-dependency TS software rasterizer (`fillRect`, `drawImage`, pixel buffer) used by CLI scripts `sprites:export` and `sprites:update`. |
 
 ---
 
@@ -154,9 +153,9 @@ MapData (maps/*.json or mapStorage)
 
 ---
 
-## 6. Action Mode System (`src/game/mapActions.ts`, `engine.ts`, `actions.tsx`)
+## 6. Action Mode System (`src/game/mapActions.ts`, `src/game/engine/`, `src/components/mapEditor/actions/`)
 
-Maps execute event-driven game logic via `MapData.actions: MapActionRule[]`. When `MAP_DATA.actions` is omitted, `engine.ts` uses default MOBA behavior (or `createDefaultMapActionRules()`, which ships 6 built-in rules: Hero Spawn & Respawn, Minion Wave Spawn, Minion Lane Follow, Gold Mine Conquest, Passive Gold Income, Citadel Win Condition).
+Maps execute event-driven game logic via `MapData.actions: MapActionRule[]`. When `MAP_DATA.actions` is omitted, `MobaEngine` uses default MOBA behavior (or `createDefaultMapActionRules()`, which ships 6 built-in rules: Hero Spawn & Respawn, Minion Wave Spawn, Minion Lane Follow, Gold Mine Conquest, Passive Gold Income, Citadel Win Condition).
 
 ### Rule Evaluation Pipeline
 1. Events call `engine.dispatchActionTrigger(triggerType, ctx)` with `ActionTriggerContext` (`{ unit?, killer?, team?, dt?, pathId? }`).
@@ -179,11 +178,11 @@ Maps execute event-driven game logic via `MapData.actions: MapActionRule[]`. Whe
 ### Recipe: Adding a New Trigger, Condition, or Action
 1. **Schema & Factory (`src/game/mapActions.ts`):** Extend `MapTriggerType` / `MapConditionType` / `MapActionType`, add fields on the `Def` interface, and add defaults in `createDefault*()`.
 2. **Validation (`src/game/mapStorage.ts`):** Update `isValidMapActionRuleArray` or map normalization if new nested structures are required.
-3. **Execution (`src/game/engine.ts`):**
-   - Trigger: Call `this.dispatchActionTrigger('your_trigger', ctx)` at the simulation hook (add timer state in `update()` + `exportMatchState`/`restoreMatchState` if stateful).
-   - Condition: Add `case 'your_cond':` in `evaluateCondition()`.
-   - Action: Add `case 'your_action':` in `executeAction()`.
-4. **Editor UI (`src/components/mapEditor/actions.tsx`):** Add the option and parameter fields (including canvas `ActionPickTarget` pickers if picking paths/units/coords) inside `ActionRuleEditorBox`.
+3. **Execution (`src/game/engine/`):**
+   - Trigger: Call `this.dispatchActionTrigger('your_trigger', ctx)` at the simulation hook (add timer state in `updates.ts` + `persistence.ts` if stateful).
+   - Condition: Add `case 'your_cond':` in `actions.ts` (`evaluateCondition`).
+   - Action: Add `case 'your_action':` in `actions.ts` (`executeAction`).
+4. **Editor UI (`src/components/mapEditor/actions/`):** Add the option and parameter fields (including canvas `ActionPickTarget` pickers if picking paths/units/coords) inside `ActionRuleEditorBox`.
 
 ---
 
@@ -193,26 +192,26 @@ Maps execute event-driven game logic via `MapData.actions: MapActionRule[]`. Whe
 - **Viewport & Navigation:** Each of the 6 `EditorMode`s preserves its own `zoom` (up to `500%`) and `scroll/pan` offset. Middle-mouse drags pan in all modes without painting; optional `mirrorSymmetry` mirrors along `mirrorAxis` (`diagonal_point`, `diagonal_tl_br`, `diagonal_tr_bl`, `vertical`, `horizontal`).
 - **History & Clipboard:** `EditorSnapshot` snapshots edits cleanly for Ctrl+Z/Ctrl+Y undo/redo across all modes (including Atlas). `clipboard.ts` implements mode-aware Cut/Copy/Paste (image rects, tile rects/layers, path selections with index-order reconnection, and unit/object selections).
 - **Modes:**
-  1. `image` (`paint.tsx`): Pixel editor (up to `512×512`) with Brush, Fill, Eyedropper (+ right-click pick), Eraser, Select rect, and persistent map `colorPalette`. Saves PNGs to `MapData.customSprites`.
-  2. `atlas` (`atlas.tsx`): Visual sprite-sheet layout editor (`MapData.atlasLayout`) with grid snap, undo/redo, sprite category assignment (`tiles`, `auto-tiles`, `debris`, `props`, `heroes`, `minions`, `neutrals`, `buildings`, `portraits`, `icons`, `ui`), and 3x3 autotile slot tagging.
-  3. `tiles` (`tiles.tsx`): Manages Grass, Lane (deletable), and stacked Custom Tile Layers (`CustomTileLayerDef`). Supports random/chess/3x3 `autotile` patterns (`src/game/autotile.ts`), per-layer `blocksPathfinding` toggles (propagated immediately to collision/flow preview), and custom layer renaming/reordering.
-  4. `paths` (`path.tsx`): Edits `MapData.paths` waypoints (grid-snap default), closed polygonal regions (selectable by interior click), live flow-field arrow overlay (`buildFlowFieldArrowPaths`, refreshed on blocking edits), and **Object Scatter** inside closed regions (`scatterObjectsAlongPath` for props/debris/buildings, mirror-aware + grid-align toggle).
-  5. `objects` (`object.tsx`): Unified palette placement + merged Properties/Object Editor (`ObjectEditorPanel`). Supports overriding any unit/building sprite, radius, draw size, team, blocking flag, and `MapUnitStats`, or defining new `MapCustomUnitDef` entries.
-  6. `actions` (`actions.tsx`): Visual rule composer for `MapData.actions` with canvas picking (`pathPoint`, `unit`, `closedPath`).
+  1. `image` (`paint/`): Pixel editor (up to `512×512`) with Brush, Fill, Eyedropper (+ right-click pick), Eraser, Select rect, layered paint stack, and persistent map `colorPalette`. Saves PNGs to `MapData.customSprites`.
+  2. `atlas` (`atlas/`): Visual sprite-sheet layout editor (`MapData.atlasLayout`) with grid snap, undo/redo, sprite category assignment (`tiles`, `auto-tiles`, `debris`, `props`, `heroes`, `minions`, `neutrals`, `buildings`, `portraits`, `icons`, `ui`), and 3x3 autotile slot tagging.
+  3. `tiles` (`tiles/`): Manages Grass, Lane (deletable), and stacked Custom Tile Layers (`CustomTileLayerDef`). Supports random/chess/3x3 `autotile` patterns (`src/game/autotile.ts`), per-layer `blocksPathfinding` toggles (propagated immediately to collision/flow preview), and custom layer renaming/reordering.
+  4. `paths` (`path/`): Edits `MapData.paths` waypoints (grid-snap default), closed polygonal regions (selectable by interior click), live flow-field arrow overlay (`buildFlowFieldArrowPaths`, refreshed on blocking edits), and **Object Scatter** inside closed regions (`scatterObjectsAlongPath` for props/debris/buildings, mirror-aware + grid-align toggle).
+  5. `objects` (`object/`): Unified palette placement + merged Properties/Object Editor (`ObjectEditorPanel`). Supports overriding any unit/building sprite, radius, draw size, team, blocking flag, and `MapUnitStats`, or defining new `MapCustomUnitDef` entries.
+  6. `actions` (`actions/`): Visual rule composer for `MapData.actions` with canvas picking (`pathPoint`, `unit`, `closedPath`).
 
 ### B. ASCII Tile-Grid Data Convention (Required for Tile-Aligned Data)
-- **Rule:** Whenever storing tile-aligned grid data (`terrain`, `props`, `debris`, custom tile layers), encode rows in compact **ASCII string-grid arrays** (`string[]` of `tilesY` rows × `tilesX` columns paired with compact legend arrays) rather than verbose cell coordinate arrays. Use `encodeCustomLayerTilesToAscii` / `decodeCustomLayerTiles` (`src/game/constants.ts`). Reserve `{ x, y }` coordinate lists strictly for off-grid entities, landmarks, placed units, and path waypoints.
+- **Rule:** Whenever storing tile-aligned grid data (`terrain`, `props`, `debris`, custom tile layers, `fog` state), encode rows in compact **ASCII string-grid arrays** (`string[]` of `tilesY` rows × `tilesX` columns paired with compact legend arrays) rather than verbose cell coordinate arrays. Use `encodeCustomLayerTilesToAscii` / `decodeCustomLayerTiles` (`src/game/constants/`). Reserve `{ x, y }` coordinate lists strictly for off-grid entities, landmarks, placed units, and path waypoints.
 
-### C. `MapSettingsModal` & Game Constants (`src/game/constants.ts`, `settingsModal.tsx`)
+### C. `MapSettingsModal` & Game Constants (`src/game/constants/`, `settingsModal.tsx`)
 - Clicking the map name opens `MapSettingsModal` (`general` | `gameplay` | `economy` tabs), editing `MapData` + `MapGameSettings`:
-  - **World & Visuals:** Name, description, `thumbSprite` (shown on `MapPreviewSvg` cards), `cellSize`, `tilesX`/`tilesY`, `lane.halfWidth`, `enforceLaneBoundary` (default off), `heroClearance`, `mirrorAxis`.
+  - **World & Visuals:** Name, description, `thumbSprite` (shown on `MapPreviewSvg` cards), `cellSize`, `tilesX`/`tilesY`, `lane.halfWidth`, `enforceLaneBoundary` (default off), `heroClearance`, `mirrorAxis`, `fogEnabled` / `fogSpriteId`.
   - **Camera & Physics:** `cameraMode` (`follow` | `free`), `edgeScrollEnabled`, `clickToMoveEnabled`, `wasdMoveEnabled`, `gravity` (z-axis jump/knockup physics), `gameSpeedMultiplier`.
   - **Economy & Rules:** `startingGold`, `passiveGoldAmount`/`Interval`, `heroStartingLevel`, `heroBaseRespawn`/`PerLevel`, `creepSpawnDelay`/`Respawn`, `minionWaveInterval`, `fountainHealPct`/`ManaPct`.
 
 ### D. Recipes for Extending Customization
-- **Add a New Map Setting (`MapGameSettings`):** Add optional field + default in `DEFAULT_MAP_SETTINGS` (`constants.ts`) -> consume via `getMapSettings(MAP_DATA)` in `engine.ts`/`App.tsx` -> add UI control in `settingsModal.tsx` (`normalizeMapDataFromJson` in `mapStorage.ts` preserves `settings` automatically).
-- **Add a New Unit Stat or Palette Property:** Extend `MapUnitStats` (`constants.ts`) -> apply in `getEffectiveStats()` / `createHero()` / `spawnCreep()` / `spawnMinion()` (`engine.ts`) -> expose field in `ObjectEditorPanel` (`object.tsx`).
-- **Add a New Tile Layer Option:** Extend `MapTerrainTileLayerSettings` & `CustomTileLayerDef` (`constants.ts`) -> validate in `validTileSettings`/`validCustomTileLayers` (`mapStorage.ts`) -> handle in `serializeEditedMapData`/`hydrateEditorMapData` (`mapEditor/types.ts`), `tiles.tsx`, and `renderer.ts` / `pathfinding.ts`.
+- **Add a New Map Setting (`MapGameSettings`):** Add optional field + default in `DEFAULT_MAP_SETTINGS` (`src/game/constants/`) -> consume via `getMapSettings(MAP_DATA)` in `src/game/engine/` / `App.tsx` -> add UI control in `settingsModal.tsx` (`normalizeMapDataFromJson` in `mapStorage.ts` preserves `settings` automatically).
+- **Add a New Unit Stat or Palette Property:** Extend `MapUnitStats` (`src/game/constants/`) -> apply in `getEffectiveStats()` / `createHero()` / `spawnCreep()` / `spawnMinion()` (`src/game/engine/`) -> expose field in `ObjectEditorPanel` (`src/components/mapEditor/object/`).
+- **Add a New Tile Layer Option:** Extend `MapTerrainTileLayerSettings` & `CustomTileLayerDef` (`src/game/constants/`) -> validate in `validTileSettings`/`validCustomTileLayers` (`mapStorage.ts`) -> handle in `serializeEditedMapData`/`hydrateEditorMapData` (`mapEditor/types.ts`), `tiles/`, and `renderer/` / `pathfinding/`.
 
 ---
 

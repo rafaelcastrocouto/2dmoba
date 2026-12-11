@@ -1,0 +1,932 @@
+import React from 'react';
+import {
+  AutotileSetDef,
+  AutotileSlot,
+  SpriteCategory,
+  SpriteCollectionManifest,
+  SpriteSheetEntry,
+  SpriteGridConfig,
+} from '../../../game/atlas';
+import {
+  CustomTileLayerDef,
+  MapData,
+  MapEditorLayerSettings,
+  MapPath,
+  MapPathScatterSettings,
+  MapTerrainTileLayerSettings,
+  ProceduralMapObject,
+} from '../../../game/constants';
+import { MapActionRule } from '../../../game/mapActions';
+import {
+  ActionLayerOptions,
+  ActionLayersBox,
+  ActionPropertiesSection,
+  ActionRuleEditorBox,
+} from '../actions';
+import {
+  AtlasAutotileSection,
+  AtlasGridOptions,
+  AtlasPropertiesSection,
+  AtlasSpriteCollection,
+} from '../atlas';
+import {
+  ObjectEditorPanel,
+  ObjectLayerOptions,
+  ObjectLayersBox,
+  ObjectPaletteControls,
+} from '../object';
+import {
+  ImageBox,
+  InspectedPixel,
+  PaintColorPalette,
+  PaintLayerOptions,
+  PaintLayersBox,
+  PaintPropertiesSection,
+  PaintSpriteCollection,
+} from '../paint';
+import {
+  PathLayerOptions,
+  PathLayersBox,
+  PathPaintPanel,
+  PathPropertiesSection,
+  UnitsScatterControls,
+} from '../path';
+import {
+  getDefaultTileKindFromMap,
+  TilesLayerOptions,
+  TilesLayersBox,
+  TilesPalettePanel,
+} from '../tiles';
+import {
+  ActionPickTarget,
+  DEBRIS_ITEMS,
+  EditorMode,
+  EditorSnapshot,
+  EditorToolId,
+  ImageSpriteLayer,
+  LayerKey,
+  ObjectLayerKey,
+  ObjectOverride,
+  PaletteItem,
+  PROP_ITEMS,
+  SelectedMapEntity,
+  TILE_MODE_ITEMS,
+  UnitTab,
+} from '../types';
+
+export interface EditorSidebarIcons {
+  settings: string;
+  trash: string;
+  layers: string;
+  eye: string;
+}
+
+interface EditorSidebarProps {
+  icons: EditorSidebarIcons;
+  editorMode: EditorMode;
+  activeTool: EditorToolId;
+  baseMap: MapData;
+  snapshot: EditorSnapshot;
+  worldCellSize: number;
+  worldWidth: number;
+  worldHeight: number;
+  canDeleteSelected: boolean;
+  selectedIconUrl: string;
+  selectedEntity: SelectedMapEntity;
+  boxSelectedEntities: SelectedMapEntity[];
+  selectedImageSprite: SpriteSheetEntry | undefined;
+  selectedImageSpriteKey: string;
+  atlasManifest: SpriteCollectionManifest;
+  autotileSets: AutotileSetDef[];
+  customSprites: Record<string, string>;
+  imageReady: boolean;
+  imageColor: string;
+  imageColorInput: string;
+  imagePaletteColors: string[];
+  hoverImagePixel: { x: number; y: number } | null;
+  inspectedPixel: InspectedPixel | null;
+  selectedPixelArea: ImageBox | null;
+  currentImageLayers: ImageSpriteLayer[];
+  activeImageLayerId: string;
+  imageSpriteSearch: string;
+  selectedRule: MapActionRule | null;
+  selectedRuleId: string | null;
+  mapActions: MapActionRule[];
+  pickTarget: ActionPickTarget;
+  selectedPathId: string | null;
+  selectedPathObj: MapPath | null;
+  mapPaths: MapPath[];
+  snapPathsToGrid: boolean;
+  showLanePath: boolean;
+  hidePathLines: boolean;
+  showPathRegions: boolean;
+  showFlowArrows: boolean;
+  snapObjectsToGrid: boolean;
+  layerSettings: MapEditorLayerSettings;
+  layersVisible: Record<LayerKey, boolean>;
+  selectedTileLayerId: string;
+  customTileLayers: CustomTileLayerDef[];
+  baseStoneCells: Array<{ col: number; row: number }>;
+  activeTileLayerName: string;
+  activeTileLayerSettings: MapTerrainTileLayerSettings;
+  availableTileIds: string[];
+  allTileItems: PaletteItem[];
+  grassTerrainItems: PaletteItem[];
+  stoneTerrainItems: PaletteItem[];
+  autotileSpriteKeys: Array<{ key: string; label: string }>;
+  tileSpriteUrls: Record<string, string>;
+  activePathScatter: MapPathScatterSettings;
+  selectedPathScatteredObjects: ProceduralMapObject[];
+  unitTab: UnitTab;
+  objectLayersVisible: Record<ObjectLayerKey, boolean>;
+  objectLayerCounts: Record<ObjectLayerKey, number>;
+  objectEditorItem: PaletteItem;
+  objectEditorItemId: string;
+  activeUnitItems: PaletteItem[];
+  visibleUnitItems: PaletteItem[];
+  objectOverrides: Record<string, ObjectOverride>;
+  canRemoveSelectedUnit: boolean;
+  hasRemovedBuiltInUnits: boolean;
+  onDeleteSelected: () => void;
+  onSelectEditorMode: (mode: EditorMode) => void;
+  onSelectCollectionSprite: (key: string) => void;
+  onCreateCollectionSprite: (spec: {
+    key: string;
+    category: SpriteCategory | string;
+    w: number;
+    h: number;
+  }) => { ok: boolean; error?: string };
+  onDeleteCollectionSprite: (key: string) => void;
+  onRenameAtlasSprite: (oldKey: string, rawNewKey: string) => { ok: boolean; error?: string };
+  onChangeAtlasSpriteCategory: (key: string, category: SpriteCategory) => void;
+  onUpdateAtlasGrid: (nextGrid: SpriteGridConfig) => void;
+  onOptimizeAtlasGrid: (draftGrid: SpriteGridConfig) => void;
+  onAssignAutotileSlot: (setId: string, slot: AutotileSlot, spriteKey: string) => void;
+  onCreateAutotileSet: (spec: {
+    name: string;
+    tileSize: number;
+    fillColor: string;
+    rimColor: string;
+  }) => { ok: boolean; error?: string; setId?: string };
+  onSelectImageSpriteKey: (key: string, msg?: string) => void;
+  onUpdateActionRule: (ruleId: string, updater: (rule: MapActionRule) => MapActionRule) => void;
+  onDuplicateActionRule: (ruleId: string) => void;
+  onCancelPick: () => void;
+  onUpdateSelectedTile: (itemId: string) => void;
+  onTogglePathClosed: (pathId: string, closed: boolean) => void;
+  onSelectPathLine: (path: MapPath) => void;
+  onSelectPathPoint: (path: MapPath, pointIndex: number) => void;
+  onUpdateSelectedProperty: (
+    property: 'x' | 'y' | 'blocksPathfinding',
+    value: number | boolean
+  ) => void;
+  onSelectObjectEditorItemId: (itemId: string) => void;
+  onUpdateObjectOverrides: React.Dispatch<React.SetStateAction<Record<string, ObjectOverride>>>;
+  onResetItemOverride: (itemId: string) => void;
+  onSelectPaletteColor: (hex: string) => void;
+  onAddPaletteColor: (rawHex: string) => void;
+  onRemovePaletteColor: (hex: string) => void;
+  onToggleEyedropper: () => void;
+  onChangeColorInput: (val: string) => void;
+  onApplyParsedColor: (hex: string) => void;
+  onResetColorInput: () => void;
+  onSelectImageLayer: (layerId: string) => void;
+  onToggleImageLayerVisibility: (layerId: string) => void;
+  onRenameImageLayer: (layerId: string, name: string) => void;
+  onChangeImageLayerOpacity: (layerId: string, opacity: number) => void;
+  onMoveImageLayer: (layerId: string, direction: 'up' | 'down') => void;
+  onAddImageLayer: () => void;
+  onDeleteImageLayer: (layerId: string) => void;
+  onMergeVisibleImageLayers: () => void;
+  onSelectTileLayer: (layerId: string) => void;
+  onToggleTileLayerVisibility: (layerId: string) => void;
+  onCreateTileLayer: (name: string) => void;
+  onRenameTileLayer: (layerId: string, name: string) => void;
+  onDeleteCustomTileLayer: (layerId: string) => void;
+  onTogglePathVisibility: (pathId: string) => void;
+  onRenamePath: (pathId: string, name: string) => void;
+  onCreatePath: () => void;
+  onDeletePath: (pathId: string) => void;
+  onSelectObjectLayer: (key: ObjectLayerKey) => void;
+  onToggleObjectLayer: (key: ObjectLayerKey) => void;
+  onRenameObjectLayer: (key: ObjectLayerKey, name: string) => void;
+  onSelectRule: (ruleId: string) => void;
+  onToggleRuleEnabled: (ruleId: string) => void;
+  onRenameRule: (ruleId: string, name: string) => void;
+  onCreateRule: () => void;
+  onDeleteRule: (ruleId: string) => void;
+  onMoveRule: (ruleId: string, delta: -1 | 1) => void;
+  onClearSprite: () => void;
+  onRevertSprite: () => void;
+  onExportPng: () => void;
+  onExportSheet: () => void;
+  onExportAtlasJson: () => void;
+  onUpdateTerrainSettings: (
+    layerId: string,
+    updater: (cur: MapTerrainTileLayerSettings) => MapTerrainTileLayerSettings
+  ) => void;
+  onSnapPathsToGridChange: (value: boolean) => void;
+  onShowLanePathChange: (value: boolean) => void;
+  onHidePathLinesChange: (value: boolean) => void;
+  onShowPathRegionsChange: (value: boolean) => void;
+  onShowFlowArrowsChange: (value: boolean) => void;
+  onSnapObjectsToGridChange: (value: boolean) => void;
+  onResetDefaultActionRules: () => void;
+  onImageSpriteSearchChange: (search: string) => void;
+  onStartPick: (target: NonNullable<ActionPickTarget>) => void;
+  onAddLayerSprite: (layerId: string, spriteId: string) => void;
+  onRemoveLayerSprite: (layerId: string, spriteId: string) => void;
+  onSelectAutotileSet: (layerId: string, setId: string) => void;
+  onUpdatePathSettings: (
+    updater: (cur: MapEditorLayerSettings['path']) => MapEditorLayerSettings['path']
+  ) => void;
+  onApplyPathPaint: () => void;
+  onUpdateSelectedPathScatter: (
+    updater: (cur: MapPathScatterSettings) => MapPathScatterSettings
+  ) => void;
+  onReseedScatter: () => void;
+  onStampScatteredUnits: () => void;
+  onSelectUnitTab: (tab: UnitTab) => void;
+  onAddPaletteUnit: () => void;
+  onRemovePaletteUnit: () => void;
+  onRestoreDefaultUnits: () => void;
+  renderPaletteButton: (item: PaletteItem) => React.ReactNode;
+}
+
+export const EditorSidebar: React.FC<EditorSidebarProps> = ({
+  icons,
+  editorMode,
+  activeTool,
+  baseMap,
+  snapshot,
+  worldCellSize,
+  worldWidth,
+  worldHeight,
+  canDeleteSelected,
+  selectedIconUrl,
+  selectedEntity,
+  boxSelectedEntities,
+  selectedImageSprite,
+  selectedImageSpriteKey,
+  atlasManifest,
+  autotileSets,
+  customSprites,
+  imageReady,
+  imageColor,
+  imageColorInput,
+  imagePaletteColors,
+  hoverImagePixel,
+  inspectedPixel,
+  selectedPixelArea,
+  currentImageLayers,
+  activeImageLayerId,
+  imageSpriteSearch,
+  selectedRule,
+  selectedRuleId,
+  mapActions,
+  pickTarget,
+  selectedPathId,
+  selectedPathObj,
+  mapPaths,
+  snapPathsToGrid,
+  showLanePath,
+  hidePathLines,
+  showPathRegions,
+  showFlowArrows,
+  snapObjectsToGrid,
+  layerSettings,
+  layersVisible,
+  selectedTileLayerId,
+  customTileLayers,
+  baseStoneCells,
+  activeTileLayerName,
+  activeTileLayerSettings,
+  availableTileIds,
+  allTileItems,
+  grassTerrainItems,
+  stoneTerrainItems,
+  autotileSpriteKeys,
+  tileSpriteUrls,
+  activePathScatter,
+  selectedPathScatteredObjects,
+  unitTab,
+  objectLayersVisible,
+  objectLayerCounts,
+  objectEditorItem,
+  objectEditorItemId,
+  activeUnitItems,
+  visibleUnitItems,
+  objectOverrides,
+  canRemoveSelectedUnit,
+  hasRemovedBuiltInUnits,
+  onDeleteSelected,
+  onSelectEditorMode,
+  onSelectCollectionSprite,
+  onCreateCollectionSprite,
+  onDeleteCollectionSprite,
+  onRenameAtlasSprite,
+  onChangeAtlasSpriteCategory,
+  onUpdateAtlasGrid,
+  onOptimizeAtlasGrid,
+  onAssignAutotileSlot,
+  onCreateAutotileSet,
+  onSelectImageSpriteKey,
+  onUpdateActionRule,
+  onDuplicateActionRule,
+  onCancelPick,
+  onUpdateSelectedTile,
+  onTogglePathClosed,
+  onSelectPathLine,
+  onSelectPathPoint,
+  onUpdateSelectedProperty,
+  onSelectObjectEditorItemId,
+  onUpdateObjectOverrides,
+  onResetItemOverride,
+  onSelectPaletteColor,
+  onAddPaletteColor,
+  onRemovePaletteColor,
+  onToggleEyedropper,
+  onChangeColorInput,
+  onApplyParsedColor,
+  onResetColorInput,
+  onSelectImageLayer,
+  onToggleImageLayerVisibility,
+  onRenameImageLayer,
+  onChangeImageLayerOpacity,
+  onMoveImageLayer,
+  onAddImageLayer,
+  onDeleteImageLayer,
+  onMergeVisibleImageLayers,
+  onSelectTileLayer,
+  onToggleTileLayerVisibility,
+  onCreateTileLayer,
+  onRenameTileLayer,
+  onDeleteCustomTileLayer,
+  onTogglePathVisibility,
+  onRenamePath,
+  onCreatePath,
+  onDeletePath,
+  onSelectObjectLayer,
+  onToggleObjectLayer,
+  onRenameObjectLayer,
+  onSelectRule,
+  onToggleRuleEnabled,
+  onRenameRule,
+  onCreateRule,
+  onDeleteRule,
+  onMoveRule,
+  onClearSprite,
+  onRevertSprite,
+  onExportPng,
+  onExportSheet,
+  onExportAtlasJson,
+  onUpdateTerrainSettings,
+  onSnapPathsToGridChange,
+  onShowLanePathChange,
+  onHidePathLinesChange,
+  onShowPathRegionsChange,
+  onShowFlowArrowsChange,
+  onSnapObjectsToGridChange,
+  onResetDefaultActionRules,
+  onImageSpriteSearchChange,
+  onStartPick,
+  onAddLayerSprite,
+  onRemoveLayerSprite,
+  onSelectAutotileSet,
+  onUpdatePathSettings,
+  onApplyPathPaint,
+  onUpdateSelectedPathScatter,
+  onReseedScatter,
+  onStampScatteredUnits,
+  onSelectUnitTab,
+  onAddPaletteUnit,
+  onRemovePaletteUnit,
+  onRestoreDefaultUnits,
+  renderPaletteButton,
+}) => (
+  <aside className="rpg-panel p-2.5 col-span-2 lg:col-span-1 flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-col gap-3 min-h-[540px] lg:min-h-0 lg:h-full overflow-y-auto overflow-x-hidden">
+    <div className="flex flex-col gap-3">
+      <section className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+            {icons.settings && <img src={icons.settings} alt="" className="pixel-img w-3.5 h-3.5" />}
+            <span>PROPERTIES</span>
+          </div>
+          {editorMode !== 'image' &&
+            editorMode !== 'atlas' &&
+            editorMode !== 'actions' &&
+            canDeleteSelected && (
+              <button
+                type="button"
+                onClick={onDeleteSelected}
+                title="Delete selected item"
+                className="rpg-btn px-1.5 py-0.5 text-[9px] inline-flex items-center gap-1"
+              >
+                {icons.trash && <img src={icons.trash} alt="" className="pixel-img w-3 h-3" />}
+                <span>Delete</span>
+              </button>
+            )}
+        </div>
+
+        {editorMode === 'image' ? (
+          <PaintPropertiesSection
+            selectedImageSprite={selectedImageSprite}
+            customSprites={customSprites}
+            imageColor={imageColor}
+            hoverImagePixel={hoverImagePixel}
+            inspectedPixel={inspectedPixel}
+            selectedPixelArea={selectedPixelArea}
+          />
+        ) : editorMode === 'atlas' ? (
+          <AtlasPropertiesSection
+            selectedSprite={selectedImageSprite}
+            customSprites={customSprites}
+            autotileSets={autotileSets}
+            canDelete={atlasManifest.sprites.length > 1}
+            onRenameSprite={onRenameAtlasSprite}
+            onChangeCategory={onChangeAtlasSpriteCategory}
+            onEditPixels={(key) => {
+              onSelectCollectionSprite(key);
+              onSelectEditorMode('image');
+            }}
+            onDeleteSprite={onDeleteCollectionSprite}
+          />
+        ) : editorMode === 'actions' ? (
+          <ActionPropertiesSection
+            selectedRule={selectedRule}
+            pickTarget={pickTarget}
+            onUpdateRule={onUpdateActionRule}
+            onDuplicateRule={onDuplicateActionRule}
+            onCancelPick={onCancelPick}
+          />
+        ) : (
+          <div className="rpg-well p-2 flex flex-col gap-1.5 text-[10px]">
+            <div className="flex items-center gap-2">
+              <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
+                {selectedIconUrl && (
+                  <img
+                    src={selectedIconUrl}
+                    alt={selectedEntity.title}
+                    className="pixel-img max-w-7 max-h-7 object-contain"
+                  />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] text-[#fff5db] truncate">
+                  {boxSelectedEntities.length > 1
+                    ? `${boxSelectedEntities.length} objects selected`
+                    : selectedEntity.title}
+                </div>
+                <div className="text-[9px] text-[#c7baaa] truncate">{selectedEntity.kind}</div>
+                <div className="text-[8px] text-[#e6b85f] truncate">{selectedEntity.behavior}</div>
+              </div>
+            </div>
+
+            {selectedEntity.source === 'tile' && (
+              <label className="text-[9px] text-[#d4c3a2] flex items-center justify-between gap-2 border-t border-[#3b2d22] pt-1.5">
+                Terrain tile
+                <select
+                  value={
+                    (selectedEntity.id && snapshot.paintedTiles[selectedEntity.id]) ??
+                    getDefaultTileKindFromMap(
+                      baseMap,
+                      Number(selectedEntity.id?.split(',')[0] ?? 0),
+                      Number(selectedEntity.id?.split(',')[1] ?? 0)
+                    )
+                  }
+                  onChange={(event) => onUpdateSelectedTile(event.target.value)}
+                  className="rpg-well max-w-36 px-1 py-1 text-[9px]"
+                >
+                  {TILE_MODE_ITEMS.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {(selectedEntity.source === 'path' || selectedEntity.source === 'pathPoint') &&
+              selectedPathObj && (
+                <PathPropertiesSection
+                  selectedEntitySource={selectedEntity.source}
+                  selectedEntityId={selectedEntity.id}
+                  selectedPathObj={selectedPathObj}
+                  onTogglePathClosed={onTogglePathClosed}
+                  onSelectPathLine={onSelectPathLine}
+                  onSelectPathPoint={onSelectPathPoint}
+                />
+              )}
+
+            <div className="grid grid-cols-2 items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2] border-t border-[#3b2d22] pt-1.5">
+              <label htmlFor="selected-x">World X</label>
+              <input
+                id="selected-x"
+                type="number"
+                min="0"
+                max={worldWidth}
+                value={selectedEntity.x}
+                disabled={
+                  boxSelectedEntities.length > 1 ||
+                  selectedEntity.source === 'tile' ||
+                  selectedEntity.source === 'path' ||
+                  selectedEntity.source === 'none' ||
+                  selectedEntity.source === 'palette'
+                }
+                onChange={(event) => onUpdateSelectedProperty('x', Number(event.target.value))}
+                className="rpg-well w-full px-1 py-0.5 text-right font-rpg-num text-[#ffe9b3] disabled:opacity-50"
+              />
+              <label htmlFor="selected-y">World Y</label>
+              <input
+                id="selected-y"
+                type="number"
+                min="0"
+                max={worldHeight}
+                value={selectedEntity.y}
+                disabled={
+                  boxSelectedEntities.length > 1 ||
+                  selectedEntity.source === 'tile' ||
+                  selectedEntity.source === 'path' ||
+                  selectedEntity.source === 'none' ||
+                  selectedEntity.source === 'palette'
+                }
+                onChange={(event) => onUpdateSelectedProperty('y', Number(event.target.value))}
+                className="rpg-well w-full px-1 py-0.5 text-right font-rpg-num text-[#ffe9b3] disabled:opacity-50"
+              />
+              <span>Tile Col / Row</span>
+              <span className="font-rpg-num text-right text-[#ffe9b3]">
+                {Math.floor(selectedEntity.x / worldCellSize)},{' '}
+                {Math.floor(selectedEntity.y / worldCellSize)}
+              </span>
+              {selectedEntity.team && (
+                <>
+                  <span>Team:</span>
+                  <span className="text-right uppercase text-[#ffe9b3]">
+                    {selectedEntity.team}
+                  </span>
+                </>
+              )}
+              {selectedEntity.blocksPathfinding !== undefined && (
+                <>
+                  <span>Blocks Path:</span>
+                  <input
+                    type="checkbox"
+                    checked={selectedEntity.blocksPathfinding}
+                    disabled={boxSelectedEntities.length > 1}
+                    onChange={(event) =>
+                      onUpdateSelectedProperty('blocksPathfinding', event.target.checked)
+                    }
+                    aria-label="Blocks pathfinding"
+                    className="justify-self-end accent-[#e6b85f]"
+                  />
+                </>
+              )}
+            </div>
+
+            {editorMode === 'objects' && (
+              <ObjectEditorPanel
+                embedded
+                objectEditorItem={objectEditorItem}
+                objectEditorItemId={objectEditorItemId}
+                propItems={PROP_ITEMS}
+                debrisItems={DEBRIS_ITEMS}
+                unitItems={activeUnitItems}
+                spriteEntries={atlasManifest.sprites}
+                objectOverrides={objectOverrides}
+                tileSpriteUrls={tileSpriteUrls}
+                onSelectItemId={onSelectObjectEditorItemId}
+                onUpdateOverrides={onUpdateObjectOverrides}
+                onResetItemOverride={onResetItemOverride}
+              />
+            )}
+          </div>
+        )}
+      </section>
+
+      {editorMode === 'image' && (
+        <PaintColorPalette
+          paletteColors={imagePaletteColors}
+          imageColor={imageColor}
+          imageColorInput={imageColorInput}
+          activeTool={activeTool}
+          onSelectPaletteColor={onSelectPaletteColor}
+          onAddPaletteColor={onAddPaletteColor}
+          onRemovePaletteColor={onRemovePaletteColor}
+          onToggleEyedropper={onToggleEyedropper}
+          onChangeColorInput={onChangeColorInput}
+          onApplyParsedColor={onApplyParsedColor}
+          onResetColorInput={onResetColorInput}
+        />
+      )}
+
+      {editorMode === 'image' && (
+        <PaintLayersBox
+          layers={currentImageLayers}
+          activeLayerId={activeImageLayerId}
+          customSprites={customSprites}
+          eyeIconUrl={icons.eye}
+          layersIconUrl={icons.layers}
+          onSelectLayer={onSelectImageLayer}
+          onToggleLayerVisibility={onToggleImageLayerVisibility}
+          onRenameLayer={onRenameImageLayer}
+          onChangeLayerOpacity={onChangeImageLayerOpacity}
+          onMoveLayer={onMoveImageLayer}
+          onAddLayer={onAddImageLayer}
+          onDeleteLayer={onDeleteImageLayer}
+          onMergeVisible={onMergeVisibleImageLayers}
+        />
+      )}
+
+      {editorMode === 'tiles' && (
+        <TilesLayersBox
+          selectedTileLayerId={selectedTileLayerId}
+          grassLabel={layerSettings.tiles.grass.label ?? 'Grass'}
+          laneLabel={layerSettings.tiles.lane.label ?? 'Lane'}
+          grassVisible={layersVisible.terrain}
+          laneVisible={layersVisible.terrainLane}
+          laneDeleted={Boolean(layerSettings.tiles.laneDeleted)}
+          grassBlocks={Boolean(layerSettings.tiles.grass.blocksPathfinding)}
+          laneBlocks={Boolean(layerSettings.tiles.lane.blocksPathfinding)}
+          grassPatternLabel={
+            layerSettings.tiles.grass.pattern === 'autotile'
+              ? '3×3'
+              : layerSettings.tiles.grass.procedural
+                ? layerSettings.tiles.grass.pattern
+                : 'fixed'
+          }
+          laneTileCount={baseStoneCells.length}
+          lanePatternLabel={
+            layerSettings.tiles.lane.pattern === 'autotile'
+              ? '3×3'
+              : layerSettings.tiles.lane.procedural
+                ? layerSettings.tiles.lane.pattern
+                : 'fixed'
+          }
+          customTileLayers={customTileLayers}
+          customLayerTiles={snapshot.customLayerTiles}
+          eyeIconUrl={icons.eye}
+          layersIconUrl={icons.layers}
+          onSelectTileLayer={onSelectTileLayer}
+          onToggleTileLayerVisibility={onToggleTileLayerVisibility}
+          onCreateTileLayer={onCreateTileLayer}
+          onRenameTileLayer={onRenameTileLayer}
+          onDeleteCustomTileLayer={onDeleteCustomTileLayer}
+        />
+      )}
+
+      {editorMode === 'paths' && (
+        <PathLayersBox
+          paths={mapPaths}
+          selectedPathId={selectedPathId}
+          eyeIconUrl={icons.eye}
+          layersIconUrl={icons.layers}
+          onSelectPath={onSelectPathLine}
+          onTogglePathVisibility={onTogglePathVisibility}
+          onRenamePath={onRenamePath}
+          onCreatePath={onCreatePath}
+          onDeletePath={onDeletePath}
+        />
+      )}
+
+      {editorMode === 'objects' && (
+        <ObjectLayersBox
+          activeUnitTab={unitTab}
+          objectLayersVisible={objectLayersVisible}
+          layerLabels={layerSettings.objects.layerLabels}
+          counts={objectLayerCounts}
+          eyeIconUrl={icons.eye}
+          layersIconUrl={icons.layers}
+          onSelectObjectLayer={onSelectObjectLayer}
+          onToggleObjectLayer={onToggleObjectLayer}
+          onRenameObjectLayer={onRenameObjectLayer}
+        />
+      )}
+
+      {editorMode === 'actions' && (
+        <ActionLayersBox
+          rules={mapActions}
+          selectedRuleId={selectedRuleId}
+          eyeIconUrl={icons.eye}
+          layersIconUrl={icons.layers}
+          onSelectRule={onSelectRule}
+          onToggleRuleEnabled={onToggleRuleEnabled}
+          onRenameRule={onRenameRule}
+          onCreateRule={onCreateRule}
+          onDeleteRule={onDeleteRule}
+          onMoveRule={onMoveRule}
+        />
+      )}
+
+      <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+            {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
+            <span>LAYER OPTIONS</span>
+          </div>
+          <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
+        </div>
+
+        {editorMode === 'image' && (
+          <PaintLayerOptions
+            imageReady={imageReady}
+            canRevert={Boolean(
+              imageReady && selectedImageSprite && customSprites[selectedImageSprite.key]
+            )}
+            onClearSprite={onClearSprite}
+            onRevertSprite={onRevertSprite}
+            onExportPng={onExportPng}
+            onExportSheet={onExportSheet}
+          />
+        )}
+
+        {editorMode === 'atlas' && (
+          <AtlasGridOptions
+            manifest={atlasManifest}
+            onUpdateGrid={onUpdateAtlasGrid}
+            onOptimizeGrid={onOptimizeAtlasGrid}
+            onExportPng={onExportSheet}
+            onExportJson={onExportAtlasJson}
+          />
+        )}
+
+        {editorMode === 'tiles' && (
+          <TilesLayerOptions
+            activeTileLayerId={selectedTileLayerId}
+            activeLayerName={activeTileLayerName}
+            activeTerrainSettings={activeTileLayerSettings}
+            autotileSets={autotileSets}
+            onRenameLayer={onRenameTileLayer}
+            onUpdateTerrainSettings={onUpdateTerrainSettings}
+          />
+        )}
+
+        {editorMode === 'paths' && (
+          <PathLayerOptions
+            snapPathsToGrid={snapPathsToGrid}
+            showLanePath={showLanePath}
+            hidePathLines={hidePathLines}
+            showPathRegions={showPathRegions}
+            showFlowArrows={showFlowArrows}
+            onSnapPathsToGridChange={onSnapPathsToGridChange}
+            onShowLanePathChange={onShowLanePathChange}
+            onHidePathLinesChange={onHidePathLinesChange}
+            onShowPathRegionsChange={onShowPathRegionsChange}
+            onShowFlowArrowsChange={onShowFlowArrowsChange}
+          />
+        )}
+
+        {editorMode === 'objects' && (
+          <ObjectLayerOptions
+            snapObjectsToGrid={snapObjectsToGrid}
+            onSnapObjectsToGridChange={onSnapObjectsToGridChange}
+            showFlowArrows={showFlowArrows}
+            onShowFlowArrowsChange={onShowFlowArrowsChange}
+          />
+        )}
+
+        {editorMode === 'actions' && <ActionLayerOptions onResetDefaults={onResetDefaultActionRules} />}
+      </section>
+
+      {editorMode === 'atlas' && (
+        <AtlasAutotileSection
+          autotileSets={autotileSets}
+          selectedSpriteKey={selectedImageSpriteKey}
+          customSprites={customSprites}
+          onAssignSlot={onAssignAutotileSlot}
+          onCreateAutotileSet={onCreateAutotileSet}
+          onSelectSprite={(key) => onSelectImageSpriteKey(key, `Selected 3×3 slot sprite "${key}".`)}
+        />
+      )}
+    </div>
+
+    <div className="border-t border-[#4d3c2b] pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-2.5 flex flex-col gap-3">
+      {editorMode === 'image' ? (
+        <PaintSpriteCollection
+          sprites={atlasManifest.sprites}
+          search={imageSpriteSearch}
+          onSearchChange={onImageSpriteSearchChange}
+          selectedSpriteKey={selectedImageSpriteKey}
+          customSprites={customSprites}
+          onSelectSprite={onSelectCollectionSprite}
+          onCreateSprite={onCreateCollectionSprite}
+          onDeleteSprite={onDeleteCollectionSprite}
+        />
+      ) : editorMode === 'atlas' ? (
+        <AtlasSpriteCollection
+          sprites={atlasManifest.sprites}
+          search={imageSpriteSearch}
+          onSearchChange={onImageSpriteSearchChange}
+          selectedSpriteKey={selectedImageSpriteKey}
+          customSprites={customSprites}
+          onSelectSprite={onSelectCollectionSprite}
+          onCreateSprite={onCreateCollectionSprite}
+          onDeleteSprite={onDeleteCollectionSprite}
+        />
+      ) : editorMode === 'actions' ? (
+        <ActionRuleEditorBox
+          rule={selectedRule}
+          mapPaths={mapPaths}
+          availableTileIds={availableTileIds}
+          pickTarget={pickTarget}
+          onStartPick={onStartPick}
+          onCancelPick={onCancelPick}
+          onUpdateRule={onUpdateActionRule}
+        />
+      ) : (
+        <>
+          {(editorMode === 'tiles' || (editorMode === 'paths' && Boolean(selectedPathObj))) && (
+            <section className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[#ffe9b3] tracking-wider">
+                  {editorMode === 'tiles' ? 'TERRAIN PALETTE' : 'PATH PAINT'}
+                </span>
+                <span className="text-[8px] text-[#c7baaa]">
+                  {editorMode === 'tiles'
+                    ? `${activeTileLayerName} · ${
+                        activeTileLayerSettings.pattern === 'autotile' ? 'auto-tiles' : 'tiles'
+                      }`
+                    : `${selectedPathObj?.name ?? 'Path'} · ${layerSettings.path.sprites.length} sprites`}
+                </span>
+              </div>
+              <div className="flex flex-col gap-2 rpg-well p-1.5">
+                {editorMode === 'tiles' ? (
+                  <TilesPalettePanel
+                    activeTileLayerId={selectedTileLayerId}
+                    activeLayerName={activeTileLayerName}
+                    activePattern={activeTileLayerSettings.pattern}
+                    activeAutotileSetId={activeTileLayerSettings.autotileSetId}
+                    enabledSprites={activeTileLayerSettings.sprites}
+                    tileItems={allTileItems}
+                    autotileSets={autotileSets}
+                    autotileSpriteKeys={autotileSpriteKeys}
+                    tileSpriteUrls={tileSpriteUrls}
+                    onAddLayerSprite={onAddLayerSprite}
+                    onRemoveLayerSprite={onRemoveLayerSprite}
+                    onSelectAutotileSet={onSelectAutotileSet}
+                  />
+                ) : (
+                  <PathPaintPanel
+                    layerSettings={layerSettings}
+                    grassTerrainItems={grassTerrainItems}
+                    stoneTerrainItems={stoneTerrainItems}
+                    renderPaletteButton={renderPaletteButton}
+                    onUpdatePathSettings={onUpdatePathSettings}
+                    onPaint={onApplyPathPaint}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+
+          {(editorMode === 'objects' || (editorMode === 'paths' && Boolean(selectedPathObj))) && (
+            <section
+              className={`${
+                editorMode === 'paths' ? 'border-t border-[#4d3c2b] pt-2.5' : ''
+              } flex flex-col gap-1.5`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[#ffe9b3] tracking-wider">
+                  {editorMode === 'objects' ? 'OBJECTS PALETTE' : 'OBJECT SCATTER'}
+                </span>
+                <span className="text-[8px] text-[#c7baaa]">
+                  {editorMode === 'paths'
+                    ? `${selectedPathObj?.name ?? 'Path'} · ${activePathScatter.unitTypes.length} selected`
+                    : 'Place on Map'}
+                </span>
+              </div>
+
+              {editorMode === 'paths' ? (
+                <UnitsScatterControls
+                  activePathScatter={activePathScatter}
+                  isClosedRegion={Boolean(
+                    selectedPathObj?.closed && selectedPathObj.points.length >= 3
+                  )}
+                  scatteredCount={selectedPathScatteredObjects.length}
+                  onUpdateSelectedPathScatter={onUpdateSelectedPathScatter}
+                  onReseedScatter={onReseedScatter}
+                  onStampScatteredUnits={onStampScatteredUnits}
+                  unitTab={unitTab}
+                  onSelectUnitTab={onSelectUnitTab}
+                  visibleUnitItems={visibleUnitItems}
+                  renderPaletteButton={renderPaletteButton}
+                />
+              ) : (
+                <ObjectPaletteControls
+                  unitTab={unitTab}
+                  onSelectObjectTab={onSelectUnitTab}
+                  visibleUnitItems={visibleUnitItems}
+                  canRemoveSelectedUnit={canRemoveSelectedUnit}
+                  hasRemovedBuiltInUnits={hasRemovedBuiltInUnits}
+                  onAddPaletteUnit={onAddPaletteUnit}
+                  onRemovePaletteUnit={onRemovePaletteUnit}
+                  onRestoreDefaultUnits={onRestoreDefaultUnits}
+                  renderPaletteButton={renderPaletteButton}
+                />
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  </aside>
+);

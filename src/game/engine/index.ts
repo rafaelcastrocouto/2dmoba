@@ -1,0 +1,1110 @@
+import { screenToWorld } from '../camera';
+import {
+  BLUE_FOUNTAIN,
+  BLUE_TOWER_POS,
+  getMapPaths,
+  getMapSettings,
+  HERO_RADIUS,
+  JUNGLE_CAMPS,
+  MAP_DATA,
+  type MapPath,
+  MINION_RADIUS,
+  RECALL_DURATION,
+  RED_FOUNTAIN,
+  RED_TOWER_POS,
+} from '../constants';
+import type { MapTriggerType } from '../mapActions';
+import {
+  buildLaneFlowFields,
+  buildMapObstaclesAndJPS,
+  dist,
+  JumpPointFinder,
+  VectorFlowField,
+} from '../pathfinding';
+import type {
+  AbilityKey,
+  CombatEntity,
+  CreepKind,
+  Difficulty,
+  EffectiveStats,
+  FloatingText,
+  FloorDebris,
+  GamePhase,
+  GoldMineState,
+  HeroEntity,
+  HeroId,
+  JungleCreepEntity,
+  KeyboardMoveState,
+  KillFeedItem,
+  MinionEntity,
+  Obstacle,
+  Particle,
+  Point,
+  Projectile,
+  SerializedMatchState,
+  SlashEffect,
+  Team,
+  TowerEntity,
+  Trap,
+  UnitLane,
+  Zone,
+} from '../types';
+import { castAbility, castAbilityFromHud, finishDash, tryAutoCastThirdSkill } from './abilities';
+import {
+  dispatchActionTrigger,
+  initializeActionTimers,
+  spawnWaveFromAction,
+  updateGoldMines,
+  updateMapActionRules,
+} from './actions';
+import {
+  hasFriendlyMinionTankingTower,
+  isPointInEnemyFountainDanger,
+  isPointInUntankedEnemyTower,
+  isPointUnsafeForAi,
+  runAI,
+} from './ai';
+import {
+  applyRoot,
+  applySlow,
+  applyStun,
+  buybackPlayer,
+  buyItem,
+  canUseShop,
+  createHero,
+  dealDamage,
+  getBuybackCost,
+  getCreepTemplate,
+  getEffectiveStats,
+  isNearShop,
+  knockback,
+  levelUpHero,
+  onUnitDeath,
+  performAttackInPlace,
+  performAutoAttack,
+  respawnHeroAtFountain,
+  respawnHeroAtPosition,
+  sellItem,
+  unitsInRadius,
+} from './combat';
+import {
+  exportFogGrid,
+  getFogCode,
+  initFogGrid,
+  isDeepFogCell,
+  isEntityVisibleToPlayer,
+  isFogEnabled,
+  isWorldPosExploredByPlayer,
+  isWorldPosVisibleToPlayer,
+  updateFogOfWar,
+} from './fog';
+import {
+  assignMinionLanePath,
+  clampWalkable,
+  getLanePaths,
+  getMinionFlowField,
+  getMinionWaypoint,
+  resolveMinionLaneForward,
+  resolveNearestLane,
+  resolvePathLaneKey,
+} from './paths';
+import { exportMatchState, restoreMatchState } from './persistence';
+import type { ActionTriggerContext, EngineInternals } from './types';
+import {
+  resolveUnitCollisions,
+  updateCamera,
+  updateCreep,
+  updateHero,
+  updateMinion,
+  updateProjectiles,
+  updateTower,
+  updateTransientEffects,
+  updateTraps,
+  updateZones,
+} from './updates';
+
+export type { ActionTriggerContext } from './types';
+
+/**
+ * React-free, canvas-free MOBA simulation engine.
+ * Owns all mutable match entities, AI behavior, pathfinding, and collision state so
+ * the render loop can stay lightweight and full matches can serialize cleanly to JSON.
+ */
+export class MobaEngine implements EngineInternals {
+  jps: JumpPointFinder;
+  obstacles: Obstacle[];
+  floorDebris: FloorDebris[];
+  laneFlowFields: Map<UnitLane, VectorFlowField[]>;
+  mineProximityTimer = 0;
+  minePresence: { blue: boolean; red: boolean }[] = [];
+  actionTimerState: Record<string, number> = {};
+  liveTileWalkability: Record<string, 'walkable' | 'blocked'> = {};
+  fogGrid: Uint8Array = new Uint8Array(0);
+  fogCols = 0;
+  fogRows = 0;
+
+  mapId: string = MAP_DATA.id;
+  playerHeroId: HeroId = 'heracles';
+  phase: GamePhase = 'START_MENU';
+  difficulty: Difficulty = 'champion';
+  matchTime = 0;
+  winner: Team | null = null;
+  endTitle = 'VICTORY';
+  endReason = '';
+
+  heroes: HeroEntity[] = [];
+  minions: MinionEntity[] = [];
+  creeps: JungleCreepEntity[] = [];
+  towers: TowerEntity[] = [];
+  goldMines: GoldMineState[] = [];
+  projectiles: Projectile[] = [];
+  traps: Trap[] = [];
+  zones: Zone[] = [];
+  slashes: SlashEffect[] = [];
+  particles: Particle[] = [];
+  floatingTexts: FloatingText[] = [];
+  killFeed: KillFeedItem[] = [];
+  killFeedId = 1;
+
+  waveTimer = 2.0;
+  passiveGoldTimer = 0;
+  aiDecisionTimer = 0;
+
+  camX = BLUE_FOUNTAIN.x + 250;
+  camY = BLUE_FOUNTAIN.y - 180;
+  camLookOffsetX = 0;
+  camLookOffsetY = 0;
+  cameraLocked = true;
+  cameraPanEnabled = true;
+  cameraPanAmount = 1.0;
+  autoCastThirdSkill = true;
+  attackMovePending = false;
+  hoveredTargetId: string | null = null;
+  predictedTargetId: string | null = null;
+  pointerScreenX = 0;
+  pointerScreenY = 0;
+  pointerActive = false;
+  moveClickPulse: { x: number; y: number; t: number } | null = null;
+  keyboardMove: KeyboardMoveState | null = null;
+  touchMove: { dx: number; dy: number } | null = null;
+  gamepadMove: { dx: number; dy: number } | null = null;
+  gamepadAim: { dx: number; dy: number } | null = null;
+  heroGrounded = new Set<string>();
+
+  constructor() {
+    const built = buildMapObstaclesAndJPS();
+    this.jps = built.jps;
+    this.obstacles = built.obstacles;
+    this.floorDebris = built.floorDebris;
+    this.laneFlowFields = built.laneFlowFields;
+    this.startNewMatch('heracles', 'champion', 'START_MENU');
+  }
+
+  rebuildMap() {
+    const built = buildMapObstaclesAndJPS();
+    this.jps = built.jps;
+    this.obstacles = built.obstacles;
+    this.floorDebris = built.floorDebris;
+    const walkEntries = Object.entries(this.liveTileWalkability);
+    if (walkEntries.length > 0) {
+      for (const [key, mode] of walkEntries) {
+        const [colStr, rowStr] = key.split(',');
+        const col = Number(colStr);
+        const row = Number(rowStr);
+        if (Number.isInteger(col) && Number.isInteger(row)) {
+          this.jps.setBlocked(col, row, mode === 'blocked');
+        }
+      }
+      this.laneFlowFields = buildLaneFlowFields(this.jps, getMapPaths(MAP_DATA));
+    } else {
+      this.laneFlowFields = built.laneFlowFields;
+    }
+  }
+
+  isFogEnabled(): boolean {
+    return isFogEnabled(this);
+  }
+
+  getFogDimensions(): { cols: number; rows: number } {
+    return { cols: this.fogCols, rows: this.fogRows };
+  }
+
+  getFogCode(col: number, row: number): number {
+    return getFogCode(this, col, row);
+  }
+
+  isDeepFogCell(col: number, row: number): boolean {
+    return isDeepFogCell(this, col, row);
+  }
+
+  isWorldPosVisibleToPlayer(wx: number, wy: number): boolean {
+    return isWorldPosVisibleToPlayer(this, wx, wy);
+  }
+
+  isWorldPosExploredByPlayer(wx: number, wy: number): boolean {
+    return isWorldPosExploredByPlayer(this, wx, wy);
+  }
+
+  isEntityVisibleToPlayer(e: CombatEntity): boolean {
+    return isEntityVisibleToPlayer(this, e);
+  }
+
+  initFogGrid(initialRows?: string[]): void {
+    initFogGrid(this, initialRows);
+  }
+
+  exportFogGrid(): string[] {
+    return exportFogGrid(this);
+  }
+
+  updateFogOfWar(): void {
+    updateFogOfWar(this);
+  }
+
+  startNewMatch(
+    playerHeroId: HeroId,
+    difficulty: Difficulty,
+    phase: GamePhase = 'PLAYING',
+    mapId: string = MAP_DATA.id
+  ) {
+    this.liveTileWalkability = {};
+    this.actionTimerState = {};
+    this.heroGrounded.clear();
+    this.rebuildMap();
+    const settings = getMapSettings(MAP_DATA);
+    this.mapId = mapId || MAP_DATA.id;
+    this.playerHeroId = playerHeroId;
+    this.difficulty = difficulty;
+    this.phase = phase;
+    this.matchTime = settings.initialMatchTime;
+    this.winner = null;
+    this.endTitle = 'VICTORY';
+    this.endReason = '';
+    this.waveTimer = settings.initialWaveTimer;
+    this.passiveGoldTimer = 0;
+    this.aiDecisionTimer = 0;
+    this.heroes = [];
+    this.minions = [];
+    this.creeps = [];
+    this.projectiles = [];
+    this.traps = [];
+    this.zones = [];
+    this.slashes = [];
+    this.particles = [];
+    this.floatingTexts = [];
+    this.killFeed = [];
+    this.attackMovePending = false;
+    this.hoveredTargetId = null;
+    this.predictedTargetId = null;
+    this.moveClickPulse = null;
+    this.keyboardMove = null;
+    this.touchMove = null;
+    this.gamepadMove = null;
+    this.gamepadAim = null;
+    this.cameraLocked = true;
+    this.camLookOffsetX = 0;
+    this.camLookOffsetY = 0;
+
+    this.goldMines = this.obstacles
+      .filter((obs) => obs.kind === 'goldMine')
+      .map((obs, idx) => ({
+        id: `goldmine_${idx}`,
+        x: obs.x,
+        y: obs.y,
+        owner: null,
+        capturingTeam: null,
+        progress: 0,
+        cooldownTimer: 0,
+        contested: false,
+      }));
+    this.minePresence = this.goldMines.map(() => ({ blue: false, red: false }));
+    this.mineProximityTimer = 0.1;
+
+    const blueTowerOv = MAP_DATA.unitOverrides?.towerblue;
+    const redTowerOv = MAP_DATA.unitOverrides?.towerred;
+    const blueTowerHp = blueTowerOv?.hp ?? settings.towerMaxHp;
+    const redTowerHp = redTowerOv?.hp ?? settings.towerMaxHp;
+    this.towers = [
+      {
+        id: 'tower_blue',
+        team: 'blue',
+        lane: this.resolveNearestLane(BLUE_TOWER_POS.x, BLUE_TOWER_POS.y),
+        x: BLUE_TOWER_POS.x,
+        y: BLUE_TOWER_POS.y,
+        radius: BLUE_TOWER_POS.radius,
+        hp: blueTowerHp,
+        maxHp: blueTowerHp,
+        ad: blueTowerOv?.ad ?? settings.towerAd,
+        armor: blueTowerOv?.armor ?? settings.towerArmor,
+        attackSpeed: blueTowerOv?.attackSpeed ?? 0.9,
+        range: blueTowerOv?.attackRange ?? settings.towerAttackRange,
+        sightRange: blueTowerOv?.sightRange ?? 420,
+        attackCooldown: 0,
+        targetId: null,
+        aggroHeroId: null,
+        aggroHeroTimer: 0,
+        hitFlash: 0,
+      },
+      {
+        id: 'tower_red',
+        team: 'red',
+        lane: this.resolveNearestLane(RED_TOWER_POS.x, RED_TOWER_POS.y),
+        x: RED_TOWER_POS.x,
+        y: RED_TOWER_POS.y,
+        radius: RED_TOWER_POS.radius,
+        hp: redTowerHp,
+        maxHp: redTowerHp,
+        ad: redTowerOv?.ad ?? settings.towerAd,
+        armor: redTowerOv?.armor ?? settings.towerArmor,
+        attackSpeed: redTowerOv?.attackSpeed ?? 0.9,
+        range: redTowerOv?.attackRange ?? settings.towerAttackRange,
+        sightRange: redTowerOv?.sightRange ?? 420,
+        attackCooldown: 0,
+        targetId: null,
+        aggroHeroId: null,
+        aggroHeroTimer: 0,
+        hitFlash: 0,
+      },
+    ];
+
+    initializeActionTimers(this);
+    this.dispatchActionTrigger('map_start', {});
+    this.spawnJungleCreeps();
+    this.initFogGrid(MAP_DATA.fog);
+
+    const p = this.getPlayer();
+    this.camX = p ? p.x : BLUE_FOUNTAIN.x + 250;
+    this.camY = p ? p.y : BLUE_FOUNTAIN.y - 180;
+  }
+
+  spawnJungleCreeps() {
+    const proceduralObjects = MAP_DATA.proceduralObjects ?? [];
+    const proceduralCamps = proceduralObjects.flatMap((object) => {
+      const match = /^creep_(wolf|snake|lion)$/.exec(object.itemId);
+      if (!match) return [];
+      const kind = match[1] as CreepKind;
+      return [{
+        id: object.id,
+        kind,
+        name: kind === 'wolf' ? 'Forest Wolf' : kind === 'snake' ? 'Grove Viper' : 'Nemean Lion',
+        x: object.x,
+        y: object.y,
+        count: 1,
+      }];
+    });
+
+    for (const camp of [...JUNGLE_CAMPS, ...proceduralCamps]) {
+      for (let i = 0; i < camp.count; i++) {
+        const offsetX = camp.count > 1 ? (i === 0 ? -34 : 34) : 0;
+        const offsetY = camp.count > 1 ? (i === 0 ? -16 : 18) : 0;
+        const hx = camp.x + offsetX;
+        const hy = camp.y + offsetY;
+        const stats = this.getCreepTemplate(camp.kind);
+        this.creeps.push({
+          id: `${camp.id}_${i}`,
+          type: 'creep',
+          kind: camp.kind,
+          name: camp.name,
+          team: 'neutral',
+          lane: this.resolveNearestLane(hx, hy),
+          x: hx,
+          y: hy,
+          homeX: hx,
+          homeY: hy,
+          radius: stats.radius,
+          facing: camp.x < 1600 ? 1 : -1,
+          headingAngle: camp.x < 1600 ? 0 : Math.PI,
+          turnRate: stats.turnRate,
+          hp: stats.hp,
+          maxHp: stats.hp,
+          ad: stats.ad,
+          armor: stats.armor,
+          attackSpeed: stats.attackSpeed,
+          attackCooldown: 0,
+          attackAnimTimer: 0,
+          attackAngle: 0,
+          attackRange: stats.attackRange,
+          sightRange: stats.sightRange,
+          moveSpeed: stats.moveSpeed,
+          aggroTargetId: null,
+          respawnTimer: 0,
+          respawnDuration: stats.respawnDuration,
+          goldReward: stats.goldReward,
+          xpReward: stats.xpReward,
+          hitFlash: 0,
+          walkAnimTimer: 0,
+          idleAnimTimer: Math.random() * 2.5,
+          poisonStacks: 0,
+          poisonTimer: 0,
+          poisonTickTimer: 0,
+          slowTimer: 0,
+          slowFactor: 0,
+          rootTimer: 0,
+          stunTimer: 0,
+        });
+      }
+    }
+
+    for (const [index, object] of proceduralObjects.entries()) {
+      const heroMatch = /^hero_(heracles|artemis|hades|dionysus)_(blue|red)_1$/.exec(object.itemId);
+      const customDef = MAP_DATA.customUnits?.find((unit) => unit.id === object.itemId);
+      const unitOv = MAP_DATA.unitOverrides?.[object.itemId];
+
+      if (heroMatch || customDef?.paletteKind === 'hero') {
+        const heroId = (heroMatch ? heroMatch[1] : 'heracles') as HeroId;
+        const rawTeam = heroMatch
+          ? heroMatch[2]
+          : unitOv?.team === 'red'
+            ? 'red'
+            : customDef?.team ?? 'blue';
+        const team: Team = rawTeam === 'red' ? 'red' : 'blue';
+        const hero = this.createHero(heroId, team, false, object.itemId);
+        hero.id = `hero_procedural_${index}`;
+        hero.x = object.x;
+        hero.y = object.y;
+        hero.lane = this.resolveNearestLane(hero.x, hero.y);
+        const objective = hero.team === 'blue' ? RED_TOWER_POS : BLUE_TOWER_POS;
+        hero.attackMoveTarget = { x: objective.x, y: objective.y };
+        this.setHeroPath(hero, objective.x, objective.y);
+        this.heroes.push(hero);
+        continue;
+      }
+
+      const minionMatch = /^minion_(melee|ranged)_(blue|red)$/.exec(object.itemId);
+      if (!minionMatch && customDef?.paletteKind !== 'minion') continue;
+      const rawTeam = minionMatch
+        ? minionMatch[2]
+        : unitOv?.team === 'red'
+          ? 'red'
+          : customDef?.team ?? 'blue';
+      const team: Team = rawTeam === 'red' ? 'red' : 'blue';
+      const kind: MinionEntity['kind'] = minionMatch
+        ? (minionMatch[1] as MinionEntity['kind'])
+        : unitOv?.rangeType === 'Ranged'
+          ? 'ranged'
+          : 'melee';
+      const isRanged = kind === 'ranged';
+      const mOv = unitOv ?? MAP_DATA.unitOverrides?.[`minion_${kind}_${team}`];
+      const mHp = mOv?.hp ?? (isRanged ? 140 : 200);
+      const minion: MinionEntity = {
+        id: `minion_procedural_${index}`,
+        type: 'minion',
+        kind,
+        team,
+        lane: this.resolveNearestLane(object.x, object.y),
+        x: object.x,
+        y: object.y,
+        radius: MINION_RADIUS,
+        facing: team === 'blue' ? 1 : -1,
+        headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
+        turnRate: mOv?.turnRate ?? (isRanged ? 6.8 : 6.4),
+        hp: mHp,
+        maxHp: mHp,
+        ad: mOv?.ad ?? (isRanged ? 22 : 18),
+        armor: mOv?.armor ?? (isRanged ? 2 : 4),
+        attackSpeed: mOv?.attackSpeed ?? (isRanged ? 0.95 : 1.2),
+        attackCooldown: 0,
+        attackAnimTimer: 0,
+        attackAngle: 0,
+        walkAnimTimer: 0,
+        idleAnimTimer: 0,
+        attackRange: mOv?.attackRange ?? (isRanged ? 175 : 50),
+        sightRange: mOv?.sightRange ?? 280,
+        moveSpeed: mOv?.moveSpeed ?? (isRanged ? 94 : 98),
+        path: [],
+        lastPathGoal: null,
+        attackTargetId: null,
+        hitFlash: 0,
+        poisonStacks: 0,
+        poisonTimer: 0,
+        poisonTickTimer: 0,
+        slowTimer: 0,
+        slowFactor: 0,
+        rootTimer: 0,
+        stunTimer: 0,
+      };
+      this.minions.push(minion);
+      this.dispatchActionTrigger('unit_spawned', { unit: minion, team: minion.team });
+    }
+  }
+
+  getCreepTemplate(kind: CreepKind) {
+    return getCreepTemplate(kind);
+  }
+
+  createHero(heroId: HeroId, team: Team, isPlayer: boolean, overrideKey?: string): HeroEntity {
+    return createHero(this, heroId, team, isPlayer, overrideKey);
+  }
+
+  getPlayer(): HeroEntity {
+    return (this.heroes.find((h) => h.isPlayer) ?? this.heroes[0]) as HeroEntity;
+  }
+
+  getEnemy(): HeroEntity {
+    return (this.heroes.find((h) => !h.isPlayer) ?? this.heroes[1]) as HeroEntity;
+  }
+
+  getEffectiveStats(hero: HeroEntity): EffectiveStats {
+    return getEffectiveStats(hero);
+  }
+
+  isNearShop(hero: HeroEntity): boolean {
+    return isNearShop(this, hero);
+  }
+
+  canUseShop(hero: HeroEntity): boolean {
+    return canUseShop(this, hero);
+  }
+
+  buyItem(hero: HeroEntity, itemId: string): boolean {
+    return buyItem(this, hero, itemId);
+  }
+
+  sellItem(hero: HeroEntity, itemId: string): boolean {
+    return sellItem(this, hero, itemId);
+  }
+
+  getBuybackCost(hero: HeroEntity): number {
+    return getBuybackCost(hero);
+  }
+
+  respawnHeroAtPosition(h: HeroEntity, x: number, y: number) {
+    respawnHeroAtPosition(this, h, x, y);
+  }
+
+  respawnHeroAtFountain(h: HeroEntity) {
+    respawnHeroAtFountain(this, h);
+  }
+
+  buybackPlayer(): boolean {
+    return buybackPlayer(this);
+  }
+
+  resolveWorldCollisions(e: { x: number; y: number; radius?: number }) {
+    this.jps.resolveCircleCollision(e, e.radius || HERO_RADIUS);
+  }
+
+  getMinionWaypoint(minion: MinionEntity, target: CombatEntity): Point {
+    return getMinionWaypoint(this, minion, target);
+  }
+
+  getLanePaths(): MapPath[] {
+    return getLanePaths();
+  }
+
+  resolvePathLaneKey(path: MapPath): UnitLane {
+    return resolvePathLaneKey(this, path);
+  }
+
+  resolveNearestLane(x: number, y: number): UnitLane {
+    return resolveNearestLane(this, x, y);
+  }
+
+  resolveMinionLaneForward(path: MapPath, team: Team): boolean {
+    return resolveMinionLaneForward(path, team);
+  }
+
+  assignMinionLanePath(m: MinionEntity, preferredPathId?: string, preferredPointIndex?: number) {
+    assignMinionLanePath(this, m, preferredPathId, preferredPointIndex);
+  }
+
+  getMinionFlowField(m: MinionEntity): { field: VectorFlowField; isFinalPoint: boolean } | null {
+    return getMinionFlowField(this, m);
+  }
+
+  clampWalkable(wx: number, wy: number, radius = HERO_RADIUS): Point {
+    return clampWalkable(this, wx, wy, radius);
+  }
+
+  setHeroPath(hero: HeroEntity, gx: number, gy: number) {
+    this.cancelRecall(hero);
+    const dest = this.clampWalkable(gx, gy);
+    hero.lastPathGoal = { x: dest.x, y: dest.y };
+    hero.path = this.jps.findPath(hero.x, hero.y, dest.x, dest.y);
+  }
+
+  handleGroundOrAttackClick(wx: number, wy: number, isAttackMove = false) {
+    if (this.phase !== 'PLAYING') return;
+    const p = this.getPlayer();
+    if (!p || p.respawnTimer > 0 || p.dash) return;
+    this.cancelRecall(p);
+    p.stopped = false;
+
+    const hit = this.findEntityAt(wx, wy);
+    if (hit && hit.team !== p.team && hit.hp > 0) {
+      p.attackTargetId = hit.id;
+      p.attackMoveTarget = null;
+      p.attackInPlace = true;
+      p.path = [];
+      p.lastPathGoal = null;
+      this.attackMovePending = false;
+      this.moveClickPulse = { x: hit.x, y: hit.y, t: 0 };
+      return;
+    }
+
+    if (!getMapSettings(MAP_DATA).allowMouseMove) {
+      this.attackMovePending = false;
+      return;
+    }
+
+    if (isAttackMove || this.attackMovePending) {
+      p.attackMoveTarget = this.clampWalkable(wx, wy);
+      p.attackTargetId = null;
+      p.attackInPlace = true;
+      this.attackMovePending = false;
+      this.setHeroPath(p, wx, wy);
+      this.moveClickPulse = { x: wx, y: wy, t: 0 };
+      return;
+    }
+
+    p.attackTargetId = null;
+    p.attackMoveTarget = null;
+    p.attackInPlace = false;
+    this.setHeroPath(p, wx, wy);
+    this.moveClickPulse = { x: wx, y: wy, t: 0 };
+  }
+
+  followCursor(wx: number, wy: number) {
+    if (this.phase !== 'PLAYING') return;
+    if (!getMapSettings(MAP_DATA).allowMouseMove) return;
+    const p = this.getPlayer();
+    if (!p || p.respawnTimer > 0 || p.dash) return;
+    this.cancelRecall(p);
+    p.stopped = false;
+    p.attackTargetId = null;
+    p.attackMoveTarget = null;
+    p.attackInPlace = false;
+    this.attackMovePending = false;
+
+    const dest = this.clampWalkable(wx, wy);
+    if (dist(p.x, p.y, dest.x, dest.y) < 10) {
+      p.path = [];
+      p.lastPathGoal = null;
+      return;
+    }
+
+    if (this.jps.hasLineOfSight(p.x, p.y, dest.x, dest.y)) {
+      p.lastPathGoal = { x: dest.x, y: dest.y };
+      p.path = [{ x: dest.x, y: dest.y }];
+    } else if (
+      p.path.length === 0 ||
+      !p.lastPathGoal ||
+      dist(p.lastPathGoal.x, p.lastPathGoal.y, dest.x, dest.y) > 24
+    ) {
+      this.setHeroPath(p, dest.x, dest.y);
+    }
+  }
+
+  stopPlayerActions() {
+    if (this.phase !== 'PLAYING') return;
+    const p = this.getPlayer();
+    if (!p || p.respawnTimer > 0) return;
+    p.path = [];
+    p.lastPathGoal = null;
+    p.attackTargetId = null;
+    p.attackMoveTarget = null;
+    p.attackInPlace = false;
+    this.cancelRecall(p);
+    p.stopped = true;
+    this.attackMovePending = false;
+    this.addFloatingText(p.x, p.y - 38, 'Stop', '#cbd5e1', 0.85);
+  }
+
+  triggerAttackMoveCommand(wx?: number, wy?: number) {
+    if (this.phase !== 'PLAYING') return;
+    const p = this.getPlayer();
+    if (!p || p.respawnTimer > 0 || p.dash) return;
+    this.cancelRecall(p);
+    p.stopped = false;
+
+    if (wx !== undefined && wy !== undefined) {
+      this.handleGroundOrAttackClick(wx, wy, true);
+      return;
+    }
+
+    const st = this.getEffectiveStats(p);
+    const nearest = this.findLowestHpEnemy(p, st.attackRange + 160, true, true);
+    if (nearest) {
+      const reach = st.attackRange + (nearest.radius || 0) + 6;
+      if (dist(p.x, p.y, nearest.x, nearest.y) <= reach && p.attackCooldown <= 0) {
+        p.headingAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+        if (Math.abs(nearest.x - p.x) > 1) {
+          p.facing = nearest.x >= p.x ? 1 : -1;
+        }
+        this.performAutoAttack(p, nearest, st);
+      }
+      p.attackTargetId = nearest.id;
+      p.attackMoveTarget = null;
+      p.attackInPlace = true;
+      p.path = [];
+      p.lastPathGoal = null;
+      this.moveClickPulse = { x: nearest.x, y: nearest.y, t: 0 };
+    } else {
+      p.attackTargetId = null;
+      p.attackMoveTarget = null;
+      p.attackInPlace = true;
+      p.path = [];
+      p.lastPathGoal = null;
+    }
+  }
+
+  findEntityAt(wx: number, wy: number): CombatEntity | null {
+    let best: CombatEntity | null = null;
+    let bestD = Infinity;
+    for (const e of [...this.heroes, ...this.minions, ...this.creeps, ...this.towers]) {
+      if (e.hp <= 0) continue;
+      if ('respawnTimer' in e && e.respawnTimer > 0 && 'heroId' in e) continue;
+      if (!this.isEntityVisibleToPlayer(e)) continue;
+      const r = (e.radius || 16) + 12;
+      const d = dist(wx, wy, e.x, e.y);
+      if (d <= r && d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  updateTargetHighlights(viewW = 1280, viewH = 720) {
+    const p = this.getPlayer();
+    let hovered: CombatEntity | null = null;
+    if (this.pointerActive) {
+      const pointer = screenToWorld(
+        this.pointerScreenX,
+        this.pointerScreenY,
+        this.camX,
+        this.camY,
+        viewW,
+        viewH
+      );
+      hovered = this.findEntityAt(pointer.x, pointer.y);
+    }
+    this.hoveredTargetId = hovered ? hovered.id : null;
+
+    if (!p || p.hp <= 0 || p.respawnTimer > 0) {
+      this.predictedTargetId = null;
+      return;
+    }
+
+    if (hovered && hovered.team !== p.team) {
+      this.predictedTargetId = hovered.id;
+      return;
+    }
+
+    if (p.attackTargetId) {
+      const cur = this.findById(p.attackTargetId);
+      if (cur && cur.hp > 0 && cur.team !== p.team && this.isEntityVisibleToPlayer(cur)) {
+        this.predictedTargetId = cur.id;
+        return;
+      }
+    }
+
+    const st = this.getEffectiveStats(p);
+    const nearest = this.findNearestEnemy(p, st.attackRange + 160, true, true);
+    this.predictedTargetId = nearest ? nearest.id : null;
+  }
+
+  cancelRecall(hero: HeroEntity, label?: string) {
+    if (hero.recallTimer <= 0) return;
+    hero.recallTimer = 0;
+    if (label) {
+      this.addFloatingText(hero.x, hero.y - 40, label, '#fca5a5', 0.95);
+    }
+  }
+
+  startRecall(hero: HeroEntity) {
+    if (hero.respawnTimer > 0 || hero.dash) return;
+    hero.recallTimer = RECALL_DURATION;
+    hero.path = [];
+    hero.lastPathGoal = null;
+    hero.attackTargetId = null;
+    hero.attackMoveTarget = null;
+    hero.attackInPlace = false;
+    hero.stopped = false;
+    this.addFloatingText(hero.x, hero.y - 40, 'Channeling Recall…', '#93c5fd', 1.0);
+  }
+
+  castAbilityFromHud(hero: HeroEntity, key: AbilityKey) {
+    castAbilityFromHud(this, hero, key);
+  }
+
+  castAbility(hero: HeroEntity, key: AbilityKey, wx: number, wy: number) {
+    castAbility(this, hero, key, wx, wy);
+  }
+
+  unitsInRadius(x: number, y: number, r: number, friendlyTeam?: Team): CombatEntity[] {
+    return unitsInRadius(this, x, y, r, friendlyTeam);
+  }
+
+  dealDamage(
+    src: CombatEntity | { team: Team } | null,
+    tgt: CombatEntity,
+    amount: number,
+    type: 'physical' | 'magic' | 'true'
+  ) {
+    dealDamage(this, src, tgt, amount, type);
+  }
+
+  hasLivingEnemyTarget(hero: HeroEntity): boolean {
+    if (!hero.attackTargetId) return false;
+    const target = this.findById(hero.attackTargetId);
+    return Boolean(target && target.hp > 0 && target.team !== hero.team);
+  }
+
+  applySlow(t: CombatEntity, amt: number, dur: number) {
+    applySlow(t, amt, dur);
+  }
+
+  applyRoot(t: CombatEntity, dur: number) {
+    applyRoot(t, dur);
+  }
+
+  applyStun(t: CombatEntity, dur: number) {
+    applyStun(this, t, dur);
+  }
+
+  knockback(t: CombatEntity, fx: number, fy: number, power: number) {
+    knockback(this, t, fx, fy, power);
+  }
+
+  onUnitDeath(unit: CombatEntity, killer: CombatEntity | { team: Team } | null) {
+    onUnitDeath(this, unit, killer);
+  }
+
+  endMatch(title: string, reason: string) {
+    this.phase = 'GAME_OVER';
+    this.endTitle = title;
+    this.endReason = reason;
+  }
+
+  spawnBurst(x: number, y: number, color: string, count: number) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 40 + Math.random() * 120;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 20,
+        life: 0.5 + Math.random() * 0.4,
+        maxLife: 0.9,
+        color,
+        size: 2 + Math.random() * 3,
+      });
+    }
+  }
+
+  addFloatingText(x: number, y: number, text: string, color: string, scale = 1) {
+    this.floatingTexts.push({ x, y, text, color, life: 1.1, maxLife: 1.1, scale });
+  }
+
+  addKillFeed(text: string) {
+    this.killFeed.unshift({ id: this.killFeedId++, text, life: 5 });
+    if (this.killFeed.length > 5) this.killFeed.pop();
+  }
+
+  updateCamera(dt: number, viewW = 1280, viewH = 720) {
+    updateCamera(this, dt, viewW, viewH);
+  }
+
+  updateGoldMines(...args: Parameters<typeof updateGoldMines> extends [EngineInternals, ...infer R] ? R : never) {
+    updateGoldMines(this, ...args);
+  }
+
+  dispatchActionTrigger(eventType: MapTriggerType, ctx: ActionTriggerContext) {
+    dispatchActionTrigger(this, eventType, ctx);
+  }
+
+  update(dt: number, viewW = 1280, viewH = 720) {
+    if (this.phase !== 'PLAYING') return;
+
+    const settings = getMapSettings(MAP_DATA);
+    dt *= settings.gameSpeedMultiplier;
+    this.matchTime += dt;
+
+    if (!MAP_DATA.actions) {
+      this.passiveGoldTimer += dt;
+      if (this.passiveGoldTimer >= settings.passiveGoldInterval) {
+        this.passiveGoldTimer -= settings.passiveGoldInterval;
+        if (settings.passiveGoldAmount > 0) {
+          for (const h of this.heroes) {
+            h.gold += settings.passiveGoldAmount;
+            h.totalGold += settings.passiveGoldAmount;
+          }
+        }
+      }
+    }
+
+    updateMapActionRules(this, dt);
+    for (const h of this.heroes) updateHero(this, h, dt);
+    for (const m of this.minions) updateMinion(this, m, dt);
+    for (const c of this.creeps) updateCreep(this, c, dt);
+    resolveUnitCollisions(this);
+    for (const t of this.towers) updateTower(this, t, dt);
+    updateProjectiles(this, dt);
+    updateZones(this, dt);
+    updateTraps(this, dt);
+    updateTransientEffects(this, dt);
+
+    this.aiDecisionTimer += dt;
+    if (this.aiDecisionTimer >= 0.25) {
+      this.aiDecisionTimer = 0;
+      runAI(this);
+    }
+
+    this.updateCamera(dt, viewW, viewH);
+    this.minions = this.minions.filter((m) => m.hp > 0);
+    this.updateFogOfWar();
+    this.updateTargetHighlights(viewW, viewH);
+  }
+
+  spawnWaveFromAction(action?: import('../mapActions').MapActionDef) {
+    spawnWaveFromAction(this, action);
+  }
+
+  tryAutoCastThirdSkill(h: HeroEntity, st: EffectiveStats) {
+    tryAutoCastThirdSkill(this, h, st);
+  }
+
+  finishDash(h: HeroEntity) {
+    finishDash(this, h);
+  }
+
+  findById(id: string): CombatEntity | undefined {
+    for (const h of this.heroes) if (h.id === id) return h;
+    for (const m of this.minions) if (m.id === id) return m;
+    for (const c of this.creeps) if (c.id === id) return c;
+    for (const t of this.towers) if (t.id === id) return t;
+    return undefined;
+  }
+
+  findNearestEnemy(
+    src: CombatEntity,
+    range: number,
+    includeTowers = true,
+    includeNeutral = false
+  ): CombatEntity | null {
+    let bestUnit: CombatEntity | null = null;
+    let bestUnitD = range;
+    const restrictToPlayerVision = 'isPlayer' in src && src.isPlayer && this.isFogEnabled();
+    const considerUnit = (e: CombatEntity) => {
+      if (e.hp <= 0 || e.team === src.team) return;
+      if (restrictToPlayerVision && !this.isEntityVisibleToPlayer(e)) return;
+      const radius = e.radius || 0;
+      const dx = src.x - e.x;
+      const dy = src.y - e.y;
+      const distanceSq = dx * dx + dy * dy;
+      const maxDistance = bestUnitD + radius;
+      if (distanceSq <= maxDistance * maxDistance) {
+        const effectiveDistance = Math.sqrt(distanceSq) - radius;
+        if (effectiveDistance > bestUnitD) return;
+        bestUnitD = effectiveDistance;
+        bestUnit = e;
+      }
+    };
+
+    for (const e of this.heroes) considerUnit(e);
+    for (const e of this.minions) considerUnit(e);
+    if (includeNeutral) {
+      for (const e of this.creeps) considerUnit(e);
+    }
+    if (bestUnit) return bestUnit;
+
+    if (includeTowers) {
+      let bestTower: CombatEntity | null = null;
+      let bestTowerD = range;
+      for (const t of this.towers) {
+        if (t.hp <= 0 || t.team === src.team) continue;
+        if (restrictToPlayerVision && !this.isEntityVisibleToPlayer(t)) continue;
+        const effectiveD = dist(src.x, src.y, t.x, t.y) - t.radius;
+        if (effectiveD <= bestTowerD) {
+          bestTowerD = effectiveD;
+          bestTower = t;
+        }
+      }
+      return bestTower;
+    }
+
+    return null;
+  }
+
+  findLowestHpEnemy(
+    src: CombatEntity,
+    range: number,
+    includeTowers = true,
+    includeNeutral = false
+  ): CombatEntity | null {
+    const restrictToPlayerVision = 'isPlayer' in src && src.isPlayer && this.isFogEnabled();
+    const candidates: CombatEntity[] = includeNeutral
+      ? [...this.heroes, ...this.minions, ...this.creeps]
+      : [...this.heroes, ...this.minions];
+    const nearbyUnits = candidates.filter(
+      (e) =>
+        e.hp > 0 &&
+        e.team !== src.team &&
+        (!restrictToPlayerVision || this.isEntityVisibleToPlayer(e)) &&
+        dist(src.x, src.y, e.x, e.y) - (e.radius || 0) <= range
+    );
+    if (nearbyUnits.length > 0) {
+      const distanceTo = (target: CombatEntity) =>
+        dist(src.x, src.y, target.x, target.y) - (target.radius || 0);
+      nearbyUnits.sort((a, b) => a.hp - b.hp || distanceTo(a) - distanceTo(b));
+      return nearbyUnits[0];
+    }
+
+    if (!includeTowers) return null;
+    const nearbyTowers = this.towers.filter(
+      (t) =>
+        t.hp > 0 &&
+        t.team !== src.team &&
+        (!restrictToPlayerVision || this.isEntityVisibleToPlayer(t)) &&
+        dist(src.x, src.y, t.x, t.y) - t.radius <= range
+    );
+    nearbyTowers.sort(
+      (a, b) =>
+        a.hp - b.hp ||
+        dist(src.x, src.y, a.x, a.y) - a.radius - (dist(src.x, src.y, b.x, b.y) - b.radius)
+    );
+    return nearbyTowers[0] ?? null;
+  }
+
+  performAutoAttack(src: HeroEntity, tgt: CombatEntity, st: EffectiveStats) {
+    performAutoAttack(this, src, tgt, st);
+  }
+
+  performAttackInPlace(src: HeroEntity, st: EffectiveStats) {
+    performAttackInPlace(this, src, st);
+  }
+
+  levelUp(h: HeroEntity) {
+    levelUpHero(this, h);
+  }
+
+  hasFriendlyMinionTankingTower(hero: HeroEntity, tower: TowerEntity): boolean {
+    return hasFriendlyMinionTankingTower(this, hero, tower);
+  }
+
+  isPointInEnemyFountainDanger(hero: HeroEntity, x: number, y: number): boolean {
+    return isPointInEnemyFountainDanger(hero, x, y);
+  }
+
+  isPointInUntankedEnemyTower(hero: HeroEntity, x: number, y: number): boolean {
+    return isPointInUntankedEnemyTower(this, hero, x, y);
+  }
+
+  isPointUnsafeForAi(hero: HeroEntity, x: number, y: number): boolean {
+    return isPointUnsafeForAi(this, hero, x, y);
+  }
+
+  runAI() {
+    runAI(this);
+  }
+
+  exportMatchState(): SerializedMatchState {
+    return exportMatchState(this);
+  }
+
+  restoreMatchState(snapshot: SerializedMatchState, targetPhase: GamePhase = 'PLAYING') {
+    restoreMatchState(this, snapshot, targetPhase);
+  }
+}

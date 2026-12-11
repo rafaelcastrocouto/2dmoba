@@ -1,0 +1,32 @@
+import { SpriteCollectionManifest } from '../../../game/atlas';
+import { MapData } from '../../../game/constants';
+import { SelectedMapEntity } from '../types';
+import { EditorSnapshot } from '../types';
+
+export interface MapEditorMenuProps {
+  onBack: () => void;
+  onTestMap: (mapData: MapData) => void;
+  onSavedMap?: (savedMap: MapData) => void;
+  onMapNameChange?: (mapName: string) => void;
+  initialMap?: MapData | null;
+}
+
+export interface ImageUndoEntry {
+  spriteKey: string;
+  customSprites: Record<string, string>;
+}
+
+export interface AtlasUndoEntry {
+  manifest: SpriteCollectionManifest;
+  customSprites: Record<string, string>;
+  selectedSpriteKey: string;
+}
+
+export interface ObjectDragState {
+  startX: number;
+  startY: number;
+  entities: SelectedMapEntity[];
+  initialSnapshot: EditorSnapshot;
+  initialBaseMap: MapData;
+  moved: boolean;
+}

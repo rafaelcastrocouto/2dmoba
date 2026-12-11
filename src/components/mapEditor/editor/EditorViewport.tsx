@@ -1,0 +1,760 @@
+import React from 'react';
+import { X } from 'lucide-react';
+import { AutotileSetDef, SpriteCollectionManifest, SpriteSheetEntry } from '../../../game/atlas';
+import {
+  CustomTileLayerDef,
+  MapData,
+  MapEditorLayerSettings,
+  MapMirrorAxis,
+  MapPath,
+  ProceduralMapObject,
+} from '../../../game/constants';
+import { MapActionRule } from '../../../game/mapActions';
+import { ActionsSvgLayer } from '../actions';
+import { AtlasViewport } from '../atlas';
+import { ObjectsSvgLayer } from '../object';
+import { ImageBox, PaintViewport } from '../paint';
+import { FlowFieldPreviewData, PathSvgLayer } from '../path';
+import { TileArea, TilesSvgLayer } from '../tiles';
+import {
+  ActionPickTarget,
+  EditorLayerMode,
+  EditorMode,
+  EditorSnapshot,
+  EditorToolId,
+  getMirrorGuideLines,
+  ImageSpriteLayer,
+  LayerKey,
+  ObjectLayerKey,
+  PaletteItem,
+  SelectedMapEntity,
+  SelectionDrag,
+} from '../types';
+import { ObjectDragState } from './types';
+
+export interface ToolPaletteButton {
+  id: EditorToolId;
+  label: string;
+  icon: React.ReactNode;
+}
+
+interface EditorViewportProps {
+  toolItems: ToolPaletteButton[];
+  activeTool: EditorToolId;
+  editorMode: EditorMode;
+  selectedLayerMode: EditorLayerMode;
+  selectedPathObj: MapPath | null;
+  pickTarget: ActionPickTarget;
+  activeBrush: PaletteItem;
+  selectedImageSprite: SpriteSheetEntry | undefined;
+  selectedImageSpriteKey: string;
+  currentImageLayers: ImageSpriteLayer[];
+  activeImageLayerId: string;
+  customSprites: Record<string, string>;
+  imageColor: string;
+  hoverImagePixel: { x: number; y: number } | null;
+  selectedPixelArea: ImageBox | null;
+  imageSelectionBox: ImageBox | null;
+  imageDisplayW: number;
+  imageDisplayH: number;
+  atlasManifest: SpriteCollectionManifest;
+  zoom: number;
+  viewportSize: { w: number; h: number };
+  displayW: number;
+  displayH: number;
+  worldCellSize: number;
+  worldTilesX: number;
+  worldTilesY: number;
+  worldWidth: number;
+  worldHeight: number;
+  hoverCoords: { x: number; y: number; col: number; row: number } | null;
+  selectedTileArea: TileArea | null;
+  selectionBox: { x1: number; y1: number; x2: number; y2: number } | null;
+  showGrid: boolean;
+  mirrorSymmetry: boolean;
+  mirrorAxis: MapMirrorAxis;
+  showPathRegions: boolean;
+  showLanePath: boolean;
+  hidePathLines: boolean;
+  showFlowArrows: boolean;
+  flowFieldPreview: FlowFieldPreviewData | null;
+  availableTileIds: string[];
+  customTileLayers: CustomTileLayerDef[];
+  layerSettings: MapEditorLayerSettings;
+  layersVisible: Record<LayerKey, boolean>;
+  objectLayersVisible: Record<ObjectLayerKey, boolean>;
+  tileSpriteUrls: Record<string, string>;
+  grassPreviewId: string;
+  stonePreviewId: string;
+  grassAutoCenterId: string;
+  pathPreviewId: string | undefined;
+  baseMap: MapData;
+  autotileSets: AutotileSetDef[];
+  baseStoneCells: Array<{ col: number; row: number }>;
+  snapshot: EditorSnapshot;
+  paintedTileEntries: [string, string][];
+  paintedDebrisEntries: [string, string][];
+  mapPaths: MapPath[];
+  selectedPathId: string | null;
+  hoveredPathTarget: { pathId: string | null; pointId: string | null };
+  hoveredObject: SelectedMapEntity | null;
+  selectedEntity: SelectedMapEntity;
+  boxSelectedEntities: SelectedMapEntity[];
+  proceduralObjects: ProceduralMapObject[];
+  activeUnitItems: PaletteItem[];
+  selectedRule: MapActionRule | null;
+  viewportMainRef: React.MutableRefObject<HTMLElement | null>;
+  viewportBoundsRef: React.MutableRefObject<HTMLDivElement | null>;
+  viewportScrollRef: React.MutableRefObject<HTMLDivElement | null>;
+  imageCanvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
+  middlePanRef: React.MutableRefObject<{
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>;
+  imageSelectionDragRef: React.MutableRefObject<{ x: number; y: number } | null>;
+  imageStrokeDirtyRef: React.MutableRefObject<boolean>;
+  selectionDragRef: React.MutableRefObject<SelectionDrag | null>;
+  objectDragRef: React.MutableRefObject<ObjectDragState | null>;
+  onSelectTool: (toolId: EditorToolId) => void;
+  onApplyPixelArea: (clear: boolean) => void;
+  onClearSelectedPixelArea: () => void;
+  onApplyTileArea: (clear: boolean) => void;
+  onClearSelectedTileArea: () => void;
+  onSaveCurrentModeScroll: () => void;
+  onImagePointerDown: (event: React.PointerEvent<HTMLCanvasElement>) => void;
+  onImagePointerMove: (event: React.PointerEvent<HTMLCanvasElement>) => void;
+  onImagePointerUp: (event?: React.PointerEvent<HTMLCanvasElement>) => void;
+  onCommitImageEdit: () => void;
+  onSetHoverImagePixel: (px: { x: number; y: number } | null) => void;
+  onSetImageSelectionBox: (box: ImageBox | null) => void;
+  onSelectAtlasSprite: (key: string) => void;
+  onDeleteAtlasSprite: (key: string) => void;
+  onCanvasPointerDown: (e: React.MouseEvent<SVGSVGElement>) => void;
+  onCanvasPointerMove: (e: React.MouseEvent<SVGSVGElement>) => void;
+  onCanvasPointerUp: (e: React.MouseEvent<SVGSVGElement>) => void;
+  onCanvasMouseLeave: () => void;
+  getEditorSpriteDimensions: (
+    spriteKey: string,
+    fallback?: { width: number; height: number }
+  ) => { width: number; height: number };
+  renderMapSprite: (
+    spriteKey: string,
+    key: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    pointerEvents?: React.SVGProps<SVGImageElement>['pointerEvents']
+  ) => React.ReactNode;
+  isBoxSelected: (source: SelectedMapEntity['source'], id: string | undefined) => boolean;
+  onSelectMapObject: (e: React.MouseEvent, entity: SelectedMapEntity) => void;
+}
+
+export const EditorViewport: React.FC<EditorViewportProps> = ({
+  toolItems,
+  activeTool,
+  editorMode,
+  selectedLayerMode,
+  selectedPathObj,
+  pickTarget,
+  activeBrush,
+  selectedImageSprite,
+  selectedImageSpriteKey,
+  currentImageLayers,
+  activeImageLayerId,
+  customSprites,
+  imageColor,
+  hoverImagePixel,
+  selectedPixelArea,
+  imageSelectionBox,
+  imageDisplayW,
+  imageDisplayH,
+  atlasManifest,
+  zoom,
+  viewportSize,
+  displayW,
+  displayH,
+  worldCellSize,
+  worldTilesX,
+  worldTilesY,
+  worldWidth,
+  worldHeight,
+  hoverCoords,
+  selectedTileArea,
+  selectionBox,
+  showGrid,
+  mirrorSymmetry,
+  mirrorAxis,
+  showPathRegions,
+  showLanePath,
+  hidePathLines,
+  showFlowArrows,
+  flowFieldPreview,
+  availableTileIds,
+  customTileLayers,
+  layerSettings,
+  layersVisible,
+  objectLayersVisible,
+  tileSpriteUrls,
+  grassPreviewId,
+  stonePreviewId,
+  grassAutoCenterId,
+  pathPreviewId,
+  baseMap,
+  autotileSets,
+  baseStoneCells,
+  snapshot,
+  paintedTileEntries,
+  paintedDebrisEntries,
+  mapPaths,
+  selectedPathId,
+  hoveredPathTarget,
+  hoveredObject,
+  selectedEntity,
+  boxSelectedEntities,
+  proceduralObjects,
+  activeUnitItems,
+  selectedRule,
+  viewportMainRef,
+  viewportBoundsRef,
+  viewportScrollRef,
+  imageCanvasRef,
+  middlePanRef,
+  imageSelectionDragRef,
+  imageStrokeDirtyRef,
+  objectDragRef,
+  onSelectTool,
+  onApplyPixelArea,
+  onClearSelectedPixelArea,
+  onApplyTileArea,
+  onClearSelectedTileArea,
+  onSaveCurrentModeScroll,
+  onImagePointerDown,
+  onImagePointerMove,
+  onImagePointerUp,
+  onCommitImageEdit,
+  onSetHoverImagePixel,
+  onSetImageSelectionBox,
+  onSelectAtlasSprite,
+  onDeleteAtlasSprite,
+  onCanvasPointerDown,
+  onCanvasPointerMove,
+  onCanvasPointerUp,
+  onCanvasMouseLeave,
+  getEditorSpriteDimensions,
+  renderMapSprite,
+  isBoxSelected,
+  onSelectMapObject,
+}) => {
+  const helperText =
+    editorMode === 'image'
+      ? activeTool === 'select'
+        ? `Drag a rectangle to select pixels for fill; click a pixel to pick color (${
+            selectedImageSprite?.key ?? 'sprite'
+          })`
+        : activeTool === 'eyedropper'
+          ? `Click any pixel to pick its color (${selectedImageSprite?.key ?? 'sprite'})`
+          : activeTool === 'fill'
+            ? `Click a pixel to flood fill connected area (${imageColor})`
+            : activeTool === 'eraser'
+              ? 'Click or drag pixels to erase · auto-saved to map'
+              : `Click or drag pixels to draw (${imageColor}) · right-click to pick color`
+      : editorMode === 'atlas'
+        ? activeTool === 'eraser'
+          ? 'Click a sprite cell in the atlas to remove it from the collection'
+          : 'Click a sprite cell to inspect, rename, edit grid spacing, or bind 3×3 autotile slots'
+        : editorMode === 'actions'
+          ? pickTarget
+            ? pickTarget.kind === 'pathPoint'
+              ? 'Pick mode: Click a lane path point on the map (Esc to cancel)'
+              : pickTarget.kind === 'unit'
+                ? 'Pick mode: Click a unit, camp, or building on the map (Esc to cancel)'
+                : 'Pick mode: Click inside a closed path polygon on the map (Esc to cancel)'
+            : 'Select an Action layer to edit triggers, conditions, and actions; use Pick buttons to target map objects'
+          : editorMode === 'tiles' && activeTool === 'select'
+            ? 'Drag a rectangle to select tiles; click a tile to inspect it'
+            : editorMode === 'paths' && activeTool === 'select'
+              ? 'Click a path, closed region, or point, or drag a box to select points'
+              : editorMode === 'paths' && activeTool === 'addPoint'
+                ? selectedPathObj
+                  ? `Click map to add a point to ${selectedPathObj.name}`
+                  : 'Click map to start a new path'
+                : editorMode === 'paths' && activeTool === 'erasePath'
+                  ? 'Click a path line or point to erase that path'
+                  : editorMode === 'paths' && activeTool === 'erasePoint'
+                    ? 'Click a path point to remove it'
+                    : editorMode === 'objects' && activeTool === 'select'
+                      ? 'Click or drag objects & debris to move them, or drag empty space to box-select'
+                      : activeTool === 'select'
+                        ? 'Click to inspect or drag to box-select objects'
+                        : activeTool === 'eraser'
+                          ? 'Click any tile, prop, debris, or unit to erase'
+                          : activeTool === 'fill'
+                            ? `Click terrain to flood fill (${activeBrush.label})`
+                            : activeTool === 'spawn'
+                              ? 'Click map to place spawn / objective marker'
+                              : activeBrush.paletteKind === 'terrain' ||
+                                  activeBrush.paletteKind === 'debris'
+                                ? `Click or drag to place ${activeBrush.label}`
+                                : `Click map to place ${activeBrush.label}`;
+
+  return (
+    <>
+      <aside
+        aria-label="Map editor tools"
+        className="rpg-panel w-full p-1.5 flex flex-col items-center gap-1.5 min-h-[300px] sm:min-h-[380px] lg:min-h-0 lg:h-full overflow-y-auto overflow-x-hidden"
+      >
+        {toolItems.map((tool) => {
+          const active = activeTool === tool.id;
+          return (
+            <button
+              key={tool.id}
+              type="button"
+              onClick={() => onSelectTool(tool.id)}
+              title={tool.label}
+              aria-label={tool.label}
+              aria-pressed={active}
+              data-gamepad-default={
+                tool.id === (editorMode === 'tiles' || editorMode === 'image' ? 'brush' : 'select')
+                  ? 'true'
+                  : undefined
+              }
+              className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
+                active ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {tool.icon}
+            </button>
+          );
+        })}
+      </aside>
+
+      <main
+        ref={viewportMainRef}
+        className="rpg-well relative min-h-[300px] sm:min-h-[380px] lg:min-h-0 lg:h-full flex flex-col overflow-hidden bg-[#151c10]"
+      >
+        <div className="h-9 min-h-9 max-h-9 flex items-center justify-between gap-2 px-2.5 bg-[#1b1420]/90 border-b border-[#4d3c2b] text-[10px] text-[#d4c3a2] shrink-0 overflow-hidden">
+          <span className="flex-1 min-w-0 truncate">{helperText}</span>
+          <span className="font-rpg-num text-[#ffe9b3] whitespace-nowrap shrink-0">
+            {editorMode === 'image'
+              ? selectedImageSprite
+                ? hoverImagePixel
+                  ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
+                  : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
+                : 'No sprite'
+              : editorMode === 'atlas'
+                ? `${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
+                : hoverCoords
+                  ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
+                  : `${worldWidth} × ${worldHeight}`}
+          </span>
+          {editorMode === 'image' && selectedPixelArea && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onApplyPixelArea(false)}
+                title={`Fill selected pixels with ${imageColor}`}
+                className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
+              >
+                Fill area
+              </button>
+              <button
+                type="button"
+                onClick={() => onApplyPixelArea(true)}
+                title="Clear selected pixels"
+                className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
+              >
+                Clear area
+              </button>
+              <button
+                type="button"
+                onClick={onClearSelectedPixelArea}
+                aria-label="Clear pixel selection"
+                className="rpg-btn w-6 h-6 flex items-center justify-center"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+          {editorMode === 'tiles' && selectedTileArea && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onApplyTileArea(false)}
+                title={`Fill selected tiles with ${activeBrush.label}`}
+                className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
+              >
+                Fill area
+              </button>
+              <button
+                type="button"
+                onClick={() => onApplyTileArea(true)}
+                title="Clear selected tile overrides"
+                className="rpg-btn h-6 px-1.5 text-[8px] whitespace-nowrap inline-flex items-center"
+              >
+                Clear area
+              </button>
+              <button
+                type="button"
+                onClick={onClearSelectedTileArea}
+                aria-label="Clear tile selection"
+                className="rpg-btn w-6 h-6 flex items-center justify-center"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div ref={viewportBoundsRef} className="flex-1 min-h-0 relative overflow-hidden">
+          <div
+            ref={viewportScrollRef}
+            onScroll={onSaveCurrentModeScroll}
+            onMouseDownCapture={(event) => {
+              if (event.button !== 1) return;
+              const el = viewportScrollRef.current;
+              if (!el) return;
+              event.preventDefault();
+              event.stopPropagation();
+              middlePanRef.current = {
+                startX: event.clientX,
+                startY: event.clientY,
+                scrollLeft: el.scrollLeft,
+                scrollTop: el.scrollTop,
+              };
+            }}
+            onAuxClick={(event) => {
+              if (event.button === 1) {
+                event.preventDefault();
+              }
+            }}
+            className="absolute inset-0 overflow-auto p-2.5 flex"
+          >
+            {editorMode === 'image' ? (
+              <PaintViewport
+                imageDisplayW={imageDisplayW}
+                imageDisplayH={imageDisplayH}
+                selectedImageSprite={selectedImageSprite}
+                layers={currentImageLayers}
+                activeLayerId={activeImageLayerId}
+                customSprites={customSprites}
+                imageCanvasRef={imageCanvasRef}
+                showGrid={showGrid}
+                mirrorSymmetry={mirrorSymmetry}
+                mirrorAxis={mirrorAxis}
+                selectedPixelArea={selectedPixelArea}
+                imageSelectionBox={imageSelectionBox}
+                hoverImagePixel={hoverImagePixel}
+                activeTool={activeTool}
+                onPointerDown={onImagePointerDown}
+                onPointerMove={onImagePointerMove}
+                onPointerUp={(e) => onImagePointerUp(e)}
+                onPointerCancel={() => {
+                  imageSelectionDragRef.current = null;
+                  onSetImageSelectionBox(null);
+                  if (imageStrokeDirtyRef.current) {
+                    onCommitImageEdit();
+                  }
+                }}
+                onPointerLeave={() => {
+                  onSetHoverImagePixel(null);
+                  if (imageStrokeDirtyRef.current) {
+                    onCommitImageEdit();
+                  }
+                }}
+              />
+            ) : editorMode === 'atlas' ? (
+              <AtlasViewport
+                manifest={atlasManifest}
+                customSprites={customSprites}
+                selectedSpriteKey={selectedImageSpriteKey}
+                showGrid={showGrid}
+                activeTool={activeTool}
+                zoom={zoom}
+                viewportSize={viewportSize}
+                onSelectSprite={onSelectAtlasSprite}
+                onDeleteSprite={onDeleteAtlasSprite}
+              />
+            ) : (
+              <div
+                style={{
+                  width: `${displayW}px`,
+                  height: `${displayH}px`,
+                }}
+                className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38]"
+              >
+                <svg
+                  viewBox={`0 0 ${worldWidth} ${worldHeight}`}
+                  role="img"
+                  aria-label="2DMOBA map editor canvas"
+                  onMouseDown={onCanvasPointerDown}
+                  onMouseMove={onCanvasPointerMove}
+                  onMouseLeave={onCanvasMouseLeave}
+                  onMouseUp={onCanvasPointerUp}
+                  className={`w-full h-full block ${
+                    (editorMode === 'objects' || editorMode === 'paths') && activeTool === 'select'
+                      ? 'cursor-default'
+                      : 'cursor-crosshair'
+                  }`}
+                >
+                  <defs>
+                    {Array.from(
+                      new Set([
+                        'grass0',
+                        'stone0',
+                        ...availableTileIds,
+                        ...layerSettings.tiles.grass.sprites,
+                        ...layerSettings.tiles.lane.sprites,
+                        ...customTileLayers.flatMap((l) => l.sprites),
+                      ])
+                    ).map((spriteId) => {
+                      const resolvedId =
+                        spriteId === 'grass0'
+                          ? grassPreviewId
+                          : spriteId === 'stone0'
+                            ? stonePreviewId
+                            : spriteId;
+                      const href = tileSpriteUrls[resolvedId] ?? tileSpriteUrls[spriteId];
+                      if (!href) return null;
+                      return (
+                        <pattern
+                          key={`pat-${spriteId}`}
+                          id={`editor-pattern-${spriteId}`}
+                          width={worldCellSize}
+                          height={worldCellSize}
+                          patternUnits="userSpaceOnUse"
+                        >
+                          <image
+                            href={href}
+                            width={worldCellSize}
+                            height={worldCellSize}
+                            preserveAspectRatio="none"
+                          />
+                        </pattern>
+                      );
+                    })}
+                    {tileSpriteUrls[grassAutoCenterId] && (
+                      <pattern
+                        id="editor-pattern-grass-auto-c"
+                        width={worldCellSize}
+                        height={worldCellSize}
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <image
+                          href={tileSpriteUrls[grassAutoCenterId]}
+                          width={worldCellSize}
+                          height={worldCellSize}
+                          preserveAspectRatio="none"
+                        />
+                      </pattern>
+                    )}
+                    {pathPreviewId && tileSpriteUrls[pathPreviewId] && (
+                      <pattern
+                        id="editor-path-pattern"
+                        width={worldCellSize}
+                        height={worldCellSize}
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <image
+                          href={tileSpriteUrls[pathPreviewId]}
+                          width={worldCellSize}
+                          height={worldCellSize}
+                          preserveAspectRatio="none"
+                        />
+                      </pattern>
+                    )}
+                  </defs>
+
+                  <TilesSvgLayer
+                    baseMap={baseMap}
+                    autotileSets={autotileSets}
+                    customSprites={customSprites}
+                    layersVisible={layersVisible}
+                    debrisVisible={objectLayersVisible.debris}
+                    tileSpriteUrls={tileSpriteUrls}
+                    grassPreviewId={grassPreviewId}
+                    stonePreviewId={stonePreviewId}
+                    layerSettings={layerSettings}
+                    baseStoneCells={baseStoneCells}
+                    snapshot={snapshot}
+                    paintedTileEntries={paintedTileEntries}
+                    paintedDebrisEntries={paintedDebrisEntries}
+                  />
+
+                  <PathSvgLayer
+                    baseMap={baseMap}
+                    mapPaths={mapPaths}
+                    showPathRegions={showPathRegions}
+                    showLanePath={showLanePath}
+                    hidePathLines={hidePathLines}
+                    showFlowArrows={showFlowArrows}
+                    flowFieldPreview={flowFieldPreview}
+                    layerSettings={layerSettings}
+                    pathPreviewId={pathPreviewId}
+                    tileSpriteUrls={tileSpriteUrls}
+                    selectedPathId={selectedPathId}
+                    hoveredPathId={hoveredPathTarget.pathId}
+                    hoveredPathPointId={hoveredPathTarget.pointId}
+                    selectedEntity={selectedEntity}
+                    selectedLayerMode={selectedLayerMode}
+                    editorMode={editorMode}
+                    activeTool={activeTool}
+                    isBoxSelected={isBoxSelected}
+                    onSelectMapObject={onSelectMapObject}
+                  />
+
+                  {showGrid && (layersVisible.terrain || layersVisible.terrainLane) && (
+                    <g opacity={0.28} pointerEvents="none">
+                      {Array.from({ length: worldTilesX + 1 }, (_, i) => (
+                        <line
+                          key={`gx-${i}`}
+                          x1={i * worldCellSize}
+                          y1={0}
+                          x2={i * worldCellSize}
+                          y2={worldHeight}
+                          stroke={i % 5 === 0 ? '#f6d887' : '#d4c3a2'}
+                          strokeWidth={i % 5 === 0 ? 3 : 1}
+                        />
+                      ))}
+                      {Array.from({ length: worldTilesY + 1 }, (_, j) => (
+                        <line
+                          key={`gy-${j}`}
+                          x1={0}
+                          y1={j * worldCellSize}
+                          x2={worldWidth}
+                          y2={j * worldCellSize}
+                          stroke={j % 5 === 0 ? '#f6d887' : '#d4c3a2'}
+                          strokeWidth={j % 5 === 0 ? 3 : 1}
+                        />
+                      ))}
+                    </g>
+                  )}
+
+                  {mirrorSymmetry &&
+                    getMirrorGuideLines(worldWidth, worldHeight, mirrorAxis).map((line, idx) => (
+                      <line
+                        key={`mirror-guide-${idx}`}
+                        x1={line.x1}
+                        y1={line.y1}
+                        x2={line.x2}
+                        y2={line.y2}
+                        stroke="#38bdf8"
+                        strokeWidth={6}
+                        strokeDasharray="24 16"
+                        opacity={0.75}
+                        pointerEvents="none"
+                      />
+                    ))}
+
+                  <ObjectsSvgLayer
+                    baseMap={baseMap}
+                    snapshot={snapshot}
+                    objectLayersVisible={objectLayersVisible}
+                    activeTool={activeTool}
+                    editorMode={editorMode}
+                    selectedEntity={selectedEntity}
+                    proceduralObjects={proceduralObjects}
+                    allUnitItems={activeUnitItems}
+                    tileSpriteUrls={tileSpriteUrls}
+                    getEditorSpriteDimensions={getEditorSpriteDimensions}
+                    renderMapSprite={renderMapSprite}
+                    isBoxSelected={isBoxSelected}
+                    onSelectMapObject={onSelectMapObject}
+                  />
+
+                  {editorMode === 'actions' && (
+                    <ActionsSvgLayer
+                      baseMap={baseMap}
+                      snapshot={snapshot}
+                      mapPaths={mapPaths}
+                      selectedRule={selectedRule}
+                      pickTarget={pickTarget}
+                    />
+                  )}
+
+                  {editorMode === 'objects' &&
+                    activeTool === 'select' &&
+                    hoveredObject &&
+                    !selectionBox &&
+                    !objectDragRef.current && (
+                      <circle
+                        cx={hoveredObject.x}
+                        cy={hoveredObject.y}
+                        r={Math.max(24, hoveredObject.radius + 6)}
+                        fill="rgba(253, 224, 71, 0.14)"
+                        stroke="#fde047"
+                        strokeWidth={4}
+                        strokeDasharray="8 5"
+                        pointerEvents="none"
+                      />
+                    )}
+
+                  {boxSelectedEntities.map((entity) => (
+                    <circle
+                      key={`${entity.source}-${entity.id}`}
+                      cx={entity.x}
+                      cy={entity.y}
+                      r={Math.max(28, entity.radius + 10)}
+                      fill="none"
+                      stroke="#38bdf8"
+                      strokeWidth={5}
+                      strokeDasharray="10 7"
+                      pointerEvents="none"
+                    />
+                  ))}
+
+                  {editorMode === 'tiles' && selectedTileArea && (
+                    <rect
+                      x={selectedTileArea.col1 * worldCellSize}
+                      y={selectedTileArea.row1 * worldCellSize}
+                      width={(selectedTileArea.col2 - selectedTileArea.col1 + 1) * worldCellSize}
+                      height={(selectedTileArea.row2 - selectedTileArea.row1 + 1) * worldCellSize}
+                      fill="rgba(56, 189, 248, 0.18)"
+                      stroke="#38bdf8"
+                      strokeWidth={6}
+                      strokeDasharray="18 10"
+                      pointerEvents="none"
+                    />
+                  )}
+
+                  {selectionBox && (
+                    <rect
+                      x={Math.min(selectionBox.x1, selectionBox.x2)}
+                      y={Math.min(selectionBox.y1, selectionBox.y2)}
+                      width={Math.abs(selectionBox.x2 - selectionBox.x1)}
+                      height={Math.abs(selectionBox.y2 - selectionBox.y1)}
+                      fill="rgba(56, 189, 248, 0.14)"
+                      stroke="#38bdf8"
+                      strokeWidth={3}
+                      strokeDasharray="12 8"
+                      pointerEvents="none"
+                    />
+                  )}
+
+                  {hoverCoords && (activeTool !== 'select' || editorMode === 'tiles') && (
+                    <rect
+                      x={hoverCoords.col * worldCellSize}
+                      y={hoverCoords.row * worldCellSize}
+                      width={worldCellSize}
+                      height={worldCellSize}
+                      fill={
+                        activeTool === 'eraser'
+                          ? 'rgba(239, 68, 68, 0.25)'
+                          : 'rgba(253, 224, 71, 0.22)'
+                      }
+                      stroke={activeTool === 'eraser' ? '#f87171' : '#fde047'}
+                      strokeWidth={4}
+                      pointerEvents="none"
+                    />
+                  )}
+                </svg>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  );
+};

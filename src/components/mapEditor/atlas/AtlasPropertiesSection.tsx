@@ -1,0 +1,181 @@
+import React, { useEffect, useState } from 'react';
+import { Paintbrush, Trash2 } from 'lucide-react';
+import {
+  AUTOTILE_SLOT_LABELS,
+  AutotileSetDef,
+  SPRITE_CATEGORIES,
+  SpriteCategory,
+  SpriteSheetEntry,
+} from '../../../game/atlas';
+import { getSpriteDataUrl } from '../../../game/sprites';
+
+interface AtlasPropertiesSectionProps {
+  selectedSprite: SpriteSheetEntry | undefined;
+  customSprites: Record<string, string>;
+  autotileSets: AutotileSetDef[];
+  canDelete: boolean;
+  onRenameSprite: (oldKey: string, newKey: string) => { ok: boolean; error?: string };
+  onChangeCategory: (key: string, category: SpriteCategory) => void;
+  onEditPixels: (key: string) => void;
+  onDeleteSprite: (key: string) => void;
+}
+
+export const AtlasPropertiesSection: React.FC<AtlasPropertiesSectionProps> = ({
+  selectedSprite,
+  customSprites,
+  autotileSets,
+  canDelete,
+  onRenameSprite,
+  onChangeCategory,
+  onEditPixels,
+  onDeleteSprite,
+}) => {
+  const [nameDraft, setNameDraft] = useState(selectedSprite?.key ?? '');
+  const [renameError, setRenameError] = useState('');
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  useEffect(() => {
+    setNameDraft(selectedSprite?.key ?? '');
+    setRenameError('');
+    setConfirmRemove(false);
+  }, [selectedSprite?.key]);
+
+  if (!selectedSprite) {
+    return (
+      <div className="rpg-well p-2 text-[9px] text-[#c7baaa]">
+        Click a sprite in the atlas sheet or collection to inspect and rename it.
+      </div>
+    );
+  }
+
+  const assignedSet = selectedSprite.autotileGroup
+    ? autotileSets.find((s) => s.id === selectedSprite.autotileGroup)
+    : undefined;
+
+  const handleRenameSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const res = onRenameSprite(selectedSprite.key, nameDraft.trim());
+    if (!res.ok) {
+      setRenameError(res.error ?? 'Could not rename sprite.');
+      return;
+    }
+    setRenameError('');
+  };
+
+  return (
+    <div className="rpg-well p-2 flex flex-col gap-2 text-[9px]">
+      <div className="flex items-center gap-2">
+        <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
+          <img
+            src={customSprites[selectedSprite.key] ?? getSpriteDataUrl(selectedSprite.key)}
+            alt={selectedSprite.key}
+            className="pixel-img max-w-8 max-h-8 object-contain"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] text-[#fff5db] truncate">{selectedSprite.key}</div>
+          <div className="text-[8px] text-[#c7baaa] truncate">
+            {selectedSprite.w}×{selectedSprite.h} px · Cell ({selectedSprite.col},{' '}
+            {selectedSprite.row})
+          </div>
+          <div className="text-[8px] text-[#e6b85f] truncate">
+            Span {selectedSprite.spanCols}×{selectedSprite.spanRows} · ({selectedSprite.x},{' '}
+            {selectedSprite.y})
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={handleRenameSubmit} className="flex flex-col gap-1 border-t border-[#3b2d22] pt-1.5">
+        <span className="text-[8px] text-[#d4c3a2]">Sprite Name</span>
+        <div className="flex items-center gap-1">
+          <input
+            type="text"
+            value={nameDraft}
+            onChange={(e) => {
+              setNameDraft(e.target.value);
+              setRenameError('');
+            }}
+            aria-label="Edit sprite name"
+            className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+          />
+          <button
+            type="submit"
+            disabled={!nameDraft.trim() || nameDraft.trim() === selectedSprite.key}
+            className="rpg-btn-gold px-2 py-0.5 text-[8px] text-[#fff5db] disabled:opacity-45 shrink-0"
+          >
+            Rename
+          </button>
+        </div>
+        {renameError && <div className="text-[8px] text-[#f87171]">{renameError}</div>}
+      </form>
+
+      <label className="text-[8px] text-[#d4c3a2] flex flex-col gap-0.5">
+        <span>Category</span>
+        <select
+          value={selectedSprite.category}
+          onChange={(e) =>
+            onChangeCategory(selectedSprite.key, e.target.value as SpriteCategory)
+          }
+          className="rpg-well px-1 py-0.5 text-[9px] text-[#ffe9b3]"
+        >
+          {SPRITE_CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {assignedSet && selectedSprite.autotileSlot && (
+        <div className="text-[8px] text-[#6ee7b7] bg-[#142923] border border-[#2d6352] px-1.5 py-1">
+          3×3 Set: {assignedSet.name} ({AUTOTILE_SLOT_LABELS[selectedSprite.autotileSlot]})
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-1 pt-0.5">
+        <button
+          type="button"
+          onClick={() => onEditPixels(selectedSprite.key)}
+          className="rpg-btn py-1 px-1.5 text-[8px] inline-flex items-center justify-center gap-1"
+        >
+          <Paintbrush size={10} />
+          Edit Pixels
+        </button>
+        <button
+          type="button"
+          disabled={!canDelete}
+          onClick={() => setConfirmRemove((v) => !v)}
+          className="rpg-btn py-1 px-1.5 text-[8px] inline-flex items-center justify-center gap-1 text-[#fca5a5] disabled:opacity-40"
+        >
+          <Trash2 size={10} />
+          Remove
+        </button>
+      </div>
+
+      {confirmRemove && (
+        <div className="rpg-panel p-1.5 flex items-center justify-between gap-1 text-[8px]">
+          <span className="text-[#fca5a5] truncate">Remove sprite?</span>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                onDeleteSprite(selectedSprite.key);
+                setConfirmRemove(false);
+              }}
+              className="rpg-btn px-1.5 py-0.5 text-[8px] text-[#fca5a5]"
+            >
+              Confirm
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRemove(false)}
+              className="rpg-btn px-1.5 py-0.5 text-[8px]"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

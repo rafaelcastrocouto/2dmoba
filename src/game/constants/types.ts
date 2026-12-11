@@ -1,0 +1,241 @@
+import type { SpriteCollectionManifest } from '../atlas';
+import type { MapActionRule } from '../mapActions';
+import type { FloorDebris, Obstacle, Point } from '../types';
+
+export interface JungleCampDef {
+  id: string;
+  kind: 'wolf' | 'snake' | 'lion';
+  name: string;
+  x: number;
+  y: number;
+  count: number;
+}
+
+export type MapPattern = 'random' | 'chess' | 'autotile';
+
+export interface MapTerrainTileLayerSettings {
+  procedural: boolean;
+  sprites: string[];
+  pattern: MapPattern;
+  autotileSetId?: string;
+  blocksPathfinding?: boolean;
+  label?: string;
+}
+
+export interface CustomTileLayerDef {
+  id: string;
+  name: string;
+  visible?: boolean;
+  procedural: boolean;
+  sprites: string[];
+  pattern: MapPattern;
+  autotileSetId?: string;
+  blocksPathfinding?: boolean;
+  tiles: string[];
+}
+
+export type MapCameraMode = 'moba' | 'follow' | 'side_scroller';
+export type MapMirrorAxis =
+  | 'diagonal_point'
+  | 'diagonal_tl_br'
+  | 'diagonal_tr_bl'
+  | 'horizontal'
+  | 'vertical';
+
+export interface MapGameSettings {
+  gameSpeedMultiplier: number;
+  initialMatchTime: number;
+  initialWaveTimer: number;
+  initialHeroGold: number;
+  startingHeroLevel: number;
+  passiveGoldAmount: number;
+  passiveGoldInterval: number;
+  shopInteractRange: number;
+  maxHeroItems: number;
+  recallDuration: number;
+  respawnTimeScale: number;
+  goldMineCaptureTime: number;
+  goldMineCooldown: number;
+  goldMineBonusGold: number;
+  goldMineBonusXp: number;
+  towerMaxHp: number;
+  towerAd: number;
+  towerArmor: number;
+  towerAttackRange: number;
+  cameraMode: MapCameraMode;
+  mirrorAxis: MapMirrorAxis;
+  allowMouseMove: boolean;
+  allowWasdMove: boolean;
+  gravityEnabled: boolean;
+  gravityStrength: number;
+  jumpImpulse: number;
+  fogOfWar: boolean;
+  fogAutotileSetId?: string;
+}
+
+export interface MapEditorLayerSettings {
+  tiles: {
+    procedural: boolean;
+    sprites: string[];
+    pattern: MapPattern;
+    grass: MapTerrainTileLayerSettings;
+    lane: MapTerrainTileLayerSettings;
+    laneDeleted?: boolean;
+    customLayers?: CustomTileLayerDef[];
+  };
+  path: {
+    width: number;
+    procedural: boolean;
+    sprites: string[];
+    pattern: MapPattern;
+    autotileSetId?: string;
+  };
+  objects: {
+    procedural: boolean;
+    spreadCount: number;
+    unitTypes: string[];
+    pattern: MapPattern;
+    layerLabels?: Partial<
+      Record<'props' | 'debris' | 'heroes' | 'minions' | 'neutrals' | 'buildings', string>
+    >;
+  };
+}
+
+export interface MapBuildings {
+  fountains: {
+    blue: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
+    red: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
+  };
+  forges: { blue: Point & { radius: number }; red: Point & { radius: number } };
+  towers: { blue: Point & { radius: number }; red: Point & { radius: number } };
+  landmarks: (Obstacle & { blocksPathfinding: boolean })[];
+}
+
+export interface ProceduralMapObject {
+  id: string;
+  itemId: string;
+  x: number;
+  y: number;
+  blocksPathfinding?: boolean;
+}
+
+export interface PropsLegendEntry {
+  character: string;
+  id: Obstacle['kind'];
+  radius: number;
+  blocksPathfinding: boolean;
+}
+
+export interface DebrisLegendEntry {
+  character: string;
+  id: FloorDebris['kind'];
+  size: number;
+}
+
+export interface MapPathScatterSettings {
+  procedural: boolean;
+  spreadCount: number;
+  unitTypes: string[];
+  pattern: MapPattern;
+  areaMode?: 'region' | 'border';
+  seed?: number;
+  alignToGrid?: boolean;
+}
+
+export interface MapPath {
+  id: string;
+  name: string;
+  points: Point[];
+  closed?: boolean;
+  visible?: boolean;
+  scatter?: MapPathScatterSettings;
+}
+
+export interface MapUnitStats {
+  hp?: number;
+  mana?: number;
+  manaPerLevel?: number;
+  ad?: number;
+  adPerLevel?: number;
+  armor?: number;
+  attackRange?: number;
+  sightRange?: number;
+  attackSpeed?: number;
+  moveSpeed?: number;
+  turnRate?: number;
+  rangeType?: 'Melee' | 'Mid-Ranged' | 'Ranged';
+  team?: 'blue' | 'red' | 'neutral';
+  respawnDuration?: number;
+  goldReward?: number;
+  xpReward?: number;
+  healingMultiplier?: number;
+  healRadius?: number;
+  blocksPathfinding?: boolean;
+}
+
+export interface MapUnitOverride extends MapUnitStats {
+  label?: string;
+  spriteKey?: string;
+  drawSize?: number;
+}
+
+export interface MapCustomUnitDef {
+  id: string;
+  label: string;
+  spriteKey: string;
+  paletteKind: 'building' | 'neutral' | 'hero' | 'minion';
+  unitTab: 'buildings' | 'neutrals' | 'heroes' | 'minions';
+  kindHint: string;
+  defaultRadius: number;
+  drawSize: number;
+  previewColor: string;
+  team?: 'blue' | 'red';
+}
+
+export interface MapData {
+  version: number;
+  id: string;
+  name: string;
+  description: string;
+  thumbSprite?: string;
+  world: { cellSize: number; tilesX: number; tilesY: number };
+  pathfinding: {
+    cellSize: number;
+    laneBoundaryDistance: number;
+    heroClearance: number;
+    enforceLaneBoundary?: boolean;
+  };
+  goldMine: { captureRadius: number; ringRadius: number };
+  terrain: string[];
+  fog?: string[];
+  lane: { start: Point; end: Point; halfWidth: number };
+  paths?: MapPath[];
+  buildings: MapBuildings;
+  structures?: Omit<MapBuildings, 'landmarks'> & { landmarks?: MapBuildings['landmarks'] };
+  camps: JungleCampDef[];
+  terrainLegend: {
+    character: string;
+    id: string;
+    pattern: MapPattern;
+    variants: string[];
+    autotileSetId?: string;
+    blocksPathfinding?: boolean;
+  }[];
+  props?: string[];
+  propsLegend?: PropsLegendEntry[];
+  debris?: string[];
+  debrisLegend?: DebrisLegendEntry[];
+  obstacles?: (Obstacle & { blocksPathfinding: boolean })[];
+  floorDebris?: FloorDebris[];
+  propDrawSizes: Record<string, { width: number; height: number }>;
+  editorLayers?: MapEditorLayerSettings;
+  proceduralObjects?: ProceduralMapObject[];
+  customSprites?: Record<string, string>;
+  atlasLayout?: SpriteCollectionManifest;
+  colorPalette?: string[];
+  unitOverrides?: Record<string, MapUnitOverride>;
+  customUnits?: MapCustomUnitDef[];
+  removedPaletteUnitIds?: string[];
+  actions?: MapActionRule[];
+  settings?: Partial<MapGameSettings>;
+}
