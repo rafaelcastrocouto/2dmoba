@@ -16,6 +16,9 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   onOpenOptions,
   onQuickPlay,
 }) => {
+  const githubIconUrl = getSpriteDataUrl('ui_icon_github');
+  const discordIconUrl = getSpriteDataUrl('ui_icon_discord');
+
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(12,9,16,0.58)_0%,rgba(12,9,16,0.18)_70%)] p-4 overflow-y-auto">
       <section
@@ -32,11 +35,15 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             title="GitHub"
             className="rpg-btn p-1.5 inline-flex items-center justify-center"
           >
-            <img
-              src={getSpriteDataUrl('ui_icon_github')}
-              alt="GitHub"
-              className="pixel-img w-4 h-4 sm:w-5 sm:h-5"
-            />
+            {githubIconUrl ? (
+              <img
+                src={githubIconUrl}
+                alt="GitHub"
+                className="pixel-img w-4 h-4 sm:w-5 sm:h-5"
+              />
+            ) : (
+              <span className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
+            )}
           </a>
           <a
             href="https://discord.gg/a4TwjAR"
@@ -47,11 +54,15 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             title="Discord"
             className="rpg-btn p-1.5 inline-flex items-center justify-center"
           >
-            <img
-              src={getSpriteDataUrl('ui_icon_discord')}
-              alt="Discord"
-              className="pixel-img w-4 h-4 sm:w-5 sm:h-5"
-            />
+            {discordIconUrl ? (
+              <img
+                src={discordIconUrl}
+                alt="Discord"
+                className="pixel-img w-4 h-4 sm:w-5 sm:h-5"
+              />
+            ) : (
+              <span className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
+            )}
           </a>
         </div>
 

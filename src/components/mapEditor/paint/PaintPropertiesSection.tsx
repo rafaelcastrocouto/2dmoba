@@ -24,11 +24,18 @@ export const PaintPropertiesSection: React.FC<PaintPropertiesSectionProps> = ({
       <>
         <div className="flex items-center gap-2">
           <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
-            <img
-              src={customSprites[selectedImageSprite.key] ?? getSpriteDataUrl(selectedImageSprite.key)}
-              alt={selectedImageSprite.key}
-              className="pixel-img max-w-8 max-h-8 object-contain"
-            />
+            {(() => {
+              const previewUrl =
+                customSprites[selectedImageSprite.key] ??
+                getSpriteDataUrl(selectedImageSprite.key);
+              return previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={selectedImageSprite.key}
+                  className="pixel-img max-w-8 max-h-8 object-contain"
+                />
+              ) : null;
+            })()}
           </div>
           <div className="min-w-0">
             <div className="text-[10px] text-[#fff5db] truncate">{selectedImageSprite.key}</div>

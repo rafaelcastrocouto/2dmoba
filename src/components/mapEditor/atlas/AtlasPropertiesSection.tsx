@@ -66,11 +66,17 @@ export const AtlasPropertiesSection: React.FC<AtlasPropertiesSectionProps> = ({
     <div className="rpg-well p-2 flex flex-col gap-2 text-[9px]">
       <div className="flex items-center gap-2">
         <div className="rpg-panel w-10 h-10 flex items-center justify-center shrink-0">
-          <img
-            src={customSprites[selectedSprite.key] ?? getSpriteDataUrl(selectedSprite.key)}
-            alt={selectedSprite.key}
-            className="pixel-img max-w-8 max-h-8 object-contain"
-          />
+          {(() => {
+            const previewUrl =
+              customSprites[selectedSprite.key] ?? getSpriteDataUrl(selectedSprite.key);
+            return previewUrl ? (
+              <img
+                src={previewUrl}
+                alt={selectedSprite.key}
+                className="pixel-img max-w-8 max-h-8 object-contain"
+              />
+            ) : null;
+          })()}
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-[10px] text-[#fff5db] truncate">{selectedSprite.key}</div>

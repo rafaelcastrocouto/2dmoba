@@ -200,24 +200,30 @@ export const AtlasSpriteCollection: React.FC<AtlasSpriteCollectionProps> = ({
                 .toLowerCase()
                 .includes(search.toLowerCase())
             )
-            .map((sprite) => (
-              <button
-                key={sprite.key}
-                type="button"
-                onClick={() => {
-                  onSelectSprite(sprite.key);
-                  setConfirmDelete(false);
-                }}
-                aria-pressed={selectedSpriteKey === sprite.key}
-                className={`rpg-btn min-w-0 px-1.5 py-1 flex items-center gap-1.5 text-left shrink-0 ${
-                  selectedSpriteKey === sprite.key ? 'rpg-btn-active' : ''
-                }`}
-              >
-                <img
-                  src={customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key)}
-                  alt=""
-                  className="pixel-img w-6 h-6 shrink-0 object-contain"
-                />
+            .map((sprite) => {
+              const thumbUrl = customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key);
+              return (
+                <button
+                  key={sprite.key}
+                  type="button"
+                  onClick={() => {
+                    onSelectSprite(sprite.key);
+                    setConfirmDelete(false);
+                  }}
+                  aria-pressed={selectedSpriteKey === sprite.key}
+                  className={`rpg-btn min-w-0 px-1.5 py-1 flex items-center gap-1.5 text-left shrink-0 ${
+                    selectedSpriteKey === sprite.key ? 'rpg-btn-active' : ''
+                  }`}
+                >
+                  {thumbUrl ? (
+                    <img
+                      src={thumbUrl}
+                      alt=""
+                      className="pixel-img w-6 h-6 shrink-0 object-contain"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 shrink-0" aria-hidden="true" />
+                  )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[8px]">{sprite.key}</span>
                   <span className="block truncate text-[7px] text-[#c7baaa]">
@@ -227,8 +233,9 @@ export const AtlasSpriteCollection: React.FC<AtlasSpriteCollectionProps> = ({
                 {sprite.autotileGroup && (
                   <span className="text-[7px] text-[#6ee7b7] shrink-0">3×3</span>
                 )}
-              </button>
-            ))}
+                </button>
+              );
+            })}
         </div>
       </div>
     </section>
