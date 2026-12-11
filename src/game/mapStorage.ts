@@ -179,6 +179,11 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     (Array.isArray(candidate.colorPalette) &&
       candidate.colorPalette.every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)));
 
+  const validFog =
+    candidate.fog === undefined ||
+    (Array.isArray(candidate.fog) &&
+      candidate.fog.every((row) => typeof row === 'string' && /^[FHN]+$/.test(row)));
+
   return (
     typeof candidate.name === 'string' &&
     candidate.name.trim().length > 0 &&
@@ -186,6 +191,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     Array.isArray(candidate.terrain) &&
     candidate.terrain.length > 0 &&
     candidate.terrain.every((row) => typeof row === 'string') &&
+    validFog &&
     Array.isArray(candidate.terrainLegend) &&
     hasProps &&
     hasDebris &&

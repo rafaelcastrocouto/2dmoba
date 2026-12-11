@@ -568,6 +568,7 @@ const NUMERIC_STAT_FIELDS: Array<{
   { key: 'adPerLevel', label: 'AD / Lvl', min: 0, max: 200, step: 0.5 },
   { key: 'armor', label: 'Armor', min: 0, max: 500, step: 1 },
   { key: 'attackRange', label: 'Attack Range', min: 0, max: 1200, step: 5 },
+  { key: 'sightRange', label: 'Sight Range', min: 60, max: 2000, step: 10 },
   { key: 'attackSpeed', label: 'Attack Speed', min: 0, max: 10, step: 0.05 },
   { key: 'moveSpeed', label: 'Move Speed', min: 0, max: 800, step: 5 },
   { key: 'turnRate', label: 'Turn Rate', min: 0.5, max: 30, step: 0.2 },

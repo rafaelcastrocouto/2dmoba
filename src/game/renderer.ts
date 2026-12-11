@@ -3,6 +3,7 @@ import {
   BLUE_FOUNTAIN,
   CELL_SIZE,
   getCustomLayerTileSet,
+  getMapSettings,
   GOLD_MINE_CAPTURE_RADIUS,
   GOLD_MINE_RING_RADIUS,
   JUNGLE_CAMPS,
@@ -24,6 +25,7 @@ import {
   getAutotileTileCanvas,
   resolveAutotileSet,
 } from './autotile';
+import type { AutotileSetDef } from './atlas';
 import { dist, pointToSegmentDist } from './pathfinding';
 import { getSpriteCanvas } from './sprites';
 
@@ -199,12 +201,14 @@ export function renderGame(
   viewH: number
 ) {
   const mapScale = getMapScale(viewW, viewH);
+  const fogEnabled = engine.isFogEnabled();
+  const playerTeam = engine.getPlayer()?.team ?? 'blue';
   ctx.clearRect(0, 0, viewW, viewH);
   ctx.save();
   ctx.scale(mapScale, mapScale);
   viewW /= mapScale;
   viewH /= mapScale;
-  ctx.fillStyle = '#4f7328';
+  ctx.fillStyle = fogEnabled ? '#07050b' : '#4f7328';
   ctx.fillRect(0, 0, viewW, viewH);
 
   const left = engine.camX - viewW / 2;
@@ -221,9 +225,10 @@ export function renderGame(
 
   const laneDeleted = Boolean(MAP_DATA.editorLayers?.tiles?.laneDeleted);
 
-  // Terrain tiles
+  // Terrain tiles (skip tiles buried inside deep unexplored fog)
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
+      if (fogEnabled && engine.isDeepFogCell(c, r)) continue;
       const sp = worldToScreen(
         (c + 0.5) * CELL_SIZE,
         (r + 0.5) * CELL_SIZE,
@@ -301,6 +306,7 @@ export function renderGame(
           : undefined;
       for (let r = r0; r <= r1; r++) {
         for (let c = c0; c <= c1; c++) {
+          if (fogEnabled && engine.isDeepFogCell(c, r)) continue;
           if (!tileSet.has(`${c},${r}`)) continue;
           const sp = worldToScreen(
             (c + 0.5) * CELL_SIZE,
@@ -360,6 +366,7 @@ export function renderGame(
         : undefined;
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
+        if (fogEnabled && engine.isDeepFogCell(c, r)) continue;
         if (!isPathCell(c, r)) continue;
         const x = (c + 0.5) * CELL_SIZE;
         const y = (r + 0.5) * CELL_SIZE;
@@ -390,6 +397,7 @@ export function renderGame(
 
   // Non-blocking forest floor debris (leaves, wildflowers, pebbles, amphora shards, cracks)
   for (const fd of engine.floorDebris) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(fd.x, fd.y)) continue;
     const enabledTileSprites = MAP_DATA.editorLayers?.tiles.sprites;
     if (enabledTileSprites && !enabledTileSprites.includes(fd.kind)) continue;
     const sp = worldToScreen(fd.x, fd.y, engine.camX, engine.camY, viewW, viewH);
@@ -399,6 +407,7 @@ export function renderGame(
 
   // Jungle camp glade rings
   for (const camp of JUNGLE_CAMPS) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(camp.x, camp.y)) continue;
     const sp = worldToScreen(camp.x, camp.y, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -120 || sp.x > viewW + 120 || sp.y < -120 || sp.y > viewH + 120) continue;
     ctx.save();
@@ -415,6 +424,8 @@ export function renderGame(
 
   // Gold Mine conquest ground rings (glow clockwise as a hero conquers nearby)
   for (const mine of engine.goldMines) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(mine.x, mine.y)) continue;
+    const mineVisible = !fogEnabled || engine.isWorldPosVisibleToPlayer(mine.x, mine.y);
     const sp = worldToScreen(mine.x, mine.y + 8, engine.camX, engine.camY, viewW, viewH);
     if (
       sp.x < -GOLD_MINE_CAPTURE_RADIUS - 40 ||
@@ -426,8 +437,8 @@ export function renderGame(
     }
 
     const r = GOLD_MINE_RING_RADIUS;
-    const isCooldown = mine.cooldownTimer > 0;
-    const isActive = mine.progress > 0 && !isCooldown;
+    const isCooldown = mineVisible && mine.cooldownTimer > 0;
+    const isActive = mineVisible && mine.progress > 0 && !isCooldown;
 
     ctx.save();
     // Subtle outer capture zone perimeter
@@ -515,6 +526,7 @@ export function renderGame(
   // Dead creep respawn countdowns
   for (const c of engine.creeps) {
     if (c.hp > 0) continue;
+    if (fogEnabled && !engine.isWorldPosVisibleToPlayer(c.homeX, c.homeY)) continue;
     const sp = worldToScreen(c.homeX, c.homeY, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -60 || sp.x > viewW + 60 || sp.y < -60 || sp.y > viewH + 60) continue;
     ctx.save();
@@ -556,6 +568,7 @@ export function renderGame(
 
   // Fountains & Forges
   for (const f of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(f.x, f.y)) continue;
     const sp = worldToScreen(f.x, f.y, engine.camX, engine.camY, viewW, viewH);
     if (
       sp.x >= -f.radius && sp.x <= viewW + f.radius &&
@@ -577,6 +590,7 @@ export function renderGame(
 
   // Traps
   for (const tr of engine.traps) {
+    if (fogEnabled && tr.team !== playerTeam && !engine.isWorldPosVisibleToPlayer(tr.x, tr.y)) continue;
     const sp = worldToScreen(tr.x, tr.y, engine.camX, engine.camY, viewW, viewH);
     ctx.globalAlpha = tr.life < 2 ? tr.life / 2 : 1;
     drawSprite(ctx, 'trapGrove', sp.x, sp.y, 32, 32);
@@ -586,6 +600,7 @@ export function renderGame(
   // Zones
   for (const z of engine.zones) {
     if (z.delay && z.delay > 0) continue;
+    if (fogEnabled && z.team !== playerTeam && !engine.isWorldPosVisibleToPlayer(z.x, z.y)) continue;
     const sp = worldToScreen(z.x, z.y, engine.camX, engine.camY, viewW, viewH);
     ctx.save();
     ctx.globalAlpha = Math.min(1, z.life * 2);
@@ -624,6 +639,7 @@ export function renderGame(
   const drawables: DrawItem[] = [];
 
   for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(forge.x, forge.y)) continue;
     const fsp = worldToScreen(forge.x, forge.y, engine.camX, engine.camY, viewW, viewH);
     if (fsp.x < -60 || fsp.x > viewW + 60 || fsp.y < -60 || fsp.y > viewH + 60) continue;
     drawables.push({
@@ -636,6 +652,7 @@ export function renderGame(
   }
 
   for (const obs of engine.obstacles) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(obs.x, obs.y)) continue;
     const sp = worldToScreen(obs.x, obs.y, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -120 || sp.x > viewW + 120 || sp.y < -120 || sp.y > viewH + 120) continue;
     const isForgeBuilding = obs.kind === 'forgeBuilding';
@@ -675,6 +692,7 @@ export function renderGame(
 
   for (const t of engine.towers) {
     if (t.hp <= 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(t)) continue;
     const sp = worldToScreen(t.x, t.y, engine.camX, engine.camY, viewW, viewH);
     drawables.push({
       sortY: t.y + 18,
@@ -708,7 +726,7 @@ export function renderGame(
         const pct = t.hp / t.maxHp;
         ctx.fillStyle = t.team === 'blue' ? '#3b82f6' : '#ef4444';
         ctx.fillRect(sp.x - bw / 2 + 1, sp.y - 69, (bw - 2) * pct, bh);
-        if (p && dist(p.x, p.y, t.x, t.y) < t.range + 80) {
+        if (p && (!fogEnabled || engine.isWorldPosVisibleToPlayer(t.x, t.y)) && dist(p.x, p.y, t.x, t.y) < t.range + 80) {
           ctx.save();
           ctx.strokeStyle = t.team === playerTeam ? 'rgba(125,211,252,0.3)' : 'rgba(252,165,165,0.35)';
           ctx.lineWidth = 2;
@@ -723,6 +741,7 @@ export function renderGame(
 
   for (const c of engine.creeps) {
     if (c.hp <= 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(c)) continue;
     const sp = worldToScreen(c.x, c.y, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -80 || sp.x > viewW + 80 || sp.y < -80 || sp.y > viewH + 80) continue;
     drawables.push({
@@ -856,6 +875,7 @@ export function renderGame(
 
   for (const m of engine.minions) {
     if (m.hp <= 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(m)) continue;
     const sp = worldToScreen(m.x, m.y, engine.camX, engine.camY, viewW, viewH);
     if (sp.x < -60 || sp.x > viewW + 60 || sp.y < -60 || sp.y > viewH + 60) continue;
     drawables.push({
@@ -941,6 +961,7 @@ export function renderGame(
 
   for (const h of engine.heroes) {
     if (h.hp <= 0 && h.respawnTimer > 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(h)) continue;
     const sp = worldToScreen(h.x, h.y, engine.camX, engine.camY, viewW, viewH);
     drawables.push({
       sortY: h.y,
@@ -1118,6 +1139,7 @@ export function renderGame(
 
   // Melee basic attack & cleave slash arcs
   for (const s of engine.slashes) {
+    if (fogEnabled && !engine.isWorldPosVisibleToPlayer(s.x, s.y)) continue;
     const sp = worldToScreen(s.x, s.y, engine.camX, engine.camY, viewW, viewH);
     const alpha = Math.max(0, s.life / s.maxLife);
     ctx.save();
@@ -1137,6 +1159,7 @@ export function renderGame(
 
   // Projectiles (with directional rotation for arrows)
   for (const p of engine.projectiles) {
+    if (fogEnabled && p.team !== playerTeam && !engine.isWorldPosVisibleToPlayer(p.x, p.y)) continue;
     const sp = worldToScreen(p.x, p.y, engine.camX, engine.camY, viewW, viewH);
     if (p.type === 'grape' || p.type === 'grape_auto') {
       ctx.fillStyle = '#8e44ad';
@@ -1177,6 +1200,7 @@ export function renderGame(
 
   // Particles
   for (const p of engine.particles) {
+    if (fogEnabled && !engine.isWorldPosVisibleToPlayer(p.x, p.y)) continue;
     const sp = worldToScreen(p.x, p.y, engine.camX, engine.camY, viewW, viewH);
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;
@@ -1187,6 +1211,7 @@ export function renderGame(
   // Floating texts
   ctx.textAlign = 'center';
   for (const ft of engine.floatingTexts) {
+    if (fogEnabled && !engine.isWorldPosVisibleToPlayer(ft.x, ft.y)) continue;
     const sp = worldToScreen(ft.x, ft.y, engine.camX, engine.camY, viewW, viewH);
     ctx.globalAlpha = Math.min(1, ft.life * 2);
     ctx.font = `bold ${Math.round(12 * ft.scale)}px Silkscreen, monospace`;
@@ -1196,6 +1221,11 @@ export function renderGame(
     ctx.fillText(ft.text, sp.x, sp.y);
   }
   ctx.globalAlpha = 1;
+
+  // StarCraft-style Fog of War rendered above terrain, buildings, units, and effects
+  if (fogEnabled) {
+    renderFogOfWarLayer(ctx, engine, c0, c1, r0, r1, viewW, viewH, autotileSets);
+  }
 
   // Move / attack click pulse
   if (engine.moveClickPulse) {
@@ -1215,6 +1245,89 @@ export function renderGame(
   ctx.restore();
 }
 
+function renderFogOfWarLayer(
+  ctx: CanvasRenderingContext2D,
+  engine: MobaEngine,
+  c0: number,
+  c1: number,
+  r0: number,
+  r1: number,
+  viewW: number,
+  viewH: number,
+  autotileSets: AutotileSetDef[] | undefined
+) {
+  const { cols, rows } = engine.getFogDimensions();
+  if (cols <= 0 || rows <= 0) return;
+
+  const settings = getMapSettings(MAP_DATA);
+  const fogAutoSet = resolveAutotileSet(settings.fogAutotileSetId, autotileSets, 'fog_auto');
+  const minC = Math.max(0, c0 - 1);
+  const maxC = Math.min(cols - 1, c1 + 1);
+  const minR = Math.max(0, r0 - 1);
+  const maxR = Math.min(rows - 1, r1 + 1);
+
+  // Pass 1: Explored half-opacity fog ('H' = 1) + edge shroud ('F' = 0 bordering 'H'/'N')
+  // so 'F' -> 'H' feathered rims sit smoothly above half-fog instead of exposing daylight seams.
+  ctx.save();
+  ctx.globalAlpha = 0.54;
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      const code = engine.getFogCode(c, r);
+      if (code === 2) continue;
+      if (code === 0 && engine.isDeepFogCell(c, r)) continue;
+      const sp = worldToScreen(
+        c * CELL_SIZE,
+        r * CELL_SIZE,
+        engine.camX,
+        engine.camY,
+        viewW,
+        viewH
+      );
+      const dx = Math.round(sp.x);
+      const dy = Math.round(sp.y);
+      if (fogAutoSet) {
+        const mask = computeAutotileMask((nc, nr) => engine.getFogCode(nc, nr) !== 2, c, r);
+        const tileCanvas = getAutotileTileCanvas(fogAutoSet, mask);
+        if (tileCanvas) {
+          ctx.drawImage(tileCanvas, dx, dy, CELL_SIZE, CELL_SIZE);
+          continue;
+        }
+      }
+      ctx.fillStyle = '#07050b';
+      ctx.fillRect(dx, dy, CELL_SIZE, CELL_SIZE);
+    }
+  }
+
+  // Pass 2: Full starting/unexplored fog ('F' = 0) at 100% opacity
+  ctx.globalAlpha = 1;
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      if (engine.getFogCode(c, r) !== 0) continue;
+      const sp = worldToScreen(
+        c * CELL_SIZE,
+        r * CELL_SIZE,
+        engine.camX,
+        engine.camY,
+        viewW,
+        viewH
+      );
+      const dx = Math.round(sp.x);
+      const dy = Math.round(sp.y);
+      if (fogAutoSet) {
+        const mask = computeAutotileMask((nc, nr) => engine.getFogCode(nc, nr) === 0, c, r);
+        const tileCanvas = getAutotileTileCanvas(fogAutoSet, mask);
+        if (tileCanvas) {
+          ctx.drawImage(tileCanvas, dx, dy, CELL_SIZE, CELL_SIZE);
+          continue;
+        }
+      }
+      ctx.fillStyle = '#07050b';
+      ctx.fillRect(dx, dy, CELL_SIZE, CELL_SIZE);
+    }
+  }
+  ctx.restore();
+}
+
 export function renderMinimap(
   mmCtx: CanvasRenderingContext2D,
   engine: MobaEngine,
@@ -1224,6 +1337,7 @@ export function renderMinimap(
   const mapScale = getMapScale(viewW, viewH);
   const worldViewW = viewW / mapScale;
   const worldViewH = viewH / mapScale;
+  const fogEnabled = engine.isFogEnabled();
   mmCtx.fillStyle = '#4f7328';
   mmCtx.fillRect(0, 0, 192, 141);
   const sx = 192 / WORLD_WIDTH;
@@ -1239,6 +1353,7 @@ export function renderMinimap(
 
   // Trees/debris & tactical building markers on minimap
   for (const obs of engine.obstacles) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(obs.x, obs.y)) continue;
     if (obs.kind === 'forgeBuilding') {
       mmCtx.fillStyle = obs.team === 'red' ? '#f87171' : '#60a5fa';
       mmCtx.fillRect(obs.x * sx - 2.5, obs.y * sy - 2.5, 5, 5);
@@ -1255,12 +1370,14 @@ export function renderMinimap(
 
   // Gold Mines on minimap
   for (const mine of engine.goldMines) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(mine.x, mine.y)) continue;
+    const mineVisible = !fogEnabled || engine.isWorldPosVisibleToPlayer(mine.x, mine.y);
     const mx = mine.x * sx;
     const my = mine.y * sy;
-    mmCtx.fillStyle = mine.cooldownTimer > 0 ? '#78716c' : '#fde047';
+    mmCtx.fillStyle = mineVisible && mine.cooldownTimer > 0 ? '#78716c' : '#fde047';
     mmCtx.fillRect(mx - 2.5, my - 2.5, 5, 5);
-    if (mine.cooldownTimer <= 0) {
-      mmCtx.strokeStyle = mine.progress > 0 ? '#ffffff' : 'rgba(253, 224, 71, 0.7)';
+    if (!mineVisible || mine.cooldownTimer <= 0) {
+      mmCtx.strokeStyle = mineVisible && mine.progress > 0 ? '#ffffff' : 'rgba(253, 224, 71, 0.7)';
       mmCtx.lineWidth = 1;
       mmCtx.beginPath();
       mmCtx.arc(mx, my, 4.5, 0, Math.PI * 2);
@@ -1271,6 +1388,7 @@ export function renderMinimap(
   // Neutral Jungle Creeps
   for (const c of engine.creeps) {
     if (c.hp <= 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(c)) continue;
     mmCtx.fillStyle = c.kind === 'lion' ? '#f59e0b' : c.kind === 'snake' ? '#4ade80' : '#cbd5e1';
     const r = c.kind === 'lion' ? 3 : 2;
     mmCtx.beginPath();
@@ -1280,12 +1398,14 @@ export function renderMinimap(
 
   // Fountains & Forges
   for (const f of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(f.x, f.y)) continue;
     mmCtx.fillStyle = f === BLUE_FOUNTAIN ? '#3b82f6' : '#ef4444';
     mmCtx.beginPath();
     mmCtx.arc(f.x * sx, f.y * sy, 5, 0, Math.PI * 2);
     mmCtx.fill();
   }
   for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
+    if (fogEnabled && !engine.isWorldPosExploredByPlayer(forge.x, forge.y)) continue;
     mmCtx.fillStyle = forge === BLUE_FORGE_POS ? '#60a5fa' : '#f87171';
     mmCtx.fillRect(forge.x * sx - 2.5, forge.y * sy - 2.5, 5, 5);
   }
@@ -1293,6 +1413,7 @@ export function renderMinimap(
   // Towers
   for (const t of engine.towers) {
     if (t.hp <= 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(t)) continue;
     mmCtx.fillStyle = t.team === 'blue' ? '#93c5fd' : '#fca5a5';
     mmCtx.fillRect(t.x * sx - 3, t.y * sy - 3, 6, 6);
   }
@@ -1300,6 +1421,7 @@ export function renderMinimap(
   // Heroes
   for (const h of engine.heroes) {
     if (h.hp <= 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(h)) continue;
     mmCtx.fillStyle = h.isPlayer ? '#fde047' : h.team === 'blue' ? '#60a5fa' : '#ef4444';
     mmCtx.beginPath();
     mmCtx.arc(h.x * sx, h.y * sy, h.isPlayer ? 4 : 3, 0, Math.PI * 2);
@@ -1312,8 +1434,38 @@ export function renderMinimap(
   // Minions
   for (const m of engine.minions) {
     if (m.hp <= 0) continue;
+    if (fogEnabled && !engine.isEntityVisibleToPlayer(m)) continue;
     mmCtx.fillStyle = m.team === 'blue' ? '#60a5fa' : '#f87171';
     mmCtx.fillRect(m.x * sx - 1, m.y * sy - 1, 2, 2);
+  }
+
+  // Minimap Fog of War overlay (batch adjacent same-state cells per row)
+  if (fogEnabled) {
+    const { cols, rows } = engine.getFogDimensions();
+    const tileW = 192 / cols;
+    const tileH = 141 / rows;
+    for (let r = 0; r < rows; r++) {
+      let c = 0;
+      while (c < cols) {
+        const code = engine.getFogCode(c, r);
+        if (code === 2) {
+          c++;
+          continue;
+        }
+        let end = c + 1;
+        while (end < cols && engine.getFogCode(end, r) === code) {
+          end++;
+        }
+        mmCtx.fillStyle = code === 0 ? '#07050b' : 'rgba(7, 5, 11, 0.54)';
+        mmCtx.fillRect(
+          c * tileW,
+          r * tileH,
+          Math.ceil((end - c) * tileW + 0.3),
+          Math.ceil(tileH + 0.3)
+        );
+        c = end;
+      }
+    }
   }
 
   // Camera rect

@@ -86,6 +86,8 @@ function isValidMapDataSnapshot(value: unknown): boolean {
     typeof value.name === 'string' &&
     Array.isArray(value.terrain) &&
     value.terrain.every((row) => typeof row === 'string') &&
+    (value.fog === undefined ||
+      (Array.isArray(value.fog) && value.fog.every((row) => typeof row === 'string'))) &&
     Array.isArray(value.terrainLegend) &&
     hasProps &&
     hasDebris &&
@@ -120,6 +122,12 @@ function validateSavedMatchRecord(raw: unknown): SavedMatchRecord | null {
   const meta = raw.meta;
   if (!isRecordObject(state) || !isRecordObject(meta)) return null;
   if (state.mapData !== undefined && !isValidMapDataSnapshot(state.mapData)) return null;
+  if (
+    state.fog !== undefined &&
+    (!Array.isArray(state.fog) || !state.fog.every((row) => typeof row === 'string'))
+  ) {
+    return null;
+  }
   if (!Array.isArray(state.heroes) || state.heroes.length === 0) return null;
   if (!Array.isArray(state.towers)) return null;
   if (!isValidHeroId(meta.playerHeroId) || !isValidHeroId(meta.enemyHeroId)) return null;

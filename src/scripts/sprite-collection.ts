@@ -852,7 +852,9 @@ export function exportSpriteCollection(
       const prev = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Partial<SpriteCollectionManifest>;
       if (prev.grid) existingGrid = prev.grid;
       if (Array.isArray(prev.autotileSets) && prev.autotileSets.length > 0) {
-        autotileSets = prev.autotileSets;
+        const existingIds = new Set(prev.autotileSets.map((s) => s.id));
+        const missingDefaults = DEFAULT_AUTOTILE_SETS.filter((s) => !existingIds.has(s.id));
+        autotileSets = [...prev.autotileSets, ...missingDefaults];
       }
     } catch {
       // Fall back to default grid configuration

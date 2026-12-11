@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { RotateCcw, Sliders, X } from 'lucide-react';
 import SPRITE_COLLECTION from '../../../assets/sprite-collection.json';
 import {
+  AUTOTILE_SLOT_ORDER,
+  AutotileSetDef,
+  DEFAULT_AUTOTILE_SETS,
   normalizeSpriteCategory,
   SPRITE_CATEGORIES,
   SpriteCategory,
@@ -37,6 +40,20 @@ function resizeTerrainRows(terrain: string[], tilesX: number, tilesY: number): s
       rows.push(existing.slice(0, tilesX));
     } else {
       rows.push(existing + 'g'.repeat(tilesX - existing.length));
+    }
+  }
+  return rows;
+}
+
+function resizeFogRows(fog: string[] | undefined, tilesX: number, tilesY: number): string[] | undefined {
+  if (!fog) return undefined;
+  const rows: string[] = [];
+  for (let r = 0; r < tilesY; r++) {
+    const existing = fog[r] ?? '';
+    if (existing.length >= tilesX) {
+      rows.push(existing.slice(0, tilesX));
+    } else {
+      rows.push(existing + 'F'.repeat(tilesX - existing.length));
     }
   }
   return rows;
@@ -104,6 +121,17 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   ];
   const trimmedThumb = thumbSprite.trim();
   const hasMissingThumbKey = Boolean(trimmedThumb && !seenKeys.has(trimmedThumb));
+  const availableAutotileSets: AutotileSetDef[] = (() => {
+    const manifestSets = (SPRITE_COLLECTION.autotileSets ?? []) as AutotileSetDef[];
+    const mapSets = baseMap.atlasLayout?.autotileSets ?? [];
+    const merged = new Map<string, AutotileSetDef>();
+    for (const s of DEFAULT_AUTOTILE_SETS) merged.set(s.id, s);
+    for (const s of manifestSets) merged.set(s.id, s);
+    for (const s of mapSets) merged.set(s.id, s);
+    return Array.from(merged.values()).filter((set) =>
+      AUTOTILE_SLOT_ORDER.some((slot) => Boolean(set.slots[slot]))
+    );
+  })();
   const thumbPreviewMap: MapData = {
     ...baseMap,
     name: name.trim() || baseMap.name,
@@ -165,6 +193,11 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
       tilesY: safeY,
     };
     next.terrain = resizeTerrainRows(next.terrain, safeX, safeY);
+    if (settings.fogOfWar) {
+      next.fog = resizeFogRows(next.fog ?? [], safeX, safeY);
+    } else {
+      delete next.fog;
+    }
     if (next.editorLayers?.tiles?.customLayers) {
       next.editorLayers.tiles.customLayers = next.editorLayers.tiles.customLayers.map((layer) => {
         const filtered = decodeCustomLayerTiles(layer.tiles).filter((k) => {
@@ -497,6 +530,36 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       )}
                     </div>
                   </div>
+                </div>
+
+                <div className="rpg-well p-2.5 flex flex-col gap-2">
+                  <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
+                    Fog of War &amp; Vision
+                  </div>
+                  <label className="flex items-center gap-2 text-[9px] text-[#ffe9b3]">
+                    <input
+                      type="checkbox"
+                      checked={settings.fogOfWar}
+                      onChange={(e) => updateSetting('fogOfWar', e.target.checked)}
+                      className="rpg-checkbox"
+                    />
+                    Enable StarCraft-style Fog of War (unexplored shroud &amp; explored half-fog hiding enemy units)
+                  </label>
+                  <label className="flex flex-col gap-1 text-[9px] text-[#d4c3a2]">
+                    <span>Fog 3×3 Sprite Set</span>
+                    <select
+                      aria-label="Fog 3x3 Sprite Set"
+                      value={settings.fogAutotileSetId ?? 'fog_auto'}
+                      onChange={(e) => updateSetting('fogAutotileSetId', e.target.value)}
+                      className="rpg-well px-2 py-1 text-[10px] text-[#ffe9b3]"
+                    >
+                      {availableAutotileSets.map((set) => (
+                        <option key={set.id} value={set.id}>
+                          {set.name} ({set.id})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
               </>
             )}

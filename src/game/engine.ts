@@ -16,6 +16,8 @@ import {
   GOLD_MINE_CAPTURE_TIME,
   GOLD_MINE_COOLDOWN,
   GAME_SPEED_MULTIPLIER,
+  GRID_COLS,
+  GRID_ROWS,
   HERO_CONFIGS,
   HERO_RADIUS,
   JUNGLE_CAMPS,
@@ -188,6 +190,9 @@ export class MobaEngine {
   private minePresence: { blue: boolean; red: boolean }[] = [];
   private actionTimerState: Record<string, number> = {};
   private liveTileWalkability: Record<string, 'walkable' | 'blocked'> = {};
+  private fogGrid: Uint8Array = new Uint8Array(0);
+  private fogCols = 0;
+  private fogRows = 0;
 
   mapId: string = MAP_DATA.id;
   playerHeroId: HeroId = 'heracles';
@@ -264,6 +269,165 @@ export class MobaEngine {
       this.laneFlowFields = buildLaneFlowFields(this.jps, getMapPaths(MAP_DATA));
     } else {
       this.laneFlowFields = built.laneFlowFields;
+    }
+  }
+
+  hasFogGrid(): boolean {
+    return (
+      this.fogCols > 0 &&
+      this.fogRows > 0 &&
+      this.fogGrid.length === this.fogCols * this.fogRows
+    );
+  }
+
+  isFogEnabled(): boolean {
+    return getMapSettings(MAP_DATA).fogOfWar && this.hasFogGrid();
+  }
+
+  getFogDimensions(): { cols: number; rows: number } {
+    return { cols: this.fogCols, rows: this.fogRows };
+  }
+
+  getFogCode(col: number, row: number): number {
+    if (!this.isFogEnabled()) return 2;
+    const cc = clamp(col, 0, this.fogCols - 1);
+    const rr = clamp(row, 0, this.fogRows - 1);
+    return this.fogGrid[rr * this.fogCols + cc];
+  }
+
+  isDeepFogCell(col: number, row: number): boolean {
+    if (!this.isFogEnabled()) return false;
+    if (col < 0 || col >= this.fogCols || row < 0 || row >= this.fogRows) return false;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (this.getFogCode(col + dc, row + dr) !== 0) return false;
+      }
+    }
+    return true;
+  }
+
+  isWorldPosVisibleToPlayer(wx: number, wy: number): boolean {
+    if (!this.isFogEnabled()) return true;
+    const col = clamp(Math.floor(wx / CELL_SIZE), 0, this.fogCols - 1);
+    const row = clamp(Math.floor(wy / CELL_SIZE), 0, this.fogRows - 1);
+    return this.fogGrid[row * this.fogCols + col] === 2;
+  }
+
+  isWorldPosExploredByPlayer(wx: number, wy: number): boolean {
+    if (!this.isFogEnabled()) return true;
+    const col = clamp(Math.floor(wx / CELL_SIZE), 0, this.fogCols - 1);
+    const row = clamp(Math.floor(wy / CELL_SIZE), 0, this.fogRows - 1);
+    return this.fogGrid[row * this.fogCols + col] !== 0;
+  }
+
+  isEntityVisibleToPlayer(e: CombatEntity): boolean {
+    if (!this.isFogEnabled()) return true;
+    const playerTeam = this.getPlayer()?.team ?? 'blue';
+    if (e.team === playerTeam) return true;
+    if (isTower(e)) return this.isWorldPosExploredByPlayer(e.x, e.y);
+    return this.isWorldPosVisibleToPlayer(e.x, e.y);
+  }
+
+  private revealFogCircle(wx: number, wy: number, radius: number): void {
+    if (!this.hasFogGrid() || radius <= 0) return;
+    const minC = clamp(Math.floor((wx - radius) / CELL_SIZE), 0, this.fogCols - 1);
+    const maxC = clamp(Math.floor((wx + radius) / CELL_SIZE), 0, this.fogCols - 1);
+    const minR = clamp(Math.floor((wy - radius) / CELL_SIZE), 0, this.fogRows - 1);
+    const maxR = clamp(Math.floor((wy + radius) / CELL_SIZE), 0, this.fogRows - 1);
+    const radiusSq = radius * radius;
+    for (let r = minR; r <= maxR; r++) {
+      const cy = (r + 0.5) * CELL_SIZE;
+      const dy = cy - wy;
+      const dySq = dy * dy;
+      const rowOffset = r * this.fogCols;
+      for (let c = minC; c <= maxC; c++) {
+        const cx = (c + 0.5) * CELL_SIZE;
+        const dx = cx - wx;
+        if (dx * dx + dySq <= radiusSq) {
+          this.fogGrid[rowOffset + c] = 2;
+        }
+      }
+    }
+  }
+
+  initFogGrid(initialRows?: string[]): void {
+    this.fogCols = Math.max(1, GRID_COLS);
+    this.fogRows = Math.max(1, GRID_ROWS);
+    this.fogGrid = new Uint8Array(this.fogCols * this.fogRows);
+    if (Array.isArray(initialRows) && initialRows.length > 0) {
+      const rows = Math.min(this.fogRows, initialRows.length);
+      for (let r = 0; r < rows; r++) {
+        const line = initialRows[r];
+        if (typeof line !== 'string') continue;
+        const cols = Math.min(this.fogCols, line.length);
+        const rowOffset = r * this.fogCols;
+        for (let c = 0; c < cols; c++) {
+          const ch = line[c];
+          this.fogGrid[rowOffset + c] = ch === 'N' ? 2 : ch === 'H' ? 1 : 0;
+        }
+      }
+    }
+    this.updateFogOfWar();
+  }
+
+  exportFogGrid(): string[] {
+    if (!this.hasFogGrid()) return [];
+    const out: string[] = new Array(this.fogRows);
+    for (let r = 0; r < this.fogRows; r++) {
+      const rowOffset = r * this.fogCols;
+      let line = '';
+      for (let c = 0; c < this.fogCols; c++) {
+        const code = this.fogGrid[rowOffset + c];
+        line += code === 2 ? 'N' : code === 1 ? 'H' : 'F';
+      }
+      out[r] = line;
+    }
+    return out;
+  }
+
+  updateFogOfWar(): void {
+    if (this.fogCols !== GRID_COLS || this.fogRows !== GRID_ROWS || !this.hasFogGrid()) {
+      this.fogCols = Math.max(1, GRID_COLS);
+      this.fogRows = Math.max(1, GRID_ROWS);
+      this.fogGrid = new Uint8Array(this.fogCols * this.fogRows);
+    }
+    if (!getMapSettings(MAP_DATA).fogOfWar) return;
+
+    // Downgrade previously active sight tiles ('N' = 2) to explored half-fog ('H' = 1)
+    for (let i = 0; i < this.fogGrid.length; i++) {
+      if (this.fogGrid[i] === 2) this.fogGrid[i] = 1;
+    }
+
+    const playerTeam: Team = this.getPlayer()?.team ?? 'blue';
+    for (const h of this.heroes) {
+      if (h.hp <= 0 || h.respawnTimer > 0 || h.team !== playerTeam) continue;
+      this.revealFogCircle(h.x, h.y, h.sightRange || HERO_CONFIGS[h.heroId].sightRange);
+    }
+    for (const m of this.minions) {
+      if (m.hp <= 0 || m.team !== playerTeam) continue;
+      this.revealFogCircle(m.x, m.y, m.sightRange || (m.isSummon ? 260 : 280));
+    }
+    for (const t of this.towers) {
+      if (t.hp <= 0 || t.team !== playerTeam) continue;
+      this.revealFogCircle(t.x, t.y, t.sightRange || 420);
+    }
+
+    const allyFountain = playerTeam === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+    this.revealFogCircle(allyFountain.x, allyFountain.y, 420);
+    const allyForge = playerTeam === 'blue' ? BLUE_FORGE_POS : RED_FORGE_POS;
+    this.revealFogCircle(allyForge.x, allyForge.y, 300);
+
+    for (const obs of this.obstacles) {
+      if (obs.kind === 'buildingWatchtower' && (!obs.team || obs.team === playerTeam)) {
+        this.revealFogCircle(obs.x, obs.y, 520);
+      } else if (obs.kind === 'forgeBuilding' && (!obs.team || obs.team === playerTeam)) {
+        this.revealFogCircle(obs.x, obs.y, 300);
+      }
+    }
+    for (const mine of this.goldMines) {
+      if (mine.owner === playerTeam) {
+        this.revealFogCircle(mine.x, mine.y, 320);
+      }
     }
   }
 
@@ -344,6 +508,7 @@ export class MobaEngine {
         armor: blueTowerOv?.armor ?? settings.towerArmor,
         attackSpeed: blueTowerOv?.attackSpeed ?? 0.9,
         range: blueTowerOv?.attackRange ?? settings.towerAttackRange,
+        sightRange: blueTowerOv?.sightRange ?? 420,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -363,6 +528,7 @@ export class MobaEngine {
         armor: redTowerOv?.armor ?? settings.towerArmor,
         attackSpeed: redTowerOv?.attackSpeed ?? 0.9,
         range: redTowerOv?.attackRange ?? settings.towerAttackRange,
+        sightRange: redTowerOv?.sightRange ?? 420,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -374,6 +540,7 @@ export class MobaEngine {
     this.initializeActionTimers();
     this.dispatchActionTrigger('map_start', {});
     this.spawnJungleCreeps();
+    this.initFogGrid(MAP_DATA.fog);
 
     const p = this.getPlayer();
     this.camX = p ? p.x : BLUE_FOUNTAIN.x + 250;
@@ -427,6 +594,7 @@ export class MobaEngine {
           attackAnimTimer: 0,
           attackAngle: 0,
           attackRange: stats.attackRange,
+          sightRange: stats.sightRange,
           moveSpeed: stats.moveSpeed,
           aggroTargetId: null,
           respawnTimer: 0,
@@ -511,6 +679,7 @@ export class MobaEngine {
         walkAnimTimer: 0,
         idleAnimTimer: 0,
         attackRange: mOv?.attackRange ?? (isRanged ? 175 : 50),
+        sightRange: mOv?.sightRange ?? 280,
         moveSpeed: mOv?.moveSpeed ?? (isRanged ? 94 : 98),
         path: [],
         lastPathGoal: null,
@@ -538,6 +707,7 @@ export class MobaEngine {
             armor: 6,
             attackSpeed: 1.25,
             attackRange: 44,
+            sightRange: 300,
             moveSpeed: 145,
             turnRate: 8.2,
             radius: 16,
@@ -552,6 +722,7 @@ export class MobaEngine {
               armor: 4,
               attackSpeed: 1.05,
               attackRange: 62,
+              sightRange: 300,
               moveSpeed: 118,
               turnRate: 6.8,
               radius: 15,
@@ -565,6 +736,7 @@ export class MobaEngine {
               armor: 14,
               attackSpeed: 0.95,
               attackRange: 56,
+              sightRange: 300,
               moveSpeed: 132,
               turnRate: 5.0,
               radius: 24,
@@ -581,6 +753,7 @@ export class MobaEngine {
       armor: ov.armor ?? base.armor,
       attackSpeed: ov.attackSpeed ?? base.attackSpeed,
       attackRange: ov.attackRange ?? base.attackRange,
+      sightRange: ov.sightRange ?? base.sightRange,
       moveSpeed: ov.moveSpeed ?? base.moveSpeed,
       turnRate: ov.turnRate ?? base.turnRate,
       respawnDuration: ov.respawnDuration ?? base.respawnDuration,
@@ -638,6 +811,7 @@ export class MobaEngine {
       moveSpeed: ov?.moveSpeed ?? cfg.moveSpeed,
       armor: ov?.armor ?? cfg.armor,
       attackRange: ov?.attackRange ?? cfg.attackRange,
+      sightRange: ov?.sightRange ?? cfg.sightRange,
       cdr: 0,
       manaRegen: 4.8,
       items: [],
@@ -735,6 +909,7 @@ export class MobaEngine {
       cdr: Math.min(0.4, hero.cdr + bonusCdr),
       manaRegen: hero.manaRegen + bonusManaRegen,
       hpRegen: bonusHpRegen,
+      sightRange: hero.sightRange || HERO_CONFIGS[hero.heroId].sightRange,
     };
   }
 
@@ -1279,6 +1454,7 @@ export class MobaEngine {
     for (const e of [...this.heroes, ...this.minions, ...this.creeps, ...this.towers]) {
       if (e.hp <= 0) continue;
       if ('respawnTimer' in e && e.respawnTimer > 0 && 'heroId' in e) continue;
+      if (!this.isEntityVisibleToPlayer(e)) continue;
       const r = (e.radius || 16) + 12;
       const d = dist(wx, wy, e.x, e.y);
       if (d <= r && d < bestD) {
@@ -1317,7 +1493,7 @@ export class MobaEngine {
 
     if (p.attackTargetId) {
       const cur = this.findById(p.attackTargetId);
-      if (cur && cur.hp > 0 && cur.team !== p.team) {
+      if (cur && cur.hp > 0 && cur.team !== p.team && this.isEntityVisibleToPlayer(cur)) {
         this.predictedTargetId = cur.id;
         return;
       }
@@ -1635,6 +1811,7 @@ export class MobaEngine {
             walkAnimTimer: 0,
             idleAnimTimer: Math.random() * 1.5,
             attackRange: i === 0 ? 52 : 170,
+            sightRange: 260,
             moveSpeed: 132,
             path: [],
             lastPathGoal: null,
@@ -2671,6 +2848,7 @@ export class MobaEngine {
 
     this.updateCamera(dt, viewW, viewH);
     this.minions = this.minions.filter((m) => m.hp > 0);
+    this.updateFogOfWar();
     this.updateTargetHighlights(viewW, viewH);
   }
 
@@ -2763,6 +2941,7 @@ export class MobaEngine {
             walkAnimTimer: 0,
             idleAnimTimer: Math.random() * 2.0,
             attackRange: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.attackRange ?? 50,
+            sightRange: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.sightRange ?? 280,
             moveSpeed: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.moveSpeed ?? 98,
             path: [],
             lastPathGoal: null,
@@ -2810,6 +2989,7 @@ export class MobaEngine {
             walkAnimTimer: 0,
             idleAnimTimer: Math.random() * 2.0,
             attackRange: rangedOv?.attackRange ?? 175,
+            sightRange: rangedOv?.sightRange ?? 280,
             moveSpeed: rangedOv?.moveSpeed ?? 94,
             path: [],
             lastPathGoal: null,
@@ -3138,8 +3318,11 @@ export class MobaEngine {
       let target: CombatEntity | null = null;
       if (h.attackTargetId) {
         const found = this.findById(h.attackTargetId);
-        if (found && found.hp > 0) target = found;
-        else h.attackTargetId = null;
+        if (found && found.hp > 0 && (!h.isPlayer || this.isEntityVisibleToPlayer(found))) {
+          target = found;
+        } else {
+          h.attackTargetId = null;
+        }
       }
 
       if (!target && (h.attackMoveTarget || (h.isPlayer && h.attackInPlace))) {
@@ -3323,8 +3506,10 @@ export class MobaEngine {
   ): CombatEntity | null {
     let bestUnit: CombatEntity | null = null;
     let bestUnitD = range;
+    const restrictToPlayerVision = 'isPlayer' in src && src.isPlayer && this.isFogEnabled();
     const considerUnit = (e: CombatEntity) => {
       if (e.hp <= 0 || e.team === src.team) return;
+      if (restrictToPlayerVision && !this.isEntityVisibleToPlayer(e)) return;
       const radius = e.radius || 0;
       const dx = src.x - e.x;
       const dy = src.y - e.y;
@@ -3350,6 +3535,7 @@ export class MobaEngine {
       let bestTowerD = range;
       for (const t of this.towers) {
         if (t.hp <= 0 || t.team === src.team) continue;
+        if (restrictToPlayerVision && !this.isEntityVisibleToPlayer(t)) continue;
         const effectiveD = dist(src.x, src.y, t.x, t.y) - t.radius;
         if (effectiveD <= bestTowerD) {
           bestTowerD = effectiveD;
@@ -3368,11 +3554,16 @@ export class MobaEngine {
     includeTowers = true,
     includeNeutral = false
   ): CombatEntity | null {
+    const restrictToPlayerVision = 'isPlayer' in src && src.isPlayer && this.isFogEnabled();
     const candidates: CombatEntity[] = includeNeutral
       ? [...this.heroes, ...this.minions, ...this.creeps]
       : [...this.heroes, ...this.minions];
     const nearbyUnits = candidates.filter(
-      (e) => e.hp > 0 && e.team !== src.team && dist(src.x, src.y, e.x, e.y) - (e.radius || 0) <= range
+      (e) =>
+        e.hp > 0 &&
+        e.team !== src.team &&
+        (!restrictToPlayerVision || this.isEntityVisibleToPlayer(e)) &&
+        dist(src.x, src.y, e.x, e.y) - (e.radius || 0) <= range
     );
     if (nearbyUnits.length > 0) {
       const distanceTo = (target: CombatEntity) =>
@@ -3383,7 +3574,11 @@ export class MobaEngine {
 
     if (!includeTowers) return null;
     const nearbyTowers = this.towers.filter(
-      (t) => t.hp > 0 && t.team !== src.team && dist(src.x, src.y, t.x, t.y) - t.radius <= range
+      (t) =>
+        t.hp > 0 &&
+        t.team !== src.team &&
+        (!restrictToPlayerVision || this.isEntityVisibleToPlayer(t)) &&
+        dist(src.x, src.y, t.x, t.y) - t.radius <= range
     );
     nearbyTowers.sort(
       (a, b) =>
@@ -4183,6 +4378,7 @@ export class MobaEngine {
       mineProximityTimer: this.mineProximityTimer,
       actionTimerState: { ...this.actionTimerState },
       liveTileWalkability: { ...this.liveTileWalkability },
+      fog: this.isFogEnabled() || this.hasFogGrid() ? this.exportFogGrid() : undefined,
       heroes: JSON.parse(JSON.stringify(this.heroes)) as HeroEntity[],
       minions: JSON.parse(JSON.stringify(this.minions)) as MinionEntity[],
       creeps: JSON.parse(JSON.stringify(this.creeps)) as JungleCreepEntity[],
@@ -4233,12 +4429,17 @@ export class MobaEngine {
     this.towers = JSON.parse(JSON.stringify(snapshot.towers || [])) as TowerEntity[];
     for (const h of this.heroes) {
       if (!h.lane) h.lane = this.resolveNearestLane(h.x, h.y);
+      if (typeof h.sightRange !== 'number') {
+        h.sightRange = HERO_CONFIGS[h.heroId].sightRange;
+      }
     }
     for (const c of this.creeps) {
       if (!c.lane) c.lane = this.resolveNearestLane(c.homeX ?? c.x, c.homeY ?? c.y);
+      if (typeof c.sightRange !== 'number') c.sightRange = 300;
     }
     for (const t of this.towers) {
       if (!t.lane) t.lane = this.resolveNearestLane(t.x, t.y);
+      if (typeof t.sightRange !== 'number') t.sightRange = 420;
     }
     for (const m of this.minions) {
       const legacyPathId = (m as MinionEntity & { lanePathId?: string }).lanePathId;
@@ -4248,6 +4449,9 @@ export class MobaEngine {
       if (legacyPathId !== undefined) {
         delete (m as MinionEntity & { lanePathId?: string }).lanePathId;
       }
+      if (typeof m.sightRange !== 'number') {
+        m.sightRange = m.isSummon ? 260 : 280;
+      }
       if (!this.laneFlowFields.has(m.lane) || m.lanePointIndex === undefined || m.laneForward === undefined) {
         this.assignMinionLanePath(m, m.lane);
       }
@@ -4256,6 +4460,7 @@ export class MobaEngine {
     this.traps = JSON.parse(JSON.stringify(snapshot.traps || [])) as Trap[];
     this.zones = JSON.parse(JSON.stringify(snapshot.zones || [])) as Zone[];
     this.killFeed = JSON.parse(JSON.stringify(snapshot.killFeed || [])) as KillFeedItem[];
+    this.initFogGrid(snapshot.fog ?? MAP_DATA.fog);
 
     this.projectiles = (snapshot.projectiles || []).map((p) => {
       const { hitIds, ...rest } = p;

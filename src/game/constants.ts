@@ -73,6 +73,8 @@ export interface MapGameSettings {
   gravityEnabled: boolean;
   gravityStrength: number;
   jumpImpulse: number;
+  fogOfWar: boolean;
+  fogAutotileSetId?: string;
 }
 
 export interface MapEditorLayerSettings {
@@ -161,6 +163,7 @@ export interface MapUnitStats {
   adPerLevel?: number;
   armor?: number;
   attackRange?: number;
+  sightRange?: number;
   attackSpeed?: number;
   moveSpeed?: number;
   turnRate?: number;
@@ -208,6 +211,7 @@ export interface MapData {
   };
   goldMine: { captureRadius: number; ringRadius: number };
   terrain: string[];
+  fog?: string[];
   lane: { start: Point; end: Point; halfWidth: number };
   paths?: MapPath[];
   buildings: MapBuildings;
@@ -267,6 +271,8 @@ export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
   gravityEnabled: false,
   gravityStrength: 980,
   jumpImpulse: 420,
+  fogOfWar: false,
+  fogAutotileSetId: 'fog_auto',
 };
 
 export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): MapGameSettings {
@@ -374,6 +380,11 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
       typeof raw.jumpImpulse === 'number' && Number.isFinite(raw.jumpImpulse)
         ? Math.max(50, raw.jumpImpulse)
         : DEFAULT_MAP_SETTINGS.jumpImpulse,
+    fogOfWar: typeof raw.fogOfWar === 'boolean' ? raw.fogOfWar : DEFAULT_MAP_SETTINGS.fogOfWar,
+    fogAutotileSetId:
+      typeof raw.fogAutotileSetId === 'string' && raw.fogAutotileSetId.trim().length > 0
+        ? raw.fogAutotileSetId.trim()
+        : DEFAULT_MAP_SETTINGS.fogAutotileSetId,
   };
 }
 
@@ -792,6 +803,7 @@ export function applyMapData(next: MapData): void {
     : undefined;
   MAP_DATA.colorPalette = next.colorPalette ? [...next.colorPalette] : undefined;
   MAP_DATA.terrain = [...next.terrain];
+  MAP_DATA.fog = next.fog ? [...next.fog] : undefined;
   MAP_DATA.terrainLegend.splice(
     0,
     MAP_DATA.terrainLegend.length,
@@ -856,6 +868,7 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     moveSpeed: 212,
     turnRate: 6.0,
     armor: 19,
+    sightRange: 460,
     passiveName: 'Twelve Labors',
     passiveDescription: 'Every 3rd club strike deals +45% bonus damage and heals Heracles.',
     portrait: 'portrait_heracles',
@@ -913,6 +926,7 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     moveSpeed: 222,
     turnRate: 8.0,
     armor: 12,
+    sightRange: 520,
     passiveName: 'Hunt Momentum',
     passiveDescription: 'Hitting enemy heroes builds up to 5 stacks (+8% attack speed & +5% move speed each).',
     portrait: 'portrait_artemis',
@@ -970,6 +984,7 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     moveSpeed: 208,
     turnRate: 6.6,
     armor: 14,
+    sightRange: 480,
     passiveName: 'Soul Harvest',
     passiveDescription: 'Enemies killed near Hades restore 25 HP and 8 MP. Minions slain heal for 8 HP.',
     portrait: 'portrait_hades',
@@ -1027,6 +1042,7 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     moveSpeed: 218,
     turnRate: 6.8,
     armor: 16,
+    sightRange: 460,
     passiveName: 'Intoxication',
     passiveDescription: 'Attacks apply a stacking poison (3s). Each stack deals 4 true dmg/s and reduces enemy armor by 2.',
     portrait: 'portrait_dionysus',

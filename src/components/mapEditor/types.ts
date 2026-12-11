@@ -366,6 +366,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
       adPerLevel: cfg.adPerLevel,
       armor: cfg.armor,
       attackRange: cfg.attackRange,
+      sightRange: cfg.sightRange,
       attackSpeed: cfg.attackSpeed,
       moveSpeed: cfg.moveSpeed,
       turnRate: cfg.turnRate,
@@ -380,6 +381,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
       ad: isRanged ? 22 : 18,
       armor: isRanged ? 2 : 4,
       attackRange: isRanged ? 175 : 50,
+      sightRange: 280,
       attackSpeed: isRanged ? 0.95 : 1.2,
       moveSpeed: isRanged ? 94 : 98,
       turnRate: isRanged ? 6.8 : 6.4,
@@ -394,6 +396,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
         ad: 18,
         armor: 4,
         attackRange: 62,
+        sightRange: 300,
         attackSpeed: 1.05,
         moveSpeed: 118,
         turnRate: 6.8,
@@ -410,6 +413,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
         ad: 30,
         armor: 14,
         attackRange: 56,
+        sightRange: 300,
         attackSpeed: 0.95,
         moveSpeed: 132,
         turnRate: 5.0,
@@ -425,6 +429,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
       ad: 16,
       armor: 6,
       attackRange: 44,
+      sightRange: 300,
       attackSpeed: 1.25,
       moveSpeed: 145,
       turnRate: 8.2,
@@ -442,6 +447,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
         ad: 250,
         armor: 20,
         attackRange: 318,
+        sightRange: 420,
         attackSpeed: 0.9,
         team: item.team ?? 'neutral',
         blocksPathfinding: true,
@@ -451,6 +457,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
       return {
         healingMultiplier: 2,
         healRadius: 150,
+        sightRange: 420,
         team: item.team ?? 'blue',
         blocksPathfinding: true,
       };
@@ -460,6 +467,7 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
       ad: 0,
       armor: 15,
       attackRange: 0,
+      sightRange: item.id === 'buildingWatchtower' ? 520 : 300,
       attackSpeed: 0,
       team: item.team ?? 'neutral',
       blocksPathfinding: true,
@@ -889,6 +897,25 @@ export function serializeEditedMapData(params: {
   // 4) Remove deleted camps
   const removedCampSet = new Set(snapshot.removedCampIds);
   out.camps = out.camps.filter((c) => !removedCampSet.has(c.id));
+
+  // 5) Synchronize ASCII fog array when fogOfWar is active
+  if (out.settings?.fogOfWar) {
+    const safeCols = Math.max(1, out.world.tilesX);
+    const safeRows = Math.max(1, out.world.tilesY);
+    const sourceFog = Array.isArray(out.fog) ? out.fog : [];
+    const nextFog: string[] = [];
+    for (let r = 0; r < safeRows; r++) {
+      const existing = typeof sourceFog[r] === 'string' ? sourceFog[r] : '';
+      nextFog.push(
+        existing.length >= safeCols
+          ? existing.slice(0, safeCols)
+          : existing + 'F'.repeat(safeCols - existing.length)
+      );
+    }
+    out.fog = nextFog;
+  } else {
+    delete out.fog;
+  }
 
   return out;
 }

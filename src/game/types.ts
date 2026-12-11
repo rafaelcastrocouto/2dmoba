@@ -76,6 +76,7 @@ export interface HeroConfig {
   moveSpeed: number;
   turnRate: number;
   armor: number;
+  sightRange: number;
   passiveName: string;
   passiveDescription: string;
   portrait: string;
@@ -152,6 +153,7 @@ export interface HeroEntity {
   moveSpeed: number;
   armor: number;
   attackRange: number;
+  sightRange: number;
   cdr: number;
   manaRegen: number;
   items: string[];
@@ -215,6 +217,7 @@ export interface MinionEntity {
   walkAnimTimer: number;
   idleAnimTimer: number;
   attackRange: number;
+  sightRange: number;
   moveSpeed: number;
   path: Point[];
   lastPathGoal: Point | null;
@@ -259,6 +262,7 @@ export interface JungleCreepEntity {
   attackAnimTimer: number;
   attackAngle: number;
   attackRange: number;
+  sightRange: number;
   moveSpeed: number;
   aggroTargetId: string | null;
   respawnTimer: number;
@@ -291,6 +295,7 @@ export interface TowerEntity {
   armor: number;
   attackSpeed: number;
   range: number;
+  sightRange: number;
   attackCooldown: number;
   targetId: string | null;
   aggroHeroId: string | null;
@@ -426,6 +431,7 @@ export interface EffectiveStats {
   cdr: number;
   manaRegen: number;
   hpRegen: number;
+  sightRange: number;
 }
 
 export interface HeroStatusBadge {
@@ -462,6 +468,7 @@ export interface SerializedMatchState {
   mineProximityTimer: number;
   actionTimerState?: Record<string, number>;
   liveTileWalkability?: Record<string, 'walkable' | 'blocked'>;
+  fog?: string[];
   heroes: HeroEntity[];
   minions: MinionEntity[];
   creeps: JungleCreepEntity[];

@@ -40,7 +40,9 @@
     "allowWasdMove": true,
     "gravityEnabled": false,
     "gravityStrength": 980,
-    "jumpImpulse": 420
+    "jumpImpulse": 420,
+    "fogOfWar": true,
+    "fogAutotileSetId": "fog_auto"
   },
   "terrain": [
     "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",

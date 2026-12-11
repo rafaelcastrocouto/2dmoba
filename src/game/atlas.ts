@@ -191,6 +191,22 @@ export const DEFAULT_AUTOTILE_SETS: AutotileSetDef[] = [
       br: 'grass_auto_br',
     },
   },
+  {
+    id: 'fog_auto',
+    name: 'Fog of War 3x3',
+    tileSize: 32,
+    slots: {
+      tl: 'fog_auto_tl',
+      t: 'fog_auto_t',
+      tr: 'fog_auto_tr',
+      l: 'fog_auto_l',
+      c: 'fog_auto_c',
+      r: 'fog_auto_r',
+      bl: 'fog_auto_bl',
+      b: 'fog_auto_b',
+      br: 'fog_auto_br',
+    },
+  },
 ];
 
 export function clampGridConfig(raw?: Partial<SpriteGridConfig> | null): SpriteGridConfig {

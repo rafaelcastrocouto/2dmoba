@@ -346,6 +346,58 @@ export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
     });
   });
 
+  AUTOTILE_SLOT_ORDER.forEach((slot) => {
+    makeSprite(`fog_auto_${slot}`, 'auto-tiles', 32, 32, (cx) => {
+      const { top, bottom, left, right } = edgeFlags(slot);
+      cx.clearRect(0, 0, 32, 32);
+
+      // StarCraft-style dark shroud with dithered soft rim and rounded corners on exposed edges
+      const rimDepth = 8;
+      for (let y = 0; y < 32; y++) {
+        for (let x = 0; x < 32; x++) {
+          const dTop = top ? y : 99;
+          const dBottom = bottom ? 31 - y : 99;
+          const dLeft = left ? x : 99;
+          const dRight = right ? 31 - x : 99;
+
+          let dist = Math.min(dTop, dBottom, dLeft, dRight);
+          // Round exposed corners smoothly by blending orthogonal edge distances
+          if (top && left && x < rimDepth && y < rimDepth) {
+            dist = Math.min(dist, rimDepth - Math.hypot(rimDepth - x, rimDepth - y));
+          }
+          if (top && right && x > 31 - rimDepth && y < rimDepth) {
+            dist = Math.min(dist, rimDepth - Math.hypot(rimDepth - (31 - x), rimDepth - y));
+          }
+          if (bottom && left && x < rimDepth && y > 31 - rimDepth) {
+            dist = Math.min(dist, rimDepth - Math.hypot(rimDepth - x, rimDepth - (31 - y)));
+          }
+          if (bottom && right && x > 31 - rimDepth && y > 31 - rimDepth) {
+            dist = Math.min(dist, rimDepth - Math.hypot(rimDepth - (31 - x), rimDepth - (31 - y)));
+          }
+
+          if (dist < 0.8) continue;
+
+          // Subtle deterministic dither so edges look crisp and organic without banding
+          const checker = ((x + y) & 1) === 0;
+          const wave = ((x * 3 + y * 5) & 7);
+
+          if (dist < 2.2) {
+            if (checker && wave < 5) {
+              px(cx, x, y, 1, 1, 'rgba(7,5,11,0.34)');
+            }
+          } else if (dist < 4.2) {
+            px(cx, x, y, 1, 1, checker || wave < 4 ? 'rgba(7,5,11,0.62)' : 'rgba(7,5,11,0.44)');
+          } else if (dist < 6.4) {
+            px(cx, x, y, 1, 1, checker || wave < 5 ? 'rgba(7,5,11,0.88)' : 'rgba(13,10,22,0.78)');
+          } else {
+            const cloud = ((x * 7 + y * 11) % 19 === 0) || ((x * 13 + y * 3) % 29 === 0);
+            px(cx, x, y, 1, 1, cloud ? '#0d0a16' : '#07050b');
+          }
+        }
+      }
+    });
+  });
+
   makeSprite('roBoulder', 'props', 30, 26, (cx) => {
     px(cx, 3, 4, 24, 19, PAL.ink);
     px(cx, 2, 8, 26, 14, PAL.ink);
