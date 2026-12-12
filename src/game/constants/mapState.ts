@@ -3,6 +3,7 @@ import rawMapData from '../../../maps/map.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import { cloneMapActionRules } from '../mapActions';
 import { setMapCustomSprites } from '../sprites';
+import { cloneUiFlowGraph } from '../uiFlow';
 import { getMapPaths } from './gridEncoding';
 import type { MapData, MapEditorLayerSettings, MapGameSettings, MapUnitOverride } from './types';
 
@@ -302,4 +303,5 @@ export function applyMapData(next: MapData): void {
     ? [...next.removedPaletteUnitIds]
     : undefined;
   MAP_DATA.actions = next.actions ? cloneMapActionRules(next.actions) : undefined;
+  MAP_DATA.uiFlow = next.uiFlow ? cloneUiFlowGraph(next.uiFlow) : undefined;
 }

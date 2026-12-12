@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Grid3X3,
   Image as ImageIcon,
+  LayoutDashboard,
   Minus,
   Plus,
   Route,
@@ -139,6 +140,7 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
           ['paths', 'Path', <Route size={15} />],
           ['objects', 'Object', <Trees size={15} />],
           ['actions', 'Action', <Workflow size={15} />],
+          ['ui', 'UI', <LayoutDashboard size={15} />],
           ['script', 'Script', <Code2 size={15} />],
         ] as const
       ).map(([mode, label, icon]) => (

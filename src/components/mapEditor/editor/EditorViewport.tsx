@@ -10,6 +10,7 @@ import {
   ProceduralMapObject,
 } from '../../../game/constants';
 import { MapActionRule } from '../../../game/mapActions';
+import { UiFlowGraph } from '../../../game/uiFlow';
 import { ActionsSvgLayer } from '../actions';
 import { AtlasViewport } from '../atlas';
 import { ObjectsSvgLayer } from '../object';
@@ -17,6 +18,7 @@ import { ImageBox, PaintViewport } from '../paint';
 import { FlowFieldPreviewData, PathSvgLayer } from '../path';
 import { CodeMirrorHandle, ProjectZipStore, ScriptEditorViewport } from '../script';
 import { TileArea, TilesSvgLayer } from '../tiles';
+import { UiFlowViewport } from '../ui';
 import {
   ActionPickTarget,
   EditorLayerMode,
@@ -170,6 +172,22 @@ interface EditorViewportProps {
   onExportProjectZip: () => void;
   onExportStandaloneIndex: () => void;
   onTriggerImportZip: () => void;
+  uiFlow: UiFlowGraph;
+  uiDisplayW: number;
+  uiDisplayH: number;
+  snapUiToGrid: boolean;
+  showUiArrowLabels: boolean;
+  selectedUiScreenId: string | null;
+  selectedUiConnectionId: string | null;
+  pendingConnectSourceId: string | null;
+  onSelectUiScreen: (screenId: string | null) => void;
+  onSelectUiConnection: (connectionId: string | null) => void;
+  onMoveUiScreen: (screenId: string, x: number, y: number, commit: boolean) => void;
+  onBeginDragUiScreen: () => void;
+  onDeleteUiScreen: (screenId: string) => void;
+  onDeleteUiConnection: (connectionId: string) => void;
+  onSetPendingConnectSource: (screenId: string | null) => void;
+  onCreateUiConnection: (sourceId: string, targetId: string) => void;
 }
 
 export const EditorViewport: React.FC<EditorViewportProps> = ({
@@ -286,13 +304,40 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onExportProjectZip,
   onExportStandaloneIndex,
   onTriggerImportZip,
+  uiFlow,
+  uiDisplayW,
+  uiDisplayH,
+  snapUiToGrid,
+  showUiArrowLabels,
+  selectedUiScreenId,
+  selectedUiConnectionId,
+  pendingConnectSourceId,
+  onSelectUiScreen,
+  onSelectUiConnection,
+  onMoveUiScreen,
+  onBeginDragUiScreen,
+  onDeleteUiScreen,
+  onDeleteUiConnection,
+  onSetPendingConnectSource,
+  onCreateUiConnection,
 }) => {
   const helperText =
     editorMode === 'script'
       ? activeScriptPath
         ? `Editing ${activeScriptPath} · manage files, tabs, Project ZIP, or Standalone index.html`
         : 'Select or create a file in Project Files to edit with CodeMirror'
-      : editorMode === 'image'
+      : editorMode === 'ui'
+        ? activeTool === 'add'
+          ? pendingConnectSourceId
+            ? `Connecting from "${
+                uiFlow.screens.find((s) => s.id === pendingConnectSourceId)?.label ??
+                pendingConnectSourceId
+              }" — click target screen (Esc to cancel)`
+            : 'New Connection tool: click source screen, then click target screen to connect signal'
+          : activeTool === 'eraser'
+            ? 'Delete tool: click a signal arrow or custom screen node to remove it'
+            : 'Drag UI screen boxes to arrange the flowchart; click a screen or arrow to inspect parameters'
+        : editorMode === 'image'
       ? activeTool === 'select'
         ? `Drag a rectangle to select pixels for fill; click a pixel to pick color (${
             selectedImageSprite?.key ?? 'sprite'
@@ -427,17 +472,19 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
               ? activeScriptPath
                 ? `Ln ${scriptCursor.line}, Col ${scriptCursor.col}`
                 : 'No file'
-              : editorMode === 'image'
-                ? selectedImageSprite
-                  ? hoverImagePixel
-                    ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
-                    : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
-                  : 'No sprite'
-                : editorMode === 'atlas'
-                  ? `${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
-                  : hoverCoords
-                    ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
-                    : `${worldWidth} × ${worldHeight}`}
+              : editorMode === 'ui'
+                ? `${uiFlow.screens.length} screens · ${uiFlow.connections.length} links`
+                : editorMode === 'image'
+                  ? selectedImageSprite
+                    ? hoverImagePixel
+                      ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
+                      : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
+                    : 'No sprite'
+                  : editorMode === 'atlas'
+                    ? `${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
+                    : hoverCoords
+                      ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
+                      : `${worldWidth} × ${worldHeight}`}
           </span>
           {editorMode === 'image' && selectedPixelArea && (
             <div className="flex items-center gap-1 shrink-0">
@@ -588,6 +635,33 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   onSelectSprite={onSelectAtlasSprite}
                   onDeleteSprite={onDeleteAtlasSprite}
                 />
+              ) : editorMode === 'ui' ? (
+                <div
+                  style={{
+                    width: `${uiDisplayW}px`,
+                    height: `${uiDisplayH}px`,
+                  }}
+                  className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38]"
+                >
+                  <UiFlowViewport
+                    graph={uiFlow}
+                    activeTool={activeTool}
+                    showGrid={showGrid}
+                    snapToGrid={snapUiToGrid}
+                    showArrowLabels={showUiArrowLabels}
+                    selectedScreenId={selectedUiScreenId}
+                    selectedConnectionId={selectedUiConnectionId}
+                    pendingConnectSourceId={pendingConnectSourceId}
+                    onSelectScreen={onSelectUiScreen}
+                    onSelectConnection={onSelectUiConnection}
+                    onMoveScreen={onMoveUiScreen}
+                    onBeginDragScreen={onBeginDragUiScreen}
+                    onDeleteScreen={onDeleteUiScreen}
+                    onDeleteConnection={onDeleteUiConnection}
+                    onSetPendingConnectSource={onSetPendingConnectSource}
+                    onCreateConnection={onCreateUiConnection}
+                  />
+                </div>
               ) : (
               <div
                 style={{

@@ -13,6 +13,7 @@ import {
 import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas';
 import { isValidMapActionRuleArray } from './mapActions';
 import type { HeroId } from './types';
+import { isValidUiFlowGraph } from './uiFlow';
 
 export const CUSTOM_MAPS_STORAGE_KEY = '2dmoba_custom_maps_v1';
 
@@ -174,6 +175,9 @@ export function isValidMapJson(raw: unknown): raw is MapData {
   const validActions =
     candidate.actions === undefined || isValidMapActionRuleArray(candidate.actions);
 
+  const validUiFlow =
+    candidate.uiFlow === undefined || isValidUiFlowGraph(candidate.uiFlow);
+
   const validColorPalette =
     candidate.colorPalette === undefined ||
     (Array.isArray(candidate.colorPalette) &&
@@ -203,6 +207,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validColorPalette &&
     validPaths &&
     validActions &&
+    validUiFlow &&
     (candidate.settings === undefined || isRecord(candidate.settings)) &&
     isRecord(lane) &&
     isPoint(lane.start) &&

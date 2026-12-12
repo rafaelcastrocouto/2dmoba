@@ -56,6 +56,7 @@ import {
   ensureSpritesInitialized,
   subscribeSpritesUpdated,
 } from './game/sprites';
+import { createDefaultUiFlowGraph, uiSignalBus } from './game/uiFlow';
 import { buildHudSnapshot, syncAudioPrefs } from './app/hudSnapshot';
 import {
   AbilityKey,
@@ -170,6 +171,10 @@ export default function App() {
   optionsOpenRef.current = optionsOpen;
   const shopOpenRef = useRef<boolean>(shopOpen);
   shopOpenRef.current = shopOpen;
+  const selectedHeroRef = useRef<HeroId>(selectedHero);
+  selectedHeroRef.current = selectedHero;
+  const selectedDifficultyRef = useRef<Difficulty>(selectedDifficulty);
+  selectedDifficultyRef.current = selectedDifficulty;
   const prevGamepadButtonsRef = useRef<Set<number>>(new Set());
   const pendingGamepadEdgeRef = useRef<Set<number>>(new Set());
 
@@ -443,16 +448,197 @@ export default function App() {
       engine.phase = 'PAUSED';
       setSaveNotice(null);
       syncUiFromEngine();
+      uiSignalBus.emit('in_game', 'pause_pressed');
     } else if (engine.phase === 'PAUSED') {
       enterFullscreenOnCompactScreen();
       engine.phase = 'PLAYING';
       setSaveNotice(null);
       syncUiFromEngine();
+      uiSignalBus.emit('pause_modal', 'resume_pressed');
     }
   }, [syncUiFromEngine, enterFullscreenOnCompactScreen]);
 
   const handlePauseRef = useRef(handlePause);
   handlePauseRef.current = handlePause;
+
+  useEffect(() => {
+    const graph = activeMapData.uiFlow ?? createDefaultUiFlowGraph();
+    uiSignalBus.bindGraph(
+      graph,
+      {
+        start_menu: {
+          open_screen: () => {
+            const engine = engineRef.current!;
+            if (engine.phase !== 'START_MENU') {
+              customTestMapRef.current = null;
+              setInGameMaps(getInGameMaps());
+              activateMap(getInGameMapById(selectedMapId));
+              engine.phase = 'START_MENU';
+              setShopOpen(false);
+              setOptionsOpen(false);
+              setSaveNotice(null);
+              syncUiFromEngine();
+            }
+          },
+          return_to_menu: () => {
+            const engine = engineRef.current!;
+            if (engine.phase !== 'START_MENU') {
+              customTestMapRef.current = null;
+              setInGameMaps(getInGameMaps());
+              activateMap(getInGameMapById(selectedMapId));
+              engine.phase = 'START_MENU';
+              setShopOpen(false);
+              setOptionsOpen(false);
+              setSaveNotice(null);
+              syncUiFromEngine();
+            }
+          },
+        },
+        choose_map: {
+          open_screen: () => {
+            const engine = engineRef.current!;
+            if (engine.phase !== 'MAP_SELECT') {
+              customTestMapRef.current = null;
+              const maps = getInGameMaps();
+              setInGameMaps(maps);
+              const activeId = maps.some((entry) => entry.mapData.id === selectedMapId)
+                ? selectedMapId
+                : maps[0]?.mapData.id ?? 'single-lane';
+              setSelectedMapId(activeId);
+              activateMap(getInGameMapById(activeId));
+              engine.phase = 'MAP_SELECT';
+              setShopOpen(false);
+              setOptionsOpen(false);
+              syncUiFromEngine();
+            }
+          },
+          refresh_maps: () => setInGameMaps(getInGameMaps()),
+        },
+        choose_hero: {
+          open_screen: () => {
+            const engine = engineRef.current!;
+            if (engine.phase !== 'HERO_SELECT') {
+              const resolvedMap = customTestMapRef.current
+                ? customTestMapRef.current
+                : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
+                  ? getInGameMapById(selectedMapId)
+                  : cloneMapData(MAP_DATA);
+              activateMap(resolvedMap);
+              engine.phase = 'HERO_SELECT';
+              setShopOpen(false);
+              setOptionsOpen(false);
+              syncUiFromEngine();
+            }
+          },
+        },
+        load_menu: {
+          open_screen: () => {
+            const engine = engineRef.current!;
+            if (engine.phase !== 'LOAD_MENU') {
+              customTestMapRef.current = null;
+              activateMap(getInGameMapById('single-lane'));
+              setSavedMatches(loadSavedMatches());
+              engine.phase = 'LOAD_MENU';
+              setShopOpen(false);
+              setOptionsOpen(false);
+              syncUiFromEngine();
+            }
+          },
+          refresh_saves: () => setSavedMatches(loadSavedMatches()),
+        },
+        in_game: {
+          start_match: () => {
+            if (engineRef.current?.phase !== 'PLAYING') {
+              handleStartMatch(selectedHeroRef.current, selectedDifficultyRef.current);
+            }
+          },
+          resume_match: () => {
+            const engine = engineRef.current!;
+            if (engine.phase === 'PAUSED') {
+              enterFullscreenOnCompactScreen();
+              engine.phase = 'PLAYING';
+              setSaveNotice(null);
+              syncUiFromEngine();
+            }
+          },
+          restart_match: () => {
+            handleStartMatch(selectedHeroRef.current, selectedDifficultyRef.current);
+          },
+        },
+        shop_drawer: {
+          toggle_drawer: () => setShopOpen((prev) => !prev),
+          close_drawer: () => setShopOpen(false),
+        },
+        pause_modal: {
+          open_modal: () => {
+            const engine = engineRef.current!;
+            if (engine.phase === 'PLAYING') {
+              engine.phase = 'PAUSED';
+              setSaveNotice(null);
+              syncUiFromEngine();
+            }
+          },
+          close_modal: () => {
+            const engine = engineRef.current!;
+            if (engine.phase === 'PAUSED') {
+              enterFullscreenOnCompactScreen();
+              engine.phase = 'PLAYING';
+              setSaveNotice(null);
+              syncUiFromEngine();
+            }
+          },
+        },
+        options_modal: {
+          open_options: () => setOptionsOpen(true),
+          close_options: () => setOptionsOpen(false),
+        },
+        gamepad_simulator: {
+          destroy_overlay: () =>
+            handleUpdateOptions({
+              ...optionsPrefsRef.current,
+              gamepadSimulator: false,
+            }),
+        },
+        map_editor: {
+          open_editor: () => {
+            const engine = engineRef.current!;
+            if (engine.phase !== 'MAP_EDITOR') {
+              engine.phase = 'MAP_EDITOR';
+              setShopOpen(false);
+              setOptionsOpen(false);
+              syncUiFromEngine();
+            }
+          },
+          return_to_editor: () => {
+            const engine = engineRef.current!;
+            if (engine.phase !== 'MAP_EDITOR') {
+              engine.phase = 'MAP_EDITOR';
+              setShopOpen(false);
+              setOptionsOpen(false);
+              setSaveNotice(null);
+              syncUiFromEngine();
+            }
+          },
+        },
+      },
+      (condition) => {
+        if (condition === 'isEditorTest') return Boolean(customTestMapRef.current);
+        if (condition === '!isEditorTest') return !customTestMapRef.current;
+        if (condition === 'gamepadSimulator === true') {
+          return optionsPrefsRef.current.gamepadSimulator;
+        }
+        return true;
+      }
+    );
+  }, [
+    activeMapData.uiFlow,
+    activateMap,
+    enterFullscreenOnCompactScreen,
+    handleStartMatch,
+    handleUpdateOptions,
+    selectedMapId,
+    syncUiFromEngine,
+  ]);
 
   const handleSaveGame = useCallback(() => {
     const engine = engineRef.current!;
@@ -1165,23 +1351,47 @@ export default function App() {
 
       {phase === 'START_MENU' && (
         <StartMenu
-          onNewGame={handleOpenMapSelect}
-          onLoadGame={handleOpenLoadMenu}
-          onOpenMapEditor={handleOpenMapEditor}
-          onOpenOptions={() => setOptionsOpen(true)}
-          onQuickPlay={() => handleStartMatch(selectedHero, selectedDifficulty)}
+          onNewGame={() => {
+            handleOpenMapSelect();
+            uiSignalBus.emit('start_menu', 'new_game_pressed');
+          }}
+          onLoadGame={() => {
+            handleOpenLoadMenu();
+            uiSignalBus.emit('start_menu', 'load_game_pressed');
+          }}
+          onOpenMapEditor={() => {
+            handleOpenMapEditor();
+            uiSignalBus.emit('start_menu', 'map_editor_pressed');
+          }}
+          onOpenOptions={() => {
+            setOptionsOpen(true);
+            uiSignalBus.emit('start_menu', 'options_pressed');
+          }}
+          onQuickPlay={() => {
+            handleStartMatch(selectedHero, selectedDifficulty);
+            uiSignalBus.emit('start_menu', 'quick_play_pressed', {
+              heroId: selectedHero,
+              difficulty: selectedDifficulty,
+            });
+          }}
         />
       )}
 
       {phase === 'LOAD_MENU' && (
         <LoadMenu
           saves={savedMatches}
-          onLoadSave={handleLoadSavedMatch}
+          onLoadSave={(record) => {
+            handleLoadSavedMatch(record);
+            uiSignalBus.emit('load_menu', 'load_save_pressed', { saveId: record.id });
+          }}
           onDeleteSave={handleDeleteSavedMatch}
           onExportSaves={exportSavesToFile}
           onImportJson={handleImportJson}
           onResolveConflict={handleResolveImportConflict}
-          onBack={handleBackToStart}
+          onBack={() => {
+            handleBackToStart();
+            uiSignalBus.emit('load_menu', 'back_pressed');
+          }}
         />
       )}
 
@@ -1189,18 +1399,33 @@ export default function App() {
         <MapSelectMenu
           maps={inGameMaps}
           selectedMapId={selectedMapId}
-          onSelectMap={handleSelectMap}
+          onSelectMap={(mapId) => {
+            handleSelectMap(mapId);
+            uiSignalBus.emit('choose_map', 'map_selected', { mapId });
+          }}
           onImportMaps={handleImportMapsToList}
           onDeleteCustomMap={handleDeleteCustomMap}
-          onBack={handleBackToStart}
-          onContinue={handleOpenHeroSelect}
+          onBack={() => {
+            handleBackToStart();
+            uiSignalBus.emit('choose_map', 'back_pressed');
+          }}
+          onContinue={() => {
+            handleOpenHeroSelect();
+            uiSignalBus.emit('choose_map', 'continue_pressed', { mapId: selectedMapId });
+          }}
         />
       )}
 
       {phase === 'MAP_EDITOR' && (
         <MapEditorMenu
-          onBack={handleBackToStart}
-          onTestMap={handleTestEditorMap}
+          onBack={() => {
+            handleBackToStart();
+            uiSignalBus.emit('map_editor', 'back_pressed');
+          }}
+          onTestMap={(customMap) => {
+            handleTestEditorMap(customMap);
+            uiSignalBus.emit('map_editor', 'test_map_pressed', { mapId: customMap.id });
+          }}
           onSavedMap={handleSavedCustomMap}
           onMapNameChange={setEditorMapTitle}
           initialMap={customTestMapRef.current}
@@ -1216,16 +1441,33 @@ export default function App() {
           keyBindings={keyBindings}
           isFullscreen={optionsPrefs.fullscreen}
           fullscreenError={fullscreenError}
-          onSelectHero={setSelectedHero}
-          onSelectDifficulty={setSelectedDifficulty}
+          onSelectHero={(hero) => {
+            setSelectedHero(hero);
+            uiSignalBus.emit('choose_hero', 'hero_selected', { heroId: hero });
+          }}
+          onSelectDifficulty={(diff) => {
+            setSelectedDifficulty(diff);
+            uiSignalBus.emit('choose_hero', 'difficulty_changed', { difficulty: diff });
+          }}
           onToggleFullscreen={() =>
             handleUpdateOptions({
               ...optionsPrefs,
               fullscreen: !optionsPrefs.fullscreen,
             })
           }
-          onBack={customTestMapRef.current ? handleBackToEditor : handleBackToMapSelect}
-          onStartMatch={() => handleStartMatch(selectedHero, selectedDifficulty)}
+          onBack={() => {
+            const isTest = Boolean(customTestMapRef.current);
+            if (isTest) handleBackToEditor();
+            else handleBackToMapSelect();
+            uiSignalBus.emit('choose_hero', 'back_pressed', { isEditorTest: isTest });
+          }}
+          onStartMatch={() => {
+            handleStartMatch(selectedHero, selectedDifficulty);
+            uiSignalBus.emit('choose_hero', 'start_match_pressed', {
+              heroId: selectedHero,
+              difficulty: selectedDifficulty,
+            });
+          }}
         />
       )}
 
@@ -1241,23 +1483,66 @@ export default function App() {
           keyBindings={keyBindings}
           saveNotice={saveNotice}
           minimapRef={minimapRef}
-          onToggleShop={() => setShopOpen((prev) => !prev)}
-          onOpenOptions={() => setOptionsOpen(true)}
-          onSaveGame={handleSaveGame}
+          onToggleShop={() => {
+            setShopOpen((prev) => !prev);
+            uiSignalBus.emit('in_game', 'shop_toggled');
+          }}
+          onOpenOptions={() => {
+            const source = phase === 'PAUSED' ? 'pause_modal' : 'in_game';
+            setOptionsOpen(true);
+            uiSignalBus.emit(source, 'options_pressed');
+          }}
+          onSaveGame={() => {
+            handleSaveGame();
+            uiSignalBus.emit('pause_modal', 'save_pressed');
+          }}
           onPause={handlePause}
           onResume={handlePause}
-          onRestart={() => handleStartMatch(selectedHero, selectedDifficulty)}
-          onChangeHero={handleOpenHeroSelect}
-          onMainMenu={handleBackToStart}
+          onRestart={() => {
+            handleStartMatch(selectedHero, selectedDifficulty);
+            uiSignalBus.emit(
+              phase === 'GAME_OVER' ? 'game_over_modal' : 'pause_modal',
+              phase === 'GAME_OVER' ? 'play_again_pressed' : 'restart_pressed'
+            );
+          }}
+          onChangeHero={() => {
+            handleOpenHeroSelect();
+            uiSignalBus.emit(
+              phase === 'GAME_OVER' ? 'game_over_modal' : 'pause_modal',
+              'change_hero_pressed'
+            );
+          }}
+          onMainMenu={() => {
+            handleBackToStart();
+            uiSignalBus.emit(
+              phase === 'GAME_OVER' ? 'game_over_modal' : 'pause_modal',
+              'main_menu_pressed'
+            );
+          }}
           isEditorTest={Boolean(customTestMapRef.current)}
-          onBackToEditor={handleBackToEditor}
+          onBackToEditor={() => {
+            handleBackToEditor();
+            uiSignalBus.emit(
+              phase === 'GAME_OVER' ? 'game_over_modal' : 'pause_modal',
+              'back_to_editor_pressed'
+            );
+          }}
           onCastAbility={handleCastAbilityFromHud}
           onAttackCommand={handleAttackCommand}
           onStopActions={handleStopActions}
-          onBuyback={handleBuyback}
+          onBuyback={() => {
+            handleBuyback();
+            uiSignalBus.emit('buyback_banner', 'buyback_pressed');
+          }}
           onRecall={handleRecall}
-          onBuyItem={handleBuyItem}
-          onSellItem={handleSellItem}
+          onBuyItem={(itemId) => {
+            handleBuyItem(itemId);
+            uiSignalBus.emit('shop_drawer', 'item_bought', { itemId });
+          }}
+          onSellItem={(itemId) => {
+            handleSellItem(itemId);
+            uiSignalBus.emit('shop_drawer', 'item_sold', { itemId });
+          }}
           onMinimapClick={handleMinimapClick}
           onTouchMove={handleTouchMove}
           onToggleAutoCastE={handleToggleAutoCastE}
@@ -1271,21 +1556,34 @@ export default function App() {
           optionsPrefs={optionsPrefs}
           connectedGamepads={connectedGamepads}
           fullscreenError={fullscreenError}
-          onUpdateBindings={handleUpdateKeyBindings}
-          onUpdateGamepadBindings={handleUpdateGamepadBindings}
-          onUpdateOptions={handleUpdateOptions}
-          onClose={() => setOptionsOpen(false)}
+          onUpdateBindings={(next) => {
+            handleUpdateKeyBindings(next);
+            uiSignalBus.emit('options_modal', 'bindings_updated');
+          }}
+          onUpdateGamepadBindings={(next) => {
+            handleUpdateGamepadBindings(next);
+            uiSignalBus.emit('options_modal', 'bindings_updated');
+          }}
+          onUpdateOptions={(next) => {
+            handleUpdateOptions(next);
+            uiSignalBus.emit('options_modal', 'prefs_updated', next);
+          }}
+          onClose={() => {
+            setOptionsOpen(false);
+            uiSignalBus.emit('options_modal', 'close_pressed');
+          }}
         />
       )}
 
       {optionsPrefs.gamepadSimulator && (
         <GamepadSimulatorOverlay
-          onDisableSimulator={() =>
+          onDisableSimulator={() => {
             handleUpdateOptions({
               ...optionsPrefs,
               gamepadSimulator: false,
-            })
-          }
+            });
+            uiSignalBus.emit('gamepad_simulator', 'simulator_disabled');
+          }}
         />
       )}
     </div>

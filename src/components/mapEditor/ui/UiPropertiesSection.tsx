@@ -1,0 +1,718 @@
+import React, { useState } from 'react';
+import { Play, Plus, Trash2 } from 'lucide-react';
+import {
+  UiFlowGraph,
+  UiScreenCategory,
+  UiScreenNodeDef,
+  UiScreenParamValue,
+  UiSignalConnection,
+} from '../../../game/uiFlow';
+
+interface UiPropertiesSectionProps {
+  graph: UiFlowGraph;
+  selectedScreen: UiScreenNodeDef | null;
+  selectedConnection: UiSignalConnection | null;
+  onUpdateScreen: (screenId: string, updater: (cur: UiScreenNodeDef) => UiScreenNodeDef) => void;
+  onDeleteScreen: (screenId: string) => void;
+  onUpdateConnection: (
+    connId: string,
+    updater: (cur: UiSignalConnection) => UiSignalConnection
+  ) => void;
+  onDeleteConnection: (connId: string) => void;
+  onSelectConnection: (connId: string) => void;
+  onSelectScreen: (screenId: string) => void;
+  onStartConnectFrom: (screenId: string) => void;
+  onTestEmitSignal: (sourceId: string, signal: string, payloadJson?: string) => void;
+}
+
+const CATEGORIES: UiScreenCategory[] = ['menu', 'gameplay', 'modal', 'panel', 'editor'];
+
+export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
+  graph,
+  selectedScreen,
+  selectedConnection,
+  onUpdateScreen,
+  onDeleteScreen,
+  onUpdateConnection,
+  onDeleteConnection,
+  onSelectConnection,
+  onStartConnectFrom,
+  onTestEmitSignal,
+}) => {
+  const [newSignalName, setNewSignalName] = useState('');
+  const [newMethodName, setNewMethodName] = useState('');
+  const [newParamKey, setNewParamKey] = useState('');
+  const [newParamVal, setNewParamVal] = useState('');
+
+  if (selectedConnection) {
+    const sourceScreen = graph.screens.find((s) => s.id === selectedConnection.sourceId);
+    const targetScreen = graph.screens.find((s) => s.id === selectedConnection.targetId);
+    const sourceSignals = sourceScreen?.signals ?? [];
+    const targetMethods = targetScreen?.methods ?? [];
+
+    return (
+      <div className="rpg-well p-2 flex flex-col gap-2 text-[10px]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#3b2d22] pb-1.5">
+          <div className="min-w-0">
+            <div className="text-[11px] text-[#7dd3fc] font-semibold truncate">
+              Signal Connection
+            </div>
+            <div className="text-[8.5px] text-[#c7baaa] font-mono truncate">
+              {selectedConnection.sourceId}.{selectedConnection.signal} →{' '}
+              {selectedConnection.targetId}.{selectedConnection.method}
+            </div>
+          </div>
+          <label className="inline-flex items-center gap-1 text-[9px] text-[#ffe9b3] shrink-0">
+            <input
+              type="checkbox"
+              checked={selectedConnection.enabled}
+              onChange={(e) =>
+                onUpdateConnection(selectedConnection.id, (c) => ({
+                  ...c,
+                  enabled: e.target.checked,
+                }))
+              }
+              className="accent-[#e6b85f]"
+            />
+            On
+          </label>
+        </div>
+
+        <div className="grid grid-cols-[78px_1fr] items-center gap-x-2 gap-y-1.5 text-[9px] text-[#d4c3a2]">
+          <span>From Screen</span>
+          <select
+            value={selectedConnection.sourceId}
+            onChange={(e) => {
+              const nextSrcId = e.target.value;
+              const nextSrc = graph.screens.find((s) => s.id === nextSrcId);
+              onUpdateConnection(selectedConnection.id, (c) => ({
+                ...c,
+                sourceId: nextSrcId,
+                signal:
+                  nextSrc && nextSrc.signals.length > 0 && !nextSrc.signals.includes(c.signal)
+                    ? nextSrc.signals[0]
+                    : c.signal,
+              }));
+            }}
+            className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3]"
+          >
+            {graph.screens.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label} ({s.id})
+              </option>
+            ))}
+          </select>
+
+          <span>Emit Signal</span>
+          <div className="flex flex-col gap-1">
+            {sourceSignals.length > 0 && (
+              <select
+                value={
+                  sourceSignals.includes(selectedConnection.signal)
+                    ? selectedConnection.signal
+                    : '__custom__'
+                }
+                onChange={(e) => {
+                  if (e.target.value !== '__custom__') {
+                    onUpdateConnection(selectedConnection.id, (c) => ({
+                      ...c,
+                      signal: e.target.value,
+                    }));
+                  }
+                }}
+                className="rpg-well px-1.5 py-0.5 text-[9px] text-[#fde68a]"
+              >
+                {sourceSignals.map((sig) => (
+                  <option key={sig} value={sig}>
+                    {sig}()
+                  </option>
+                ))}
+                {!sourceSignals.includes(selectedConnection.signal) && (
+                  <option value="__custom__">Custom: {selectedConnection.signal}</option>
+                )}
+              </select>
+            )}
+            <input
+              type="text"
+              value={selectedConnection.signal}
+              onChange={(e) =>
+                onUpdateConnection(selectedConnection.id, (c) => ({
+                  ...c,
+                  signal: e.target.value,
+                }))
+              }
+              aria-label="Signal name"
+              className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+            />
+          </div>
+
+          <span>To Screen</span>
+          <select
+            value={selectedConnection.targetId}
+            onChange={(e) => {
+              const nextTgtId = e.target.value;
+              const nextTgt = graph.screens.find((s) => s.id === nextTgtId);
+              onUpdateConnection(selectedConnection.id, (c) => ({
+                ...c,
+                targetId: nextTgtId,
+                method:
+                  nextTgt && nextTgt.methods.length > 0 && !nextTgt.methods.includes(c.method)
+                    ? nextTgt.methods[0]
+                    : c.method,
+              }));
+            }}
+            className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3]"
+          >
+            {graph.screens.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label} ({s.id})
+              </option>
+            ))}
+          </select>
+
+          <span>Call Method</span>
+          <div className="flex flex-col gap-1">
+            {targetMethods.length > 0 && (
+              <select
+                value={
+                  targetMethods.includes(selectedConnection.method)
+                    ? selectedConnection.method
+                    : '__custom__'
+                }
+                onChange={(e) => {
+                  if (e.target.value !== '__custom__') {
+                    onUpdateConnection(selectedConnection.id, (c) => ({
+                      ...c,
+                      method: e.target.value,
+                    }));
+                  }
+                }}
+                className="rpg-well px-1.5 py-0.5 text-[9px] text-[#7dd3fc]"
+              >
+                {targetMethods.map((m) => (
+                  <option key={m} value={m}>
+                    {m}()
+                  </option>
+                ))}
+                {!targetMethods.includes(selectedConnection.method) && (
+                  <option value="__custom__">Custom: {selectedConnection.method}</option>
+                )}
+              </select>
+            )}
+            <input
+              type="text"
+              value={selectedConnection.method}
+              onChange={(e) =>
+                onUpdateConnection(selectedConnection.id, (c) => ({
+                  ...c,
+                  method: e.target.value,
+                }))
+              }
+              aria-label="Target method"
+              className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+            />
+          </div>
+
+          <span>Condition</span>
+          <input
+            type="text"
+            placeholder="e.g. isEditorTest"
+            value={selectedConnection.condition ?? ''}
+            onChange={(e) =>
+              onUpdateConnection(selectedConnection.id, (c) => ({
+                ...c,
+                condition: e.target.value || undefined,
+              }))
+            }
+            className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+          />
+
+          <span>Payload</span>
+          <input
+            type="text"
+            placeholder='{"key":"val"}'
+            value={selectedConnection.payloadJson ?? ''}
+            onChange={(e) =>
+              onUpdateConnection(selectedConnection.id, (c) => ({
+                ...c,
+                payloadJson: e.target.value || undefined,
+              }))
+            }
+            className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+          />
+        </div>
+
+        <div className="flex items-center gap-3 text-[9px] text-[#d4c3a2] pt-0.5">
+          <label className="inline-flex items-center gap-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(selectedConnection.deferred)}
+              onChange={(e) =>
+                onUpdateConnection(selectedConnection.id, (c) => ({
+                  ...c,
+                  deferred: e.target.checked,
+                }))
+              }
+              className="accent-[#e6b85f]"
+            />
+            CONNECT_DEFERRED
+          </label>
+          <label className="inline-flex items-center gap-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(selectedConnection.oneShot)}
+              onChange={(e) =>
+                onUpdateConnection(selectedConnection.id, (c) => ({
+                  ...c,
+                  oneShot: e.target.checked,
+                }))
+              }
+              className="accent-[#e6b85f]"
+            />
+            ONE_SHOT
+          </label>
+        </div>
+
+        <pre className="rpg-panel p-1.5 text-[8px] font-mono text-[#bbf7d0] overflow-x-auto whitespace-pre-wrap break-all m-0">
+          {`${selectedConnection.sourceId}.connect(\n  "${selectedConnection.signal}",\n  ${selectedConnection.targetId}.${selectedConnection.method}\n)`}
+        </pre>
+
+        <div className="flex items-center gap-1.5 pt-0.5">
+          <button
+            type="button"
+            onClick={() =>
+              onTestEmitSignal(
+                selectedConnection.sourceId,
+                selectedConnection.signal,
+                selectedConnection.payloadJson
+              )
+            }
+            className="rpg-btn flex-1 px-2 py-1 text-[9px] inline-flex items-center justify-center gap-1 text-[#fde68a]"
+          >
+            <Play size={11} />
+            Test emit()
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteConnection(selectedConnection.id)}
+            className="rpg-btn px-2 py-1 text-[9px] inline-flex items-center gap-1 text-[#fca5a5]"
+          >
+            <Trash2 size={11} />
+            Delete
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (selectedScreen) {
+    const outgoing = graph.connections.filter((c) => c.sourceId === selectedScreen.id);
+    const incoming = graph.connections.filter((c) => c.targetId === selectedScreen.id);
+
+    const handleAddSignal = () => {
+      const clean = newSignalName.trim().replace(/\s+/g, '_');
+      if (!clean || selectedScreen.signals.includes(clean)) return;
+      onUpdateScreen(selectedScreen.id, (s) => ({
+        ...s,
+        signals: [...s.signals, clean],
+      }));
+      setNewSignalName('');
+    };
+
+    const handleAddMethod = () => {
+      const clean = newMethodName.trim().replace(/\s+/g, '_');
+      if (!clean || selectedScreen.methods.includes(clean)) return;
+      onUpdateScreen(selectedScreen.id, (s) => ({
+        ...s,
+        methods: [...s.methods, clean],
+      }));
+      setNewMethodName('');
+    };
+
+    const parseParamValue = (raw: string): UiScreenParamValue => {
+      if (raw === 'true') return true;
+      if (raw === 'false') return false;
+      const num = Number(raw);
+      if (raw.trim() !== '' && Number.isFinite(num)) return num;
+      return raw;
+    };
+
+    const handleAddParam = () => {
+      const cleanKey = newParamKey.trim();
+      if (!cleanKey) return;
+      onUpdateScreen(selectedScreen.id, (s) => ({
+        ...s,
+        params: {
+          ...s.params,
+          [cleanKey]: parseParamValue(newParamVal),
+        },
+      }));
+      setNewParamKey('');
+      setNewParamVal('');
+    };
+
+    return (
+      <div className="rpg-well p-2 flex flex-col gap-2 text-[10px]">
+        <div className="flex items-center justify-between gap-1.5 border-b border-[#3b2d22] pb-1.5">
+          <div className="min-w-0">
+            <div className="text-[11px] text-[#fff5db] font-semibold truncate">
+              {selectedScreen.label}
+            </div>
+            <div className="text-[8.5px] text-[#94a3b8] font-mono truncate">
+              screen id: {selectedScreen.id}
+            </div>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onStartConnectFrom(selectedScreen.id)}
+              title="Create new signal arrow from this screen"
+              className="rpg-btn px-1.5 py-0.5 text-[8.5px] text-[#bbf7d0]"
+            >
+              + Link
+            </button>
+            {graph.screens.length > 1 && (
+              <button
+                type="button"
+                onClick={() => onDeleteScreen(selectedScreen.id)}
+                title="Remove screen"
+                className="rpg-btn px-1.5 py-0.5 text-[8.5px] text-[#fca5a5]"
+              >
+                <Trash2 size={10} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[72px_1fr] items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2]">
+          <span>Name</span>
+          <input
+            type="text"
+            value={selectedScreen.label}
+            onChange={(e) =>
+              onUpdateScreen(selectedScreen.id, (s) => ({ ...s, label: e.target.value }))
+            }
+            className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+          />
+
+          <span>Category</span>
+          <select
+            value={selectedScreen.category}
+            onChange={(e) =>
+              onUpdateScreen(selectedScreen.id, (s) => ({
+                ...s,
+                category: e.target.value as UiScreenCategory,
+              }))
+            }
+            className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+          >
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+
+          <span>DOM File</span>
+          <input
+            type="text"
+            value={selectedScreen.componentName}
+            onChange={(e) =>
+              onUpdateScreen(selectedScreen.id, (s) => ({ ...s, componentName: e.target.value }))
+            }
+            className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+          />
+
+          <span>Phase</span>
+          <input
+            type="text"
+            placeholder="Optional GamePhase"
+            value={selectedScreen.phase ?? ''}
+            onChange={(e) =>
+              onUpdateScreen(selectedScreen.id, (s) => ({
+                ...s,
+                phase: e.target.value || undefined,
+              }))
+            }
+            className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+          />
+
+          <span>Node X / Y</span>
+          <div className="grid grid-cols-2 gap-1">
+            <input
+              type="number"
+              value={selectedScreen.x}
+              onChange={(e) =>
+                onUpdateScreen(selectedScreen.id, (s) => ({
+                  ...s,
+                  x: Number(e.target.value) || 0,
+                }))
+              }
+              className="rpg-well px-1 py-0.5 font-rpg-num text-right text-[9px] text-[#ffe9b3]"
+            />
+            <input
+              type="number"
+              value={selectedScreen.y}
+              onChange={(e) =>
+                onUpdateScreen(selectedScreen.id, (s) => ({
+                  ...s,
+                  y: Number(e.target.value) || 0,
+                }))
+              }
+              className="rpg-well px-1 py-0.5 font-rpg-num text-right text-[9px] text-[#ffe9b3]"
+            />
+          </div>
+        </div>
+
+        {/* Emitted Signals */}
+        <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1">
+          <div className="text-[8.5px] uppercase tracking-wider text-[#fde68a]">
+            Signals (emit_signal)
+          </div>
+          <div className="flex flex-col gap-1 max-h-28 overflow-y-auto pr-0.5">
+            {selectedScreen.signals.map((sig) => (
+              <div key={sig} className="flex items-center justify-between gap-1 text-[8.5px]">
+                <span className="font-mono text-[#ffe9b3] truncate">{sig}()</span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onTestEmitSignal(selectedScreen.id, sig)}
+                    title={`Emit ${sig}() live`}
+                    className="rpg-btn px-1 py-0.5 text-[7.5px] text-[#bbf7d0]"
+                  >
+                    Emit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateScreen(selectedScreen.id, (s) => ({
+                        ...s,
+                        signals: s.signals.filter((x) => x !== sig),
+                      }))
+                    }
+                    className="text-[#fca5a5] hover:text-white px-0.5"
+                    aria-label={`Remove signal ${sig}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              placeholder="new_signal"
+              value={newSignalName}
+              onChange={(e) => setNewSignalName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddSignal();
+                }
+              }}
+              className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+            />
+            <button
+              type="button"
+              onClick={handleAddSignal}
+              className="rpg-btn px-1.5 py-0.5 text-[8.5px]"
+              aria-label="Add signal"
+            >
+              <Plus size={10} />
+            </button>
+          </div>
+        </div>
+
+        {/* Callable Methods */}
+        <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1">
+          <div className="text-[8.5px] uppercase tracking-wider text-[#7dd3fc]">
+            Target Methods (connect)
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {selectedScreen.methods.map((fn) => (
+              <span
+                key={fn}
+                className="rpg-panel px-1.5 py-0.5 text-[8px] font-mono text-[#bfdbfe] inline-flex items-center gap-1"
+              >
+                {fn}()
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateScreen(selectedScreen.id, (s) => ({
+                      ...s,
+                      methods: s.methods.filter((x) => x !== fn),
+                    }))
+                  }
+                  className="text-[#fca5a5] hover:text-white"
+                  aria-label={`Remove method ${fn}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              placeholder="new_method"
+              value={newMethodName}
+              onChange={(e) => setNewMethodName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddMethod();
+                }
+              }}
+              className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+            />
+            <button
+              type="button"
+              onClick={handleAddMethod}
+              className="rpg-btn px-1.5 py-0.5 text-[8.5px]"
+              aria-label="Add method"
+            >
+              <Plus size={10} />
+            </button>
+          </div>
+        </div>
+
+        {/* Screen DOM Parameters */}
+        <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1">
+          <div className="text-[8.5px] uppercase tracking-wider text-[#d4c3a2]">
+            Screen DOM Params
+          </div>
+          <div className="flex flex-col gap-1 max-h-28 overflow-y-auto pr-0.5">
+            {Object.entries(selectedScreen.params).map(([k, val]) => (
+              <div key={k} className="grid grid-cols-[1fr_90px_auto] items-center gap-1 text-[8.5px]">
+                <span className="font-mono text-[#c7baaa] truncate" title={k}>
+                  {k}
+                </span>
+                {typeof val === 'boolean' ? (
+                  <label className="inline-flex items-center justify-end gap-1 text-[#ffe9b3]">
+                    <input
+                      type="checkbox"
+                      checked={val}
+                      onChange={(e) =>
+                        onUpdateScreen(selectedScreen.id, (s) => ({
+                          ...s,
+                          params: { ...s.params, [k]: e.target.checked },
+                        }))
+                      }
+                      className="accent-[#e6b85f]"
+                    />
+                    {String(val)}
+                  </label>
+                ) : (
+                  <input
+                    type={typeof val === 'number' ? 'number' : 'text'}
+                    value={val}
+                    onChange={(e) =>
+                      onUpdateScreen(selectedScreen.id, (s) => ({
+                        ...s,
+                        params: {
+                          ...s.params,
+                          [k]: typeof val === 'number' ? Number(e.target.value) : e.target.value,
+                        },
+                      }))
+                    }
+                    className="rpg-well px-1 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateScreen(selectedScreen.id, (s) => {
+                      const nextParams = { ...s.params };
+                      delete nextParams[k];
+                      return { ...s, params: nextParams };
+                    })
+                  }
+                  className="text-[#fca5a5] px-0.5"
+                  aria-label={`Delete param ${k}`}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-1">
+            <input
+              type="text"
+              placeholder="paramKey"
+              value={newParamKey}
+              onChange={(e) => setNewParamKey(e.target.value)}
+              className="rpg-well min-w-0 px-1 py-0.5 font-mono text-[8px] text-[#ffe9b3]"
+            />
+            <input
+              type="text"
+              placeholder="value"
+              value={newParamVal}
+              onChange={(e) => setNewParamVal(e.target.value)}
+              className="rpg-well min-w-0 px-1 py-0.5 font-mono text-[8px] text-[#ffe9b3]"
+            />
+            <button
+              type="button"
+              onClick={handleAddParam}
+              className="rpg-btn px-1.5 py-0.5 text-[8px]"
+              aria-label="Add param"
+            >
+              <Plus size={10} />
+            </button>
+          </div>
+        </div>
+
+        {/* Linked Edges */}
+        {(outgoing.length > 0 || incoming.length > 0) && (
+          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1">
+            <div className="text-[8.5px] uppercase tracking-wider text-[#d4c3a2]">
+              Connected Flows ({outgoing.length} out · {incoming.length} in)
+            </div>
+            <div className="flex flex-col gap-0.5 max-h-24 overflow-y-auto">
+              {outgoing.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onSelectConnection(c.id)}
+                  className="rpg-btn px-1.5 py-0.5 text-[8px] font-mono text-left flex justify-between gap-1 text-[#fde68a]"
+                >
+                  <span className="truncate">
+                    → {c.targetId}.{c.method}
+                  </span>
+                  <span className="text-[#94a3b8] shrink-0">{c.signal}</span>
+                </button>
+              ))}
+              {incoming.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onSelectConnection(c.id)}
+                  className="rpg-btn px-1.5 py-0.5 text-[8px] font-mono text-left flex justify-between gap-1 text-[#7dd3fc]"
+                >
+                  <span className="truncate">
+                    ← {c.sourceId}.{c.signal}
+                  </span>
+                  <span className="text-[#94a3b8] shrink-0">{c.method}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="rpg-well p-2.5 flex flex-col gap-1.5 text-[9.5px] text-[#c7baaa]">
+      <div className="text-[10.5px] text-[#fff5db] font-semibold">Game UI & Signal Flowchart</div>
+      <p className="m-0 leading-relaxed text-[9px]">
+        Click any screen box or arrow in the flowchart to inspect and edit its DOM parameters,
+        emitted signals, and Godot-style <code className="text-[#fde68a]">connect()</code> targets.
+      </p>
+      <div className="grid grid-cols-2 gap-1.5 pt-1 text-[9px] font-rpg-num text-[#ffe9b3]">
+        <div className="rpg-panel px-2 py-1">Screens: {graph.screens.length}</div>
+        <div className="rpg-panel px-2 py-1">Connections: {graph.connections.length}</div>
+      </div>
+    </div>
+  );
+};

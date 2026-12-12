@@ -26,6 +26,7 @@ import {
 } from '../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
 import { FloorDebris, HeroId, Obstacle } from '../../game/types';
+import { cloneUiFlowGraph, UiFlowGraph } from '../../game/uiFlow';
 
 export type EditorToolId =
   | 'select'
@@ -43,7 +44,15 @@ export type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral'
 export type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
 export type ObjectLayerKey = 'props' | 'debris' | 'heroes' | 'minions' | 'neutrals' | 'buildings';
 export type EditorLayerMode = 'tiles' | 'path' | 'objects';
-export type EditorMode = 'image' | 'atlas' | 'tiles' | 'paths' | 'objects' | 'actions' | 'script';
+export type EditorMode =
+  | 'image'
+  | 'atlas'
+  | 'tiles'
+  | 'paths'
+  | 'objects'
+  | 'actions'
+  | 'ui'
+  | 'script';
 export type EditorPanel = 'openMap' | 'saveMap' | 'mapSettings' | null;
 
 export type ActionPickTarget =
@@ -660,6 +669,7 @@ export function serializeEditedMapData(params: {
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
+  uiFlow?: UiFlowGraph;
   snapshot: EditorSnapshot;
   getProceduralObjects: (mapData: MapData, settings: MapEditorLayerSettings) => MapData['proceduralObjects'];
 }): MapData {
@@ -673,6 +683,7 @@ export function serializeEditedMapData(params: {
     customUnits,
     removedPaletteUnitIds,
     actions,
+    uiFlow,
     snapshot,
     getProceduralObjects,
   } = params;
@@ -681,6 +692,11 @@ export function serializeEditedMapData(params: {
     out.actions = cloneMapActionRules(actions);
   } else if (baseMap.actions) {
     out.actions = cloneMapActionRules(baseMap.actions);
+  }
+  if (uiFlow !== undefined) {
+    out.uiFlow = cloneUiFlowGraph(uiFlow);
+  } else if (baseMap.uiFlow) {
+    out.uiFlow = cloneUiFlowGraph(baseMap.uiFlow);
   }
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
   out.colorPalette = colorPalette && colorPalette.length > 0 ? [...colorPalette] : undefined;

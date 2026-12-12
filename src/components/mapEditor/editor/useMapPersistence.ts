@@ -12,6 +12,7 @@ import {
   WORLD_TILES_Y,
 } from '../../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
+import { cloneUiFlowGraph, createDefaultUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
 import {
   deleteCustomInGameMap,
   extractMapCandidatesFromJsonText,
@@ -54,6 +55,7 @@ interface UseMapPersistenceParams {
   customUnits: MapCustomUnitDef[];
   removedPaletteUnitIds: string[];
   mapActions: MapActionRule[];
+  uiFlow: UiFlowGraph;
   imagePaletteColors: string[];
   snapshot: EditorSnapshot;
   mirrorSymmetry: boolean;
@@ -98,6 +100,12 @@ interface UseMapPersistenceParams {
   setMapActions: React.Dispatch<React.SetStateAction<MapActionRule[]>>;
   setSelectedRuleId: React.Dispatch<React.SetStateAction<string | null>>;
   setPickTarget: React.Dispatch<React.SetStateAction<ActionPickTarget>>;
+  setUiFlow: React.Dispatch<React.SetStateAction<UiFlowGraph>>;
+  setUiUndoStack: React.Dispatch<React.SetStateAction<UiFlowGraph[]>>;
+  setUiRedoStack: React.Dispatch<React.SetStateAction<UiFlowGraph[]>>;
+  setSelectedUiScreenId: React.Dispatch<React.SetStateAction<string | null>>;
+  setSelectedUiConnectionId: React.Dispatch<React.SetStateAction<string | null>>;
+  setPendingConnectSourceId: React.Dispatch<React.SetStateAction<string | null>>;
   setSelectedEntity: React.Dispatch<React.SetStateAction<SelectedMapEntity>>;
   setStatusMessage: React.Dispatch<React.SetStateAction<string>>;
   setInGameMaps: React.Dispatch<React.SetStateAction<InGameMapEntry[]>>;
@@ -121,6 +129,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    uiFlow,
     imagePaletteColors,
     snapshot,
     mirrorSymmetry,
@@ -163,6 +172,12 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setMapActions,
     setSelectedRuleId,
     setPickTarget,
+    setUiFlow,
+    setUiUndoStack,
+    setUiRedoStack,
+    setSelectedUiScreenId,
+    setSelectedUiConnectionId,
+    setPendingConnectSourceId,
     setSelectedEntity,
     setStatusMessage,
     setInGameMaps,
@@ -184,6 +199,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      uiFlow,
       colorPalette: imagePaletteColors,
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -251,6 +267,15 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setMapActions(loadedActions);
     setSelectedRuleId(loadedActions[0]?.id ?? null);
     setPickTarget(null);
+    const loadedUiFlow = hydrated.uiFlow
+      ? cloneUiFlowGraph(hydrated.uiFlow)
+      : createDefaultUiFlowGraph();
+    setUiFlow(loadedUiFlow);
+    setUiUndoStack([]);
+    setUiRedoStack([]);
+    setSelectedUiScreenId(loadedUiFlow.screens[0]?.id ?? null);
+    setSelectedUiConnectionId(null);
+    setPendingConnectSourceId(null);
     const loadedCellSize = hydrated.world?.cellSize ?? CELL_SIZE;
     setSelectedEntity({
       source: 'none',

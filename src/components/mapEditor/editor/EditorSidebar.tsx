@@ -18,6 +18,13 @@ import {
 } from '../../../game/constants';
 import { MapActionRule } from '../../../game/mapActions';
 import {
+  UiFlowGraph,
+  UiScreenCategory,
+  UiScreenNodeDef,
+  UiSignalConnection,
+  UiSignalEmissionRecord,
+} from '../../../game/uiFlow';
+import {
   ActionLayerOptions,
   ActionLayersBox,
   ActionPropertiesSection,
@@ -64,6 +71,12 @@ import {
   TilesLayersBox,
   TilesPalettePanel,
 } from '../tiles';
+import {
+  UiConnectionsPanel,
+  UiLayerOptions,
+  UiLayersBox,
+  UiPropertiesSection,
+} from '../ui';
 import {
   ActionPickTarget,
   DEBRIS_ITEMS,
@@ -280,6 +293,33 @@ interface EditorSidebarProps {
   onExportStandaloneIndex: () => void;
   onTriggerImportZip: () => void;
   onSyncActiveMapJson: () => void;
+  uiFlow: UiFlowGraph;
+  selectedUiScreenId: string | null;
+  selectedUiConnectionId: string | null;
+  pendingConnectSourceId: string | null;
+  snapUiToGrid: boolean;
+  showUiArrowLabels: boolean;
+  uiSignalLog: UiSignalEmissionRecord[];
+  onSelectUiScreen: (screenId: string | null) => void;
+  onSelectUiConnection: (connId: string | null) => void;
+  onToggleUiScreenVisible: (screenId: string) => void;
+  onCreateUiScreen: (label: string, category: UiScreenCategory) => void;
+  onDeleteUiScreen: (screenId: string) => void;
+  onUpdateUiScreen: (screenId: string, updater: (cur: UiScreenNodeDef) => UiScreenNodeDef) => void;
+  onUpdateUiConnection: (
+    connId: string,
+    updater: (cur: UiSignalConnection) => UiSignalConnection
+  ) => void;
+  onToggleUiConnectionEnabled: (connId: string) => void;
+  onDeleteUiConnection: (connId: string) => void;
+  onStartUiConnectFrom: (screenId: string) => void;
+  onTestUiEmitSignal: (sourceId: string, signal: string, payloadJson?: string) => void;
+  onSnapUiToGridChange: (next: boolean) => void;
+  onShowUiArrowLabelsChange: (next: boolean) => void;
+  onToggleUiAddConnectionTool: () => void;
+  onAutoLayoutUiFlow: () => void;
+  onResetDefaultUiFlow: () => void;
+  onClearUiSignalLog: () => void;
 }
 
 export const EditorSidebar: React.FC<EditorSidebarProps> = ({
@@ -454,7 +494,37 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onExportStandaloneIndex,
   onTriggerImportZip,
   onSyncActiveMapJson,
-}) => (
+  uiFlow,
+  selectedUiScreenId,
+  selectedUiConnectionId,
+  pendingConnectSourceId,
+  snapUiToGrid,
+  showUiArrowLabels,
+  uiSignalLog,
+  onSelectUiScreen,
+  onSelectUiConnection,
+  onToggleUiScreenVisible,
+  onCreateUiScreen,
+  onDeleteUiScreen,
+  onUpdateUiScreen,
+  onUpdateUiConnection,
+  onToggleUiConnectionEnabled,
+  onDeleteUiConnection,
+  onStartUiConnectFrom,
+  onTestUiEmitSignal,
+  onSnapUiToGridChange,
+  onShowUiArrowLabelsChange,
+  onToggleUiAddConnectionTool,
+  onAutoLayoutUiFlow,
+  onResetDefaultUiFlow,
+  onClearUiSignalLog,
+}) => {
+  const selectedUiScreen =
+    uiFlow.screens.find((s) => s.id === selectedUiScreenId) ?? null;
+  const selectedUiConnection =
+    uiFlow.connections.find((c) => c.id === selectedUiConnectionId) ?? null;
+
+  return (
   <aside className="rpg-panel p-2.5 col-span-2 lg:col-span-1 flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-col gap-3 min-h-[540px] lg:min-h-0 lg:h-full overflow-y-auto overflow-x-hidden">
     <div className="flex flex-col gap-3">
       <section className="flex flex-col gap-1.5">
@@ -466,6 +536,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           {editorMode !== 'image' &&
             editorMode !== 'atlas' &&
             editorMode !== 'actions' &&
+            editorMode !== 'ui' &&
             editorMode !== 'script' &&
             canDeleteSelected && (
               <button
@@ -489,6 +560,20 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             onRenameFile={onRenameScriptFile}
             onRevertFile={onRevertScriptFile}
             onCloseTab={onCloseScriptTab}
+          />
+        ) : editorMode === 'ui' ? (
+          <UiPropertiesSection
+            graph={uiFlow}
+            selectedScreen={selectedUiScreen}
+            selectedConnection={selectedUiConnection}
+            onUpdateScreen={onUpdateUiScreen}
+            onDeleteScreen={onDeleteUiScreen}
+            onUpdateConnection={onUpdateUiConnection}
+            onDeleteConnection={onDeleteUiConnection}
+            onSelectConnection={onSelectUiConnection}
+            onSelectScreen={onSelectUiScreen}
+            onStartConnectFrom={onStartUiConnectFrom}
+            onTestEmitSignal={onTestUiEmitSignal}
           />
         ) : editorMode === 'image' ? (
           <PaintPropertiesSection
@@ -779,6 +864,19 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         />
       )}
 
+      {editorMode === 'ui' && (
+        <UiLayersBox
+          screens={uiFlow.screens}
+          connections={uiFlow.connections}
+          selectedScreenId={selectedUiScreenId}
+          layersIconUrl={icons.layers}
+          onSelectScreen={onSelectUiScreen}
+          onToggleScreenVisible={onToggleUiScreenVisible}
+          onCreateScreen={onCreateUiScreen}
+          onDeleteScreen={onDeleteUiScreen}
+        />
+      )}
+
       {editorMode === 'script' && (
         <ScriptFileTreeBox
           store={scriptStore}
@@ -798,7 +896,13 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
             {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
-            <span>{editorMode === 'script' ? 'ARCHIVE & EXPORT' : 'LAYER OPTIONS'}</span>
+            <span>
+              {editorMode === 'script'
+                ? 'ARCHIVE & EXPORT'
+                : editorMode === 'ui'
+                  ? 'UI FLOW OPTIONS'
+                  : 'LAYER OPTIONS'}
+            </span>
           </div>
           <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
         </div>
@@ -863,6 +967,20 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
 
         {editorMode === 'actions' && <ActionLayerOptions onResetDefaults={onResetDefaultActionRules} />}
 
+        {editorMode === 'ui' && (
+          <UiLayerOptions
+            snapToGrid={snapUiToGrid}
+            showArrowLabels={showUiArrowLabels}
+            isAddingConnection={activeTool === 'add'}
+            pendingConnectSourceId={pendingConnectSourceId}
+            onSnapToGridChange={onSnapUiToGridChange}
+            onShowArrowLabelsChange={onShowUiArrowLabelsChange}
+            onToggleAddConnectionTool={onToggleUiAddConnectionTool}
+            onAutoLayout={onAutoLayoutUiFlow}
+            onResetDefaults={onResetDefaultUiFlow}
+          />
+        )}
+
         {editorMode === 'script' && (
           <ScriptLayerOptions
             wordWrap={scriptWordWrap}
@@ -900,6 +1018,17 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           onSelectTab={onSelectScriptTab}
           onCloseTab={onCloseScriptTab}
           onRevertFile={onRevertScriptFile}
+        />
+      ) : editorMode === 'ui' ? (
+        <UiConnectionsPanel
+          connections={uiFlow.connections}
+          selectedConnectionId={selectedUiConnectionId}
+          selectedScreenId={selectedUiScreenId}
+          signalLog={uiSignalLog}
+          onSelectConnection={onSelectUiConnection}
+          onToggleConnectionEnabled={onToggleUiConnectionEnabled}
+          onDeleteConnection={onDeleteUiConnection}
+          onClearLog={onClearUiSignalLog}
         />
       ) : editorMode === 'image' ? (
         <PaintSpriteCollection
@@ -1030,4 +1159,5 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
       )}
     </div>
   </aside>
-);
+  );
+};

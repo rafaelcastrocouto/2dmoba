@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import {
   Code2,
   Eraser,
+  Link2,
   MousePointer2,
   Paintbrush,
   PaintBucket,
@@ -41,6 +42,19 @@ import {
 } from '../../../game/mapStorage';
 import { buildNavigationGrid, VectorFlowField } from '../../../game/pathfinding';
 import { getSpriteDataUrl, subscribeSpritesUpdated } from '../../../game/sprites';
+import {
+  autoLayoutUiFlowGraph,
+  cloneUiFlowGraph,
+  createDefaultUiFlowGraph,
+  UI_FLOW_WORLD_H,
+  UI_FLOW_WORLD_W,
+  UiFlowGraph,
+  UiScreenCategory,
+  UiScreenNodeDef,
+  UiSignalConnection,
+  UiSignalEmissionRecord,
+  uiSignalBus,
+} from '../../../game/uiFlow';
 import { MapImportPickerModal } from '../../MapImportPickerModal';
 import { EditorPanelModal } from '../actions';
 import { normalizeSpriteCollectionManifest } from '../atlas';
@@ -197,6 +211,25 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     return initialRules[0]?.id ?? null;
   });
   const [pickTarget, setPickTarget] = useState<ActionPickTarget>(null);
+  const [uiFlow, setUiFlow] = useState<UiFlowGraph>(() =>
+    initialMap?.uiFlow ? cloneUiFlowGraph(initialMap.uiFlow) : createDefaultUiFlowGraph()
+  );
+  const [uiUndoStack, setUiUndoStack] = useState<UiFlowGraph[]>([]);
+  const [uiRedoStack, setUiRedoStack] = useState<UiFlowGraph[]>([]);
+  const uiDragUndoRef = useRef<UiFlowGraph | null>(null);
+  const [selectedUiScreenId, setSelectedUiScreenId] = useState<string | null>(() => {
+    const graph = initialMap?.uiFlow ?? createDefaultUiFlowGraph();
+    return graph.screens[0]?.id ?? null;
+  });
+  const [selectedUiConnectionId, setSelectedUiConnectionId] = useState<string | null>(null);
+  const [pendingConnectSourceId, setPendingConnectSourceId] = useState<string | null>(null);
+  const [snapUiToGrid, setSnapUiToGrid] = useState(true);
+  const [showUiArrowLabels, setShowUiArrowLabels] = useState(true);
+  const [uiSignalLog, setUiSignalLog] = useState<UiSignalEmissionRecord[]>(() =>
+    uiSignalBus.getLog()
+  );
+  useEffect(() => uiSignalBus.subscribeLog(setUiSignalLog), []);
+
   const [selectedPathId, setSelectedPathId] = useState<string | null>(null);
   const [selectedLayerKey, setSelectedLayerKey] = useState<LayerKey>('terrain');
   const [selectedTileLayerId, setSelectedTileLayerId] = useState<string>('grass');
@@ -210,6 +243,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     paths: 2,
     objects: 2,
     actions: 2,
+    ui: 2,
     script: 2,
   });
   const zoomIndex = zoomIndexByMode[editorMode];
@@ -344,6 +378,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     paths: { left: 0, top: 0 },
     objects: { left: 0, top: 0 },
     actions: { left: 0, top: 0 },
+    ui: { left: 0, top: 0 },
     script: { left: 0, top: 0 },
   });
   const isRestoringScrollRef = useRef(false);
@@ -536,6 +571,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       displayH: Math.max(120, Math.round(worldHeight * fitScale * zoom)),
     };
   }, [viewportSize, worldWidth, worldHeight, zoom]);
+
+  const { uiDisplayW, uiDisplayH } = useMemo(() => {
+    const pad = 20;
+    const availW = Math.max(200, viewportSize.w - pad);
+    const availH = Math.max(160, viewportSize.h - pad);
+    const fitScale = Math.min(availW / UI_FLOW_WORLD_W, availH / UI_FLOW_WORLD_H);
+    return {
+      uiDisplayW: Math.max(320, Math.round(UI_FLOW_WORLD_W * fitScale * zoom)),
+      uiDisplayH: Math.max(220, Math.round(UI_FLOW_WORLD_H * fitScale * zoom)),
+    };
+  }, [viewportSize, zoom]);
 
   const activeUnitItems = useMemo<PaletteItem[]>(() => {
     const removedSet = new Set(removedPaletteUnitIds);
@@ -784,6 +830,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      uiFlow,
       colorPalette: imagePaletteColors,
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -801,6 +848,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    uiFlow,
     imagePaletteColors,
     mirrorSymmetry,
     mirrorAxis,
@@ -894,6 +942,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    uiFlow,
     imagePaletteColors,
     snapshot,
     mirrorSymmetry,
@@ -936,6 +985,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setMapActions,
     setSelectedRuleId,
     setPickTarget,
+    setUiFlow,
+    setUiUndoStack,
+    setUiRedoStack,
+    setSelectedUiScreenId,
+    setSelectedUiConnectionId,
+    setPendingConnectSourceId,
     setSelectedEntity,
     setStatusMessage,
     setInGameMaps,
@@ -1124,10 +1179,273 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setStatusMessage,
   });
 
-  const undoHandlerRef = useRef(canvasActions.handleUndo);
-  undoHandlerRef.current = canvasActions.handleUndo;
-  const redoHandlerRef = useRef(canvasActions.handleRedo);
-  redoHandlerRef.current = canvasActions.handleRedo;
+  const commitUiGraph = (next: UiFlowGraph, statusText?: string) => {
+    setUiUndoStack((prev) => [...prev.slice(-29), cloneUiFlowGraph(uiFlow)]);
+    setUiRedoStack([]);
+    setUiFlow(next);
+    if (statusText) setStatusMessage(statusText);
+  };
+
+  const handleUndoUi = () => {
+    if (uiUndoStack.length === 0) {
+      setStatusMessage('Nothing left to undo in UI flow.');
+      return;
+    }
+    const previous = uiUndoStack[uiUndoStack.length - 1];
+    setUiRedoStack((prev) => [...prev, cloneUiFlowGraph(uiFlow)]);
+    setUiUndoStack((prev) => prev.slice(0, -1));
+    setUiFlow(previous);
+    setSelectedUiScreenId((cur) =>
+      cur && previous.screens.some((s) => s.id === cur) ? cur : previous.screens[0]?.id ?? null
+    );
+    setSelectedUiConnectionId((cur) =>
+      cur && previous.connections.some((c) => c.id === cur) ? cur : null
+    );
+    setPendingConnectSourceId(null);
+    setStatusMessage('Undid UI flow edit.');
+  };
+
+  const handleRedoUi = () => {
+    if (uiRedoStack.length === 0) {
+      setStatusMessage('Nothing left to redo in UI flow.');
+      return;
+    }
+    const restored = uiRedoStack[uiRedoStack.length - 1];
+    setUiUndoStack((prev) => [...prev, cloneUiFlowGraph(uiFlow)]);
+    setUiRedoStack((prev) => prev.slice(0, -1));
+    setUiFlow(restored);
+    setSelectedUiScreenId((cur) =>
+      cur && restored.screens.some((s) => s.id === cur) ? cur : restored.screens[0]?.id ?? null
+    );
+    setSelectedUiConnectionId((cur) =>
+      cur && restored.connections.some((c) => c.id === cur) ? cur : null
+    );
+    setPendingConnectSourceId(null);
+    setStatusMessage('Redid UI flow edit.');
+  };
+
+  const handleBeginDragUiScreen = () => {
+    uiDragUndoRef.current = cloneUiFlowGraph(uiFlow);
+  };
+
+  const handleMoveUiScreen = (screenId: string, x: number, y: number, commit: boolean) => {
+    if (commit && uiDragUndoRef.current) {
+      const preDrag = uiDragUndoRef.current;
+      uiDragUndoRef.current = null;
+      const beforeNode = preDrag.screens.find((s) => s.id === screenId);
+      if (beforeNode && (beforeNode.x !== x || beforeNode.y !== y)) {
+        setUiUndoStack((prev) => [...prev.slice(-29), preDrag]);
+        setUiRedoStack([]);
+      }
+    }
+    setUiFlow((cur) => ({
+      ...cur,
+      screens: cur.screens.map((s) => (s.id === screenId ? { ...s, x, y } : s)),
+    }));
+  };
+
+  const handleSelectUiScreen = (screenId: string | null) => {
+    setSelectedUiScreenId(screenId);
+    if (screenId) setSelectedUiConnectionId(null);
+  };
+
+  const handleSelectUiConnection = (connId: string | null) => {
+    setSelectedUiConnectionId(connId);
+    if (connId) setSelectedUiScreenId(null);
+  };
+
+  const handleToggleUiScreenVisible = (screenId: string) => {
+    const target = uiFlow.screens.find((s) => s.id === screenId);
+    if (!target) return;
+    const nextVisible = target.visible === false;
+    commitUiGraph(
+      {
+        ...cloneUiFlowGraph(uiFlow),
+        screens: uiFlow.screens.map((s) =>
+          s.id === screenId ? { ...s, visible: nextVisible } : s
+        ),
+      },
+      `${nextVisible ? 'Shown' : 'Hidden'} UI screen "${target.label}".`
+    );
+  };
+
+  const handleCreateUiScreen = (label: string, category: UiScreenCategory) => {
+    const cleanSlug =
+      label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '') || 'custom_screen';
+    let id = cleanSlug;
+    let suffix = 2;
+    while (uiFlow.screens.some((s) => s.id === id)) {
+      id = `${cleanSlug}_${suffix++}`;
+    }
+    const idx = uiFlow.screens.length;
+    const col = idx % 4;
+    const row = Math.floor(idx / 4);
+    const created: UiScreenNodeDef = {
+      id,
+      label,
+      category,
+      componentName: `${label.replace(/[^a-zA-Z0-9]+/g, '') || 'Custom'}Screen.tsx`,
+      phase: category.toUpperCase(),
+      x: Math.min(UI_FLOW_WORLD_W - 220, 80 + col * 310),
+      y: Math.min(UI_FLOW_WORLD_H - 120, 80 + row * 190),
+      width: 210,
+      height: 100,
+      visible: true,
+      signals: ['opened', 'closed', 'action_triggered'],
+      methods: ['open_screen', 'close_screen'],
+      params: {
+        gamepadScope: category === 'modal' ? 'modal' : 'screen',
+        backdropOpacity: category === 'modal' ? 0.65 : 0.35,
+      },
+    };
+    const next = cloneUiFlowGraph(uiFlow);
+    next.screens.push(created);
+    commitUiGraph(next, `Added UI screen "${created.label}".`);
+    setSelectedUiScreenId(created.id);
+    setSelectedUiConnectionId(null);
+  };
+
+  const handleDeleteUiScreen = (screenId: string) => {
+    const target = uiFlow.screens.find((s) => s.id === screenId);
+    if (!target) return;
+    if (uiFlow.screens.length <= 1) {
+      setStatusMessage('Cannot delete the last remaining UI screen.');
+      return;
+    }
+    const next = cloneUiFlowGraph(uiFlow);
+    next.screens = next.screens.filter((s) => s.id !== screenId);
+    next.connections = next.connections.filter(
+      (c) => c.sourceId !== screenId && c.targetId !== screenId
+    );
+    commitUiGraph(next, `Deleted UI screen "${target.label}" and its signal links.`);
+    if (selectedUiScreenId === screenId) {
+      setSelectedUiScreenId(next.screens[0]?.id ?? null);
+    }
+    if (pendingConnectSourceId === screenId) {
+      setPendingConnectSourceId(null);
+    }
+    if (
+      selectedUiConnectionId &&
+      !next.connections.some((c) => c.id === selectedUiConnectionId)
+    ) {
+      setSelectedUiConnectionId(null);
+    }
+  };
+
+  const handleUpdateUiScreen = (
+    screenId: string,
+    updater: (cur: UiScreenNodeDef) => UiScreenNodeDef
+  ) => {
+    const next = cloneUiFlowGraph(uiFlow);
+    next.screens = next.screens.map((s) => (s.id === screenId ? updater(s) : s));
+    commitUiGraph(next);
+  };
+
+  const handleCreateUiConnection = (sourceId: string, targetId: string) => {
+    const source = uiFlow.screens.find((s) => s.id === sourceId);
+    const target = uiFlow.screens.find((s) => s.id === targetId);
+    if (!source || !target) return;
+    const signal = source.signals[0] ?? 'signal_emitted';
+    const method = target.methods[0] ?? 'open_screen';
+    const conn: UiSignalConnection = {
+      id: `conn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      sourceId,
+      signal,
+      targetId,
+      method,
+      enabled: true,
+    };
+    const next = cloneUiFlowGraph(uiFlow);
+    next.connections.push(conn);
+    commitUiGraph(next, `Connected ${source.label}.${signal}() → ${target.label}.${method}()`);
+    setSelectedUiConnectionId(conn.id);
+    setSelectedUiScreenId(null);
+    setPendingConnectSourceId(null);
+  };
+
+  const handleDeleteUiConnection = (connId: string) => {
+    const target = uiFlow.connections.find((c) => c.id === connId);
+    if (!target) return;
+    const next = cloneUiFlowGraph(uiFlow);
+    next.connections = next.connections.filter((c) => c.id !== connId);
+    commitUiGraph(
+      next,
+      `Deleted signal link ${target.sourceId}.${target.signal} → ${target.targetId}.${target.method}.`
+    );
+    if (selectedUiConnectionId === connId) {
+      setSelectedUiConnectionId(null);
+    }
+  };
+
+  const handleUpdateUiConnection = (
+    connId: string,
+    updater: (cur: UiSignalConnection) => UiSignalConnection
+  ) => {
+    const next = cloneUiFlowGraph(uiFlow);
+    next.connections = next.connections.map((c) => (c.id === connId ? updater(c) : c));
+    commitUiGraph(next);
+  };
+
+  const handleToggleUiConnectionEnabled = (connId: string) => {
+    const target = uiFlow.connections.find((c) => c.id === connId);
+    if (!target) return;
+    const nextEnabled = !target.enabled;
+    const next = cloneUiFlowGraph(uiFlow);
+    next.connections = next.connections.map((c) =>
+      c.id === connId ? { ...c, enabled: nextEnabled } : c
+    );
+    commitUiGraph(
+      next,
+      `${nextEnabled ? 'Enabled' : 'Disabled'} connection ${target.sourceId}.${target.signal}.`
+    );
+  };
+
+  const handleTestUiEmitSignal = (sourceId: string, signal: string, payloadJson?: string) => {
+    let payload: unknown = undefined;
+    if (payloadJson && payloadJson.trim()) {
+      try {
+        payload = JSON.parse(payloadJson);
+      } catch {
+        payload = payloadJson;
+      }
+    }
+    const delivered = uiSignalBus.emit(sourceId, signal, payload);
+    setStatusMessage(
+      `Emitted ${sourceId}.${signal}() -> ${delivered} live connection${delivered === 1 ? '' : 's'} notified.`
+    );
+  };
+
+  const handleAutoLayoutUiFlow = () => {
+    commitUiGraph(autoLayoutUiFlowGraph(uiFlow), 'Auto-arranged UI screens by screen category.');
+  };
+
+  const handleResetDefaultUiFlow = () => {
+    const fresh = createDefaultUiFlowGraph();
+    commitUiGraph(fresh, 'Restored default 2DMOBA UI flowchart and Godot signal connections.');
+    setSelectedUiScreenId(fresh.screens[0]?.id ?? null);
+    setSelectedUiConnectionId(null);
+    setPendingConnectSourceId(null);
+  };
+
+  const undoHandlerRef = useRef(() => {
+    if (editorModeRef.current === 'ui') handleUndoUi();
+    else canvasActions.handleUndo();
+  });
+  undoHandlerRef.current = () => {
+    if (editorModeRef.current === 'ui') handleUndoUi();
+    else canvasActions.handleUndo();
+  };
+  const redoHandlerRef = useRef(() => {
+    if (editorModeRef.current === 'ui') handleRedoUi();
+    else canvasActions.handleRedo();
+  });
+  redoHandlerRef.current = () => {
+    if (editorModeRef.current === 'ui') handleRedoUi();
+    else canvasActions.handleRedo();
+  };
   const copyHandlerRef = useRef(() => canvasActions.handleCopyOrCutSelection(false));
   copyHandlerRef.current = () => canvasActions.handleCopyOrCutSelection(false);
   const cutHandlerRef = useRef(() => canvasActions.handleCopyOrCutSelection(true));
@@ -1138,6 +1456,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (editorPanel !== null || pendingImportFile !== null) return;
+      if (event.key === 'Escape' && pendingConnectSourceId !== null) {
+        event.preventDefault();
+        setPendingConnectSourceId(null);
+        setStatusMessage('Cancelled new UI signal connection.');
+        return;
+      }
       if (event.key === 'Escape' && pickTarget !== null) {
         event.preventDefault();
         setPickTarget(null);
@@ -1176,7 +1500,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editorPanel, pendingImportFile, pickTarget]);
+  }, [editorPanel, pendingImportFile, pickTarget, pendingConnectSourceId]);
 
   const getEditorSpriteDimensions = (
     spriteKey: string,
@@ -1330,13 +1654,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               ]
             : editorMode === 'actions'
               ? [{ id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> }]
-              : editorMode === 'script'
-                ? [{ id: 'select' as const, label: 'Code Editor', icon: <Code2 size={16} /> }]
-                : [
-                    { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
-                    { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
-                    { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
-                  ];
+              : editorMode === 'ui'
+                ? [
+                    { id: 'select' as const, label: 'Select & Move', icon: <MousePointer2 size={16} /> },
+                    { id: 'add' as const, label: 'New Connection', icon: <Link2 size={16} /> },
+                    { id: 'eraser' as const, label: 'Delete', icon: <Eraser size={16} /> },
+                  ]
+                : editorMode === 'script'
+                  ? [{ id: 'select' as const, label: 'Code Editor', icon: <Code2 size={16} /> }]
+                  : [
+                      { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+                      { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
+                      { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
+                    ];
 
   const objectEditorItem =
     allEditorPaletteItems.find((item) => item.id === objectEditorItemId) ?? PROP_ITEMS[0];
@@ -1400,19 +1730,23 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const canUndo =
     editorMode === 'script'
       ? scriptHistoryStatus.canUndo
-      : editorMode === 'image'
-        ? imageUndoStack.length > 0
-        : editorMode === 'atlas'
-          ? atlasUndoStack.length > 0
-          : undoStack.length > 0;
+      : editorMode === 'ui'
+        ? uiUndoStack.length > 0
+        : editorMode === 'image'
+          ? imageUndoStack.length > 0
+          : editorMode === 'atlas'
+            ? atlasUndoStack.length > 0
+            : undoStack.length > 0;
   const canRedo =
     editorMode === 'script'
       ? scriptHistoryStatus.canRedo
-      : editorMode === 'image'
-        ? imageRedoStack.length > 0
-        : editorMode === 'atlas'
-          ? atlasRedoStack.length > 0
-          : redoStack.length > 0;
+      : editorMode === 'ui'
+        ? uiRedoStack.length > 0
+        : editorMode === 'image'
+          ? imageRedoStack.length > 0
+          : editorMode === 'atlas'
+            ? atlasRedoStack.length > 0
+            : redoStack.length > 0;
 
   const downloadBlobFile = (blob: Blob, fileName: string) => {
     const url = URL.createObjectURL(blob);
@@ -1541,6 +1875,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      uiFlow,
       colorPalette: imagePaletteColors,
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -1584,6 +1919,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         customUnits,
         removedPaletteUnitIds,
         actions: mapActions,
+        uiFlow,
         colorPalette: imagePaletteColors,
         snapshot,
         getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -1700,11 +2036,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               codeMirrorRef.current?.undo();
               return;
             }
+            if (editorMode === 'ui') {
+              handleUndoUi();
+              return;
+            }
             canvasActions.handleUndo();
           }}
           onRedo={() => {
             if (editorMode === 'script') {
               codeMirrorRef.current?.redo();
+              return;
+            }
+            if (editorMode === 'ui') {
+              handleRedoUi();
               return;
             }
             canvasActions.handleRedo();
@@ -1855,6 +2199,22 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onExportProjectZip={() => void handleExportProjectZip()}
             onExportStandaloneIndex={() => void handleExportStandaloneIndex()}
             onTriggerImportZip={() => zipInputRef.current?.click()}
+            uiFlow={uiFlow}
+            uiDisplayW={uiDisplayW}
+            uiDisplayH={uiDisplayH}
+            snapUiToGrid={snapUiToGrid}
+            showUiArrowLabels={showUiArrowLabels}
+            selectedUiScreenId={selectedUiScreenId}
+            selectedUiConnectionId={selectedUiConnectionId}
+            pendingConnectSourceId={pendingConnectSourceId}
+            onSelectUiScreen={handleSelectUiScreen}
+            onSelectUiConnection={handleSelectUiConnection}
+            onMoveUiScreen={handleMoveUiScreen}
+            onBeginDragUiScreen={handleBeginDragUiScreen}
+            onDeleteUiScreen={handleDeleteUiScreen}
+            onDeleteUiConnection={handleDeleteUiConnection}
+            onSetPendingConnectSource={setPendingConnectSourceId}
+            onCreateUiConnection={handleCreateUiConnection}
           />
 
           <EditorSidebar
@@ -2103,6 +2463,43 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onExportStandaloneIndex={() => void handleExportStandaloneIndex()}
             onTriggerImportZip={() => zipInputRef.current?.click()}
             onSyncActiveMapJson={handleSyncActiveMapJson}
+            uiFlow={uiFlow}
+            selectedUiScreenId={selectedUiScreenId}
+            selectedUiConnectionId={selectedUiConnectionId}
+            pendingConnectSourceId={pendingConnectSourceId}
+            snapUiToGrid={snapUiToGrid}
+            showUiArrowLabels={showUiArrowLabels}
+            uiSignalLog={uiSignalLog}
+            onSelectUiScreen={handleSelectUiScreen}
+            onSelectUiConnection={handleSelectUiConnection}
+            onToggleUiScreenVisible={handleToggleUiScreenVisible}
+            onCreateUiScreen={handleCreateUiScreen}
+            onDeleteUiScreen={handleDeleteUiScreen}
+            onUpdateUiScreen={handleUpdateUiScreen}
+            onUpdateUiConnection={handleUpdateUiConnection}
+            onToggleUiConnectionEnabled={handleToggleUiConnectionEnabled}
+            onDeleteUiConnection={handleDeleteUiConnection}
+            onStartUiConnectFrom={(screenId) => {
+              setActiveTool('add');
+              setPendingConnectSourceId(screenId);
+              setStatusMessage(`Connecting from "${screenId}" — click any target screen.`);
+            }}
+            onTestUiEmitSignal={handleTestUiEmitSignal}
+            onSnapUiToGridChange={setSnapUiToGrid}
+            onShowUiArrowLabelsChange={setShowUiArrowLabels}
+            onToggleUiAddConnectionTool={() => {
+              const nextTool = activeTool === 'add' ? 'select' : 'add';
+              setActiveTool(nextTool);
+              if (nextTool !== 'add') setPendingConnectSourceId(null);
+              setStatusMessage(
+                nextTool === 'add'
+                  ? 'New Connection tool active — click source then target screen.'
+                  : 'Select & Move tool active.'
+              );
+            }}
+            onAutoLayoutUiFlow={handleAutoLayoutUiFlow}
+            onResetDefaultUiFlow={handleResetDefaultUiFlow}
+            onClearUiSignalLog={() => uiSignalBus.clearLog()}
           />
         </div>
 
@@ -2202,13 +2599,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                   ? `ACTIONS · RULES: ${mapActions.length} (${
                       mapActions.filter((r) => r.enabled).length
                     } ACTIVE)`
-                  : editorMode === 'script'
-                    ? `SCRIPT · FILES: ${scriptStore.getEditablePaths().length} · TABS: ${
-                        openScriptTabs.length
-                      } · MODIFIED: ${scriptStore.getModifiedPaths().length}`
-                    : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${
-                        paintedTileEntries.length
-                      } · OBJECTS: ${snapshot.placedItems.length}`}
+                  : editorMode === 'ui'
+                    ? `UI · SCREENS: ${uiFlow.screens.length} · LINKS: ${
+                        uiFlow.connections.filter((c) => c.enabled).length
+                      }/${uiFlow.connections.length}`
+                    : editorMode === 'script'
+                      ? `SCRIPT · FILES: ${scriptStore.getEditablePaths().length} · TABS: ${
+                          openScriptTabs.length
+                        } · MODIFIED: ${scriptStore.getModifiedPaths().length}`
+                      : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${
+                          paintedTileEntries.length
+                        } · OBJECTS: ${snapshot.placedItems.length}`}
           </span>
         </footer>
       </section>

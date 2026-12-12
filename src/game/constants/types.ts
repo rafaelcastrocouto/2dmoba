@@ -1,6 +1,7 @@
 import type { SpriteCollectionManifest } from '../atlas';
 import type { MapActionRule } from '../mapActions';
 import type { FloorDebris, Obstacle, Point } from '../types';
+import type { UiFlowGraph } from '../uiFlow';
 
 export interface JungleCampDef {
   id: string;
@@ -237,5 +238,6 @@ export interface MapData {
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
+  uiFlow?: UiFlowGraph;
   settings?: Partial<MapGameSettings>;
 }
