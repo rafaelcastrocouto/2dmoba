@@ -278,12 +278,17 @@ export function applyMapData(next: MapData): void {
     : undefined;
   MAP_DATA.proceduralObjects = next.proceduralObjects?.map((item) => ({ ...item }));
   MAP_DATA.camps.splice(0, MAP_DATA.camps.length, ...next.camps.map((c) => ({ ...c })));
-  Object.assign(BLUE_FOUNTAIN, next.buildings.fountains.blue);
-  Object.assign(RED_FOUNTAIN, next.buildings.fountains.red);
-  Object.assign(BLUE_FORGE_POS, next.buildings.forges.blue);
-  Object.assign(RED_FORGE_POS, next.buildings.forges.red);
-  Object.assign(BLUE_TOWER_POS, next.buildings.towers.blue);
-  Object.assign(RED_TOWER_POS, next.buildings.towers.red);
+  const syncBuildingPoint = <T extends { deleted?: boolean }>(target: T, source: T) => {
+    Object.assign(target, source);
+    if (source.deleted) target.deleted = true;
+    else delete target.deleted;
+  };
+  syncBuildingPoint(BLUE_FOUNTAIN, next.buildings.fountains.blue);
+  syncBuildingPoint(RED_FOUNTAIN, next.buildings.fountains.red);
+  syncBuildingPoint(BLUE_FORGE_POS, next.buildings.forges.blue);
+  syncBuildingPoint(RED_FORGE_POS, next.buildings.forges.red);
+  syncBuildingPoint(BLUE_TOWER_POS, next.buildings.towers.blue);
+  syncBuildingPoint(RED_TOWER_POS, next.buildings.towers.red);
   delete (MAP_DATA.buildings as unknown as Record<string, unknown>).centerPlaza;
   Object.assign(MAP_DATA.lane.start, next.lane.start);
   Object.assign(MAP_DATA.lane.end, next.lane.end);

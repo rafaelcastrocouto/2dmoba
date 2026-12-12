@@ -1,6 +1,7 @@
 import {
   BLUE_FORGE_POS,
   BLUE_FOUNTAIN,
+  BLUE_TOWER_POS,
   getMapSettings,
   HERO_CONFIGS,
   HERO_RADIUS,
@@ -8,8 +9,11 @@ import {
   MAX_HERO_ITEMS,
   RED_FORGE_POS,
   RED_FOUNTAIN,
+  RED_TOWER_POS,
   SHOP_INTERACT_RANGE,
   SHOP_ITEMS,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
 } from '../constants';
 import { dist } from '../pathfinding';
 import { sfx } from '../sound';
@@ -89,6 +93,34 @@ export function getCreepTemplate(kind: CreepKind) {
   };
 }
 
+export function getTeamSpawnAnchor(team: Team): { x: number; y: number } {
+  const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+  if (!f.deleted) {
+    return {
+      x: f.x + (team === 'blue' ? 85 : -85),
+      y: f.y + (team === 'blue' ? -65 : 65),
+    };
+  }
+  const forge = team === 'blue' ? BLUE_FORGE_POS : RED_FORGE_POS;
+  if (!forge.deleted) {
+    return {
+      x: forge.x + (team === 'blue' ? 40 : -40),
+      y: forge.y,
+    };
+  }
+  const tower = team === 'blue' ? BLUE_TOWER_POS : RED_TOWER_POS;
+  if (!tower.deleted) {
+    return {
+      x: tower.x + (team === 'blue' ? -60 : 60),
+      y: tower.y + (team === 'blue' ? 60 : -60),
+    };
+  }
+  return {
+    x: team === 'blue' ? 240 : WORLD_WIDTH - 240,
+    y: team === 'blue' ? WORLD_HEIGHT - 240 : 240,
+  };
+}
+
 export function createHero(
   engine: EngineInternals,
   heroId: HeroId,
@@ -102,12 +134,8 @@ export function createHero(
     MAP_DATA.unitOverrides?.[`hero_${heroId}_${team}_1`];
   const baseHp = ov?.hp ?? cfg.baseHp;
   const baseMana = ov?.mana ?? cfg.baseMana;
-  const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-  const spawnPos = engine.clampWalkable(
-    team === 'blue' ? f.x + 85 : f.x - 85,
-    team === 'blue' ? f.y - 65 : f.y + 65,
-    HERO_RADIUS
-  );
+  const anchor = getTeamSpawnAnchor(team);
+  const spawnPos = engine.clampWalkable(anchor.x, anchor.y, HERO_RADIUS);
 
   const settings = getMapSettings(MAP_DATA);
   const hero: HeroEntity = {
@@ -242,8 +270,8 @@ export function isNearShop(engine: EngineInternals, hero: HeroEntity): boolean {
   const fountain = hero.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
   const forge = hero.team === 'blue' ? BLUE_FORGE_POS : RED_FORGE_POS;
   if (
-    dist(hero.x, hero.y, fountain.x, fountain.y) <= SHOP_INTERACT_RANGE ||
-    dist(hero.x, hero.y, forge.x, forge.y) <= SHOP_INTERACT_RANGE
+    (!fountain.deleted && dist(hero.x, hero.y, fountain.x, fountain.y) <= SHOP_INTERACT_RANGE) ||
+    (!forge.deleted && dist(hero.x, hero.y, forge.x, forge.y) <= SHOP_INTERACT_RANGE)
   ) {
     return true;
   }
@@ -359,13 +387,8 @@ export function respawnHeroAtPosition(
 }
 
 export function respawnHeroAtFountain(engine: EngineInternals, h: HeroEntity): void {
-  const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-  respawnHeroAtPosition(
-    engine,
-    h,
-    f.x + (h.team === 'blue' ? 85 : -85),
-    f.y + (h.team === 'blue' ? -65 : 65)
-  );
+  const anchor = getTeamSpawnAnchor(h.team);
+  respawnHeroAtPosition(engine, h, anchor.x, anchor.y);
 }
 
 export function buybackPlayer(engine: EngineInternals): boolean {

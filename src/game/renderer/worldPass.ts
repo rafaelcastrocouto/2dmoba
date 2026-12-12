@@ -391,6 +391,7 @@ export function renderGame(
   }
 
   for (const f of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
+    if (f.deleted) continue;
     if (fogEnabled && !engine.isWorldPosExploredByPlayer(f.x, f.y)) continue;
     const sp = worldToScreen(f.x, f.y, engine.camX, engine.camY, viewW, viewH);
     if (
@@ -459,6 +460,7 @@ export function renderGame(
   const drawables: DrawItem[] = [];
 
   for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
+    if (forge.deleted) continue;
     if (fogEnabled && !engine.isWorldPosExploredByPlayer(forge.x, forge.y)) continue;
     const fsp = worldToScreen(forge.x, forge.y, engine.camX, engine.camY, viewW, viewH);
     if (fsp.x < -60 || fsp.x > viewW + 60 || fsp.y < -60 || fsp.y > viewH + 60) continue;

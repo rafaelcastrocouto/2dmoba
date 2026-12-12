@@ -1,4 +1,12 @@
-import { applyMapData, BLUE_FOUNTAIN, cloneMapData, HERO_CONFIGS, MAP_DATA } from '../constants';
+import {
+  applyMapData,
+  BLUE_FOUNTAIN,
+  cloneMapData,
+  HERO_CONFIGS,
+  MAP_DATA,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+} from '../constants';
 import type {
   GamePhase,
   GoldMineState,
@@ -170,8 +178,18 @@ export function restoreMatchState(
   engine.gamepadMove = null;
   engine.gamepadAim = null;
 
-  engine.camX = typeof snapshot.camX === 'number' ? snapshot.camX : BLUE_FOUNTAIN.x;
-  engine.camY = typeof snapshot.camY === 'number' ? snapshot.camY : BLUE_FOUNTAIN.y;
+  engine.camX =
+    typeof snapshot.camX === 'number'
+      ? snapshot.camX
+      : !BLUE_FOUNTAIN.deleted
+        ? BLUE_FOUNTAIN.x
+        : WORLD_WIDTH / 2;
+  engine.camY =
+    typeof snapshot.camY === 'number'
+      ? snapshot.camY
+      : !BLUE_FOUNTAIN.deleted
+        ? BLUE_FOUNTAIN.y
+        : WORLD_HEIGHT / 2;
   engine.cameraLocked =
     typeof snapshot.cameraLocked === 'boolean' ? snapshot.cameraLocked : true;
   engine.autoCastThirdSkill =

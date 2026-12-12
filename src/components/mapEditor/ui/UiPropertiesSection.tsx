@@ -707,7 +707,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
       <div className="text-[10.5px] text-[#fff5db] font-semibold">Game UI & Signal Flowchart</div>
       <p className="m-0 leading-relaxed text-[9px]">
         Click any screen box or arrow in the flowchart to inspect and edit its DOM parameters,
-        emitted signals, and Godot-style <code className="text-[#fde68a]">connect()</code> targets.
+        emitted signals, and event-driven <code className="text-[#fde68a]">connect()</code> targets.
       </p>
       <div className="grid grid-cols-2 gap-1.5 pt-1 text-[9px] font-rpg-num text-[#ffe9b3]">
         <div className="rpg-panel px-2 py-1">Screens: {graph.screens.length}</div>

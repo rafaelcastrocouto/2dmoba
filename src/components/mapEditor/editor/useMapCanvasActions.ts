@@ -858,6 +858,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
         const obsIndices = new Set<number>();
         const buildingIndices = new Set<number>();
         const campIds = new Set<string>();
+        const structureIds = new Set<string>();
         const debrisKeys = new Set<string>();
 
         for (const ent of targets) {
@@ -870,6 +871,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
             const idx = Number(ent.id);
             if (Number.isInteger(idx)) buildingIndices.add(idx);
           } else if (ent.source === 'camp') campIds.add(ent.id);
+          else if (ent.source === 'structure') structureIds.add(ent.id);
           else if (ent.source === 'debris') debrisKeys.add(ent.id);
         }
 
@@ -881,6 +883,10 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           ...[...buildingIndices].filter((idx) => !next.removedBuildingIndices.includes(idx))
         );
         next.removedCampIds.push(...[...campIds].filter((id) => !next.removedCampIds.includes(id)));
+        next.removedStructureIds ??= [];
+        next.removedStructureIds.push(
+          ...[...structureIds].filter((id) => !next.removedStructureIds.includes(id))
+        );
         debrisKeys.forEach((key) => {
           if (baseDebrisByTile.has(key)) next.paintedDebris[key] = '';
           else delete next.paintedDebris[key];
@@ -1572,7 +1578,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     }
     if (mode === 'ui') {
       setStatusMessage(
-        'UI mode selected. Arrange screens, connect Godot-style signals, or inspect screen/link parameters.'
+        'UI mode selected. Arrange screens, connect event signals, or inspect screen/link parameters.'
       );
       return;
     }
@@ -2338,6 +2344,11 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           .map((entity) => Number(entity.id))
           .filter((index) => Number.isInteger(index))
       );
+      const structureIds = new Set(
+        boxSelectedEntities
+          .filter((entity) => entity.source === 'structure' && entity.id)
+          .map((entity) => entity.id!)
+      );
       const debrisKeys = new Set(
         boxSelectedEntities
           .filter((entity) => entity.source === 'debris' && entity.id)
@@ -2376,6 +2387,19 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
               (c) => !campIds.has(c.id) && Math.hypot(c.x - m.x, c.y - m.y) <= 44
             );
             if (mc) campIds.add(mc.id);
+          } else if (entity.source === 'structure' && entity.id) {
+            const [part, team] = entity.id.split('-');
+            if (part && (team === 'blue' || team === 'red')) {
+              const otherTeam = team === 'blue' ? 'red' : 'blue';
+              const twinId = `${part}-${otherTeam}`;
+              const twinDeleted =
+                part === 'fountain'
+                  ? baseMap.buildings.fountains[otherTeam].deleted
+                  : part === 'forge'
+                    ? baseMap.buildings.forges[otherTeam].deleted
+                    : baseMap.buildings.towers[otherTeam].deleted;
+              if (!twinDeleted) structureIds.add(twinId);
+            }
           } else if (entity.source === 'debris' && entity.id) {
             const [cStr, rStr] = entity.id.split(',');
             const mc = mirrorGridCell(
@@ -2389,11 +2413,13 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           }
         }
       }
+      next.removedStructureIds ??= [];
       const removedCount =
         next.placedItems.filter((item) => placedIds.has(item.id)).length +
         [...obstacleIndices].filter((index) => !next.removedObstacleIndices.includes(index)).length +
         [...buildingIndices].filter((index) => !next.removedBuildingIndices.includes(index)).length +
         [...campIds].filter((id) => !next.removedCampIds.includes(id)).length +
+        [...structureIds].filter((id) => !next.removedStructureIds.includes(id)).length +
         [...debrisKeys].filter((key) => effectiveDebrisByTile.has(key)).length;
       if (removedCount === 0) {
         setStatusMessage('The selection contains no deletable objects.');
@@ -2408,6 +2434,9 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
         ...[...buildingIndices].filter((index) => !next.removedBuildingIndices.includes(index))
       );
       next.removedCampIds.push(...[...campIds].filter((id) => !next.removedCampIds.includes(id)));
+      next.removedStructureIds.push(
+        ...[...structureIds].filter((id) => !next.removedStructureIds.includes(id))
+      );
       debrisKeys.forEach((key) => {
         if (baseDebrisByTile.has(key)) next.paintedDebris[key] = '';
         else delete next.paintedDebris[key];
@@ -2598,6 +2627,44 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
         setBoxSelectedEntities([]);
         setStatusMessage(
           `Removed ${selectedEntity.title}${hasDistinctMirror ? ' + mirrored' : ''}.`
+        );
+      }
+    } else if (selectedEntity.source === 'structure') {
+      next.removedStructureIds ??= [];
+      if (!next.removedStructureIds.includes(selectedEntity.id)) {
+        next.removedStructureIds.push(selectedEntity.id);
+        let mirroredAdded = false;
+        if (mirrorSymmetry) {
+          const [part, team] = selectedEntity.id.split('-');
+          if (part && (team === 'blue' || team === 'red')) {
+            const otherTeam = team === 'blue' ? 'red' : 'blue';
+            const twinId = `${part}-${otherTeam}`;
+            const twinDeleted =
+              part === 'fountain'
+                ? baseMap.buildings.fountains[otherTeam].deleted
+                : part === 'forge'
+                  ? baseMap.buildings.forges[otherTeam].deleted
+                  : baseMap.buildings.towers[otherTeam].deleted;
+            if (!twinDeleted && !next.removedStructureIds.includes(twinId)) {
+              next.removedStructureIds.push(twinId);
+              mirroredAdded = true;
+            }
+          }
+        }
+        commitSnapshot(next);
+        setBoxSelectedEntities([]);
+        setSelectedEntity({
+          source: 'none',
+          title: 'Selection Cleared',
+          kind: 'Editor',
+          behavior: 'Ready',
+          x: 0,
+          y: 0,
+          radius: 24,
+          spriteKey: 'ui_icon_select',
+        });
+        setStatusMessage(
+          `Removed ${selectedEntity.title}${mirroredAdded ? ' + mirrored' : ''}.`
         );
       }
     } else if (selectedEntity.source === 'debris') {

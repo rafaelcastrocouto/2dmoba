@@ -104,11 +104,27 @@ export interface MapEditorLayerSettings {
 
 export interface MapBuildings {
   fountains: {
-    blue: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
-    red: Point & { radius: number; pathfindingRadius: number; healingMultiplier: number };
+    blue: Point & {
+      radius: number;
+      pathfindingRadius: number;
+      healingMultiplier: number;
+      deleted?: boolean;
+    };
+    red: Point & {
+      radius: number;
+      pathfindingRadius: number;
+      healingMultiplier: number;
+      deleted?: boolean;
+    };
   };
-  forges: { blue: Point & { radius: number }; red: Point & { radius: number } };
-  towers: { blue: Point & { radius: number }; red: Point & { radius: number } };
+  forges: {
+    blue: Point & { radius: number; deleted?: boolean };
+    red: Point & { radius: number; deleted?: boolean };
+  };
+  towers: {
+    blue: Point & { radius: number; deleted?: boolean };
+    red: Point & { radius: number; deleted?: boolean };
+  };
   landmarks: (Obstacle & { blocksPathfinding: boolean })[];
 }
 

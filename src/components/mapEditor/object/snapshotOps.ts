@@ -316,5 +316,56 @@ export function eraseAtPointSnapshot(params: {
     };
   }
 
+  const removedStructs = next.removedStructureIds ?? [];
+  next.removedStructureIds = removedStructs;
+  for (const team of ['blue', 'red'] as const) {
+    const teamLabel = team === 'blue' ? 'Blue' : 'Red';
+    const coreCandidates = [
+      {
+        part: 'fountain' as const,
+        id: `fountain-${team}`,
+        title: `${teamLabel} Fountain`,
+        point: baseMap.buildings.fountains[team],
+      },
+      {
+        part: 'forge' as const,
+        id: `forge-${team}`,
+        title: `${teamLabel} Forge`,
+        point: baseMap.buildings.forges[team],
+      },
+      {
+        part: 'tower' as const,
+        id: `tower-${team}`,
+        title: `${teamLabel} Tower`,
+        point: baseMap.buildings.towers[team],
+      },
+    ];
+    for (const candidate of coreCandidates) {
+      if (candidate.point.deleted || removedStructs.includes(candidate.id)) continue;
+      if (Math.hypot(candidate.point.x - x, candidate.point.y - y) <= Math.max(32, candidate.point.radius ?? 42)) {
+        removedStructs.push(candidate.id);
+        let mirroredAdded = false;
+        if (hasDistinctMirror) {
+          const otherTeam = team === 'blue' ? 'red' : 'blue';
+          const twinId = `${candidate.part}-${otherTeam}`;
+          const twinPoint =
+            candidate.part === 'fountain'
+              ? baseMap.buildings.fountains[otherTeam]
+              : candidate.part === 'forge'
+                ? baseMap.buildings.forges[otherTeam]
+                : baseMap.buildings.towers[otherTeam];
+          if (!twinPoint.deleted && !removedStructs.includes(twinId)) {
+            removedStructs.push(twinId);
+            mirroredAdded = true;
+          }
+        }
+        return {
+          next,
+          message: `Erased ${candidate.title}${mirroredAdded ? ' and its mirrored structure' : ''}.`,
+        };
+      }
+    }
+  }
+
   return { next: null, message: `Nothing erasable at tile (${col}, ${row}).` };
 }

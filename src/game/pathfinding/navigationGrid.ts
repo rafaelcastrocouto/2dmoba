@@ -191,6 +191,7 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
   }
 
   for (const fountain of Object.values(mapData.buildings.fountains)) {
+    if (fountain.deleted) continue;
     jps.setBlockedRect(
       fountain.x,
       fountain.y,
@@ -200,10 +201,12 @@ export function buildNavigationGrid(mapData: MapData = MAP_DATA): {
   }
 
   for (const tower of Object.values(mapData.buildings.towers)) {
+    if (tower.deleted) continue;
     jps.setBlockedRect(tower.x, tower.y, tower.radius, tower.radius);
   }
 
   for (const forge of Object.values(mapData.buildings.forges)) {
+    if (forge.deleted) continue;
     const half = forge.radius || 34;
     jps.setBlockedRect(forge.x, forge.y, half, half);
   }

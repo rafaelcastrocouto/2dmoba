@@ -150,6 +150,7 @@ export function collectObjectsInSelection(params: {
         },
       ];
       structures.forEach(({ id, title, kind, point, spriteKey }) => {
+        if (point.deleted || (snapshot.removedStructureIds ?? []).includes(id)) return;
         const r = point.radius ?? 42;
         const hit = isClick
           ? Math.hypot(point.x - end.x, point.y - end.y) <= Math.max(32, r)

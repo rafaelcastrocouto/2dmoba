@@ -145,11 +145,17 @@ export function resolveMinionLaneForward(path: MapPath, team: Team): boolean {
   if (path.points.length <= 1) return true;
   const first = path.points[0];
   const last = path.points[path.points.length - 1];
+  const blueRef = !BLUE_FOUNTAIN.deleted
+    ? BLUE_FOUNTAIN
+    : { x: 240, y: WORLD_HEIGHT - 240 };
+  const redRef = !RED_FOUNTAIN.deleted
+    ? RED_FOUNTAIN
+    : { x: WORLD_WIDTH - 240, y: 240 };
   const blueStartsFirst =
-    dist(first.x, first.y, BLUE_FOUNTAIN.x, BLUE_FOUNTAIN.y) +
-      dist(last.x, last.y, RED_FOUNTAIN.x, RED_FOUNTAIN.y) <=
-    dist(first.x, first.y, RED_FOUNTAIN.x, RED_FOUNTAIN.y) +
-      dist(last.x, last.y, BLUE_FOUNTAIN.x, BLUE_FOUNTAIN.y);
+    dist(first.x, first.y, blueRef.x, blueRef.y) +
+      dist(last.x, last.y, redRef.x, redRef.y) <=
+    dist(first.x, first.y, redRef.x, redRef.y) +
+      dist(last.x, last.y, blueRef.x, blueRef.y);
   return team === 'blue' ? blueStartsFirst : !blueStartsFirst;
 }
 

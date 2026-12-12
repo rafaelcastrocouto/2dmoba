@@ -4,6 +4,7 @@ const RAW_PROJECT_FILES = import.meta.glob<string>(
   [
     '/src/**/*.{ts,tsx,css,html,md}',
     '/maps/*.json',
+    '/ui.JSON',
     '/assets/sprite-collection.json',
     '/package.json',
     '/tsconfig.json',
@@ -316,7 +317,7 @@ export class ProjectZipStore {
 export function getDefaultOpenScriptPaths(store: ProjectZipStore): string[] {
   const preferred = [
     'src/App.tsx',
-    'src/game/engine/index.ts',
+    'ui.JSON',
     'maps/map.json',
     'src/index.css',
   ];

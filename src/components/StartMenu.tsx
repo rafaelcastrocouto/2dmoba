@@ -2,6 +2,7 @@ import React from 'react';
 import { getSpriteDataUrl } from '../game/sprites';
 
 interface StartMenuProps {
+  showTitleBanner?: boolean;
   onNewGame: () => void;
   onLoadGame: () => void;
   onOpenMapEditor: () => void;
@@ -10,6 +11,7 @@ interface StartMenuProps {
 }
 
 export const StartMenu: React.FC<StartMenuProps> = ({
+  showTitleBanner = true,
   onNewGame,
   onLoadGame,
   onOpenMapEditor,
@@ -67,20 +69,22 @@ export const StartMenu: React.FC<StartMenuProps> = ({
         </div>
 
         <div className="start-menu-brand">
-          <div className="start-menu-logo-banner animate-logo-float">
-            <h1 className="start-menu-title font-rpg-title m-0 tracking-[3px]" aria-label="2DMOBA">
-              <span className="start-menu-title-shadow" aria-hidden="true">
-                2DMOBA
-              </span>
-              <span className="start-menu-title-gradient" aria-hidden="true">
-                <span className="start-menu-logo-2d">2D</span>
-                <span className="start-menu-logo-moba">MOBA</span>
-              </span>
-              <span className="start-menu-title-shine" data-text="2DMOBA" aria-hidden="true">
-                2DMOBA
-              </span>
-            </h1>
-          </div>
+          {showTitleBanner && (
+            <div className="start-menu-logo-banner animate-logo-float">
+              <h1 className="start-menu-title font-rpg-title m-0 tracking-[3px]" aria-label="2DMOBA">
+                <span className="start-menu-title-shadow" aria-hidden="true">
+                  2DMOBA
+                </span>
+                <span className="start-menu-title-gradient" aria-hidden="true">
+                  <span className="start-menu-logo-2d">2D</span>
+                  <span className="start-menu-logo-moba">MOBA</span>
+                </span>
+                <span className="start-menu-title-shine" data-text="2DMOBA" aria-hidden="true">
+                  2DMOBA
+                </span>
+              </h1>
+            </div>
+          )}
           <p className="start-menu-tagline text-[11px] tracking-wider text-[#efe2c6] mt-3 mb-0 drop-shadow-[0_2px_2px_rgba(12,9,16,0.95)]">
             Build you own browser MOBA.
           </p>

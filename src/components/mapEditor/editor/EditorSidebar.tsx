@@ -293,6 +293,7 @@ interface EditorSidebarProps {
   onExportStandaloneIndex: () => void;
   onTriggerImportZip: () => void;
   onSyncActiveMapJson: () => void;
+  onSyncUiJson: () => void;
   uiFlow: UiFlowGraph;
   selectedUiScreenId: string | null;
   selectedUiConnectionId: string | null;
@@ -494,6 +495,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onExportStandaloneIndex,
   onTriggerImportZip,
   onSyncActiveMapJson,
+  onSyncUiJson,
   uiFlow,
   selectedUiScreenId,
   selectedUiConnectionId,
@@ -991,6 +993,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             onExportStandaloneIndex={onExportStandaloneIndex}
             onTriggerImportZip={onTriggerImportZip}
             onSyncActiveMapJson={onSyncActiveMapJson}
+            onSyncUiJson={onSyncUiJson}
             onResetAllFiles={onResetAllScriptFiles}
           />
         )}

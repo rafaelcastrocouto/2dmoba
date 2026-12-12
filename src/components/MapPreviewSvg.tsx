@@ -159,30 +159,34 @@ export const MapPreviewSvg: React.FC<MapPreviewSvgProps> = ({ mapData, className
         />
       ))}
 
-      {Object.entries(mapData.buildings.towers).map(([team, tower], idx) => (
-        <rect
-          key={`tw-${team}-${idx}-${tower.x}-${tower.y}`}
-          x={tower.x - 34}
-          y={tower.y - 34}
-          width={68}
-          height={68}
-          fill={team === 'blue' ? '#4b88c9' : '#c94b4b'}
-          stroke="#f7d889"
-          strokeWidth={6}
-        />
-      ))}
+      {Object.entries(mapData.buildings.towers)
+        .filter(([, tower]) => !tower.deleted)
+        .map(([team, tower], idx) => (
+          <rect
+            key={`tw-${team}-${idx}-${tower.x}-${tower.y}`}
+            x={tower.x - 34}
+            y={tower.y - 34}
+            width={68}
+            height={68}
+            fill={team === 'blue' ? '#4b88c9' : '#c94b4b'}
+            stroke="#f7d889"
+            strokeWidth={6}
+          />
+        ))}
 
-      {Object.entries(mapData.buildings.fountains).map(([team, fountain], idx) => (
-        <circle
-          key={`fn-${team}-${idx}-${fountain.x}-${fountain.y}`}
-          cx={fountain.x}
-          cy={fountain.y}
-          r={fountain.radius}
-          fill={team === 'blue' ? '#3b82f6' : '#ef4444'}
-          stroke="#fef08a"
-          strokeWidth={8}
-        />
-      ))}
+      {Object.entries(mapData.buildings.fountains)
+        .filter(([, fountain]) => !fountain.deleted)
+        .map(([team, fountain], idx) => (
+          <circle
+            key={`fn-${team}-${idx}-${fountain.x}-${fountain.y}`}
+            cx={fountain.x}
+            cy={fountain.y}
+            r={fountain.radius}
+            fill={team === 'blue' ? '#3b82f6' : '#ef4444'}
+            stroke="#fef08a"
+            strokeWidth={8}
+          />
+        ))}
 
       {proceduralUnits.map((unit) => (
         <circle

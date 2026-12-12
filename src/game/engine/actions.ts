@@ -27,6 +27,7 @@ import {
 import { clamp, dist } from '../pathfinding';
 import { sfx } from '../sound';
 import type { CombatEntity, HeroId, MinionEntity, Team, UnitLane } from '../types';
+import { getTeamSpawnAnchor } from './combat';
 import { enemyOf, isCreep, isHero, isMinion, isTower, nextId } from './math';
 import type { ActionTriggerContext, EngineInternals } from './types';
 
@@ -284,12 +285,8 @@ function resolveSpawnCoordinates(
     const safe = engine.clampWalkable(action.x, action.y, HERO_RADIUS);
     return { x: safe.x, y: safe.y };
   }
-  const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-  const safe = engine.clampWalkable(
-    team === 'blue' ? f.x + 85 : f.x - 85,
-    team === 'blue' ? f.y - 65 : f.y + 65,
-    HERO_RADIUS
-  );
+  const anchor = getTeamSpawnAnchor(team);
+  const safe = engine.clampWalkable(anchor.x, anchor.y, HERO_RADIUS);
   return { x: safe.x, y: safe.y };
 }
 
@@ -647,9 +644,10 @@ export function spawnWaveFromAction(engine: EngineInternals, action?: MapActionD
     const laneId: UnitLane = wavePath ? engine.resolvePathLaneKey(wavePath) : 'mid';
     for (const team of teams) {
       const f = team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
+      const anchor = getTeamSpawnAnchor(team);
       const dir = team === 'blue' ? 1 : -1;
-      let sx = f.x + dir * 130;
-      let sy = f.y - dir * 100;
+      let sx = !f.deleted ? f.x + dir * 130 : anchor.x;
+      let sy = !f.deleted ? f.y - dir * 100 : anchor.y;
       let headingAngle = team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35);
 
       if (
@@ -675,12 +673,13 @@ export function spawnWaveFromAction(engine: EngineInternals, action?: MapActionD
         const forward = engine.resolveMinionLaneForward(wavePath, team);
         const startPt = forward ? wavePath.points[0] : wavePath.points[wavePath.points.length - 1];
         const nextPt = forward ? wavePath.points[1] : wavePath.points[wavePath.points.length - 2];
-        const fromX = dist(startPt.x, startPt.y, f.x, f.y) <= 450 ? f.x : startPt.x;
-        const fromY = dist(startPt.x, startPt.y, f.x, f.y) <= 450 ? f.y : startPt.y;
+        const useFountain = !f.deleted && dist(startPt.x, startPt.y, f.x, f.y) <= 450;
+        const fromX = useFountain ? f.x : startPt.x;
+        const fromY = useFountain ? f.y : startPt.y;
         const vx = nextPt.x - fromX;
         const vy = nextPt.y - fromY;
         const vLen = Math.hypot(vx, vy) || 1;
-        const stepOut = fromX === f.x && fromY === f.y ? 160 : 40;
+        const stepOut = useFountain ? 160 : 40;
         const clamped = engine.clampWalkable(fromX + (vx / vLen) * stepOut, fromY + (vy / vLen) * stepOut);
         sx = clamped.x;
         sy = clamped.y;

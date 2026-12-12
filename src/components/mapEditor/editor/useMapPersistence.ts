@@ -12,7 +12,7 @@ import {
   WORLD_TILES_Y,
 } from '../../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
-import { cloneUiFlowGraph, createDefaultUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
+import { cloneUiFlowGraph, getLiveUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
 import {
   deleteCustomInGameMap,
   extractMapCandidatesFromJsonText,
@@ -269,7 +269,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setPickTarget(null);
     const loadedUiFlow = hydrated.uiFlow
       ? cloneUiFlowGraph(hydrated.uiFlow)
-      : createDefaultUiFlowGraph();
+      : getLiveUiFlowGraph();
     setUiFlow(loadedUiFlow);
     setUiUndoStack([]);
     setUiRedoStack([]);

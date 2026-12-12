@@ -77,6 +77,7 @@ export function renderMinimap(
   }
 
   for (const f of [BLUE_FOUNTAIN, RED_FOUNTAIN]) {
+    if (f.deleted) continue;
     if (fogEnabled && !engine.isWorldPosExploredByPlayer(f.x, f.y)) continue;
     mmCtx.fillStyle = f === BLUE_FOUNTAIN ? '#3b82f6' : '#ef4444';
     mmCtx.beginPath();
@@ -84,6 +85,7 @@ export function renderMinimap(
     mmCtx.fill();
   }
   for (const forge of [BLUE_FORGE_POS, RED_FORGE_POS]) {
+    if (forge.deleted) continue;
     if (fogEnabled && !engine.isWorldPosExploredByPlayer(forge.x, forge.y)) continue;
     mmCtx.fillStyle = forge === BLUE_FORGE_POS ? '#60a5fa' : '#f87171';
     mmCtx.fillRect(forge.x * sx - 2.5, forge.y * sy - 2.5, 5, 5);

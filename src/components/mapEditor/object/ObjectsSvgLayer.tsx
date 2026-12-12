@@ -234,7 +234,12 @@ export const ObjectsSvgLayer: React.FC<ObjectsSvgLayerProps> = ({
             ];
             return (
               <g key={team}>
-                {structures.map(({ id, title, kind, point, spriteKey, dimensions }) => (
+                {structures
+                  .filter(
+                    ({ id, point }) =>
+                      !point.deleted && !(snapshot.removedStructureIds ?? []).includes(id)
+                  )
+                  .map(({ id, title, kind, point, spriteKey, dimensions }) => (
                   <g
                     key={`${spriteKey}-${team}`}
                     className={structureSelectable ? dragCursorClass : undefined}

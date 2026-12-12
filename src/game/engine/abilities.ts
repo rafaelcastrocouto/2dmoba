@@ -439,7 +439,7 @@ export function tryAutoCastThirdSkill(
   if (!ab || h.cooldowns.E > 0 || h.mana < ab.manaCost) return;
 
   const fountain = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-  if (dist(h.x, h.y, fountain.x, fountain.y) <= fountain.radius + 15) return;
+  if (!fountain.deleted && dist(h.x, h.y, fountain.x, fountain.y) <= fountain.radius + 15) return;
 
   let target: CombatEntity | null = null;
   if (h.attackTargetId) {

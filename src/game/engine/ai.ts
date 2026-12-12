@@ -1,6 +1,15 @@
-import { BLUE_FOUNTAIN, BLUE_TOWER_POS, HERO_CONFIGS, RED_FOUNTAIN, RED_TOWER_POS } from '../constants';
+import {
+  BLUE_FOUNTAIN,
+  BLUE_TOWER_POS,
+  HERO_CONFIGS,
+  RED_FOUNTAIN,
+  RED_TOWER_POS,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+} from '../constants';
 import { dist } from '../pathfinding';
 import type { AbilityKey, HeroEntity, Point, TowerEntity } from '../types';
+import { getTeamSpawnAnchor } from './combat';
 import { isHero, isMinion, isTower } from './math';
 import type { EngineInternals } from './types';
 
@@ -30,6 +39,7 @@ export function hasFriendlyMinionTankingTower(
 
 export function isPointInEnemyFountainDanger(hero: HeroEntity, x: number, y: number): boolean {
   const enemyFountain = hero.team === 'blue' ? RED_FOUNTAIN : BLUE_FOUNTAIN;
+  if (enemyFountain.deleted) return false;
   return dist(x, y, enemyFountain.x, enemyFountain.y) <= enemyFountain.radius + 115;
 }
 
@@ -69,8 +79,13 @@ export function getSafeStagingOutsidePoint(
   fromY: number,
   safeDist: number
 ): Point {
-  const vx = RED_TOWER_POS.x - fromX;
-  const vy = RED_TOWER_POS.y - fromY;
+  const anchor = !RED_TOWER_POS.deleted
+    ? RED_TOWER_POS
+    : !RED_FOUNTAIN.deleted
+      ? RED_FOUNTAIN
+      : { x: WORLD_WIDTH - 240, y: 240 };
+  const vx = anchor.x - fromX;
+  const vy = anchor.y - fromY;
   const len = Math.hypot(vx, vy) || 1;
   return engine.clampWalkable(fromX + (vx / len) * safeDist, fromY + (vy / len) * safeDist);
 }
@@ -92,7 +107,10 @@ export function runAI(engine: EngineInternals): void {
   if (ai.hp < ai.maxHp * 0.24) {
     ai.attackTargetId = null;
     ai.attackMoveTarget = null;
-    if (ai.path.length === 0) engine.setHeroPath(ai, RED_FOUNTAIN.x - 40, RED_FOUNTAIN.y + 40);
+    const retreatHome = !RED_FOUNTAIN.deleted
+      ? { x: RED_FOUNTAIN.x - 40, y: RED_FOUNTAIN.y + 40 }
+      : getTeamSpawnAnchor('red');
+    if (ai.path.length === 0) engine.setHeroPath(ai, retreatHome.x, retreatHome.y);
     return;
   }
 
@@ -100,10 +118,11 @@ export function runAI(engine: EngineInternals): void {
   if (targetedByEnemyTower || isPointUnsafeForAi(engine, ai, ai.x, ai.y)) {
     ai.attackTargetId = null;
     ai.attackMoveTarget = null;
-    const dangerCenter = isPointInEnemyFountainDanger(ai, ai.x, ai.y)
+    const inFountainDanger = isPointInEnemyFountainDanger(ai, ai.x, ai.y) && !BLUE_FOUNTAIN.deleted;
+    const dangerCenter = inFountainDanger
       ? BLUE_FOUNTAIN
-      : enemyTower || BLUE_TOWER_POS;
-    const safeRadius = isPointInEnemyFountainDanger(ai, ai.x, ai.y)
+      : enemyTower || (!BLUE_TOWER_POS.deleted ? BLUE_TOWER_POS : { x: ai.x, y: ai.y });
+    const safeRadius = inFountainDanger
       ? BLUE_FOUNTAIN.radius + 160
       : (enemyTower ? enemyTower.range : 318) + 100;
     const retreatPt = getSafeStagingOutsidePoint(engine, dangerCenter.x, dangerCenter.y, safeRadius);
@@ -202,7 +221,7 @@ export function runAI(engine: EngineInternals): void {
         engine.setHeroPath(ai, waitPt.x, waitPt.y);
       }
     }
-  } else {
+  } else if (!BLUE_FOUNTAIN.deleted) {
     // Enemy tower is down: advance only to safe range outside enemy fountain
     const siegePt = getSafeStagingOutsidePoint(
       engine,
@@ -212,6 +231,10 @@ export function runAI(engine: EngineInternals): void {
     );
     if (dist(ai.x, ai.y, siegePt.x, siegePt.y) > 45 && (ai.path.length === 0 || Math.random() < 0.12)) {
       engine.setHeroPath(ai, siegePt.x, siegePt.y);
+    }
+  } else if (p && p.hp > 0 && playerSafeToEngage) {
+    if (ai.path.length === 0 || Math.random() < 0.12) {
+      engine.setHeroPath(ai, p.x, p.y);
     }
   }
 }

@@ -23,6 +23,7 @@ import type {
   Team,
   TowerEntity,
 } from '../types';
+import { getTeamSpawnAnchor } from './combat';
 import { isHero, isTower, steerHeading, stepUnitWithTurn } from './math';
 import type { EngineInternals } from './types';
 
@@ -355,12 +356,8 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
     h.recallTimer -= dt;
     if (h.recallTimer <= 1e-6) {
       h.recallTimer = 0;
-      const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-      const dest = engine.clampWalkable(
-        f.x + (h.team === 'blue' ? 85 : -85),
-        f.y + (h.team === 'blue' ? -65 : 65),
-        h.radius || HERO_RADIUS
-      );
+      const anchor = getTeamSpawnAnchor(h.team);
+      const dest = engine.clampWalkable(anchor.x, anchor.y, h.radius || HERO_RADIUS);
       h.x = dest.x;
       h.y = dest.y;
       engine.spawnBurst(h.x, h.y, '#93c5fd', 12);
@@ -478,7 +475,7 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
   }
 
   const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-  if (dist(h.x, h.y, f.x, f.y) <= f.radius) {
+  if (!f.deleted && dist(h.x, h.y, f.x, f.y) <= f.radius) {
     h.hp = Math.min(h.maxHp, h.hp + 60 * f.healingMultiplier * dt);
     h.mana = Math.min(h.maxMana, h.mana + 30 * f.healingMultiplier * dt);
   }

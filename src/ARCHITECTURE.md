@@ -59,14 +59,14 @@ Reference for engineers and AI agents modifying **2DMOBA**. Keep edits grounded 
     │       ├── path/                 # Paths mode: waypoints, closed regions, vector flow preview, object scatter
     │       ├── object/               # Objects mode: palette placement, properties & unified unit/custom-unit editor
     │       ├── actions/              # Actions mode: trigger/condition/action rule builder + Open/Save modals
-    │       ├── ui/                   # UI mode: screen flowchart canvas, Godot-style signal/method links & param inspector
+    │       ├── ui/                   # UI mode: screen flowchart canvas, event-driven signal/method links & `ui.JSON` sync
     │       └── script/               # Script mode: CodeMirror IDE, multi-tab file tree, JSZip export & standalone HTML
     └── game/
         ├── types.ts                  # Runtime entity interfaces, ability/item/HUD/save schemas
         ├── palette.ts                # Shared 16-bit dark fantasy color palette (`PAL`)
         ├── constants/                # MapData/MapGameSettings, ASCII tile codecs, HERO_CONFIGS, SHOP_ITEMS
         ├── mapActions.ts             # MapActionRule schema, trigger/condition/action factories, default 6 rules
-        ├── uiFlow.ts                 # UI screen flowchart schema, auto-layout & Godot-style `UiSignalBus` (`uiSignalBus`)
+        ├── uiFlow.ts                 # UI flowchart schema backed by root `/ui.JSON`, auto-layout & `UiSignalBus` (`uiSignalBus`)
         ├── mapStorage.ts             # Built-in + localStorage map registry, strict JSON validation & migration
         ├── saveStorage.ts            # Match save persistence, export bundles, conflict diffing
         ├── engine/                   # `MobaEngine` simulation (`fog.ts`, `paths.ts`, `combat.ts`, `abilities.ts`, `actions.ts`, `updates.ts`, `ai.ts`, `persistence.ts`, `math.ts`, `types.ts`)
@@ -131,7 +131,7 @@ MapData (maps/*.json or mapStorage)
 | `SoundFX` (`sfx`) | `src/game/sound.ts` | Procedural Web Audio SFX (`melee`, `bow`, `spellBolt`, `skill`, `impact`, `tower`, `gold`, `levelUp`, `kill`, `victory`, `defeat`, `uiConfirm`). |
 | `GamepadSimulatorController` (`gamepadSimulator`) | `src/game/gamepadSimulator.ts` | Virtual Gamepad API shim (`create`, `connect`, `disconnect`, `destroy`, `pressButton`, `moveStick`). |
 | `GamepadUiNavigator` (`gamepadUiNav`) | `src/game/gamepadUiNav.ts` | Priority-scoped DOM focus manager (`options > shop > modal > screen > buyback`). Handles A/B/Start buttons, range sliders, and `[data-gamepad-listening]` debounce. |
-| `UiSignalBus` (`uiSignalBus`) | `src/game/uiFlow.ts` | Godot-style `signal`/`emit`/`connect` runtime event bus binding `MapData.uiFlow` screen signals (`source.signal()`) and optional condition evaluators to `App.tsx` screen/modal handlers. |
+| `UiSignalBus` (`uiSignalBus`) | `src/game/uiFlow.ts` | Event-driven `signal`/`emit`/`connect` runtime bus binding `/ui.JSON` (and optional `MapData.uiFlow` overrides) screen signals and condition evaluators to `App.tsx` handlers. |
 | `SoftwareCanvas` / `SoftwareContext2D` | `src/scripts/sprite-collection/` | Zero-dependency TS software rasterizer (`fillRect`, `drawImage`, pixel buffer) used by CLI scripts `sprites:export` and `sprites:update`. |
 
 ---
@@ -204,8 +204,8 @@ Maps execute event-driven game logic via `MapData.actions: MapActionRule[]`. Whe
   4. `paths` (`path/`): Edits `MapData.paths` waypoints (grid-snap default), closed polygonal regions (selectable by interior click), live flow-field arrow overlay (`buildFlowFieldArrowPaths`, refreshed on blocking edits), and **Object Scatter** inside closed regions (`scatterObjectsAlongPath` for props/debris/buildings, mirror-aware + grid-align toggle).
   5. `objects` (`object/`): Unified palette placement + merged Properties/Object Editor (`ObjectEditorPanel`). Supports overriding any unit/building sprite, radius, draw size, team, blocking flag, and `MapUnitStats`, or defining new `MapCustomUnitDef` entries.
   6. `actions` (`actions/`): Visual rule composer for `MapData.actions` with canvas picking (`pathPoint`, `unit`, `closedPath`).
-  7. `ui` (`ui/`): Screen/DOM flowchart editor (`MapData.uiFlow`) displaying menus, HUD, panels, and modals as draggable screen layers linked by directional Godot-style `signal -> method` connection arrows, with toolbox (`Select & Move`, `New Connection`, `Delete`), parameter/signal/method inspection, and live `uiSignalBus` emit log & test buttons.
-  8. `script` (`script/`): Embedded CodeMirror 6 IDE with project file tree (`ProjectZipStore`), multi-tab editing, `maps/map.json` live sync, `.zip` archive import/export, and standalone single-file `index.html` export.
+  7. `ui` (`ui/`): Screen/DOM flowchart editor backed by `/ui.JSON` (and optional `MapData.uiFlow`), displaying menus, HUD, panels, and modals as draggable screen layers linked by directional event `signal -> method` connection arrows, with toolbox (`Select & Move`, `New Connection`, `Delete`), parameter/signal/method inspection, live `uiSignalBus` emit log, and automatic `ui.JSON` sync.
+  8. `script` (`script/`): Embedded CodeMirror 6 IDE with project file tree (`ProjectZipStore`), multi-tab editing, `maps/map.json` & `ui.JSON` live sync, `.zip` archive import/export, and standalone single-file `index.html` export.
 
 ### B. ASCII Tile-Grid Data Convention (Required for Tile-Aligned Data)
 - **Rule:** Whenever storing tile-aligned grid data (`terrain`, `props`, `debris`, custom tile layers, `fog` state), encode rows in compact **ASCII string-grid arrays** (`string[]` of `tilesY` rows × `tilesX` columns paired with compact legend arrays) rather than verbose cell coordinate arrays. Use `encodeCustomLayerTilesToAscii` / `decodeCustomLayerTiles` (`src/game/constants/`). Reserve `{ x, y }` coordinate lists strictly for off-grid entities, landmarks, placed units, and path waypoints.

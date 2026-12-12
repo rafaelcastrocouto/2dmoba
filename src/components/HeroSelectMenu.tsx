@@ -60,7 +60,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   const tilesX = mapData.world?.tilesX || mapData.terrain[0]?.length || WORLD_TILES_X;
   const tilesY = mapData.world?.tilesY || mapData.terrain.length || WORLD_TILES_Y;
   const proceduralObjects = mapData.proceduralObjects ?? [];
-  const towerCount = Object.keys(mapData.buildings.towers).length;
+  const towerCount = Object.values(mapData.buildings.towers).filter((t) => !t.deleted).length;
   const proceduralCampCount = proceduralObjects.filter((obj) =>
     /^creep_(wolf|snake|lion)$/.test(obj.itemId)
   ).length;

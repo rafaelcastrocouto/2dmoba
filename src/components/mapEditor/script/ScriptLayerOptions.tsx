@@ -10,6 +10,7 @@ interface ScriptLayerOptionsProps {
   onExportStandaloneIndex: () => void;
   onTriggerImportZip: () => void;
   onSyncActiveMapJson: () => void;
+  onSyncUiJson: () => void;
   onResetAllFiles: () => void;
 }
 
@@ -22,6 +23,7 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
   onExportStandaloneIndex,
   onTriggerImportZip,
   onSyncActiveMapJson,
+  onSyncUiJson,
   onResetAllFiles,
 }) => (
   <div className="rpg-well p-1.5 flex flex-col gap-1.5 text-[9px] text-[#d4c3a2]">
@@ -40,7 +42,7 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
         type="button"
         disabled={Boolean(busyLabel)}
         onClick={onExportStandaloneIndex}
-        title="Build a standalone single-file index.html including your map, HTML, and CSS edits"
+        title="Build a standalone single-file index.html including your map, ui.JSON, HTML, and CSS edits"
         className="rpg-btn w-full px-2 py-1.5 text-[9px] inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
       >
         <FileCode2 size={12} className="text-[#7dd3fc]" />
@@ -50,24 +52,35 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
       </button>
     </div>
 
-    <div className="grid grid-cols-2 gap-1 border-t border-[#3b2d22] pt-1.5">
+    <div className="flex flex-col gap-1 border-t border-[#3b2d22] pt-1.5">
+      <div className="grid grid-cols-2 gap-1">
+        <button
+          type="button"
+          onClick={onSyncActiveMapJson}
+          title="Write current Map Editor state into maps/map.json inside the zip"
+          className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
+        >
+          <RefreshCw size={10} />
+          <span>Sync Map JSON</span>
+        </button>
+        <button
+          type="button"
+          onClick={onSyncUiJson}
+          title="Write current UI Flow layout & connections into ui.JSON inside the zip"
+          className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
+        >
+          <RefreshCw size={10} className="text-[#38bdf8]" />
+          <span>Sync UI JSON</span>
+        </button>
+      </div>
       <button
         type="button"
         onClick={onTriggerImportZip}
         title="Load files from a .zip project archive"
-        className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
+        className="rpg-btn w-full px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
       >
         <Upload size={10} />
         <span>Import .zip</span>
-      </button>
-      <button
-        type="button"
-        onClick={onSyncActiveMapJson}
-        title="Write current Map Editor state into maps/map.json inside the zip"
-        className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
-      >
-        <RefreshCw size={10} />
-        <span>Sync Map JSON</span>
       </button>
     </div>
 

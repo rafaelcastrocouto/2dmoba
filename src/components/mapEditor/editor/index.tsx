@@ -46,6 +46,11 @@ import {
   autoLayoutUiFlowGraph,
   cloneUiFlowGraph,
   createDefaultUiFlowGraph,
+  DEFAULT_UI_FLOW_DATA,
+  getLiveUiFlowGraph,
+  isValidUiFlowGraph,
+  saveLiveUiFlowGraph,
+  serializeUiFlowToJsonText,
   UI_FLOW_WORLD_H,
   UI_FLOW_WORLD_W,
   UiFlowGraph,
@@ -212,13 +217,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   });
   const [pickTarget, setPickTarget] = useState<ActionPickTarget>(null);
   const [uiFlow, setUiFlow] = useState<UiFlowGraph>(() =>
-    initialMap?.uiFlow ? cloneUiFlowGraph(initialMap.uiFlow) : createDefaultUiFlowGraph()
+    initialMap?.uiFlow ? cloneUiFlowGraph(initialMap.uiFlow) : getLiveUiFlowGraph()
   );
+  const uiFlowRef = useRef<UiFlowGraph>(uiFlow);
+  uiFlowRef.current = uiFlow;
   const [uiUndoStack, setUiUndoStack] = useState<UiFlowGraph[]>([]);
   const [uiRedoStack, setUiRedoStack] = useState<UiFlowGraph[]>([]);
   const uiDragUndoRef = useRef<UiFlowGraph | null>(null);
   const [selectedUiScreenId, setSelectedUiScreenId] = useState<string | null>(() => {
-    const graph = initialMap?.uiFlow ?? createDefaultUiFlowGraph();
+    const graph = initialMap?.uiFlow ?? getLiveUiFlowGraph();
     return graph.screens[0]?.id ?? null;
   });
   const [selectedUiConnectionId, setSelectedUiConnectionId] = useState<string | null>(null);
@@ -343,7 +350,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const codeMirrorRef = useRef<CodeMirrorHandle | null>(null);
   const scriptStoreRef = useRef<ProjectZipStore | null>(null);
   if (!scriptStoreRef.current) {
-    scriptStoreRef.current = new ProjectZipStore();
+    const store = new ProjectZipStore();
+    if (JSON.stringify(uiFlow) !== JSON.stringify(DEFAULT_UI_FLOW_DATA)) {
+      store.writeFile('ui.JSON', serializeUiFlowToJsonText(uiFlow));
+    }
+    scriptStoreRef.current = store;
   }
   const scriptStore = scriptStoreRef.current;
   const [scriptRevision, setScriptRevision] = useState(0);
@@ -1179,10 +1190,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setStatusMessage,
   });
 
+  const syncUiJsonFromGraph = (graph: UiFlowGraph) => {
+    saveLiveUiFlowGraph(graph);
+    scriptStore.writeFile('ui.JSON', serializeUiFlowToJsonText(graph));
+    setScriptRevision((r) => r + 1);
+  };
+
   const commitUiGraph = (next: UiFlowGraph, statusText?: string) => {
     setUiUndoStack((prev) => [...prev.slice(-29), cloneUiFlowGraph(uiFlow)]);
     setUiRedoStack([]);
     setUiFlow(next);
+    syncUiJsonFromGraph(next);
     if (statusText) setStatusMessage(statusText);
   };
 
@@ -1195,6 +1213,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setUiRedoStack((prev) => [...prev, cloneUiFlowGraph(uiFlow)]);
     setUiUndoStack((prev) => prev.slice(0, -1));
     setUiFlow(previous);
+    syncUiJsonFromGraph(previous);
     setSelectedUiScreenId((cur) =>
       cur && previous.screens.some((s) => s.id === cur) ? cur : previous.screens[0]?.id ?? null
     );
@@ -1214,6 +1233,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setUiUndoStack((prev) => [...prev, cloneUiFlowGraph(uiFlow)]);
     setUiRedoStack((prev) => prev.slice(0, -1));
     setUiFlow(restored);
+    syncUiJsonFromGraph(restored);
     setSelectedUiScreenId((cur) =>
       cur && restored.screens.some((s) => s.id === cur) ? cur : restored.screens[0]?.id ?? null
     );
@@ -1238,10 +1258,16 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         setUiRedoStack([]);
       }
     }
-    setUiFlow((cur) => ({
-      ...cur,
-      screens: cur.screens.map((s) => (s.id === screenId ? { ...s, x, y } : s)),
-    }));
+    const current = uiFlowRef.current;
+    const nextFlow: UiFlowGraph = {
+      ...current,
+      screens: current.screens.map((s) => (s.id === screenId ? { ...s, x, y } : s)),
+    };
+    uiFlowRef.current = nextFlow;
+    setUiFlow(nextFlow);
+    if (commit) {
+      syncUiJsonFromGraph(nextFlow);
+    }
   };
 
   const handleSelectUiScreen = (screenId: string | null) => {
@@ -1424,7 +1450,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const handleResetDefaultUiFlow = () => {
     const fresh = createDefaultUiFlowGraph();
-    commitUiGraph(fresh, 'Restored default 2DMOBA UI flowchart and Godot signal connections.');
+    commitUiGraph(fresh, 'Restored default 2DMOBA ui.JSON flowchart and signal connections.');
     setSelectedUiScreenId(fresh.screens[0]?.id ?? null);
     setSelectedUiConnectionId(null);
     setPendingConnectSourceId(null);
@@ -1560,6 +1586,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         entity.source === 'obstacle' ||
         entity.source === 'building' ||
         entity.source === 'camp' ||
+        entity.source === 'structure' ||
         entity.source === 'debris' ||
         entity.source === 'path' ||
         entity.source === 'pathPoint'
@@ -1568,6 +1595,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     selectedEntity.source === 'obstacle' ||
     selectedEntity.source === 'building' ||
     selectedEntity.source === 'camp' ||
+    selectedEntity.source === 'structure' ||
     selectedEntity.source === 'debris' ||
     selectedEntity.source === 'path' ||
     selectedEntity.source === 'pathPoint';
@@ -1680,8 +1708,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const objectLayerCounts = useMemo<Record<ObjectLayerKey, number>>(() => {
     let propsCount = snapshot.placedItems.filter((p) => p.paletteKind === 'prop').length;
+    const removedStructures = snapshot.removedStructureIds ?? [];
+    let coreStructuresCount = 0;
+    for (const team of ['blue', 'red'] as const) {
+      if (!baseMap.buildings.fountains[team].deleted && !removedStructures.includes(`fountain-${team}`)) {
+        coreStructuresCount++;
+      }
+      if (!baseMap.buildings.forges[team].deleted && !removedStructures.includes(`forge-${team}`)) {
+        coreStructuresCount++;
+      }
+      if (!baseMap.buildings.towers[team].deleted && !removedStructures.includes(`tower-${team}`)) {
+        coreStructuresCount++;
+      }
+    }
     let builtInBuildings =
-      baseMap.buildings.landmarks.length - snapshot.removedBuildingIndices.length + 6;
+      baseMap.buildings.landmarks.length - snapshot.removedBuildingIndices.length + coreStructuresCount;
     (baseMap.obstacles ?? []).forEach((obs, idx) => {
       if (snapshot.removedObstacleIndices.includes(idx)) return;
       if (
@@ -1785,8 +1826,29 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setActiveScriptPath(keepPath);
   };
 
+  const applyUiJsonTextIfValid = (rawText: string) => {
+    try {
+      const parsed = JSON.parse(rawText);
+      if (!isValidUiFlowGraph(parsed)) return;
+      const cloned = cloneUiFlowGraph(parsed);
+      setUiFlow(cloned);
+      saveLiveUiFlowGraph(cloned);
+      setSelectedUiScreenId((cur) =>
+        cur && cloned.screens.some((s) => s.id === cur) ? cur : cloned.screens[0]?.id ?? null
+      );
+      setSelectedUiConnectionId((cur) =>
+        cur && cloned.connections.some((c) => c.id === cur) ? cur : null
+      );
+    } catch {
+      // Allow in-progress JSON edits in CodeMirror
+    }
+  };
+
   const handleScriptContentChange = (path: string, nextContent: string) => {
     scriptStore.writeFile(path, nextContent);
+    if (normalizeProjectPath(path).toLowerCase() === 'ui.json') {
+      applyUiJsonTextIfValid(nextContent);
+    }
     setScriptRevision((r) => r + 1);
   };
 
@@ -1798,7 +1860,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     if (scriptStore.hasFile(clean)) {
       return { ok: false, error: `"${clean}" already exists.` };
     }
-    const stub = clean.endsWith('.json')
+    const stub = clean.toLowerCase().endsWith('.json')
       ? '{\n  \n}\n'
       : clean.endsWith('.css')
         ? '/* Custom stylesheet */\n'
@@ -1845,6 +1907,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const handleRevertScriptFile = (path: string) => {
     if (!scriptStore.resetFile(path)) return;
+    if (normalizeProjectPath(path).toLowerCase() === 'ui.json') {
+      applyUiJsonTextIfValid(scriptStore.getFileContent(path));
+    }
     setScriptRevision((r) => r + 1);
     setScriptCacheResetNonce((n) => n + 1);
     setStatusMessage(`Reverted "${path}" to project baseline.`);
@@ -1852,6 +1917,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const handleResetAllScriptFiles = () => {
     scriptStore.resetAll();
+    if (scriptStore.hasFile('ui.JSON')) {
+      applyUiJsonTextIfValid(scriptStore.getFileContent('ui.JSON'));
+    }
     const defaults = getDefaultOpenScriptPaths(scriptStore);
     setOpenScriptTabs((prev) => {
       const remaining = prev.filter((p) => scriptStore.hasFile(p));
@@ -1886,6 +1954,18 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setOpenScriptTabs((prev) => (prev.includes(targetPath) ? prev : [...prev, targetPath]));
     setActiveScriptPath(targetPath);
     setStatusMessage(`Synced current editor map "${serialized.name}" -> ${targetPath}.`);
+  };
+
+  const handleSyncUiJson = () => {
+    const targetPath = 'ui.JSON';
+    saveLiveUiFlowGraph(uiFlow);
+    scriptStore.writeFile(targetPath, serializeUiFlowToJsonText(uiFlow));
+    setScriptRevision((r) => r + 1);
+    setOpenScriptTabs((prev) => (prev.includes(targetPath) ? prev : [...prev, targetPath]));
+    setActiveScriptPath(targetPath);
+    setStatusMessage(
+      `Synced UI flow (${uiFlow.screens.length} screens, ${uiFlow.connections.length} links) -> ${targetPath}.`
+    );
   };
 
   const handleExportProjectZip = async () => {
@@ -1924,7 +2004,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         snapshot,
         getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
       });
-      const result = await generateStandaloneIndexHtml(scriptStore, serialized);
+      const result = await generateStandaloneIndexHtml(scriptStore, serialized, uiFlow);
       downloadBlobFile(new Blob([result.html], { type: 'text/html;charset=utf-8' }), 'index.html');
       const overridesLabel =
         result.appliedOverrides.length > 0
@@ -1949,6 +2029,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setScriptBusyLabel('zip');
     try {
       const { loadedCount } = await scriptStore.importFromZip(file);
+      if (scriptStore.hasFile('ui.JSON')) {
+        applyUiJsonTextIfValid(scriptStore.getFileContent('ui.JSON'));
+      }
       const defaults = getDefaultOpenScriptPaths(scriptStore);
       setOpenScriptTabs(defaults);
       setActiveScriptPath(defaults[0] ?? '');
@@ -2463,6 +2546,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onExportStandaloneIndex={() => void handleExportStandaloneIndex()}
             onTriggerImportZip={() => zipInputRef.current?.click()}
             onSyncActiveMapJson={handleSyncActiveMapJson}
+            onSyncUiJson={handleSyncUiJson}
             uiFlow={uiFlow}
             selectedUiScreenId={selectedUiScreenId}
             selectedUiConnectionId={selectedUiConnectionId}

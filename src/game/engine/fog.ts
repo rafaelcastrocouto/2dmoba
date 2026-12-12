@@ -157,9 +157,9 @@ export function updateFogOfWar(engine: EngineInternals): void {
   }
 
   const allyFountain = playerTeam === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-  revealFogCircle(engine, allyFountain.x, allyFountain.y, 420);
+  if (!allyFountain.deleted) revealFogCircle(engine, allyFountain.x, allyFountain.y, 420);
   const allyForge = playerTeam === 'blue' ? BLUE_FORGE_POS : RED_FORGE_POS;
-  revealFogCircle(engine, allyForge.x, allyForge.y, 300);
+  if (!allyForge.deleted) revealFogCircle(engine, allyForge.x, allyForge.y, 300);
 
   for (const obs of engine.obstacles) {
     if (obs.kind === 'buildingWatchtower' && (!obs.team || obs.team === playerTeam)) {

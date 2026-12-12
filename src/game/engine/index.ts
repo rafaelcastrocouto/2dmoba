@@ -12,6 +12,8 @@ import {
   RECALL_DURATION,
   RED_FOUNTAIN,
   RED_TOWER_POS,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
 } from '../constants';
 import type { MapTriggerType } from '../mapActions';
 import {
@@ -324,8 +326,9 @@ export class MobaEngine implements EngineInternals {
     const redTowerOv = MAP_DATA.unitOverrides?.towerred;
     const blueTowerHp = blueTowerOv?.hp ?? settings.towerMaxHp;
     const redTowerHp = redTowerOv?.hp ?? settings.towerMaxHp;
-    this.towers = [
-      {
+    this.towers = [];
+    if (!BLUE_TOWER_POS.deleted) {
+      this.towers.push({
         id: 'tower_blue',
         team: 'blue',
         lane: this.resolveNearestLane(BLUE_TOWER_POS.x, BLUE_TOWER_POS.y),
@@ -344,8 +347,10 @@ export class MobaEngine implements EngineInternals {
         aggroHeroId: null,
         aggroHeroTimer: 0,
         hitFlash: 0,
-      },
-      {
+      });
+    }
+    if (!RED_TOWER_POS.deleted) {
+      this.towers.push({
         id: 'tower_red',
         team: 'red',
         lane: this.resolveNearestLane(RED_TOWER_POS.x, RED_TOWER_POS.y),
@@ -364,8 +369,8 @@ export class MobaEngine implements EngineInternals {
         aggroHeroId: null,
         aggroHeroTimer: 0,
         hitFlash: 0,
-      },
-    ];
+      });
+    }
 
     initializeActionTimers(this);
     this.dispatchActionTrigger('map_start', {});
@@ -373,8 +378,13 @@ export class MobaEngine implements EngineInternals {
     this.initFogGrid(MAP_DATA.fog);
 
     const p = this.getPlayer();
-    this.camX = p ? p.x : BLUE_FOUNTAIN.x + 250;
-    this.camY = p ? p.y : BLUE_FOUNTAIN.y - 180;
+    const fallbackCam = !BLUE_FOUNTAIN.deleted
+      ? { x: BLUE_FOUNTAIN.x + 250, y: BLUE_FOUNTAIN.y - 180 }
+      : !RED_FOUNTAIN.deleted
+        ? { x: RED_FOUNTAIN.x - 250, y: RED_FOUNTAIN.y + 180 }
+        : { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
+    this.camX = p ? p.x : fallbackCam.x;
+    this.camY = p ? p.y : fallbackCam.y;
   }
 
   spawnJungleCreeps() {
@@ -463,7 +473,13 @@ export class MobaEngine implements EngineInternals {
         hero.x = object.x;
         hero.y = object.y;
         hero.lane = this.resolveNearestLane(hero.x, hero.y);
-        const objective = hero.team === 'blue' ? RED_TOWER_POS : BLUE_TOWER_POS;
+        const opposingTower = hero.team === 'blue' ? RED_TOWER_POS : BLUE_TOWER_POS;
+        const opposingFountain = hero.team === 'blue' ? RED_FOUNTAIN : BLUE_FOUNTAIN;
+        const objective = !opposingTower.deleted
+          ? opposingTower
+          : !opposingFountain.deleted
+            ? opposingFountain
+            : { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
         hero.attackMoveTarget = { x: objective.x, y: objective.y };
         this.setHeroPath(hero, objective.x, objective.y);
         this.heroes.push(hero);

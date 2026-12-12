@@ -231,6 +231,7 @@ export function collectAllEntitiesInObjectLayer(params: {
         },
       ];
       structures.forEach(({ id, title, kind, point, spriteKey }) => {
+        if (point.deleted || (snapshot.removedStructureIds ?? []).includes(id)) return;
         result.push({
           id,
           itemId: spriteKey,

@@ -265,6 +265,7 @@ export interface EditorSnapshot {
   placedItems: PlacedMapItem[];
   removedObstacleIndices: number[];
   removedBuildingIndices: number[];
+  removedStructureIds: string[];
   removedCampIds: string[];
 }
 
@@ -550,6 +551,7 @@ export const EMPTY_SNAPSHOT: EditorSnapshot = {
   placedItems: [],
   removedObstacleIndices: [],
   removedBuildingIndices: [],
+  removedStructureIds: [],
   removedCampIds: [],
 };
 
@@ -563,9 +565,10 @@ export function cloneSnapshot(s: EditorSnapshot): EditorSnapshot {
     paintedDebris: { ...s.paintedDebris },
     customLayerTiles,
     placedItems: s.placedItems.map((p) => ({ ...p })),
-    removedObstacleIndices: [...s.removedObstacleIndices],
-    removedBuildingIndices: [...s.removedBuildingIndices],
-    removedCampIds: [...s.removedCampIds],
+    removedObstacleIndices: [...(s.removedObstacleIndices ?? [])],
+    removedBuildingIndices: [...(s.removedBuildingIndices ?? [])],
+    removedStructureIds: [...(s.removedStructureIds ?? [])],
+    removedCampIds: [...(s.removedCampIds ?? [])],
   };
 }
 
@@ -816,19 +819,30 @@ export function serializeEditedMapData(params: {
     (_, idx) => !removedBuildingsSet.has(idx)
   );
 
+  for (const structId of snapshot.removedStructureIds ?? []) {
+    const [part, team] = structId.split('-');
+    if (team !== 'blue' && team !== 'red') continue;
+    if (part === 'fountain') out.buildings.fountains[team].deleted = true;
+    else if (part === 'forge') out.buildings.forges[team].deleted = true;
+    else if (part === 'tower') out.buildings.towers[team].deleted = true;
+  }
+
   for (const placed of snapshot.placedItems) {
     if (placed.itemId === 'fountainblue' || placed.itemId === 'fountainred') {
       const team = placed.itemId === 'fountainblue' ? 'blue' : 'red';
       out.buildings.fountains[team].x = placed.x;
       out.buildings.fountains[team].y = placed.y;
+      delete out.buildings.fountains[team].deleted;
     } else if (placed.itemId === 'towerblue' || placed.itemId === 'towerred') {
       const team = placed.itemId === 'towerblue' ? 'blue' : 'red';
       out.buildings.towers[team].x = placed.x;
       out.buildings.towers[team].y = placed.y;
+      delete out.buildings.towers[team].deleted;
     } else if (placed.itemId === 'forgeblue' || placed.itemId === 'forgered') {
       const team = placed.itemId === 'forgeblue' ? 'blue' : 'red';
       out.buildings.forges[team].x = placed.x;
       out.buildings.forges[team].y = placed.y;
+      delete out.buildings.forges[team].deleted;
     } else if (placed.paletteKind === 'prop' && placed.itemId !== 'spawn_marker') {
       mergedObstacles.push({
         kind: placed.itemId as Obstacle['kind'],

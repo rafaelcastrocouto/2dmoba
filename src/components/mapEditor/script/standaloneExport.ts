@@ -1,4 +1,9 @@
 import { MapData } from '../../../game/constants';
+import {
+  DEFAULT_UI_FLOW_DATA,
+  isValidUiFlowGraph,
+  UiFlowGraph,
+} from '../../../game/uiFlow';
 import { ProjectZipStore } from './projectZipStore';
 
 function isRunningBundledSingleFile(): boolean {
@@ -100,7 +105,8 @@ export interface StandaloneExportResult {
 
 export async function generateStandaloneIndexHtml(
   store: ProjectZipStore,
-  activeEditedMap?: MapData
+  activeEditedMap?: MapData,
+  activeUiFlow?: UiFlowGraph
 ): Promise<StandaloneExportResult> {
   let baseHtml = '';
   let source: StandaloneExportResult['source'] = 'fallback-shell';
@@ -188,13 +194,41 @@ export async function generateStandaloneIndexHtml(
     }
   }
 
+  let uiOverride: UiFlowGraph | null = null;
+  if (store.isModified('ui.JSON')) {
+    const parsedUi = parseJsonSafe<unknown>(store.getFileContent('ui.JSON'));
+    if (isValidUiFlowGraph(parsedUi)) {
+      uiOverride = parsedUi;
+      appliedOverrides.push('ui.JSON');
+    }
+  } else if (
+    activeUiFlow &&
+    JSON.stringify(activeUiFlow) !== JSON.stringify(DEFAULT_UI_FLOW_DATA)
+  ) {
+    uiOverride = activeUiFlow;
+    appliedOverrides.push('active ui.JSON');
+  }
+
+  const bootstrapScripts: string[] = [];
   if (mapOverrides.defaultMap || mapOverrides.emptyMap) {
     const safeJson = JSON.stringify(mapOverrides).replace(/<\/(script)/gi, '<\\/$1');
-    const bootstrapScript = `<script data-standalone-override="true">window.__2DMOBA_STANDALONE_MAPS__=${safeJson};</script>`;
+    bootstrapScripts.push(
+      `<script data-standalone-override="true">window.__2DMOBA_STANDALONE_MAPS__=${safeJson};</script>`
+    );
+  }
+  if (uiOverride) {
+    const safeUiJson = JSON.stringify(uiOverride).replace(/<\/(script)/gi, '<\\/$1');
+    bootstrapScripts.push(
+      `<script data-standalone-override="true">window.__2DMOBA_STANDALONE_UI__=${safeUiJson};</script>`
+    );
+  }
+
+  if (bootstrapScripts.length > 0) {
+    const combinedBootstrap = bootstrapScripts.join('\n    ');
     if (baseHtml.includes('<div id="root">')) {
-      baseHtml = baseHtml.replace('<div id="root">', () => `${bootstrapScript}\n    <div id="root">`);
+      baseHtml = baseHtml.replace('<div id="root">', () => `${combinedBootstrap}\n    <div id="root">`);
     } else {
-      baseHtml = baseHtml.replace('</head>', () => `  ${bootstrapScript}\n</head>`);
+      baseHtml = baseHtml.replace('</head>', () => `  ${combinedBootstrap}\n</head>`);
     }
   }
 

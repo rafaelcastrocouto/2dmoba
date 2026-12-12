@@ -362,7 +362,7 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
       ref={svgRef}
       viewBox={`0 0 ${UI_FLOW_WORLD_W} ${UI_FLOW_WORLD_H}`}
       role="img"
-      aria-label="Game UI screens and Godot-style signal flow diagram"
+      aria-label="Game UI screens and event signal flow diagram"
       onMouseDown={handleSvgBackgroundMouseDown}
       onMouseMove={handleSvgMouseMove}
       onMouseUp={handleSvgMouseUp}
@@ -488,7 +488,7 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
         <rect
           x={0}
           y={0}
-          width={530}
+          width={494}
           height={26}
           rx={4}
           fill="#1b1524"
@@ -497,17 +497,17 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
           strokeWidth={1}
         />
         <text x={12} y={17} fill="#ffe9b3" fontSize={10} fontWeight="bold">
-          GODOT UI SIGNAL FLOW:
+          UI SIGNAL FLOW:
         </text>
-        <circle cx={162} cy={13} r={4} fill="#fbbf24" />
-        <text x={170} y={17} fill="#d4c3a2" fontSize={9.5}>
+        <circle cx={126} cy={13} r={4} fill="#fbbf24" />
+        <text x={134} y={17} fill="#d4c3a2" fontSize={9.5}>
           emit(signal)
         </text>
-        <circle cx={250} cy={13} r={4} fill="#38bdf8" />
-        <text x={258} y={17} fill="#d4c3a2" fontSize={9.5}>
+        <circle cx={214} cy={13} r={4} fill="#38bdf8" />
+        <text x={222} y={17} fill="#d4c3a2" fontSize={9.5}>
           connect(target.method)
         </text>
-        <text x={392} y={17} fill="#9ca3af" fontSize={9.5}>
+        <text x={356} y={17} fill="#9ca3af" fontSize={9.5}>
           {visibleScreens.length} screens · {visibleConnections.length} links
         </text>
       </g>

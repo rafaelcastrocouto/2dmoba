@@ -147,6 +147,9 @@ export const ActionsSvgLayer: React.FC<ActionsSvgLayerProps> = ({
         <g>
           {(['blue', 'red'] as const).map((team) => {
             const tw = baseMap.buildings.towers[team];
+            if (tw.deleted || (snapshot.removedStructureIds ?? []).includes(`tower-${team}`)) {
+              return null;
+            }
             return (
               <circle
                 key={`pick-tw-${team}`}
