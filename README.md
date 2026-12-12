@@ -8,14 +8,6 @@ Support for editing sprites, atlas, tiles, paths, units and all kinds of game me
 
 No installation is needed to play the hosted game. For the best experience, use a modern desktop or mobile browser.
 
-## 🎨 Artwork
-
-![pixel-art sprite collection](assets/sprite-collection.png)
-
-The sprite sheet above contains the game's visual assets for the map that are not defined in CSS, including characters, terrain, structures, icons, and UI frames.
-
-It was generated automatically in the map editor and you can edit with your favorite image editor or with our own pixel art image editor.
-
 ## ✨ Features
 
 - Heroes with customizable attributes, attacks and abilities.
@@ -82,6 +74,15 @@ src/
 ```
 
 The production build bundles the game into the root `index.html` for standalone hosting. Edit source files under `src/`; running `npm run build` regenerates the root HTML.
+
+## 🎨 Artwork
+
+![pixel-art sprite collection](assets/sprite-collection.png)
+
+The sprite sheet above contains the game's visual assets for the map that are not defined in CSS, including characters, terrain, structures, icons, and UI frames.
+
+It was generated automatically in the map editor and you can edit with your favorite image editor or with our own pixel art image editor.
+
 
 [1]: https://rafaelcastrocouto.github.io/2dmoba
 
