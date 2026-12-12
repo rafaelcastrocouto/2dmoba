@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  Code2,
   Eraser,
   MousePointer2,
   Paintbrush,
@@ -57,6 +58,13 @@ import {
   getProceduralMapObjects,
 } from '../path';
 import { MapSettingsModal } from '../settingsModal';
+import {
+  CodeMirrorHandle,
+  generateStandaloneIndexHtml,
+  getDefaultOpenScriptPaths,
+  normalizeProjectPath,
+  ProjectZipStore,
+} from '../script';
 import { TileArea } from '../tiles';
 import {
   ActionPickTarget,
@@ -202,6 +210,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     paths: 2,
     objects: 2,
     actions: 2,
+    script: 2,
   });
   const zoomIndex = zoomIndexByMode[editorMode];
   const editorModeRef = useRef<EditorMode>(editorMode);
@@ -296,6 +305,30 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const selectionDragRef = useRef<SelectionDrag | null>(null);
   const objectDragRef = useRef<ObjectDragState | null>(null);
   const imageSelectionDragRef = useRef<{ x: number; y: number } | null>(null);
+  const zipInputRef = useRef<HTMLInputElement | null>(null);
+  const codeMirrorRef = useRef<CodeMirrorHandle | null>(null);
+  const scriptStoreRef = useRef<ProjectZipStore | null>(null);
+  if (!scriptStoreRef.current) {
+    scriptStoreRef.current = new ProjectZipStore();
+  }
+  const scriptStore = scriptStoreRef.current;
+  const [scriptRevision, setScriptRevision] = useState(0);
+  const [scriptCacheResetNonce, setScriptCacheResetNonce] = useState(0);
+  const [openScriptTabs, setOpenScriptTabs] = useState<string[]>(() =>
+    getDefaultOpenScriptPaths(scriptStore)
+  );
+  const [activeScriptPath, setActiveScriptPath] = useState<string>(
+    () => getDefaultOpenScriptPaths(scriptStore)[0] ?? ''
+  );
+  const [scriptWordWrap, setScriptWordWrap] = useState(false);
+  const [scriptCursor, setScriptCursor] = useState({ line: 1, col: 1 });
+  const [scriptHistoryStatus, setScriptHistoryStatus] = useState({
+    canUndo: false,
+    canRedo: false,
+  });
+  const [scriptBusyLabel, setScriptBusyLabel] = useState<string | null>(null);
+  const [creatingNewScriptFile, setCreatingNewScriptFile] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageStrokeDirtyRef = useRef(false);
@@ -311,6 +344,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     paths: { left: 0, top: 0 },
     objects: { left: 0, top: 0 },
     actions: { left: 0, top: 0 },
+    script: { left: 0, top: 0 },
   });
   const isRestoringScrollRef = useRef(false);
   const saveCurrentModeScroll = () => {
@@ -399,6 +433,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const el = viewportMainRef.current;
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
+      if (editorModeRef.current === 'script') return;
       if (event.deltaY === 0) return;
       event.preventDefault();
       const delta = event.deltaY < 0 ? 1 : -1;
@@ -1116,7 +1151,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable)
+          target.isContentEditable ||
+          Boolean(target.closest('.cm-editor')))
       ) {
         return;
       }
@@ -1294,11 +1330,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               ]
             : editorMode === 'actions'
               ? [{ id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> }]
-              : [
-                  { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
-                  { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
-                  { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
-                ];
+              : editorMode === 'script'
+                ? [{ id: 'select' as const, label: 'Code Editor', icon: <Code2 size={16} /> }]
+                : [
+                    { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+                    { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
+                    { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
+                  ];
 
   const objectEditorItem =
     allEditorPaletteItems.find((item) => item.id === objectEditorItemId) ?? PROP_ITEMS[0];
@@ -1360,17 +1398,233 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   }, [baseMap, snapshot, effectiveDebrisByTile, proceduralObjects, activeUnitItems]);
 
   const canUndo =
-    editorMode === 'image'
-      ? imageUndoStack.length > 0
-      : editorMode === 'atlas'
-        ? atlasUndoStack.length > 0
-        : undoStack.length > 0;
+    editorMode === 'script'
+      ? scriptHistoryStatus.canUndo
+      : editorMode === 'image'
+        ? imageUndoStack.length > 0
+        : editorMode === 'atlas'
+          ? atlasUndoStack.length > 0
+          : undoStack.length > 0;
   const canRedo =
-    editorMode === 'image'
-      ? imageRedoStack.length > 0
-      : editorMode === 'atlas'
-        ? atlasRedoStack.length > 0
-        : redoStack.length > 0;
+    editorMode === 'script'
+      ? scriptHistoryStatus.canRedo
+      : editorMode === 'image'
+        ? imageRedoStack.length > 0
+        : editorMode === 'atlas'
+          ? atlasRedoStack.length > 0
+          : redoStack.length > 0;
+
+  const downloadBlobFile = (blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const handleOpenScriptFile = (path: string) => {
+    const clean = normalizeProjectPath(path);
+    if (!clean || !scriptStore.hasFile(clean)) return;
+    setOpenScriptTabs((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setActiveScriptPath(clean);
+    setStatusMessage(`Opened "${clean}".`);
+  };
+
+  const handleCloseScriptTab = (path: string) => {
+    setOpenScriptTabs((prev) => {
+      const next = prev.filter((p) => p !== path);
+      if (activeScriptPath === path) {
+        const idx = prev.indexOf(path);
+        const fallback = next[Math.max(0, idx - 1)] ?? next[0] ?? '';
+        setActiveScriptPath(fallback);
+      }
+      return next;
+    });
+  };
+
+  const handleCloseOtherScriptTabs = (keepPath: string) => {
+    if (!keepPath) return;
+    setOpenScriptTabs([keepPath]);
+    setActiveScriptPath(keepPath);
+  };
+
+  const handleScriptContentChange = (path: string, nextContent: string) => {
+    scriptStore.writeFile(path, nextContent);
+    setScriptRevision((r) => r + 1);
+  };
+
+  const handleCreateScriptFile = (rawPath: string): { ok: boolean; error?: string } => {
+    const clean = normalizeProjectPath(rawPath);
+    if (!clean || clean.endsWith('/')) {
+      return { ok: false, error: 'Enter a valid relative file path (e.g. src/custom/mod.ts).' };
+    }
+    if (scriptStore.hasFile(clean)) {
+      return { ok: false, error: `"${clean}" already exists.` };
+    }
+    const stub = clean.endsWith('.json')
+      ? '{\n  \n}\n'
+      : clean.endsWith('.css')
+        ? '/* Custom stylesheet */\n'
+        : `// ${clean}\nexport {};\n`;
+    scriptStore.writeFile(clean, stub);
+    setScriptRevision((r) => r + 1);
+    setOpenScriptTabs((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setActiveScriptPath(clean);
+    setStatusMessage(`Created "${clean}" inside project zip.`);
+    return { ok: true };
+  };
+
+  const handleRenameScriptFile = (
+    oldPath: string,
+    rawNewPath: string
+  ): { ok: boolean; error?: string } => {
+    const cleanNew = normalizeProjectPath(rawNewPath);
+    if (!cleanNew || cleanNew.endsWith('/')) {
+      return { ok: false, error: 'Enter a valid relative file path.' };
+    }
+    if (cleanNew !== oldPath && scriptStore.hasFile(cleanNew)) {
+      return { ok: false, error: `"${cleanNew}" already exists.` };
+    }
+    if (cleanNew === oldPath) return { ok: true };
+    const renamed = scriptStore.renameFile(oldPath, cleanNew);
+    if (!renamed) {
+      return { ok: false, error: 'Could not rename file.' };
+    }
+    setOpenScriptTabs((prev) => prev.map((p) => (p === oldPath ? renamed : p)));
+    if (activeScriptPath === oldPath) {
+      setActiveScriptPath(renamed);
+    }
+    setScriptRevision((r) => r + 1);
+    setStatusMessage(`Renamed "${oldPath}" -> "${renamed}".`);
+    return { ok: true };
+  };
+
+  const handleDeleteScriptFile = (path: string) => {
+    if (!scriptStore.deleteFile(path)) return;
+    handleCloseScriptTab(path);
+    setScriptRevision((r) => r + 1);
+    setStatusMessage(`Removed "${path}" from zip archive.`);
+  };
+
+  const handleRevertScriptFile = (path: string) => {
+    if (!scriptStore.resetFile(path)) return;
+    setScriptRevision((r) => r + 1);
+    setScriptCacheResetNonce((n) => n + 1);
+    setStatusMessage(`Reverted "${path}" to project baseline.`);
+  };
+
+  const handleResetAllScriptFiles = () => {
+    scriptStore.resetAll();
+    const defaults = getDefaultOpenScriptPaths(scriptStore);
+    setOpenScriptTabs((prev) => {
+      const remaining = prev.filter((p) => scriptStore.hasFile(p));
+      return remaining.length > 0 ? remaining : defaults;
+    });
+    setActiveScriptPath((curr) =>
+      curr && scriptStore.hasFile(curr) ? curr : defaults[0] ?? ''
+    );
+    setScriptRevision((r) => r + 1);
+    setScriptCacheResetNonce((n) => n + 1);
+    setStatusMessage('Restored all script archive files to baseline.');
+  };
+
+  const handleSyncActiveMapJson = () => {
+    const serialized = serializeEditedMapData({
+      baseMap,
+      customSprites,
+      atlasManifest,
+      layerSettings,
+      objectOverrides,
+      customUnits,
+      removedPaletteUnitIds,
+      actions: mapActions,
+      colorPalette: imagePaletteColors,
+      snapshot,
+      getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
+    });
+    const targetPath = 'maps/map.json';
+    scriptStore.writeFile(targetPath, `${JSON.stringify(serialized, null, 2)}\n`);
+    setScriptRevision((r) => r + 1);
+    setOpenScriptTabs((prev) => (prev.includes(targetPath) ? prev : [...prev, targetPath]));
+    setActiveScriptPath(targetPath);
+    setStatusMessage(`Synced current editor map "${serialized.name}" -> ${targetPath}.`);
+  };
+
+  const handleExportProjectZip = async () => {
+    setScriptBusyLabel('zip');
+    try {
+      const blob = await scriptStore.exportProjectZipBlob();
+      const safeName = (baseMap.name || '2dmoba-project')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      downloadBlobFile(blob, `${safeName || '2dmoba'}-project.zip`);
+      setStatusMessage(
+        `Exported project archive (${scriptStore.getEditablePaths().length} files + ${scriptStore.getBinaryAssetPaths().length} assets).`
+      );
+    } catch {
+      setStatusMessage('Failed to export project ZIP archive.');
+    } finally {
+      setScriptBusyLabel(null);
+    }
+  };
+
+  const handleExportStandaloneIndex = async () => {
+    setScriptBusyLabel('html');
+    try {
+      const serialized = serializeEditedMapData({
+        baseMap,
+        customSprites,
+        atlasManifest,
+        layerSettings,
+        objectOverrides,
+        customUnits,
+        removedPaletteUnitIds,
+        actions: mapActions,
+        colorPalette: imagePaletteColors,
+        snapshot,
+        getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
+      });
+      const result = await generateStandaloneIndexHtml(scriptStore, serialized);
+      downloadBlobFile(new Blob([result.html], { type: 'text/html;charset=utf-8' }), 'index.html');
+      const overridesLabel =
+        result.appliedOverrides.length > 0
+          ? ` with overrides (${result.appliedOverrides.join(', ')})`
+          : '';
+      setStatusMessage(
+        result.source === 'fallback-shell'
+          ? `Exported standalone index.html${overridesLabel}. Run npm run build first for full single-file script bundle.`
+          : `Exported standalone single-file index.html${overridesLabel}.`
+      );
+    } catch {
+      setStatusMessage('Failed to build standalone index.html.');
+    } finally {
+      setScriptBusyLabel(null);
+    }
+  };
+
+  const handleImportZipFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setScriptBusyLabel('zip');
+    try {
+      const { loadedCount } = await scriptStore.importFromZip(file);
+      const defaults = getDefaultOpenScriptPaths(scriptStore);
+      setOpenScriptTabs(defaults);
+      setActiveScriptPath(defaults[0] ?? '');
+      setScriptRevision((r) => r + 1);
+      setScriptCacheResetNonce((n) => n + 1);
+      setStatusMessage(`Imported "${file.name}" (${loadedCount} files loaded into Script IDE).`);
+    } catch {
+      setStatusMessage(`Could not import "${file.name}" as a project zip.`);
+    } finally {
+      setScriptBusyLabel(null);
+    }
+  };
 
   return (
     <div
@@ -1382,6 +1636,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         type="file"
         accept=".json,application/json"
         onChange={persistence.handleLoadFile}
+        className="hidden"
+      />
+      <input
+        ref={zipInputRef}
+        type="file"
+        accept=".zip,application/zip"
+        onChange={(e) => void handleImportZipFile(e)}
         className="hidden"
       />
 
@@ -1434,8 +1695,20 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           onCut={() => canvasActions.handleCopyOrCutSelection(true)}
           onCopy={() => canvasActions.handleCopyOrCutSelection(false)}
           onPaste={canvasActions.handlePasteSelection}
-          onUndo={canvasActions.handleUndo}
-          onRedo={canvasActions.handleRedo}
+          onUndo={() => {
+            if (editorMode === 'script') {
+              codeMirrorRef.current?.undo();
+              return;
+            }
+            canvasActions.handleUndo();
+          }}
+          onRedo={() => {
+            if (editorMode === 'script') {
+              codeMirrorRef.current?.redo();
+              return;
+            }
+            canvasActions.handleRedo();
+          }}
           onReset={() => {
             canvasActions.commitSnapshot(EMPTY_SNAPSHOT);
             setStatusMessage('Reset edits back to current base map.');
@@ -1560,6 +1833,28 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             renderMapSprite={renderMapSprite}
             isBoxSelected={isBoxSelected}
             onSelectMapObject={canvasActions.handleSelectMapObject}
+            scriptStore={scriptStore}
+            openScriptTabs={openScriptTabs}
+            activeScriptPath={activeScriptPath}
+            scriptRevision={scriptRevision}
+            scriptCacheResetNonce={scriptCacheResetNonce}
+            scriptWordWrap={scriptWordWrap}
+            scriptCursor={scriptCursor}
+            codeMirrorRef={codeMirrorRef}
+            onSelectScriptTab={(path) => {
+              setActiveScriptPath(path);
+              codeMirrorRef.current?.focus();
+            }}
+            onCloseScriptTab={handleCloseScriptTab}
+            onCloseOtherScriptTabs={handleCloseOtherScriptTabs}
+            onScriptContentChange={handleScriptContentChange}
+            onRevertScriptFile={handleRevertScriptFile}
+            onPromptCreateScriptFile={() => setCreatingNewScriptFile(true)}
+            onScriptCursorChange={setScriptCursor}
+            onScriptHistoryChange={setScriptHistoryStatus}
+            onExportProjectZip={() => void handleExportProjectZip()}
+            onExportStandaloneIndex={() => void handleExportStandaloneIndex()}
+            onTriggerImportZip={() => zipInputRef.current?.click()}
           />
 
           <EditorSidebar
@@ -1783,6 +2078,31 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onRemovePaletteUnit={canvasActions.handleRemovePaletteUnit}
             onRestoreDefaultUnits={canvasActions.handleRestoreDefaultUnits}
             renderPaletteButton={renderPaletteButton}
+            scriptStore={scriptStore}
+            openScriptTabs={openScriptTabs}
+            activeScriptPath={activeScriptPath}
+            scriptRevision={scriptRevision}
+            scriptCursor={scriptCursor}
+            scriptWordWrap={scriptWordWrap}
+            scriptBusyLabel={scriptBusyLabel}
+            creatingNewScriptFile={creatingNewScriptFile}
+            onSetCreatingNewScriptFile={setCreatingNewScriptFile}
+            onOpenScriptFile={handleOpenScriptFile}
+            onSelectScriptTab={(path) => {
+              setActiveScriptPath(path);
+              codeMirrorRef.current?.focus();
+            }}
+            onCloseScriptTab={handleCloseScriptTab}
+            onCreateScriptFile={handleCreateScriptFile}
+            onRenameScriptFile={handleRenameScriptFile}
+            onDeleteScriptFile={handleDeleteScriptFile}
+            onRevertScriptFile={handleRevertScriptFile}
+            onResetAllScriptFiles={handleResetAllScriptFiles}
+            onToggleScriptWordWrap={setScriptWordWrap}
+            onExportProjectZip={() => void handleExportProjectZip()}
+            onExportStandaloneIndex={() => void handleExportStandaloneIndex()}
+            onTriggerImportZip={() => zipInputRef.current?.click()}
+            onSyncActiveMapJson={handleSyncActiveMapJson}
           />
         </div>
 
@@ -1882,9 +2202,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                   ? `ACTIONS · RULES: ${mapActions.length} (${
                       mapActions.filter((r) => r.enabled).length
                     } ACTIVE)`
-                  : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${
-                      paintedTileEntries.length
-                    } · OBJECTS: ${snapshot.placedItems.length}`}
+                  : editorMode === 'script'
+                    ? `SCRIPT · FILES: ${scriptStore.getEditablePaths().length} · TABS: ${
+                        openScriptTabs.length
+                      } · MODIFIED: ${scriptStore.getModifiedPaths().length}`
+                    : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${
+                        paintedTileEntries.length
+                      } · OBJECTS: ${snapshot.placedItems.length}`}
           </span>
         </footer>
       </section>

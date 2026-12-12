@@ -1570,6 +1570,10 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       setStatusMessage('Action mode selected. Edit triggers, conditions, and actions in the panel.');
       return;
     }
+    if (mode === 'script') {
+      setStatusMessage('Script mode selected. Edit project files, tabs, zip archive, or export standalone index.html.');
+      return;
+    }
     if (mode === 'tiles') {
       setSelectedLayerMode('tiles');
       setSelectedLayerKey(selectedTileLayerId === 'lane' ? 'terrainLane' : 'terrain');

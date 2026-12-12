@@ -52,6 +52,13 @@ import {
   UnitsScatterControls,
 } from '../path';
 import {
+  ProjectZipStore,
+  ScriptFileTreeBox,
+  ScriptLayerOptions,
+  ScriptOpenTabsPanel,
+  ScriptPropertiesSection,
+} from '../script';
+import {
   getDefaultTileKindFromMap,
   TilesLayerOptions,
   TilesLayersBox,
@@ -251,6 +258,28 @@ interface EditorSidebarProps {
   onRemovePaletteUnit: () => void;
   onRestoreDefaultUnits: () => void;
   renderPaletteButton: (item: PaletteItem) => React.ReactNode;
+  scriptStore: ProjectZipStore;
+  openScriptTabs: string[];
+  activeScriptPath: string;
+  scriptRevision: number;
+  scriptCursor: { line: number; col: number };
+  scriptWordWrap: boolean;
+  scriptBusyLabel: string | null;
+  creatingNewScriptFile: boolean;
+  onSetCreatingNewScriptFile: (open: boolean) => void;
+  onOpenScriptFile: (path: string) => void;
+  onSelectScriptTab: (path: string) => void;
+  onCloseScriptTab: (path: string) => void;
+  onCreateScriptFile: (rawPath: string) => { ok: boolean; error?: string };
+  onRenameScriptFile: (oldPath: string, newPath: string) => { ok: boolean; error?: string };
+  onDeleteScriptFile: (path: string) => void;
+  onRevertScriptFile: (path: string) => void;
+  onResetAllScriptFiles: () => void;
+  onToggleScriptWordWrap: (next: boolean) => void;
+  onExportProjectZip: () => void;
+  onExportStandaloneIndex: () => void;
+  onTriggerImportZip: () => void;
+  onSyncActiveMapJson: () => void;
 }
 
 export const EditorSidebar: React.FC<EditorSidebarProps> = ({
@@ -403,6 +432,28 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onRemovePaletteUnit,
   onRestoreDefaultUnits,
   renderPaletteButton,
+  scriptStore,
+  openScriptTabs,
+  activeScriptPath,
+  scriptRevision,
+  scriptCursor,
+  scriptWordWrap,
+  scriptBusyLabel,
+  creatingNewScriptFile,
+  onSetCreatingNewScriptFile,
+  onOpenScriptFile,
+  onSelectScriptTab,
+  onCloseScriptTab,
+  onCreateScriptFile,
+  onRenameScriptFile,
+  onDeleteScriptFile,
+  onRevertScriptFile,
+  onResetAllScriptFiles,
+  onToggleScriptWordWrap,
+  onExportProjectZip,
+  onExportStandaloneIndex,
+  onTriggerImportZip,
+  onSyncActiveMapJson,
 }) => (
   <aside className="rpg-panel p-2.5 col-span-2 lg:col-span-1 flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-col gap-3 min-h-[540px] lg:min-h-0 lg:h-full overflow-y-auto overflow-x-hidden">
     <div className="flex flex-col gap-3">
@@ -415,6 +466,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           {editorMode !== 'image' &&
             editorMode !== 'atlas' &&
             editorMode !== 'actions' &&
+            editorMode !== 'script' &&
             canDeleteSelected && (
               <button
                 type="button"
@@ -428,7 +480,17 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             )}
         </div>
 
-        {editorMode === 'image' ? (
+        {editorMode === 'script' ? (
+          <ScriptPropertiesSection
+            store={scriptStore}
+            activeFilePath={activeScriptPath}
+            scriptRevision={scriptRevision}
+            cursorPos={scriptCursor}
+            onRenameFile={onRenameScriptFile}
+            onRevertFile={onRevertScriptFile}
+            onCloseTab={onCloseScriptTab}
+          />
+        ) : editorMode === 'image' ? (
           <PaintPropertiesSection
             selectedImageSprite={selectedImageSprite}
             customSprites={customSprites}
@@ -717,11 +779,26 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         />
       )}
 
+      {editorMode === 'script' && (
+        <ScriptFileTreeBox
+          store={scriptStore}
+          activeFilePath={activeScriptPath}
+          scriptRevision={scriptRevision}
+          layersIconUrl={icons.layers}
+          creatingNewFile={creatingNewScriptFile}
+          onSetCreatingNewFile={onSetCreatingNewScriptFile}
+          onOpenFile={onOpenScriptFile}
+          onCreateFile={onCreateScriptFile}
+          onDeleteFile={onDeleteScriptFile}
+          onTriggerImportZip={onTriggerImportZip}
+        />
+      )}
+
       <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
             {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
-            <span>LAYER OPTIONS</span>
+            <span>{editorMode === 'script' ? 'ARCHIVE & EXPORT' : 'LAYER OPTIONS'}</span>
           </div>
           <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
         </div>
@@ -785,6 +862,20 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         )}
 
         {editorMode === 'actions' && <ActionLayerOptions onResetDefaults={onResetDefaultActionRules} />}
+
+        {editorMode === 'script' && (
+          <ScriptLayerOptions
+            wordWrap={scriptWordWrap}
+            modifiedCount={scriptStore.getModifiedPaths().length}
+            busyLabel={scriptBusyLabel}
+            onToggleWordWrap={onToggleScriptWordWrap}
+            onExportProjectZip={onExportProjectZip}
+            onExportStandaloneIndex={onExportStandaloneIndex}
+            onTriggerImportZip={onTriggerImportZip}
+            onSyncActiveMapJson={onSyncActiveMapJson}
+            onResetAllFiles={onResetAllScriptFiles}
+          />
+        )}
       </section>
 
       {editorMode === 'atlas' && (
@@ -800,7 +891,17 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
     </div>
 
     <div className="border-t border-[#4d3c2b] pt-2.5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-3 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-2.5 flex flex-col gap-3">
-      {editorMode === 'image' ? (
+      {editorMode === 'script' ? (
+        <ScriptOpenTabsPanel
+          store={scriptStore}
+          openTabs={openScriptTabs}
+          activeFilePath={activeScriptPath}
+          scriptRevision={scriptRevision}
+          onSelectTab={onSelectScriptTab}
+          onCloseTab={onCloseScriptTab}
+          onRevertFile={onRevertScriptFile}
+        />
+      ) : editorMode === 'image' ? (
         <PaintSpriteCollection
           sprites={atlasManifest.sprites}
           search={imageSpriteSearch}

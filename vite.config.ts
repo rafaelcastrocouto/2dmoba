@@ -8,6 +8,7 @@ const rootDir = import.meta.dirname;
 
 function singleFileDevPlugin(): Plugin {
   const srcHtmlPath = path.resolve(rootDir, 'src/index.html');
+  const builtIndexPath = path.resolve(rootDir, 'index.html');
 
   return {
     name: 'single-file-dev-html',
@@ -15,6 +16,18 @@ function singleFileDevPlugin(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url?.split('?')[0];
+        if (url === '/__standalone_index.html' && fs.existsSync(builtIndexPath)) {
+          try {
+            const builtHtml = fs.readFileSync(builtIndexPath, 'utf8');
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.end(builtHtml);
+            return;
+          } catch (err) {
+            next(err);
+            return;
+          }
+        }
         if ((url === '/' || url === '/index.html') && fs.existsSync(srcHtmlPath)) {
           try {
             const rawHtml = fs.readFileSync(srcHtmlPath, 'utf8');

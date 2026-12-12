@@ -43,7 +43,7 @@ export type PaletteKind = 'terrain' | 'debris' | 'prop' | 'building' | 'neutral'
 export type LayerKey = 'terrain' | 'terrainLane' | 'lane' | 'obstacles' | 'buildings' | 'camps';
 export type ObjectLayerKey = 'props' | 'debris' | 'heroes' | 'minions' | 'neutrals' | 'buildings';
 export type EditorLayerMode = 'tiles' | 'path' | 'objects';
-export type EditorMode = 'image' | 'atlas' | 'tiles' | 'paths' | 'objects' | 'actions';
+export type EditorMode = 'image' | 'atlas' | 'tiles' | 'paths' | 'objects' | 'actions' | 'script';
 export type EditorPanel = 'openMap' | 'saveMap' | 'mapSettings' | null;
 
 export type ActionPickTarget =

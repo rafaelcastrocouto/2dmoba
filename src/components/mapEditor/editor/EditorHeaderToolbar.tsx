@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Box,
   ClipboardPaste,
+  Code2,
   Copy,
   Download,
   FolderOpen,
@@ -138,6 +139,7 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
           ['paths', 'Path', <Route size={15} />],
           ['objects', 'Object', <Trees size={15} />],
           ['actions', 'Action', <Workflow size={15} />],
+          ['script', 'Script', <Code2 size={15} />],
         ] as const
       ).map(([mode, label, icon]) => (
         <button

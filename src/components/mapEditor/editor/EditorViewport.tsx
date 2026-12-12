@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { Archive, FileCode2, FilePlus2, Upload, X } from 'lucide-react';
 import { AutotileSetDef, SpriteCollectionManifest, SpriteSheetEntry } from '../../../game/atlas';
 import {
   CustomTileLayerDef,
@@ -15,6 +15,7 @@ import { AtlasViewport } from '../atlas';
 import { ObjectsSvgLayer } from '../object';
 import { ImageBox, PaintViewport } from '../paint';
 import { FlowFieldPreviewData, PathSvgLayer } from '../path';
+import { CodeMirrorHandle, ProjectZipStore, ScriptEditorViewport } from '../script';
 import { TileArea, TilesSvgLayer } from '../tiles';
 import {
   ActionPickTarget,
@@ -150,6 +151,25 @@ interface EditorViewportProps {
   ) => React.ReactNode;
   isBoxSelected: (source: SelectedMapEntity['source'], id: string | undefined) => boolean;
   onSelectMapObject: (e: React.MouseEvent, entity: SelectedMapEntity) => void;
+  scriptStore: ProjectZipStore;
+  openScriptTabs: string[];
+  activeScriptPath: string;
+  scriptRevision: number;
+  scriptCacheResetNonce: number;
+  scriptWordWrap: boolean;
+  scriptCursor: { line: number; col: number };
+  codeMirrorRef: React.MutableRefObject<CodeMirrorHandle | null>;
+  onSelectScriptTab: (path: string) => void;
+  onCloseScriptTab: (path: string) => void;
+  onCloseOtherScriptTabs: (keepPath: string) => void;
+  onScriptContentChange: (path: string, nextContent: string) => void;
+  onRevertScriptFile: (path: string) => void;
+  onPromptCreateScriptFile: () => void;
+  onScriptCursorChange: (pos: { line: number; col: number }) => void;
+  onScriptHistoryChange: (status: { canUndo: boolean; canRedo: boolean }) => void;
+  onExportProjectZip: () => void;
+  onExportStandaloneIndex: () => void;
+  onTriggerImportZip: () => void;
 }
 
 export const EditorViewport: React.FC<EditorViewportProps> = ({
@@ -247,9 +267,32 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   renderMapSprite,
   isBoxSelected,
   onSelectMapObject,
+  scriptStore,
+  openScriptTabs,
+  activeScriptPath,
+  scriptRevision,
+  scriptCacheResetNonce,
+  scriptWordWrap,
+  scriptCursor,
+  codeMirrorRef,
+  onSelectScriptTab,
+  onCloseScriptTab,
+  onCloseOtherScriptTabs,
+  onScriptContentChange,
+  onRevertScriptFile,
+  onPromptCreateScriptFile,
+  onScriptCursorChange,
+  onScriptHistoryChange,
+  onExportProjectZip,
+  onExportStandaloneIndex,
+  onTriggerImportZip,
 }) => {
   const helperText =
-    editorMode === 'image'
+    editorMode === 'script'
+      ? activeScriptPath
+        ? `Editing ${activeScriptPath} · manage files, tabs, Project ZIP, or Standalone index.html`
+        : 'Select or create a file in Project Files to edit with CodeMirror'
+      : editorMode === 'image'
       ? activeTool === 'select'
         ? `Drag a rectangle to select pixels for fill; click a pixel to pick color (${
             selectedImageSprite?.key ?? 'sprite'
@@ -329,6 +372,48 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
             </button>
           );
         })}
+
+        {editorMode === 'script' && (
+          <>
+            <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
+            <button
+              type="button"
+              onClick={onPromptCreateScriptFile}
+              title="New file"
+              aria-label="New file"
+              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0"
+            >
+              <FilePlus2 size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={onTriggerImportZip}
+              title="Import Project .zip"
+              aria-label="Import Project ZIP"
+              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0"
+            >
+              <Upload size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={onExportProjectZip}
+              title="Export Project (.zip)"
+              aria-label="Export Project ZIP"
+              className="rpg-btn rpg-btn-gold w-9 h-9 p-0 flex items-center justify-center shrink-0"
+            >
+              <Archive size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={onExportStandaloneIndex}
+              title="Export Standalone index.html"
+              aria-label="Export Standalone index.html"
+              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 text-[#7dd3fc]"
+            >
+              <FileCode2 size={15} />
+            </button>
+          </>
+        )}
       </aside>
 
       <main
@@ -338,17 +423,21 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
         <div className="h-9 min-h-9 max-h-9 flex items-center justify-between gap-2 px-2.5 bg-[#1b1420]/90 border-b border-[#4d3c2b] text-[10px] text-[#d4c3a2] shrink-0 overflow-hidden">
           <span className="flex-1 min-w-0 truncate">{helperText}</span>
           <span className="font-rpg-num text-[#ffe9b3] whitespace-nowrap shrink-0">
-            {editorMode === 'image'
-              ? selectedImageSprite
-                ? hoverImagePixel
-                  ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
-                  : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
-                : 'No sprite'
-              : editorMode === 'atlas'
-                ? `${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
-                : hoverCoords
-                  ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
-                  : `${worldWidth} × ${worldHeight}`}
+            {editorMode === 'script'
+              ? activeScriptPath
+                ? `Ln ${scriptCursor.line}, Col ${scriptCursor.col}`
+                : 'No file'
+              : editorMode === 'image'
+                ? selectedImageSprite
+                  ? hoverImagePixel
+                    ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
+                    : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
+                  : 'No sprite'
+                : editorMode === 'atlas'
+                  ? `${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
+                  : hoverCoords
+                    ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
+                    : `${worldWidth} × ${worldHeight}`}
           </span>
           {editorMode === 'image' && selectedPixelArea && (
             <div className="flex items-center gap-1 shrink-0">
@@ -409,75 +498,97 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
         </div>
 
         <div ref={viewportBoundsRef} className="flex-1 min-h-0 relative overflow-hidden">
-          <div
-            ref={viewportScrollRef}
-            onScroll={onSaveCurrentModeScroll}
-            onMouseDownCapture={(event) => {
-              if (event.button !== 1) return;
-              const el = viewportScrollRef.current;
-              if (!el) return;
-              event.preventDefault();
-              event.stopPropagation();
-              middlePanRef.current = {
-                startX: event.clientX,
-                startY: event.clientY,
-                scrollLeft: el.scrollLeft,
-                scrollTop: el.scrollTop,
-              };
-            }}
-            onAuxClick={(event) => {
-              if (event.button === 1) {
-                event.preventDefault();
-              }
-            }}
-            className="absolute inset-0 overflow-auto p-2.5 flex"
-          >
-            {editorMode === 'image' ? (
-              <PaintViewport
-                imageDisplayW={imageDisplayW}
-                imageDisplayH={imageDisplayH}
-                selectedImageSprite={selectedImageSprite}
-                layers={currentImageLayers}
-                activeLayerId={activeImageLayerId}
-                customSprites={customSprites}
-                imageCanvasRef={imageCanvasRef}
-                showGrid={showGrid}
-                mirrorSymmetry={mirrorSymmetry}
-                mirrorAxis={mirrorAxis}
-                selectedPixelArea={selectedPixelArea}
-                imageSelectionBox={imageSelectionBox}
-                hoverImagePixel={hoverImagePixel}
-                activeTool={activeTool}
-                onPointerDown={onImagePointerDown}
-                onPointerMove={onImagePointerMove}
-                onPointerUp={(e) => onImagePointerUp(e)}
-                onPointerCancel={() => {
-                  imageSelectionDragRef.current = null;
-                  onSetImageSelectionBox(null);
-                  if (imageStrokeDirtyRef.current) {
-                    onCommitImageEdit();
-                  }
-                }}
-                onPointerLeave={() => {
-                  onSetHoverImagePixel(null);
-                  if (imageStrokeDirtyRef.current) {
-                    onCommitImageEdit();
-                  }
-                }}
-              />
-            ) : editorMode === 'atlas' ? (
-              <AtlasViewport
-                manifest={atlasManifest}
-                customSprites={customSprites}
-                selectedSpriteKey={selectedImageSpriteKey}
-                showGrid={showGrid}
-                activeTool={activeTool}
+          {editorMode === 'script' ? (
+            <div className="absolute inset-0 flex flex-col overflow-hidden">
+              <ScriptEditorViewport
+                store={scriptStore}
+                openTabs={openScriptTabs}
+                activeFilePath={activeScriptPath}
+                scriptRevision={scriptRevision}
+                cacheResetNonce={scriptCacheResetNonce}
                 zoom={zoom}
-                viewportSize={viewportSize}
-                onSelectSprite={onSelectAtlasSprite}
-                onDeleteSprite={onDeleteAtlasSprite}
+                wordWrap={scriptWordWrap}
+                codeMirrorRef={codeMirrorRef}
+                onSelectTab={onSelectScriptTab}
+                onCloseTab={onCloseScriptTab}
+                onCloseOtherTabs={onCloseOtherScriptTabs}
+                onContentChange={onScriptContentChange}
+                onRevertFile={onRevertScriptFile}
+                onPromptCreateFile={onPromptCreateScriptFile}
+                onCursorChange={onScriptCursorChange}
+                onHistoryChange={onScriptHistoryChange}
               />
-            ) : (
+            </div>
+          ) : (
+            <div
+              ref={viewportScrollRef}
+              onScroll={onSaveCurrentModeScroll}
+              onMouseDownCapture={(event) => {
+                if (event.button !== 1) return;
+                const el = viewportScrollRef.current;
+                if (!el) return;
+                event.preventDefault();
+                event.stopPropagation();
+                middlePanRef.current = {
+                  startX: event.clientX,
+                  startY: event.clientY,
+                  scrollLeft: el.scrollLeft,
+                  scrollTop: el.scrollTop,
+                };
+              }}
+              onAuxClick={(event) => {
+                if (event.button === 1) {
+                  event.preventDefault();
+                }
+              }}
+              className="absolute inset-0 overflow-auto p-2.5 flex"
+            >
+              {editorMode === 'image' ? (
+                <PaintViewport
+                  imageDisplayW={imageDisplayW}
+                  imageDisplayH={imageDisplayH}
+                  selectedImageSprite={selectedImageSprite}
+                  layers={currentImageLayers}
+                  activeLayerId={activeImageLayerId}
+                  customSprites={customSprites}
+                  imageCanvasRef={imageCanvasRef}
+                  showGrid={showGrid}
+                  mirrorSymmetry={mirrorSymmetry}
+                  mirrorAxis={mirrorAxis}
+                  selectedPixelArea={selectedPixelArea}
+                  imageSelectionBox={imageSelectionBox}
+                  hoverImagePixel={hoverImagePixel}
+                  activeTool={activeTool}
+                  onPointerDown={onImagePointerDown}
+                  onPointerMove={onImagePointerMove}
+                  onPointerUp={(e) => onImagePointerUp(e)}
+                  onPointerCancel={() => {
+                    imageSelectionDragRef.current = null;
+                    onSetImageSelectionBox(null);
+                    if (imageStrokeDirtyRef.current) {
+                      onCommitImageEdit();
+                    }
+                  }}
+                  onPointerLeave={() => {
+                    onSetHoverImagePixel(null);
+                    if (imageStrokeDirtyRef.current) {
+                      onCommitImageEdit();
+                    }
+                  }}
+                />
+              ) : editorMode === 'atlas' ? (
+                <AtlasViewport
+                  manifest={atlasManifest}
+                  customSprites={customSprites}
+                  selectedSpriteKey={selectedImageSpriteKey}
+                  showGrid={showGrid}
+                  activeTool={activeTool}
+                  zoom={zoom}
+                  viewportSize={viewportSize}
+                  onSelectSprite={onSelectAtlasSprite}
+                  onDeleteSprite={onDeleteAtlasSprite}
+                />
+              ) : (
               <div
                 style={{
                   width: `${displayW}px`,
@@ -751,8 +862,9 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   )}
                 </svg>
               </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </main>
     </>

@@ -150,10 +150,26 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
   };
 }
 
-export const DEFAULT_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawMapData)) as MapData;
-export const EMPTY_MAP_DATA: MapData = JSON.parse(JSON.stringify(rawEmptyMapData)) as MapData;
+const standaloneOverrideMaps =
+  typeof window !== 'undefined'
+    ? (
+        window as unknown as {
+          __2DMOBA_STANDALONE_MAPS__?: { defaultMap?: MapData; emptyMap?: MapData };
+        }
+      ).__2DMOBA_STANDALONE_MAPS__
+    : undefined;
+
+const initialDefaultMapSource = standaloneOverrideMaps?.defaultMap ?? rawMapData;
+const initialEmptyMapSource = standaloneOverrideMaps?.emptyMap ?? rawEmptyMapData;
+
+export const DEFAULT_MAP_DATA: MapData = JSON.parse(
+  JSON.stringify(initialDefaultMapSource)
+) as MapData;
+export const EMPTY_MAP_DATA: MapData = JSON.parse(
+  JSON.stringify(initialEmptyMapSource)
+) as MapData;
 export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, EMPTY_MAP_DATA];
-export const MAP_DATA = rawMapData as MapData;
+export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
 
 const INITIAL_SETTINGS = getMapSettings(MAP_DATA);
 export let CELL_SIZE = MAP_DATA.world.cellSize;
