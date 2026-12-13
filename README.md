@@ -4,14 +4,14 @@
 
 A 90s-inspired pixel-art, open source game editor. 
 
-Support for editing sprites, atlas, tiles, paths, units and all kinds of game mechanics, allowing the user to build RTS, MOBA, dungeon slasher, side scroller, car racer, space ship battle, dating simulator or any kind of 2D game they might imagine.
+Support for editing sprites, atlas, tiles, paths, units and all kinds of game mechanics, allowing the user to build MOBA, RTS, RPG, dungeon crawler, beat em up, side scroller, car racer, space ship battle, survival, farming, tycoon, cards, dating simulator or any kind of 2D game they might imagine.
 
 No installation is needed to play the hosted game. For the best experience, use a modern desktop or mobile browser.
 
 ## ✨ Features
 
-- Heroes with customizable attributes, attacks and abilities.
-- Three AI difficulty levels: Acolyte, Champion, and Titan.
+- Units with customizable attributes, attacks and abilities.
+- AI difficulty levels
 - Lane control for MOBAs and TDs, towers, minions, neutrals and capturable gold mines.
 - A tactical HUD with a minimap, hero stats, ability cooldowns, items, and status effects.
 - Keyboard, mouse, touch, and gamepad controls (including a built-in virtual gamepad simulator), with remappable keys/buttons and configurable options.
