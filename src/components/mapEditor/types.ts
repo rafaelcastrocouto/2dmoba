@@ -25,6 +25,7 @@ import {
   WORLD_TILES_Y,
 } from '../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
+import { cloneMapScripts } from '../../game/mobaDefaultScripts';
 import { FloorDebris, HeroId, Obstacle } from '../../game/types';
 import { cloneUiFlowGraph, UiFlowGraph } from '../../game/uiFlow';
 
@@ -672,6 +673,7 @@ export function serializeEditedMapData(params: {
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
+  scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;
   snapshot: EditorSnapshot;
   getProceduralObjects: (mapData: MapData, settings: MapEditorLayerSettings) => MapData['proceduralObjects'];
@@ -686,6 +688,7 @@ export function serializeEditedMapData(params: {
     customUnits,
     removedPaletteUnitIds,
     actions,
+    scripts,
     uiFlow,
     snapshot,
     getProceduralObjects,
@@ -695,6 +698,17 @@ export function serializeEditedMapData(params: {
     out.actions = cloneMapActionRules(actions);
   } else if (baseMap.actions) {
     out.actions = cloneMapActionRules(baseMap.actions);
+  }
+  const clonedScripts =
+    scripts !== undefined
+      ? cloneMapScripts(scripts)
+      : baseMap.scripts
+        ? cloneMapScripts(baseMap.scripts)
+        : undefined;
+  if (clonedScripts && Object.keys(clonedScripts).length > 0) {
+    out.scripts = clonedScripts;
+  } else {
+    delete out.scripts;
   }
   if (uiFlow !== undefined) {
     out.uiFlow = cloneUiFlowGraph(uiFlow);

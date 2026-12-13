@@ -136,6 +136,7 @@ export function buildProjectFileTree(paths: Iterable<string>): ScriptTreeNode[] 
 }
 
 const BINARY_EXT_RE = /\.(png|jpe?g|gif|webp|ico|woff2?|ttf|eot|mp3|ogg|wav|bin)$/i;
+export const MAP_SCRIPTS_FOLDER_PREFIX = 'map-scripts/';
 
 export class ProjectZipStore {
   public zip: JSZip;
@@ -244,6 +245,39 @@ export class ProjectZipStore {
     }
   }
 
+  public syncMapScripts(scripts?: Record<string, string>): void {
+    for (const existing of Array.from(this.textFiles.keys())) {
+      if (existing.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
+        this.textFiles.delete(existing);
+        this.baselineTexts.delete(existing);
+        this.zip.remove(existing);
+      }
+    }
+    if (!scripts) return;
+    for (const [rawName, code] of Object.entries(scripts)) {
+      if (typeof code !== 'string') continue;
+      const cleanName = normalizeProjectPath(rawName);
+      if (!cleanName) continue;
+      const fullPath = cleanName.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)
+        ? cleanName
+        : `${MAP_SCRIPTS_FOLDER_PREFIX}${cleanName}`;
+      this.textFiles.set(fullPath, code);
+      this.baselineTexts.set(fullPath, code);
+      this.zip.file(fullPath, code);
+    }
+  }
+
+  public extractMapScripts(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const path of this.getEditablePaths()) {
+      if (!path.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) continue;
+      const key = path.slice(MAP_SCRIPTS_FOLDER_PREFIX.length);
+      if (!key) continue;
+      out[key] = this.textFiles.get(path) ?? '';
+    }
+    return out;
+  }
+
   public async importFromZip(input: File | ArrayBuffer): Promise<{ loadedCount: number }> {
     const loadedZip = await JSZip.loadAsync(input);
     const nextTextFiles = new Map<string, string>();
@@ -315,7 +349,11 @@ export class ProjectZipStore {
 }
 
 export function getDefaultOpenScriptPaths(store: ProjectZipStore): string[] {
+  const mapScriptPaths = store
+    .getEditablePaths()
+    .filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX));
   const preferred = [
+    ...mapScriptPaths.slice(0, 3),
     'src/App.tsx',
     'ui.JSON',
     'maps/map.json',

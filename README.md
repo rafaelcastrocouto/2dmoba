@@ -59,7 +59,7 @@ Vite prints the local development URL in the terminal.
 
 ## 📁 Project map
 
-See [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) for a deep dive into the engine, rendering, gamepad UI navigation, sprite pipeline, and save-state design, and [`AGENTS.md`](AGENTS.md) for mandatory build/workflow rules.
+See [`documentation.md`](documentation.md) for full map-content schemas, custom scripting APIs, and codebase docs, [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) for core architectural principles and the multi-genre roadmap, and [`AGENTS.md`](AGENTS.md) for mandatory build/workflow rules.
 
 ```text
 index.html        Standalone root singleton (automatically generated)

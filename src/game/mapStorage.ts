@@ -12,6 +12,7 @@ import {
 } from './constants';
 import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas';
 import { isValidMapActionRuleArray } from './mapActions';
+import { cloneMapScripts, DEFAULT_MOBA_SCRIPTS } from './mobaDefaultScripts';
 import type { HeroId } from './types';
 import { isValidUiFlowGraph } from './uiFlow';
 
@@ -175,6 +176,13 @@ export function isValidMapJson(raw: unknown): raw is MapData {
   const validActions =
     candidate.actions === undefined || isValidMapActionRuleArray(candidate.actions);
 
+  const validScripts =
+    candidate.scripts === undefined ||
+    (isRecord(candidate.scripts) &&
+      Object.entries(candidate.scripts).every(
+        ([name, code]) => typeof name === 'string' && name.trim().length > 0 && typeof code === 'string'
+      ));
+
   const validUiFlow =
     candidate.uiFlow === undefined || isValidUiFlowGraph(candidate.uiFlow);
 
@@ -207,6 +215,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validColorPalette &&
     validPaths &&
     validActions &&
+    validScripts &&
     validUiFlow &&
     (candidate.settings === undefined || isRecord(candidate.settings)) &&
     isRecord(lane) &&
@@ -276,6 +285,13 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
       }
     : undefined;
 
+  const normalizedScripts =
+    rest.scripts !== undefined
+      ? cloneMapScripts(rest.scripts)
+      : resolvedId === 'single-lane'
+        ? cloneMapScripts(DEFAULT_MOBA_SCRIPTS)
+        : undefined;
+
   return cloneMapData({
     ...rest,
     id: resolvedId,
@@ -285,6 +301,7 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
         ? source.description
         : 'Custom arena.',
     ...(normalizedAtlasLayout ? { atlasLayout: normalizedAtlasLayout } : {}),
+    ...(normalizedScripts ? { scripts: normalizedScripts } : { scripts: undefined }),
     obstacles,
     floorDebris: expandedDebris,
     buildings: {
@@ -310,7 +327,11 @@ export function loadCustomInGameMaps(): MapData[] {
     const maps: MapData[] = [];
     for (const item of parsed) {
       if (isValidStoredMap(item) && !BUILT_IN_IDS.has(item.id)) {
-        maps.push(cloneMapData(item));
+        const cloned = cloneMapData(item);
+        if (cloned.id === 'single-lane' && cloned.scripts === undefined) {
+          cloned.scripts = cloneMapScripts(DEFAULT_MOBA_SCRIPTS);
+        }
+        maps.push(cloned);
       }
     }
     return maps;

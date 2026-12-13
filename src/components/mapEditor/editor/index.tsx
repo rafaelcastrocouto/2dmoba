@@ -36,6 +36,10 @@ import {
   MapActionRule,
 } from '../../../game/mapActions';
 import {
+  cloneMapScripts,
+  STARTER_MAP_SCRIPT_TEMPLATE,
+} from '../../../game/mobaDefaultScripts';
+import {
   getInGameMaps,
   ImportedMapCandidate,
   InGameMapEntry,
@@ -81,6 +85,7 @@ import {
   CodeMirrorHandle,
   generateStandaloneIndexHtml,
   getDefaultOpenScriptPaths,
+  MAP_SCRIPTS_FOLDER_PREFIX,
   normalizeProjectPath,
   ProjectZipStore,
 } from '../script';
@@ -210,6 +215,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [inspectedPixel, setInspectedPixel] = useState<InspectedPixel | null>(null);
   const [mapActions, setMapActions] = useState<MapActionRule[]>(() =>
     initialMap?.actions ? cloneMapActionRules(initialMap.actions) : createDefaultMapActionRules()
+  );
+  const [mapScripts, setMapScripts] = useState<Record<string, string>>(
+    () => cloneMapScripts((initialMap ?? DEFAULT_MAP_DATA).scripts) ?? {}
   );
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(() => {
     const initialRules = initialMap?.actions ?? createDefaultMapActionRules();
@@ -351,6 +359,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const scriptStoreRef = useRef<ProjectZipStore | null>(null);
   if (!scriptStoreRef.current) {
     const store = new ProjectZipStore();
+    store.syncMapScripts(mapScripts);
     if (JSON.stringify(uiFlow) !== JSON.stringify(DEFAULT_UI_FLOW_DATA)) {
       store.writeFile('ui.JSON', serializeUiFlowToJsonText(uiFlow));
     }
@@ -953,6 +962,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    mapScripts,
     uiFlow,
     imagePaletteColors,
     snapshot,
@@ -994,6 +1004,28 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setSelectedPathId,
     setBoxSelectedEntities,
     setMapActions,
+    setMapScripts,
+    onSyncMapScriptsToIde: (nextScripts) => {
+      scriptStore.syncMapScripts(nextScripts);
+      const defaults = getDefaultOpenScriptPaths(scriptStore);
+      setOpenScriptTabs((prev) => {
+        const kept = prev.filter((p) => scriptStore.hasFile(p));
+        const nextMapPaths = scriptStore
+          .getEditablePaths()
+          .filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX) && !kept.includes(p));
+        const merged = [...nextMapPaths.slice(0, 3), ...kept];
+        return merged.length > 0 ? merged : defaults;
+      });
+      setActiveScriptPath((curr) => {
+        if (curr && scriptStore.hasFile(curr)) return curr;
+        const firstMapScript = scriptStore
+          .getEditablePaths()
+          .find((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX));
+        return firstMapScript ?? defaults[0] ?? '';
+      });
+      setScriptRevision((r) => r + 1);
+      setScriptCacheResetNonce((n) => n + 1);
+    },
     setSelectedRuleId,
     setPickTarget,
     setUiFlow,
@@ -1844,28 +1876,47 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     }
   };
 
+  const syncMapScriptsStateFromStore = () => {
+    setMapScripts(scriptStore.extractMapScripts());
+  };
+
   const handleScriptContentChange = (path: string, nextContent: string) => {
-    scriptStore.writeFile(path, nextContent);
-    if (normalizeProjectPath(path).toLowerCase() === 'ui.json') {
+    const clean = normalizeProjectPath(path);
+    scriptStore.writeFile(clean, nextContent);
+    if (clean.toLowerCase() === 'ui.json') {
       applyUiJsonTextIfValid(nextContent);
+    } else if (clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
+      syncMapScriptsStateFromStore();
     }
     setScriptRevision((r) => r + 1);
   };
 
-  const handleCreateScriptFile = (rawPath: string): { ok: boolean; error?: string } => {
+  const handleCreateScriptFile = (
+    rawPath: string,
+    initialContent?: string
+  ): { ok: boolean; error?: string } => {
     const clean = normalizeProjectPath(rawPath);
     if (!clean || clean.endsWith('/')) {
-      return { ok: false, error: 'Enter a valid relative file path (e.g. src/custom/mod.ts).' };
+      return { ok: false, error: 'Enter a valid relative file path (e.g. map-scripts/custom_rules.js).' };
     }
     if (scriptStore.hasFile(clean)) {
       return { ok: false, error: `"${clean}" already exists.` };
     }
-    const stub = clean.toLowerCase().endsWith('.json')
-      ? '{\n  \n}\n'
-      : clean.endsWith('.css')
-        ? '/* Custom stylesheet */\n'
-        : `// ${clean}\nexport {};\n`;
+    const stub =
+      initialContent !== undefined
+        ? initialContent
+        : clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX) &&
+            (clean.endsWith('.js') || clean.endsWith('.ts'))
+          ? STARTER_MAP_SCRIPT_TEMPLATE
+          : clean.toLowerCase().endsWith('.json')
+            ? '{\n  \n}\n'
+            : clean.endsWith('.css')
+              ? '/* Custom stylesheet */\n'
+              : `// ${clean}\nexport {};\n`;
     scriptStore.writeFile(clean, stub);
+    if (clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
+      syncMapScriptsStateFromStore();
+    }
     setScriptRevision((r) => r + 1);
     setOpenScriptTabs((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
     setActiveScriptPath(clean);
@@ -1873,21 +1924,37 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     return { ok: true };
   };
 
+  const handleCreateStarterMapScript = () => {
+    let candidate = `${MAP_SCRIPTS_FOLDER_PREFIX}custom_rules.js`;
+    let suffix = 2;
+    while (scriptStore.hasFile(candidate)) {
+      candidate = `${MAP_SCRIPTS_FOLDER_PREFIX}custom_rules_${suffix++}.js`;
+    }
+    handleCreateScriptFile(candidate, STARTER_MAP_SCRIPT_TEMPLATE);
+  };
+
   const handleRenameScriptFile = (
     oldPath: string,
     rawNewPath: string
   ): { ok: boolean; error?: string } => {
+    const cleanOld = normalizeProjectPath(oldPath);
     const cleanNew = normalizeProjectPath(rawNewPath);
     if (!cleanNew || cleanNew.endsWith('/')) {
       return { ok: false, error: 'Enter a valid relative file path.' };
     }
-    if (cleanNew !== oldPath && scriptStore.hasFile(cleanNew)) {
+    if (cleanNew !== cleanOld && scriptStore.hasFile(cleanNew)) {
       return { ok: false, error: `"${cleanNew}" already exists.` };
     }
-    if (cleanNew === oldPath) return { ok: true };
-    const renamed = scriptStore.renameFile(oldPath, cleanNew);
+    if (cleanNew === cleanOld) return { ok: true };
+    const renamed = scriptStore.renameFile(cleanOld, cleanNew);
     if (!renamed) {
       return { ok: false, error: 'Could not rename file.' };
+    }
+    if (
+      cleanOld.startsWith(MAP_SCRIPTS_FOLDER_PREFIX) ||
+      renamed.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)
+    ) {
+      syncMapScriptsStateFromStore();
     }
     setOpenScriptTabs((prev) => prev.map((p) => (p === oldPath ? renamed : p)));
     if (activeScriptPath === oldPath) {
@@ -1899,16 +1966,23 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const handleDeleteScriptFile = (path: string) => {
-    if (!scriptStore.deleteFile(path)) return;
+    const clean = normalizeProjectPath(path);
+    if (!scriptStore.deleteFile(clean)) return;
+    if (clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
+      syncMapScriptsStateFromStore();
+    }
     handleCloseScriptTab(path);
     setScriptRevision((r) => r + 1);
     setStatusMessage(`Removed "${path}" from zip archive.`);
   };
 
   const handleRevertScriptFile = (path: string) => {
-    if (!scriptStore.resetFile(path)) return;
-    if (normalizeProjectPath(path).toLowerCase() === 'ui.json') {
-      applyUiJsonTextIfValid(scriptStore.getFileContent(path));
+    const clean = normalizeProjectPath(path);
+    if (!scriptStore.resetFile(clean)) return;
+    if (clean.toLowerCase() === 'ui.json') {
+      applyUiJsonTextIfValid(scriptStore.getFileContent(clean));
+    } else if (clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
+      syncMapScriptsStateFromStore();
     }
     setScriptRevision((r) => r + 1);
     setScriptCacheResetNonce((n) => n + 1);
@@ -1920,6 +1994,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     if (scriptStore.hasFile('ui.JSON')) {
       applyUiJsonTextIfValid(scriptStore.getFileContent('ui.JSON'));
     }
+    syncMapScriptsStateFromStore();
     const defaults = getDefaultOpenScriptPaths(scriptStore);
     setOpenScriptTabs((prev) => {
       const remaining = prev.filter((p) => scriptStore.hasFile(p));
@@ -1943,6 +2018,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      scripts: mapScripts,
       uiFlow,
       colorPalette: imagePaletteColors,
       snapshot,
@@ -1999,6 +2075,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         customUnits,
         removedPaletteUnitIds,
         actions: mapActions,
+        scripts: mapScripts,
         uiFlow,
         colorPalette: imagePaletteColors,
         snapshot,
@@ -2032,6 +2109,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       if (scriptStore.hasFile('ui.JSON')) {
         applyUiJsonTextIfValid(scriptStore.getFileContent('ui.JSON'));
       }
+      syncMapScriptsStateFromStore();
       const defaults = getDefaultOpenScriptPaths(scriptStore);
       setOpenScriptTabs(defaults);
       setActiveScriptPath(defaults[0] ?? '');
@@ -2547,6 +2625,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onTriggerImportZip={() => zipInputRef.current?.click()}
             onSyncActiveMapJson={handleSyncActiveMapJson}
             onSyncUiJson={handleSyncUiJson}
+            onCreateStarterMapScript={handleCreateStarterMapScript}
             uiFlow={uiFlow}
             selectedUiScreenId={selectedUiScreenId}
             selectedUiConnectionId={selectedUiConnectionId}

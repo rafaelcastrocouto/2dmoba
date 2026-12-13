@@ -4,6 +4,7 @@ export {
   getDefaultOpenScriptPaths,
   getFileExtension,
   getFileLanguageLabel,
+  MAP_SCRIPTS_FOLDER_PREFIX,
   normalizeProjectPath,
   ProjectZipStore,
   type ScriptTreeFileNode,

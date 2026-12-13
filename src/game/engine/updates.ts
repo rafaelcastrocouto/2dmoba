@@ -1,13 +1,11 @@
 import { getMapScale } from '../camera';
 import {
-  BLUE_FOUNTAIN,
   CELL_SIZE,
   DEFAULT_RANGE,
   getMapSettings,
   HERO_RADIUS,
   MAP_DATA,
   MELEE_RANGE,
-  RED_FOUNTAIN,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../constants';
@@ -19,12 +17,9 @@ import type {
   HeroEntity,
   JungleCreepEntity,
   MinionEntity,
-  Projectile,
-  Team,
   TowerEntity,
 } from '../types';
-import { getTeamSpawnAnchor } from './combat';
-import { isHero, isTower, steerHeading, stepUnitWithTurn } from './math';
+import { isTower, steerHeading, stepUnitWithTurn } from './math';
 import type { EngineInternals } from './types';
 
 export function updateCamera(
@@ -178,18 +173,6 @@ export function updateCreep(engine: EngineInternals, c: JungleCreepEntity, dt: n
   if (c.slowTimer > 0) c.slowTimer = Math.max(0, c.slowTimer - dt);
   if (c.rootTimer > 0) c.rootTimer = Math.max(0, c.rootTimer - dt);
 
-  if (c.poisonTimer > 0 && c.poisonStacks > 0) {
-    c.poisonTimer -= dt;
-    c.poisonTickTimer += dt;
-    if (c.poisonTickTimer >= 0.5) {
-      c.poisonTickTimer -= 0.5;
-      const dionysus = engine.heroes.find((x) => x.heroId === 'dionysus') || null;
-      engine.dealDamage(dionysus, c, c.poisonStacks * 2, 'true');
-      if (c.hp <= 0) return;
-    }
-    if (c.poisonTimer <= 0) c.poisonStacks = 0;
-  }
-
   if (c.stunTimer > 0) {
     c.stunTimer = Math.max(0, c.stunTimer - dt);
     return;
@@ -221,10 +204,7 @@ export function updateCreep(engine: EngineInternals, c: JungleCreepEntity, dt: n
             life: 0.16,
             maxLife: 0.16,
           });
-          if (c.kind === 'snake' && !isTower(tgt)) {
-            tgt.poisonStacks = Math.min(4, (tgt.poisonStacks || 0) + 1);
-            tgt.poisonTimer = 2.5;
-          }
+          engine.scriptRuntime.onCreepAttack(engine, c, tgt);
         } else if (angleDiff > 0.42) {
           c.walkAnimTimer += dt * 0.55;
         }
@@ -279,17 +259,6 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
   if (h.passiveTimer > 0) {
     h.passiveTimer -= dt;
     if (h.passiveTimer <= 0) h.passiveStacks = 0;
-  }
-
-  if (h.poisonTimer > 0 && h.poisonStacks > 0) {
-    h.poisonTimer -= dt;
-    h.poisonTickTimer += dt;
-    if (h.poisonTickTimer >= 0.5) {
-      h.poisonTickTimer -= 0.5;
-      const dionysus = engine.heroes.find((x) => x.heroId === 'dionysus' && x.team !== h.team) || null;
-      engine.dealDamage(dionysus, h, h.poisonStacks * 2, 'true');
-    }
-    if (h.poisonTimer <= 0) h.poisonStacks = 0;
   }
 
   if (h.stunTimer > 0) {
@@ -350,18 +319,6 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
     h.stopped = false;
   } else if (h.dash || (h.rootTimer <= 0 && h.path.length > 0)) {
     engine.cancelRecall(h);
-  }
-
-  if (h.recallTimer > 0) {
-    h.recallTimer -= dt;
-    if (h.recallTimer <= 1e-6) {
-      h.recallTimer = 0;
-      const anchor = getTeamSpawnAnchor(h.team);
-      const dest = engine.clampWalkable(anchor.x, anchor.y, h.radius || HERO_RADIUS);
-      h.x = dest.x;
-      h.y = dest.y;
-      engine.spawnBurst(h.x, h.y, '#93c5fd', 12);
-    }
   }
 
   if (h.dash) {
@@ -474,11 +431,7 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
     engine.resolveWorldCollisions(h);
   }
 
-  const f = h.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
-  if (!f.deleted && dist(h.x, h.y, f.x, f.y) <= f.radius) {
-    h.hp = Math.min(h.maxHp, h.hp + 60 * f.healingMultiplier * dt);
-    h.mana = Math.min(h.maxMana, h.mana + 30 * f.healingMultiplier * dt);
-  }
+  engine.scriptRuntime.onHeroUpdate(engine, h, dt, st);
   if (st.hpRegen > 0 && h.hp > 0) {
     h.hp = Math.min(h.maxHp, h.hp + st.hpRegen * dt);
   }
@@ -506,18 +459,6 @@ export function updateMinion(engine: EngineInternals, m: MinionEntity, dt: numbe
   if (m.attackAnimTimer > 0) m.attackAnimTimer = Math.max(0, m.attackAnimTimer - dt);
   if (m.slowTimer > 0) m.slowTimer = Math.max(0, m.slowTimer - dt);
   if (m.rootTimer > 0) m.rootTimer = Math.max(0, m.rootTimer - dt);
-
-  if (m.poisonTimer > 0 && m.poisonStacks > 0) {
-    m.poisonTimer -= dt;
-    m.poisonTickTimer += dt;
-    if (m.poisonTickTimer >= 0.5) {
-      m.poisonTickTimer -= 0.5;
-      const dionysus = engine.heroes.find((x) => x.heroId === 'dionysus' && x.team !== m.team) || null;
-      engine.dealDamage(dionysus, m, m.poisonStacks * 2, 'true');
-      if (m.hp <= 0) return;
-    }
-    if (m.poisonTimer <= 0) m.poisonStacks = 0;
-  }
 
   if (m.stunTimer > 0) {
     m.stunTimer = Math.max(0, m.stunTimer - dt);
@@ -669,39 +610,10 @@ export function updateTower(engine: EngineInternals, t: TowerEntity, dt: number)
   if (t.attackCooldown > 0) t.attackCooldown = Math.max(0, t.attackCooldown - dt);
   if (t.aggroHeroTimer > 0) t.aggroHeroTimer = Math.max(0, t.aggroHeroTimer - dt);
 
-  let target: CombatEntity | null = null;
-  if (t.targetId) {
-    const existing = engine.findById(t.targetId);
-    if (
-      existing &&
-      existing.hp > 0 &&
-      existing.team !== t.team &&
-      dist(t.x, t.y, existing.x, existing.y) <= t.range
-    ) {
-      target = existing;
-    }
-  }
-  if (!target) {
-    let bestD = t.range;
-    for (const m of engine.minions) {
-      if (m.hp <= 0 || m.team === t.team) continue;
-      const d = dist(t.x, t.y, m.x, m.y);
-      if (d < bestD) {
-        bestD = d;
-        target = m;
-      }
-    }
-  }
-  if (!target) {
-    for (const h of engine.heroes) {
-      if (h.hp <= 0 || h.team === t.team) continue;
-      const d = dist(t.x, t.y, h.x, h.y);
-      if (d < t.range) {
-        target = h;
-        break;
-      }
-    }
-  }
+  const towerHook = engine.scriptRuntime.onTowerSelectTarget(engine, t);
+  let target: CombatEntity | null = towerHook.handled
+    ? towerHook.target
+    : engine.findNearestEnemy(t, t.range, false, false);
   t.targetId = target ? target.id : null;
 
   if (t.attackCooldown <= 0 && target) {
@@ -722,25 +634,6 @@ export function updateTower(engine: EngineInternals, t: TowerEntity, dt: number)
     });
     sfx.tower();
   }
-}
-
-function explodeGrape(
-  engine: EngineInternals,
-  p: Projectile,
-  tx: number,
-  ty: number,
-  src: CombatEntity | { team: Team }
-): void {
-  const targets = engine.unitsInRadius(tx, ty, 80, p.team);
-  for (const t of targets) {
-    engine.dealDamage(src, t, p.dmg, 'magic');
-    engine.applySlow(t, 0.25, 2);
-    if (!isTower(t)) {
-      t.poisonStacks = Math.min(8, (t.poisonStacks || 0) + 1);
-      t.poisonTimer = 3;
-    }
-  }
-  engine.spawnBurst(tx, ty, '#e67e22', 14);
 }
 
 export function updateProjectiles(engine: EngineInternals, dt: number): void {
@@ -768,32 +661,9 @@ export function updateProjectiles(engine: EngineInternals, dt: number): void {
       const step = p.speed * dt;
 
       if (d <= step + (tgt.radius || 8) * 0.45) {
-        if (p.type === 'grape') {
-          explodeGrape(engine, p, tgt.x, tgt.y, srcEntity);
-        } else if (p.type === 'grape_auto') {
-          engine.dealDamage(srcEntity, tgt, p.dmg, 'physical');
-          engine.spawnBurst(tgt.x, tgt.y, '#a855f7', 5);
-          if (!isTower(tgt)) {
-            const stacksToAdd =
-              srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0 ? 2 : 1;
-            tgt.poisonStacks = Math.min(8, (tgt.poisonStacks || 0) + stacksToAdd);
-            tgt.poisonTimer = 3;
-          }
-          if (srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0) {
-            srcEntity.wineCharges--;
-            srcEntity.hp = Math.min(srcEntity.maxHp, srcEntity.hp + 15);
-            engine.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 2.55);
-          }
-        } else if (p.type === 'soulbolt') {
-          engine.dealDamage(srcEntity, tgt, p.dmg, 'magic');
-          engine.applyStun(tgt, 0.8);
-        } else {
+        if (!engine.scriptRuntime.onProjectileHit(engine, p, tgt, srcEntity)) {
           const dmgType = p.type === 'orbPurple' ? 'magic' : 'physical';
           engine.dealDamage(srcEntity, tgt, p.dmg, dmgType);
-          if (srcEntity && 'heroId' in srcEntity && srcEntity.heroId === 'artemis' && isHero(tgt)) {
-            srcEntity.passiveStacks = Math.min(5, (srcEntity.passiveStacks || 0) + 1);
-            srcEntity.passiveTimer = 5.0;
-          }
         }
         engine.projectiles.splice(i, 1);
         continue;
@@ -808,7 +678,7 @@ export function updateProjectiles(engine: EngineInternals, dt: number): void {
       p.dy = d > 0.001 ? dy / d : 0;
       const step = p.speed * dt;
       if (d <= step) {
-        if (p.type === 'grape') explodeGrape(engine, p, p.tx, p.ty, srcEntity);
+        engine.scriptRuntime.onProjectileHit(engine, p, null, srcEntity, { x: p.tx, y: p.ty });
         engine.projectiles.splice(i, 1);
         continue;
       }
@@ -822,31 +692,9 @@ export function updateProjectiles(engine: EngineInternals, dt: number): void {
         if (p.hitIds && p.hitIds.has(e.id)) continue;
         if (dist(p.x, p.y, e.x, e.y) < (e.radius || 16) + p.radius) {
           if (p.hitIds) p.hitIds.add(e.id);
-          if (p.type === 'soulbolt') {
-            engine.dealDamage(srcEntity, e, p.dmg, 'magic');
-            engine.applyStun(e, 0.8);
-          } else if (p.type === 'grape_auto') {
-            engine.dealDamage(srcEntity, e, p.dmg, 'physical');
-            engine.spawnBurst(e.x, e.y, '#a855f7', 5);
-            if (!isTower(e)) {
-              const stacksToAdd =
-                srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0 ? 2 : 1;
-              e.poisonStacks = Math.min(8, (e.poisonStacks || 0) + stacksToAdd);
-              e.poisonTimer = 3;
-            }
-            if (srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0) {
-              srcEntity.wineCharges--;
-              srcEntity.hp = Math.min(srcEntity.maxHp, srcEntity.hp + 15);
-              engine.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 2.55);
-            }
-          } else if (p.type === 'moonshot' || p.type === 'arrow') {
-            engine.dealDamage(srcEntity, e, p.dmg, 'physical');
-            if (srcEntity && 'heroId' in srcEntity && srcEntity.heroId === 'artemis' && isHero(e)) {
-              srcEntity.passiveStacks = Math.min(5, (srcEntity.passiveStacks || 0) + 1);
-              srcEntity.passiveTimer = 5.0;
-            }
-          } else {
-            engine.dealDamage(srcEntity, e, p.dmg, 'magic');
+          if (!engine.scriptRuntime.onProjectileHit(engine, p, e, srcEntity)) {
+            const dmgType = p.type === 'arrow' || p.type === 'moonshot' ? 'physical' : 'magic';
+            engine.dealDamage(srcEntity, e, p.dmg, dmgType);
           }
           if (!p.pierce) {
             engine.projectiles.splice(i, 1);

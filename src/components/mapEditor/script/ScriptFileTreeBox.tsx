@@ -46,13 +46,14 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
   void scriptRevision;
   const [search, setSearch] = useState('');
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
+    'map-scripts': true,
     src: true,
     'src/components': true,
     'src/game': true,
     maps: true,
   });
   const [showAssets, setShowAssets] = useState(false);
-  const [newFileDraft, setNewFileDraft] = useState('src/custom/myScript.ts');
+  const [newFileDraft, setNewFileDraft] = useState('map-scripts/custom_rules.js');
   const [newFileError, setNewFileError] = useState('');
 
   const allEditablePaths = store.getEditablePaths();

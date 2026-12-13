@@ -56,6 +56,7 @@ export function exportMatchState(engine: EngineInternals): SerializedMatchState 
     mineProximityTimer: engine.mineProximityTimer,
     actionTimerState: { ...engine.actionTimerState },
     liveTileWalkability: { ...engine.liveTileWalkability },
+    scriptState: JSON.parse(JSON.stringify(engine.scriptState ?? {})) as Record<string, unknown>,
     fog: fogRows.length > 0 ? fogRows : undefined,
     heroes: JSON.parse(JSON.stringify(engine.heroes)) as HeroEntity[],
     minions: JSON.parse(JSON.stringify(engine.minions)) as MinionEntity[],
@@ -77,12 +78,16 @@ export function restoreMatchState(
   engine.liveTileWalkability = snapshot.liveTileWalkability
     ? { ...snapshot.liveTileWalkability }
     : {};
+  engine.scriptState = snapshot.scriptState
+    ? (JSON.parse(JSON.stringify(snapshot.scriptState)) as Record<string, unknown>)
+    : {};
   if (snapshot.mapData) {
     applyMapData(snapshot.mapData);
     engine.rebuildMap();
   } else {
     engine.rebuildMap();
   }
+  engine.compileMapScripts();
   engine.mapId = snapshot.mapId || MAP_DATA.id;
   engine.difficulty = snapshot.difficulty || 'champion';
   engine.playerHeroId =
@@ -198,5 +203,6 @@ export function restoreMatchState(
       : engine.autoCastThirdSkill;
   engine.camLookOffsetX = 0;
   engine.camLookOffsetY = 0;
+  engine.scriptRuntime.onRestoreMatch(engine);
   engine.phase = targetPhase;
 }

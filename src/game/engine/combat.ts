@@ -26,7 +26,7 @@ import type {
   Projectile,
   Team,
 } from '../types';
-import { isCreep, isHero, isMinion, isTower } from './math';
+import { isCreep, isHero, isTower } from './math';
 import type { EngineInternals } from './types';
 
 export function getCreepTemplate(kind: CreepKind) {
@@ -223,7 +223,7 @@ export function createHero(
   return hero;
 }
 
-export function getEffectiveStats(hero: HeroEntity): EffectiveStats {
+export function getEffectiveStats(engine: EngineInternals, hero: HeroEntity): EffectiveStats {
   let bonusAd = hero.jungleBuffTimer > 0 ? hero.jungleBuffAd : 0;
   let bonusAs = 0;
   let bonusSpeed = 0;
@@ -244,16 +244,12 @@ export function getEffectiveStats(hero: HeroEntity): EffectiveStats {
     bonusHpRegen += it.bonusHpRegen || 0;
   }
 
-  let asMult = 1 + bonusAs;
+  const asMult = 1 + bonusAs;
   let spdMult = 1;
-  if (hero.heroId === 'artemis' && hero.passiveStacks > 0) {
-    asMult += hero.passiveStacks * 0.08;
-    spdMult += hero.passiveStacks * 0.05;
-  }
   if (hero.buffSpeedTimer > 0) spdMult += hero.buffSpeedFactor;
   if (hero.slowTimer > 0) spdMult *= 1 - hero.slowFactor;
 
-  return {
+  const stats: EffectiveStats = {
     ad: hero.ad + bonusAd,
     attackSpeed: hero.attackSpeed * asMult,
     moveSpeed: (hero.moveSpeed + bonusSpeed) * spdMult,
@@ -264,6 +260,8 @@ export function getEffectiveStats(hero: HeroEntity): EffectiveStats {
     hpRegen: bonusHpRegen,
     sightRange: hero.sightRange || HERO_CONFIGS[hero.heroId].sightRange,
   };
+  engine.scriptRuntime.onGetEffectiveStats(engine, hero, stats);
+  return stats;
 }
 
 export function isNearShop(engine: EngineInternals, hero: HeroEntity): boolean {
@@ -351,7 +349,9 @@ export function sellItem(engine: EngineInternals, hero: HeroEntity, itemId: stri
   return true;
 }
 
-export function getBuybackCost(hero: HeroEntity): number {
+export function getBuybackCost(engine: EngineInternals, hero: HeroEntity): number {
+  const scripted = engine.scriptRuntime.onGetBuybackCost(engine, hero);
+  if (scripted !== null) return scripted;
   return Math.round(100 + hero.level * 35 + hero.buybacksUsed * 40);
 }
 
@@ -395,13 +395,14 @@ export function buybackPlayer(engine: EngineInternals): boolean {
   if (engine.phase !== 'PLAYING') return false;
   const p = engine.getPlayer();
   if (!p || p.respawnTimer <= 0) return false;
-  const cost = getBuybackCost(p);
-  if (p.gold < cost) return false;
+  const scripted = engine.scriptRuntime.onBuyback(engine, p);
+  if (scripted !== null) return scripted;
 
+  const cost = getBuybackCost(engine, p);
+  if (p.gold < cost) return false;
   p.gold -= cost;
   p.buybacksUsed += 1;
   respawnHeroAtFountain(engine, p);
-
   sfx.levelUp();
   engine.spawnBurst(p.x, p.y, '#fde047', 18);
   engine.addFloatingText(p.x, p.y - 44, `BUYBACK (-${cost}g)!`, '#fde047', 1.15);
@@ -445,7 +446,7 @@ export function dealDamage(
   }
   let dmg = amount;
   if (type === 'physical') {
-    const baseArmor = isHero(tgt) ? getEffectiveStats(tgt).armor : tgt.armor || 0;
+    const baseArmor = isHero(tgt) ? getEffectiveStats(engine, tgt).armor : tgt.armor || 0;
     const poisonShred =
       !isTower(tgt) && tgt.poisonStacks > 0 && tgt.poisonTimer > 0 ? tgt.poisonStacks * 2 : 0;
     const effectiveArmor = Math.max(0, baseArmor - poisonShred);
@@ -476,15 +477,7 @@ export function dealDamage(
     src.towerDamage += actualDmg;
   }
 
-  // Aggro neutral jungle creeps when hit by a hero
-  if (isCreep(tgt) && src && 'heroId' in src) {
-    tgt.aggroTargetId = src.id;
-    for (const ally of engine.creeps) {
-      if (ally.hp > 0 && !ally.aggroTargetId && dist(ally.x, ally.y, tgt.x, tgt.y) < 180) {
-        ally.aggroTargetId = src.id;
-      }
-    }
-  }
+  engine.scriptRuntime.onUnitDamaged(engine, src, tgt, amount, type, actualDmg);
 
   engine.addFloatingText(
     tgt.x,
@@ -497,7 +490,7 @@ export function dealDamage(
   if (tgt.hp <= 0) {
     onUnitDeath(engine, tgt, src);
     if (src && 'heroId' in src && src.isPlayer && tgt.team !== src.team) {
-      const stats = getEffectiveStats(src);
+      const stats = getEffectiveStats(engine, src);
       const nextTarget = engine.findLowestHpEnemy(src, stats.attackRange + 160, true, true);
       src.attackTargetId = nextTarget?.id ?? null;
       src.attackInPlace = true;
@@ -543,83 +536,7 @@ export function onUnitDeath(
   unit: CombatEntity,
   killer: CombatEntity | { team: Team } | null
 ): void {
-  // Hades Soul Harvest passive check
-  for (const h of engine.heroes) {
-    if (h.hp > 0 && h.heroId === 'hades' && unit.team !== h.team && dist(h.x, h.y, unit.x, unit.y) <= 420) {
-      if (isMinion(unit) || isCreep(unit)) {
-        h.hp = Math.min(h.maxHp, h.hp + 8);
-        h.mana = Math.min(h.maxMana, h.mana + 3);
-      } else if (isHero(unit)) {
-        h.hp = Math.min(h.maxHp, h.hp + 25);
-        h.mana = Math.min(h.maxMana, h.mana + 8);
-      }
-      h.voidStacks++;
-    }
-  }
-
-  if (isCreep(unit)) {
-    unit.respawnTimer = unit.respawnDuration;
-    unit.aggroTargetId = null;
-    unit.poisonStacks = 0;
-    unit.poisonTimer = 0;
-
-    const killerHero =
-      killer && 'heroId' in killer
-        ? killer
-        : engine.heroes.find((h) => h.hp > 0 && dist(h.x, h.y, unit.x, unit.y) < 320) || null;
-
-    if (killerHero) {
-      killerHero.cs++;
-      killerHero.gold += unit.goldReward;
-      killerHero.totalGold += unit.goldReward;
-      killerHero.xp += unit.xpReward;
-      if (killerHero.isPlayer) sfx.gold();
-
-      if (unit.kind === 'wolf') {
-        killerHero.buffSpeedTimer = Math.max(killerHero.buffSpeedTimer, 6);
-        killerHero.buffSpeedFactor = Math.max(killerHero.buffSpeedFactor, 0.18);
-        engine.addFloatingText(killerHero.x, killerHero.y - 42, 'Wolf Swiftness!', '#cbd5e1', 1.0);
-      } else if (unit.kind === 'snake') {
-        killerHero.mana = Math.min(killerHero.maxMana, killerHero.mana + 45);
-        engine.addFloatingText(killerHero.x, killerHero.y - 42, '+45 MP', '#4ade80', 1.0);
-      } else if (unit.kind === 'lion') {
-        killerHero.hp = Math.min(killerHero.maxHp, killerHero.hp + 120);
-        killerHero.jungleBuffTimer = 20;
-        killerHero.jungleBuffAd = 15;
-        killerHero.jungleBuffArmor = 10;
-        engine.addFloatingText(killerHero.x, killerHero.y - 44, 'Nemean Might!', '#fbbf24', 1.15);
-        engine.addKillFeed(`${HERO_CONFIGS[killerHero.heroId].name} slayed the Nemean Lion!`);
-      }
-    }
-    engine.spawnBurst(unit.x, unit.y, unit.kind === 'lion' ? '#fbbf24' : '#94a3b8', 12);
-    return;
-  }
-
-  if (isMinion(unit)) {
-    if (unit.isSummon) {
-      engine.spawnBurst(unit.x, unit.y, '#a855f7', 8);
-      return;
-    }
-    const killerIsHero = killer && 'heroId' in killer;
-    const teamBeneficiary =
-      unit.team === 'red'
-        ? engine.getPlayer()
-        : engine.getEnemy() ?? engine.heroes.find((h) => h.team !== unit.team);
-    if (killerIsHero && (!teamBeneficiary || killer.team === teamBeneficiary.team)) {
-      killer.cs++;
-      killer.gold += 25;
-      killer.totalGold += 25;
-      killer.xp += 35;
-      if (killer.isPlayer) sfx.gold();
-    } else if (teamBeneficiary && dist(teamBeneficiary.x, teamBeneficiary.y, unit.x, unit.y) <= 520) {
-      teamBeneficiary.gold += 12;
-      teamBeneficiary.totalGold += 12;
-      teamBeneficiary.xp += 25;
-    }
-    engine.spawnBurst(unit.x, unit.y, '#fbbf24', 6);
-  } else if (isHero(unit)) {
-    unit.deaths++;
-    unit.respawnTimer = (5 + unit.level * 1.5) * getMapSettings(MAP_DATA).respawnTimeScale;
+  if (isHero(unit)) {
     unit.poisonStacks = 0;
     unit.poisonTimer = 0;
     unit.poisonTickTimer = 0;
@@ -635,28 +552,34 @@ export function onUnitDeath(
     unit.attackTargetId = null;
     unit.attackMoveTarget = null;
     unit.attackInPlace = false;
-    const k =
-      (unit.team === 'blue' ? engine.getEnemy() : engine.getPlayer()) ??
-      engine.heroes.find((h) => h.team !== unit.team);
-    if (k) {
-      k.kills++;
-      k.gold += 300;
-      k.totalGold += 300;
-      k.xp += 150;
-      engine.addKillFeed(`${HERO_CONFIGS[k.heroId].name} slayed ${HERO_CONFIGS[unit.heroId].name}!`);
-      if (k.isPlayer) sfx.kill();
-    } else {
-      engine.addKillFeed(`${HERO_CONFIGS[unit.heroId].name} fell!`);
-    }
-    engine.spawnBurst(unit.x, unit.y, '#ef4444', 20);
-    if (unit.isPlayer) sfx.impact();
   }
 
-  engine.dispatchActionTrigger('unit_destroyed', {
-    unit,
-    killer,
-    team: unit.team,
-  });
+  const scriptOutcome = engine.scriptRuntime.onUnitDeath(engine, unit, killer);
+
+  if (!scriptOutcome.handled) {
+    if (isCreep(unit)) {
+      unit.respawnTimer = unit.respawnDuration;
+      unit.aggroTargetId = null;
+      unit.poisonStacks = 0;
+      unit.poisonTimer = 0;
+      engine.spawnBurst(unit.x, unit.y, '#94a3b8', 12);
+    } else if (isHero(unit)) {
+      unit.deaths++;
+      unit.respawnTimer = 5 * getMapSettings(MAP_DATA).respawnTimeScale;
+      engine.spawnBurst(unit.x, unit.y, '#ef4444', 20);
+      if (unit.isPlayer) sfx.impact();
+    } else {
+      engine.spawnBurst(unit.x, unit.y, '#fbbf24', 6);
+    }
+  }
+
+  if (!scriptOutcome.skipDefault && !isCreep(unit)) {
+    engine.dispatchActionTrigger('unit_destroyed', {
+      unit,
+      killer,
+      team: unit.team,
+    });
+  }
 }
 
 export function performAutoAttack(
@@ -670,6 +593,10 @@ export function performAutoAttack(
   src.attackAnimTimer = 0.3;
   src.attackAngle = Math.atan2(tgt.y - src.y, tgt.x - src.x);
   if (Math.abs(tgt.x - src.x) > 1) src.facing = tgt.x >= src.x ? 1 : -1;
+
+  if (engine.scriptRuntime.onAutoAttack(engine, src, tgt, st, false)) {
+    return;
+  }
 
   const isMelee = HERO_CONFIGS[src.heroId].rangeType === 'Melee';
   if (isMelee) {
@@ -685,21 +612,9 @@ export function performAutoAttack(
     });
     engine.spawnBurst(tgt.x, tgt.y, '#fef08a', 4);
     if (src.isPlayer) sfx.melee();
-
-    if (src.heroId === 'heracles') {
-      src.autoCounter = (src.autoCounter || 0) + 1;
-      if (src.autoCounter % 3 === 0) {
-        dealDamage(engine, src, tgt, st.ad * 0.45, 'physical');
-        const healAmt = Math.round(st.ad * 0.25);
-        src.hp = Math.min(src.maxHp, src.hp + healAmt);
-        engine.addFloatingText(src.x, src.y - 40, `+${healAmt} HP`, '#34d399', 2.7);
-      }
-    }
   } else {
-    const projType: Projectile['type'] =
-      src.heroId === 'dionysus' ? 'grape_auto' : src.heroId === 'hades' ? 'orbPurple' : 'arrow';
     engine.projectiles.push({
-      type: projType,
+      type: 'arrow',
       x: src.x + Math.cos(src.attackAngle) * 14,
       y: src.y + Math.sin(src.attackAngle) * 14,
       tx: tgt.x,
@@ -712,10 +627,7 @@ export function performAutoAttack(
       radius: 8,
       life: 1.4,
     });
-    if (src.isPlayer) {
-      if (src.heroId === 'artemis') sfx.bow();
-      else sfx.spellBolt();
-    }
+    if (src.isPlayer) sfx.bow();
   }
 }
 
@@ -728,6 +640,10 @@ export function performAttackInPlace(
   src.attackCooldown = 1 / st.attackSpeed;
   src.attackAnimTimer = 0.3;
   src.attackAngle = src.headingAngle;
+
+  if (engine.scriptRuntime.onAutoAttack(engine, src, null, st, true)) {
+    return;
+  }
 
   if (HERO_CONFIGS[src.heroId].rangeType === 'Melee') {
     engine.slashes.push({
@@ -743,12 +659,10 @@ export function performAttackInPlace(
     return;
   }
 
-  const type: Projectile['type'] =
-    src.heroId === 'dionysus' ? 'grape_auto' : src.heroId === 'hades' ? 'orbPurple' : 'arrow';
   const dx = Math.cos(src.headingAngle);
   const dy = Math.sin(src.headingAngle);
   engine.projectiles.push({
-    type,
+    type: 'arrow',
     x: src.x + dx * 14,
     y: src.y + dy * 14,
     dx,
@@ -760,11 +674,7 @@ export function performAttackInPlace(
     radius: 8,
     life: 1.4,
   });
-
-  if (src.isPlayer) {
-    if (src.heroId === 'artemis') sfx.bow();
-    else sfx.spellBolt();
-  }
+  if (src.isPlayer) sfx.bow();
 }
 
 export function levelUpHero(engine: EngineInternals, h: HeroEntity): void {

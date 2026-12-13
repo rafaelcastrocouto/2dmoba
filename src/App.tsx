@@ -1137,6 +1137,10 @@ export default function App() {
         h
       );
 
+      if (engine.handleScriptKeyDown(key, e)) {
+        return;
+      }
+
       if (key === kb.abilityQ && p) {
         engine.castAbility(p, 'Q', target.x, target.y);
       } else if (key === kb.abilityW && p) {
@@ -1250,11 +1254,10 @@ export default function App() {
 
     if (e.button === 2 || e.button === 0) {
       if (e.button === 2) e.preventDefault();
-      engine.handleGroundOrAttackClick(
-        target.x,
-        target.y,
-        e.button === 0 ? engine.attackMovePending : false
-      );
+      const isAtkMove = e.button === 0 ? engine.attackMovePending : false;
+      if (!engine.handleScriptGroundClick(target.x, target.y, e.button, isAtkMove)) {
+        engine.handleGroundOrAttackClick(target.x, target.y, isAtkMove);
+      }
       mouseHoldRef.current = {
         button: e.button,
         startX: e.clientX,
@@ -1334,7 +1337,9 @@ export default function App() {
     if (wasTap && engine.phase === 'PLAYING' && !optionsOpen) {
       const { w, h } = viewSizeRef.current;
       const target = screenToWorld(touch.clientX, touch.clientY, engine.camX, engine.camY, w, h);
-      engine.handleGroundOrAttackClick(target.x, target.y, engine.attackMovePending);
+      if (!engine.handleScriptGroundClick(target.x, target.y, 0, engine.attackMovePending)) {
+        engine.handleGroundOrAttackClick(target.x, target.y, engine.attackMovePending);
+      }
     }
   };
 

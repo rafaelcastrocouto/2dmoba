@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, FileCode2, RefreshCw, RotateCcw, Upload } from 'lucide-react';
+import { Archive, FileCode2, FilePlus2, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 
 interface ScriptLayerOptionsProps {
   wordWrap: boolean;
@@ -11,6 +11,7 @@ interface ScriptLayerOptionsProps {
   onTriggerImportZip: () => void;
   onSyncActiveMapJson: () => void;
   onSyncUiJson: () => void;
+  onCreateStarterMapScript: () => void;
   onResetAllFiles: () => void;
 }
 
@@ -24,6 +25,7 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
   onTriggerImportZip,
   onSyncActiveMapJson,
   onSyncUiJson,
+  onCreateStarterMapScript,
   onResetAllFiles,
 }) => (
   <div className="rpg-well p-1.5 flex flex-col gap-1.5 text-[9px] text-[#d4c3a2]">
@@ -53,6 +55,15 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
     </div>
 
     <div className="flex flex-col gap-1 border-t border-[#3b2d22] pt-1.5">
+      <button
+        type="button"
+        onClick={onCreateStarterMapScript}
+        title="Create a starter custom JS module in map-scripts/ attached to the active map JSON"
+        className="rpg-btn w-full px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1 text-[#fde68a]"
+      >
+        <FilePlus2 size={10} />
+        <span>+ New Map Script (map-scripts/)</span>
+      </button>
       <div className="grid grid-cols-2 gap-1">
         <button
           type="button"

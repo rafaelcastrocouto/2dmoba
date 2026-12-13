@@ -468,6 +468,7 @@ export interface SerializedMatchState {
   mineProximityTimer: number;
   actionTimerState?: Record<string, number>;
   liveTileWalkability?: Record<string, 'walkable' | 'blocked'>;
+  scriptState?: Record<string, unknown>;
   fog?: string[];
   heroes: HeroEntity[];
   minions: MinionEntity[];

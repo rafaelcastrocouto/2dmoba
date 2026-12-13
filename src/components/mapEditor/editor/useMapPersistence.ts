@@ -12,6 +12,7 @@ import {
   WORLD_TILES_Y,
 } from '../../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
+import { cloneMapScripts } from '../../../game/mobaDefaultScripts';
 import { cloneUiFlowGraph, getLiveUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
 import {
   deleteCustomInGameMap,
@@ -55,6 +56,7 @@ interface UseMapPersistenceParams {
   customUnits: MapCustomUnitDef[];
   removedPaletteUnitIds: string[];
   mapActions: MapActionRule[];
+  mapScripts: Record<string, string>;
   uiFlow: UiFlowGraph;
   imagePaletteColors: string[];
   snapshot: EditorSnapshot;
@@ -98,6 +100,8 @@ interface UseMapPersistenceParams {
   setSelectedPathId: React.Dispatch<React.SetStateAction<string | null>>;
   setBoxSelectedEntities: React.Dispatch<React.SetStateAction<SelectedMapEntity[]>>;
   setMapActions: React.Dispatch<React.SetStateAction<MapActionRule[]>>;
+  setMapScripts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  onSyncMapScriptsToIde?: (scripts?: Record<string, string>) => void;
   setSelectedRuleId: React.Dispatch<React.SetStateAction<string | null>>;
   setPickTarget: React.Dispatch<React.SetStateAction<ActionPickTarget>>;
   setUiFlow: React.Dispatch<React.SetStateAction<UiFlowGraph>>;
@@ -129,6 +133,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    mapScripts,
     uiFlow,
     imagePaletteColors,
     snapshot,
@@ -170,6 +175,8 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setSelectedPathId,
     setBoxSelectedEntities,
     setMapActions,
+    setMapScripts,
+    onSyncMapScriptsToIde,
     setSelectedRuleId,
     setPickTarget,
     setUiFlow,
@@ -199,6 +206,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      scripts: mapScripts,
       uiFlow,
       colorPalette: imagePaletteColors,
       snapshot,
@@ -265,6 +273,9 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setBoxSelectedEntities([]);
     const loadedActions = hydrated.actions ? cloneMapActionRules(hydrated.actions) : [];
     setMapActions(loadedActions);
+    const loadedScripts = hydrated.scripts ? cloneMapScripts(hydrated.scripts) ?? {} : {};
+    setMapScripts(loadedScripts);
+    onSyncMapScriptsToIde?.(loadedScripts);
     setSelectedRuleId(loadedActions[0]?.id ?? null);
     setPickTarget(null);
     const loadedUiFlow = hydrated.uiFlow

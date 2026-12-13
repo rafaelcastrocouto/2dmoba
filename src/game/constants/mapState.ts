@@ -2,6 +2,7 @@ import rawEmptyMapData from '../../../maps/emptyMap.json';
 import rawMapData from '../../../maps/map.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import { cloneMapActionRules } from '../mapActions';
+import { cloneMapScripts } from '../mobaDefaultScripts';
 import { setMapCustomSprites } from '../sprites';
 import { cloneUiFlowGraph } from '../uiFlow';
 import { getMapPaths } from './gridEncoding';
@@ -308,5 +309,6 @@ export function applyMapData(next: MapData): void {
     ? [...next.removedPaletteUnitIds]
     : undefined;
   MAP_DATA.actions = next.actions ? cloneMapActionRules(next.actions) : undefined;
+  MAP_DATA.scripts = next.scripts ? cloneMapScripts(next.scripts) : undefined;
   MAP_DATA.uiFlow = next.uiFlow ? cloneUiFlowGraph(next.uiFlow) : undefined;
 }

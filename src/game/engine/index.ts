@@ -59,13 +59,7 @@ import {
   updateGoldMines,
   updateMapActionRules,
 } from './actions';
-import {
-  hasFriendlyMinionTankingTower,
-  isPointInEnemyFountainDanger,
-  isPointInUntankedEnemyTower,
-  isPointUnsafeForAi,
-  runAI,
-} from './ai';
+import { isPointUnsafeForAi, runAI } from './ai';
 import {
   applyRoot,
   applySlow,
@@ -111,6 +105,7 @@ import {
   resolvePathLaneKey,
 } from './paths';
 import { exportMatchState, restoreMatchState } from './persistence';
+import { MapScriptRuntime } from './scripts';
 import type { ActionTriggerContext, EngineInternals } from './types';
 import {
   resolveUnitCollisions,
@@ -141,6 +136,8 @@ export class MobaEngine implements EngineInternals {
   minePresence: { blue: boolean; red: boolean }[] = [];
   actionTimerState: Record<string, number> = {};
   liveTileWalkability: Record<string, 'walkable' | 'blocked'> = {};
+  scriptState: Record<string, unknown> = {};
+  scriptRuntime = new MapScriptRuntime();
   fogGrid: Uint8Array = new Uint8Array(0);
   fogCols = 0;
   fogRows = 0;
@@ -263,6 +260,28 @@ export class MobaEngine implements EngineInternals {
     updateFogOfWar(this);
   }
 
+  compileMapScripts(): void {
+    this.scriptRuntime.compileScripts(MAP_DATA.scripts);
+  }
+
+  renderScriptWorld(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    this.scriptRuntime.onRenderWorld(this, ctx, viewW, viewH);
+  }
+
+  renderScriptScreen(ctx: CanvasRenderingContext2D, canvasW: number, canvasH: number): void {
+    this.scriptRuntime.onRenderScreen(this, ctx, canvasW, canvasH);
+  }
+
+  handleScriptGroundClick(wx: number, wy: number, button: number, isAttackMove = false): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    return this.scriptRuntime.onGroundClick(this, wx, wy, button, isAttackMove);
+  }
+
+  handleScriptKeyDown(key: string, event: KeyboardEvent): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    return this.scriptRuntime.onKeyDown(this, key, event);
+  }
+
   startNewMatch(
     playerHeroId: HeroId,
     difficulty: Difficulty,
@@ -271,8 +290,10 @@ export class MobaEngine implements EngineInternals {
   ) {
     this.liveTileWalkability = {};
     this.actionTimerState = {};
+    this.scriptState = {};
     this.heroGrounded.clear();
     this.rebuildMap();
+    this.compileMapScripts();
     const settings = getMapSettings(MAP_DATA);
     this.mapId = mapId || MAP_DATA.id;
     this.playerHeroId = playerHeroId;
@@ -376,6 +397,7 @@ export class MobaEngine implements EngineInternals {
     this.dispatchActionTrigger('map_start', {});
     this.spawnJungleCreeps();
     this.initFogGrid(MAP_DATA.fog);
+    this.scriptRuntime.onMapStart(this);
 
     const p = this.getPlayer();
     const fallbackCam = !BLUE_FOUNTAIN.deleted
@@ -561,7 +583,7 @@ export class MobaEngine implements EngineInternals {
   }
 
   getEffectiveStats(hero: HeroEntity): EffectiveStats {
-    return getEffectiveStats(hero);
+    return getEffectiveStats(this, hero);
   }
 
   isNearShop(hero: HeroEntity): boolean {
@@ -581,7 +603,7 @@ export class MobaEngine implements EngineInternals {
   }
 
   getBuybackCost(hero: HeroEntity): number {
-    return getBuybackCost(hero);
+    return getBuybackCost(this, hero);
   }
 
   respawnHeroAtPosition(h: HeroEntity, x: number, y: number) {
@@ -938,36 +960,29 @@ export class MobaEngine implements EngineInternals {
     dt *= settings.gameSpeedMultiplier;
     this.matchTime += dt;
 
-    if (!MAP_DATA.actions) {
-      this.passiveGoldTimer += dt;
-      if (this.passiveGoldTimer >= settings.passiveGoldInterval) {
-        this.passiveGoldTimer -= settings.passiveGoldInterval;
-        if (settings.passiveGoldAmount > 0) {
-          for (const h of this.heroes) {
-            h.gold += settings.passiveGoldAmount;
-            h.totalGold += settings.passiveGoldAmount;
-          }
-        }
+    const scriptOutcome = this.scriptRuntime.onUpdate(this, dt);
+    if (!scriptOutcome.skipDefaultUpdate) {
+      updateMapActionRules(this, dt);
+      for (const h of this.heroes) updateHero(this, h, dt);
+      for (const m of this.minions) updateMinion(this, m, dt);
+      for (const c of this.creeps) updateCreep(this, c, dt);
+      resolveUnitCollisions(this);
+      for (const t of this.towers) updateTower(this, t, dt);
+      updateProjectiles(this, dt);
+      updateZones(this, dt);
+      updateTraps(this, dt);
+      updateTransientEffects(this, dt);
+
+      this.aiDecisionTimer += dt;
+      if (this.aiDecisionTimer >= 0.25) {
+        this.aiDecisionTimer = 0;
+        runAI(this);
       }
+    } else {
+      updateTransientEffects(this, dt);
     }
 
-    updateMapActionRules(this, dt);
-    for (const h of this.heroes) updateHero(this, h, dt);
-    for (const m of this.minions) updateMinion(this, m, dt);
-    for (const c of this.creeps) updateCreep(this, c, dt);
-    resolveUnitCollisions(this);
-    for (const t of this.towers) updateTower(this, t, dt);
-    updateProjectiles(this, dt);
-    updateZones(this, dt);
-    updateTraps(this, dt);
-    updateTransientEffects(this, dt);
-
-    this.aiDecisionTimer += dt;
-    if (this.aiDecisionTimer >= 0.25) {
-      this.aiDecisionTimer = 0;
-      runAI(this);
-    }
-
+    this.scriptRuntime.onAfterUpdate(this, dt);
     this.updateCamera(dt, viewW, viewH);
     this.minions = this.minions.filter((m) => m.hp > 0);
     this.updateFogOfWar();
@@ -1094,18 +1109,6 @@ export class MobaEngine implements EngineInternals {
 
   levelUp(h: HeroEntity) {
     levelUpHero(this, h);
-  }
-
-  hasFriendlyMinionTankingTower(hero: HeroEntity, tower: TowerEntity): boolean {
-    return hasFriendlyMinionTankingTower(this, hero, tower);
-  }
-
-  isPointInEnemyFountainDanger(hero: HeroEntity, x: number, y: number): boolean {
-    return isPointInEnemyFountainDanger(hero, x, y);
-  }
-
-  isPointInUntankedEnemyTower(hero: HeroEntity, x: number, y: number): boolean {
-    return isPointInUntankedEnemyTower(this, hero, x, y);
   }
 
   isPointUnsafeForAi(hero: HeroEntity, x: number, y: number): boolean {

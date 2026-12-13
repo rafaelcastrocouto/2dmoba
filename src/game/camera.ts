@@ -22,3 +22,19 @@ export function screenToWorld(
     y: camY + (screenY - viewH / 2) / scale,
   };
 }
+
+/** Converts world coordinates into screen-space coordinates centered around (camX, camY). */
+export function worldToScreen(
+  worldX: number,
+  worldY: number,
+  camX: number,
+  camY: number,
+  viewW: number,
+  viewH: number
+) {
+  const scale = getMapScale(viewW, viewH);
+  return {
+    x: (worldX - camX) * scale + viewW / 2,
+    y: (worldY - camY) * scale + viewH / 2,
+  };
+}

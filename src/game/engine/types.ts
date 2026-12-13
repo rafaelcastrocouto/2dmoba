@@ -24,6 +24,7 @@ import type {
   Zone,
 } from '../types';
 import type { JumpPointFinder, VectorFlowField } from '../pathfinding';
+import type { MapScriptRuntime } from './scripts';
 
 export interface ActionTriggerContext {
   unit?: CombatEntity;
@@ -42,6 +43,8 @@ export interface EngineInternals {
   minePresence: { blue: boolean; red: boolean }[];
   actionTimerState: Record<string, number>;
   liveTileWalkability: Record<string, 'walkable' | 'blocked'>;
+  scriptState: Record<string, unknown>;
+  scriptRuntime: MapScriptRuntime;
   fogGrid: Uint8Array;
   fogCols: number;
   fogRows: number;
@@ -138,5 +141,10 @@ export interface EngineInternals {
   initFogGrid(initialRows?: string[]): void;
   updateFogOfWar(): void;
   exportFogGrid(): string[];
+  compileMapScripts(): void;
+  renderScriptWorld(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void;
+  renderScriptScreen(ctx: CanvasRenderingContext2D, canvasW: number, canvasH: number): void;
+  handleScriptGroundClick(wx: number, wy: number, button: number, isAttackMove?: boolean): boolean;
+  handleScriptKeyDown(key: string, event: KeyboardEvent): boolean;
   exportMatchState(): SerializedMatchState;
 }

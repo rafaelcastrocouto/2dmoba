@@ -1037,6 +1037,8 @@ export function renderGame(
   }
   ctx.globalAlpha = 1;
 
+  engine.renderScriptWorld(ctx, viewW, viewH);
+
   if (fogEnabled) {
     renderFogOfWarLayer(ctx, engine, c0, c1, r0, r1, viewW, viewH, autotileSets);
   }
@@ -1056,4 +1058,5 @@ export function renderGame(
     }
   }
   ctx.restore();
+  engine.renderScriptScreen(ctx, viewW * mapScale, viewH * mapScale);
 }

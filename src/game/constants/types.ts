@@ -254,6 +254,7 @@ export interface MapData {
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
+  scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;
   settings?: Partial<MapGameSettings>;
 }
