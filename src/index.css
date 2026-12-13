@@ -69,13 +69,13 @@ html {
 }
 
 .map-editor-window {
-  width: 1240px;
-  height: 94dvh;
-  height: calc(94dvh / var(--ui-scale, 1));
-  max-width: 96vw;
-  max-width: calc(96vw / var(--ui-scale, 1));
-  max-height: 94dvh;
-  max-height: calc(94dvh / var(--ui-scale, 1));
+  width: 1320px;
+  height: 96dvh;
+  height: calc(96dvh / var(--ui-scale, 1));
+  max-width: 98vw;
+  max-width: calc(98vw / var(--ui-scale, 1));
+  max-height: 96dvh;
+  max-height: calc(96dvh / var(--ui-scale, 1));
 }
 
 .hud-corner-top-left {

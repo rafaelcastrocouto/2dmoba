@@ -777,7 +777,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const icons = useMemo(
     () => ({
-      map: getSpriteDataUrl('ui_icon_map'),
       undo: getSpriteDataUrl('ui_icon_undo'),
       redo: getSpriteDataUrl('ui_icon_redo'),
       grid: getSpriteDataUrl('ui_icon_grid'),
@@ -2205,7 +2204,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-2 sm:p-4 overflow-hidden"
+      className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-1.5 sm:p-2.5 overflow-hidden"
       onMouseUp={canvasActions.stopPainting}
       onPointerUp={canvasActions.stopPainting}
       onPointerCancel={canvasActions.stopPainting}
@@ -2280,28 +2279,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           }}
           onTriggerLoad={persistence.handleTriggerLoad}
           onExportMap={persistence.handleExportMap}
+          onTest={persistence.handleTest}
+          onBack={onBack}
         />
-
-        <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={persistence.handleTest}
-            title="Playtest current map in match"
-            className="rpg-btn rpg-btn-gold px-2.5 py-1.5 text-[10px] inline-flex items-center gap-1"
-          >
-            {icons.play && <img src={icons.play} alt="" className="pixel-img w-3.5 h-3.5" />}
-            <span>Test</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onBack}
-            data-gamepad-back="true"
-            className="rpg-btn px-3 py-1.5 text-[10px] whitespace-nowrap"
-          >
-            Back
-          </button>
-        </div>
 
         <div className="flex-1 min-h-0 grid grid-cols-[48px_minmax(0,1fr)] lg:grid-cols-[48px_minmax(0,1fr)_312px] gap-2 overflow-y-auto lg:overflow-hidden content-start lg:content-stretch pr-0.5 lg:pr-0">
           <EditorViewport
