@@ -2182,7 +2182,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
       <section
         data-gamepad-scope="screen"
-        className="rpg-window map-editor-window p-2.5 sm:p-3 flex flex-col gap-2 overflow-hidden"
+        className="rpg-window map-editor-window relative p-2.5 sm:p-3 flex flex-col gap-2 overflow-hidden"
       >
         <EditorHeaderToolbar
           icons={icons}
@@ -2235,9 +2235,28 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           }}
           onTriggerLoad={persistence.handleTriggerLoad}
           onExportMap={persistence.handleExportMap}
-          onTest={persistence.handleTest}
-          onBack={onBack}
         />
+
+        <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={persistence.handleTest}
+            title="Playtest current map in match"
+            className="rpg-btn rpg-btn-gold px-2.5 py-1.5 text-[10px] inline-flex items-center gap-1"
+          >
+            {icons.play && <img src={icons.play} alt="" className="pixel-img w-3.5 h-3.5" />}
+            <span>Test</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBack}
+            data-gamepad-back="true"
+            className="rpg-btn px-3 py-1.5 text-[10px] whitespace-nowrap"
+          >
+            Back
+          </button>
+        </div>
 
         <div className="flex-1 min-h-0 grid grid-cols-[48px_minmax(0,1fr)] lg:grid-cols-[48px_minmax(0,1fr)_312px] gap-2 overflow-y-auto lg:overflow-hidden content-start lg:content-stretch pr-0.5 lg:pr-0">
           <EditorViewport

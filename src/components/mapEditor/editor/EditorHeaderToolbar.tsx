@@ -28,7 +28,6 @@ export interface EditorHeaderIcons {
   redo: string;
   trash: string;
   load: string;
-  play: string;
 }
 
 interface EditorHeaderToolbarProps {
@@ -59,8 +58,6 @@ interface EditorHeaderToolbarProps {
   onReset: () => void;
   onTriggerLoad: () => void;
   onExportMap: () => void;
-  onTest: () => void;
-  onBack: () => void;
 }
 
 export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
@@ -91,10 +88,8 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
   onReset,
   onTriggerLoad,
   onExportMap,
-  onTest,
-  onBack,
 }) => (
-  <header className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#4d3c2b] pb-2 shrink-0">
+  <header className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#4d3c2b] pb-2 pr-[138px] sm:pr-[148px] shrink-0">
     <div className="flex items-center gap-2 min-w-0">
       {icons.map && <img src={icons.map} alt="" className="pixel-img w-5 h-5 shrink-0" />}
       <div className="min-w-0">
@@ -297,25 +292,6 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
       >
         <Download size={13} />
         <span>Export</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={onTest}
-        title="Playtest current map in match"
-        className="rpg-btn rpg-btn-gold px-2.5 py-1.5 text-[10px] inline-flex items-center gap-1"
-      >
-        {icons.play && <img src={icons.play} alt="" className="pixel-img w-3.5 h-3.5" />}
-        <span>Test</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={onBack}
-        data-gamepad-back="true"
-        className="rpg-btn px-3 py-1.5 text-[10px] whitespace-nowrap"
-      >
-        Back
       </button>
     </div>
   </header>
