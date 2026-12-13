@@ -82,3 +82,41 @@ Each entry below is designed to be authored as **self-contained map content** (m
     - Day/night cycle with expanding/shrinking Fog of War (`fogOfWar`), campfire fuel/light radius, resource gathering, hunger/warmth meters, crafting, and nocturnal enemy raids.
 19. **Card — Hearthstone**
     - Deck/hand/board state in `engine.scriptState`, mana crystal ramp, drag/click card play & minion combat targeting (`onGroundClick`), taunt/battlecry effects, and hero HP win condition.
+
+
+
+## 4. todo list
+
+### particle fx support
+ 
+add pixelart Firefly Dust particle sprite to sprite colletion.
+
+map editor particle support in path mode, paths and points have an emit particle toggle and a particle configuration box for changing the relevant particle parameters for point and line emission and to choose particle sprite.
+
+map editor particle support in object mode, objects have an emit particle toggle and a box for configurating the relevant particle parameters for object emission and choose particle sprite.
+
+map editor particle support in action mode, allow to check particle emission on or off in conditions and toggle emission as action. 
+
+map editor particle support in screen mode, screens and screen sub elements (like buttons or panels) will have particle toggle and a box for configurating the relevant particle parameters for screens and elements and choose particle sprite. 
+
+for our pixel art special effects, add explosions electricity and other special effects from ansimuz.itch.io sprites to collection and at game end add a small timeout before ending to show the building destruction animation.
+
+add floating Firefly Dust particle system to main menu screen.
+
+
+### new modes in map editor 
+
+
+1. frame mode after atlas mode, screen shows an animation timeline with keyframes and multiple animation tracks. easy take inspiration from the godot's animation node and their ui animation controls. support for easing tools, grid and snap. 
+
+
+2. dom mode after ui mode where the user will be able to see and edit the dom elements from each file listed in ui screens. ui screens will also be displayed on the side with the same list. the editor screen will show the rendered html elements and allow the user to edit then in WYSIWYG editor style. allow to change classes and connected events in the properties.
+
+
+3. sample mode after action mode, a mode to create audio from multiple oscillators with basic envelope filters and audio edit parameters, editor screen shows the audio spectogram. allow media recoding audio from microphone or custom input and save custom map json data with audio webm base64 string format. 
+
+
+4. midi mode after sample mode, a mode to compose songs like in mario paint, editor screen shows the musical sheet) select notes from available audio samples and generating music for the game and map soundtrack. add support for midi device input recording and quantization. 
+
+
+5. share mode - screen shows list of commits, integration with git services for source control (github gitlab) guide for github pages, publishing sites (itchio codepen) with publish guides to make easy for the user to upload and get their games bundles public accessible online.
