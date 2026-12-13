@@ -12,7 +12,7 @@ import {
   WORLD_TILES_Y,
 } from '../../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
-import { cloneMapScripts } from '../../../game/mobaDefaultScripts';
+import { resolveMapScripts } from '../../../game/mapScriptsZip';
 import { cloneUiFlowGraph, getLiveUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
 import {
   deleteCustomInGameMap,
@@ -57,6 +57,7 @@ interface UseMapPersistenceParams {
   removedPaletteUnitIds: string[];
   mapActions: MapActionRule[];
   mapScripts: Record<string, string>;
+  getPackedScriptsZip?: (scripts: Record<string, string>) => string | undefined;
   uiFlow: UiFlowGraph;
   imagePaletteColors: string[];
   snapshot: EditorSnapshot;
@@ -134,6 +135,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     removedPaletteUnitIds,
     mapActions,
     mapScripts,
+    getPackedScriptsZip,
     uiFlow,
     imagePaletteColors,
     snapshot,
@@ -207,6 +209,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       removedPaletteUnitIds,
       actions: mapActions,
       scripts: mapScripts,
+      scriptsZip: getPackedScriptsZip?.(mapScripts),
       uiFlow,
       colorPalette: imagePaletteColors,
       snapshot,
@@ -273,7 +276,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setBoxSelectedEntities([]);
     const loadedActions = hydrated.actions ? cloneMapActionRules(hydrated.actions) : [];
     setMapActions(loadedActions);
-    const loadedScripts = hydrated.scripts ? cloneMapScripts(hydrated.scripts) ?? {} : {};
+    const loadedScripts = resolveMapScripts(hydrated) ?? {};
     setMapScripts(loadedScripts);
     onSyncMapScriptsToIde?.(loadedScripts);
     setSelectedRuleId(loadedActions[0]?.id ?? null);

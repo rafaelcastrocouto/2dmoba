@@ -12,7 +12,11 @@ import {
 } from './constants';
 import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas';
 import { isValidMapActionRuleArray } from './mapActions';
-import { cloneMapScripts, DEFAULT_MOBA_SCRIPTS } from './mobaDefaultScripts';
+import {
+  isValidMapScriptsZipDataUrl,
+  packScriptsZipDataUrlSync,
+  resolveMapScripts,
+} from './mapScriptsZip';
 import type { HeroId } from './types';
 import { isValidUiFlowGraph } from './uiFlow';
 
@@ -183,6 +187,9 @@ export function isValidMapJson(raw: unknown): raw is MapData {
         ([name, code]) => typeof name === 'string' && name.trim().length > 0 && typeof code === 'string'
       ));
 
+  const validScriptsZip =
+    candidate.scriptsZip === undefined || isValidMapScriptsZipDataUrl(candidate.scriptsZip);
+
   const validUiFlow =
     candidate.uiFlow === undefined || isValidUiFlowGraph(candidate.uiFlow);
 
@@ -236,6 +243,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validPaths &&
     validActions &&
     validScripts &&
+    validScriptsZip &&
     validUiFlow &&
     validHeroConfigs &&
     validShopItems &&
@@ -309,11 +317,12 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
       }
     : undefined;
 
-  const normalizedScripts =
-    rest.scripts !== undefined
-      ? cloneMapScripts(rest.scripts)
-      : resolvedId === 'single-lane'
-        ? cloneMapScripts(DEFAULT_MOBA_SCRIPTS)
+  const resolvedScripts = resolveMapScripts(rest);
+  const normalizedScriptsZip =
+    rest.scriptsZip && isValidMapScriptsZipDataUrl(rest.scriptsZip)
+      ? rest.scriptsZip
+      : resolvedScripts
+        ? packScriptsZipDataUrlSync(resolvedScripts)
         : undefined;
 
   return cloneMapData({
@@ -325,7 +334,8 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
         ? source.description
         : 'Custom arena.',
     ...(normalizedAtlasLayout ? { atlasLayout: normalizedAtlasLayout } : {}),
-    ...(normalizedScripts ? { scripts: normalizedScripts } : { scripts: undefined }),
+    scripts: undefined,
+    scriptsZip: normalizedScriptsZip,
     obstacles,
     floorDebris: expandedDebris,
     buildings: {
@@ -352,8 +362,10 @@ export function loadCustomInGameMaps(): MapData[] {
     for (const item of parsed) {
       if (isValidStoredMap(item) && !BUILT_IN_IDS.has(item.id)) {
         const cloned = cloneMapData(item);
-        if (cloned.id === 'single-lane' && cloned.scripts === undefined) {
-          cloned.scripts = cloneMapScripts(DEFAULT_MOBA_SCRIPTS);
+        if (!cloned.scriptsZip && cloned.scripts) {
+          const packed = packScriptsZipDataUrlSync(cloned.scripts);
+          if (packed) cloned.scriptsZip = packed;
+          delete cloned.scripts;
         }
         maps.push(cloned);
       }

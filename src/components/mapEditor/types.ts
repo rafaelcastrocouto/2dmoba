@@ -28,7 +28,7 @@ import {
   WORLD_TILES_Y,
 } from '../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
-import { cloneMapScripts } from '../../game/mobaDefaultScripts';
+import { cloneMapScripts, packScriptsZipDataUrlSync } from '../../game/mapScriptsZip';
 import { FloorDebris, HeroId, Obstacle } from '../../game/types';
 import { cloneUiFlowGraph, UiFlowGraph } from '../../game/uiFlow';
 
@@ -647,6 +647,7 @@ export function serializeEditedMapData(params: {
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
   scripts?: Record<string, string>;
+  scriptsZip?: string;
   uiFlow?: UiFlowGraph;
   snapshot: EditorSnapshot;
   getProceduralObjects: (mapData: MapData, settings: MapEditorLayerSettings) => MapData['proceduralObjects'];
@@ -662,6 +663,7 @@ export function serializeEditedMapData(params: {
     removedPaletteUnitIds,
     actions,
     scripts,
+    scriptsZip,
     uiFlow,
     snapshot,
     getProceduralObjects,
@@ -672,17 +674,24 @@ export function serializeEditedMapData(params: {
   } else if (baseMap.actions) {
     out.actions = cloneMapActionRules(baseMap.actions);
   }
-  const clonedScripts =
-    scripts !== undefined
-      ? cloneMapScripts(scripts)
-      : baseMap.scripts
-        ? cloneMapScripts(baseMap.scripts)
-        : undefined;
-  if (clonedScripts && Object.keys(clonedScripts).length > 0) {
-    out.scripts = clonedScripts;
+  if (scripts !== undefined) {
+    const clonedScripts = cloneMapScripts(scripts);
+    if (clonedScripts && Object.keys(clonedScripts).length > 0) {
+      out.scriptsZip = scriptsZip || packScriptsZipDataUrlSync(clonedScripts);
+    } else {
+      delete out.scriptsZip;
+    }
+  } else if (baseMap.scriptsZip) {
+    out.scriptsZip = baseMap.scriptsZip;
   } else {
-    delete out.scripts;
+    const legacyScripts = cloneMapScripts(baseMap.scripts);
+    if (legacyScripts && Object.keys(legacyScripts).length > 0) {
+      out.scriptsZip = packScriptsZipDataUrlSync(legacyScripts);
+    } else {
+      delete out.scriptsZip;
+    }
   }
+  delete out.scripts;
   if (uiFlow !== undefined) {
     out.uiFlow = cloneUiFlowGraph(uiFlow);
   } else if (baseMap.uiFlow) {

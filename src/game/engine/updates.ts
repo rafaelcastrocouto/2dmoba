@@ -89,8 +89,7 @@ export function resolveUnitCollisions(engine: EngineInternals): void {
   const colliders: Collider[] = [];
   for (const h of engine.heroes) {
     if (h.hp <= 0 || h.respawnTimer > 0) continue;
-    // Airborne leaps (Heracles R) and underground blinks (Hades W) pass over units cleanly
-    if (h.dash && (h.dash.type === 'wrath' || h.dash.type === 'wraith')) continue;
+    if (h.dash?.passThroughUnits) continue;
     colliders.push({ entity: h, radius: h.radius, mass: h.dash ? 4.5 : 3.0 });
   }
   for (const m of engine.minions) {
@@ -725,7 +724,7 @@ export function updateZones(engine: EngineInternals, dt: number): void {
           t.poisonStacks = Math.min(8, (t.poisonStacks || 0) + 1);
           t.poisonTimer = 3;
         }
-        if (z.type === 'volley' || z.type === 'miasma') engine.applySlow(t, 0.4, 1);
+        if (z.slow && z.slow > 0) engine.applySlow(t, z.slow, z.slowDuration ?? 1);
         if (z.pull && !isTower(t)) {
           const dx = z.x - t.x;
           const dy = z.y - t.y;
@@ -751,9 +750,15 @@ export function updateTraps(engine: EngineInternals, dt: number): void {
     for (const e of [...engine.heroes, ...engine.minions, ...engine.creeps]) {
       if (e.hp <= 0 || e.team === tr.team) continue;
       if (dist(tr.x, tr.y, e.x, e.y) < tr.radius) {
-        engine.applyRoot(e, 1.5);
-        engine.dealDamage(srcEntity, e, 30, 'magic');
-        engine.addFloatingText(e.x, e.y - 30, 'Rooted!', '#a3e4d7', 1.0);
+        if (tr.rootDuration && tr.rootDuration > 0) {
+          engine.applyRoot(e, tr.rootDuration);
+        }
+        if (tr.dmg && tr.dmg > 0) {
+          engine.dealDamage(srcEntity, e, tr.dmg, 'magic');
+        }
+        if (tr.triggerText) {
+          engine.addFloatingText(e.x, e.y - 30, tr.triggerText, tr.triggerColor ?? '#a3e4d7', 1.0);
+        }
         engine.traps.splice(i, 1);
         break;
       }

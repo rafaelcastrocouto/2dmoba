@@ -117,6 +117,7 @@ export interface HeroDash {
   dur: number;
   type: 'slam' | 'wrath' | 'dash' | 'wraith' | 'charge';
   radius: number;
+  passThroughUnits?: boolean;
 }
 
 export interface HeroEntity {
@@ -332,6 +333,10 @@ export interface Trap {
   radius: number;
   life: number;
   armTime: number;
+  dmg?: number;
+  rootDuration?: number;
+  triggerText?: string;
+  triggerColor?: string;
 }
 
 export interface Zone {
@@ -350,6 +355,8 @@ export interface Zone {
   tickTimer: number;
   pull?: boolean;
   poison?: boolean;
+  slow?: number;
+  slowDuration?: number;
 }
 
 export interface SlashEffect {

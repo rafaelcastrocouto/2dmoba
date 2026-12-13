@@ -37,8 +37,10 @@ import {
 } from '../../../game/mapActions';
 import {
   cloneMapScripts,
-  STARTER_MAP_SCRIPT_TEMPLATE,
-} from '../../../game/mobaDefaultScripts';
+  packScriptsZipDataUrl,
+  resolveMapScripts,
+} from '../../../game/mapScriptsZip';
+import { STARTER_MAP_SCRIPT_TEMPLATE } from '../../../game/mobaDefaultScripts';
 import {
   getInGameMaps,
   ImportedMapCandidate,
@@ -217,8 +219,46 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     initialMap?.actions ? cloneMapActionRules(initialMap.actions) : createDefaultMapActionRules()
   );
   const [mapScripts, setMapScripts] = useState<Record<string, string>>(
-    () => cloneMapScripts((initialMap ?? DEFAULT_MAP_DATA).scripts) ?? {}
+    () => resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {}
   );
+  const packedScriptsZipRef = useRef<{ signature: string; zipDataUrl: string | undefined }>({
+    signature: '',
+    zipDataUrl: (initialMap ?? DEFAULT_MAP_DATA).scriptsZip,
+  });
+
+  const getMapScriptsSignature = (scripts: Record<string, string>): string => {
+    const normalized = cloneMapScripts(scripts);
+    if (!normalized) return '';
+    return JSON.stringify(Object.entries(normalized).sort(([a], [b]) => a.localeCompare(b)));
+  };
+
+  useEffect(() => {
+    const signature = getMapScriptsSignature(mapScripts);
+    if (!signature) {
+      packedScriptsZipRef.current = { signature: '', zipDataUrl: undefined };
+      return;
+    }
+    if (packedScriptsZipRef.current.signature === signature && packedScriptsZipRef.current.zipDataUrl) {
+      return;
+    }
+    let cancelled = false;
+    void packScriptsZipDataUrl(mapScripts).then((zipDataUrl) => {
+      if (!cancelled) {
+        packedScriptsZipRef.current = { signature, zipDataUrl };
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mapScripts]);
+
+  const getPackedScriptsZip = (scripts: Record<string, string>): string | undefined => {
+    const signature = getMapScriptsSignature(scripts);
+    if (!signature) return undefined;
+    return packedScriptsZipRef.current.signature === signature
+      ? packedScriptsZipRef.current.zipDataUrl
+      : undefined;
+  };
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(() => {
     const initialRules = initialMap?.actions ?? createDefaultMapActionRules();
     return initialRules[0]?.id ?? null;
@@ -963,6 +1003,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     removedPaletteUnitIds,
     mapActions,
     mapScripts,
+    getPackedScriptsZip,
     uiFlow,
     imagePaletteColors,
     snapshot,
@@ -2054,6 +2095,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       removedPaletteUnitIds,
       actions: mapActions,
       scripts: mapScripts,
+      scriptsZip: getPackedScriptsZip(mapScripts),
       uiFlow,
       colorPalette: imagePaletteColors,
       snapshot,
@@ -2101,6 +2143,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleExportStandaloneIndex = async () => {
     setScriptBusyLabel('html');
     try {
+      const packedZip =
+        getPackedScriptsZip(mapScripts) ?? (await packScriptsZipDataUrl(mapScripts));
       const serialized = serializeEditedMapData({
         baseMap,
         customSprites,
@@ -2111,6 +2155,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         removedPaletteUnitIds,
         actions: mapActions,
         scripts: mapScripts,
+        scriptsZip: packedZip,
         uiFlow,
         colorPalette: imagePaletteColors,
         snapshot,

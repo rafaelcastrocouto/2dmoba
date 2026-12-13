@@ -17,6 +17,7 @@ import {
   WORLD_WIDTH,
 } from '../constants';
 import type { MapTriggerType } from '../mapActions';
+import { resolveMapScripts } from '../mapScriptsZip';
 import {
   buildLaneFlowFields,
   buildMapObstaclesAndJPS,
@@ -262,7 +263,7 @@ export class MobaEngine implements EngineInternals {
   }
 
   compileMapScripts(): void {
-    this.scriptRuntime.compileScripts(MAP_DATA.scripts);
+    this.scriptRuntime.compileScripts(resolveMapScripts(MAP_DATA));
   }
 
   renderScriptWorld(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {

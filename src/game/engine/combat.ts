@@ -404,9 +404,10 @@ export function dealDamage(
   let dmg = amount;
   if (type === 'physical') {
     const baseArmor = isHero(tgt) ? getEffectiveStats(engine, tgt).armor : tgt.armor || 0;
-    const poisonShred =
-      !isTower(tgt) && tgt.poisonStacks > 0 && tgt.poisonTimer > 0 ? tgt.poisonStacks * 2 : 0;
-    const effectiveArmor = Math.max(0, baseArmor - poisonShred);
+    const effectiveArmor = Math.max(
+      0,
+      engine.scriptRuntime.onModifyArmor(engine, tgt, baseArmor, type)
+    );
     dmg = amount * (100 / (100 + effectiveArmor));
   }
   if (isHero(tgt) && tgt.shield > 0) {

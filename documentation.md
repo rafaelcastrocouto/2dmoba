@@ -28,7 +28,8 @@ Map content lives declaratively in JSON (`maps/map.json`, `maps/emptyMap.json`, 
 | `unitOverrides`, `customUnits`, `removedPaletteUnitIds` | Per-map unit stats & custom unit types | Overrides `hp`, `ad`, `armor`, `attackRange`, `sightRange`, `moveSpeed`, `spriteKey`, etc. |
 | `customSprites`, `atlasLayout`, `colorPalette` | Per-map visual assets | Base64 PNG overrides (`data:image/png;base64,...`), packed sprite rects, hex palette. |
 | `actions` | Visual trigger-condition-action rules | `MapActionRule[]` evaluated during match lifecycle. |
-| `scripts` | **Custom Map Scripts** | `Record<string, string>` mapping script filenames (e.g. `moba_rules.js`) to JS source executed by `MapScriptRuntime`. |
+| `scriptsZip` | **Custom Map Scripts (ZIP Base64)** | `"data:application/zip;base64,..."` bundling per-map JS scripts (e.g. `moba_rules.js`, `moba_heroes.js`, `moba_ai.js`), unpacked by `MapScriptRuntime` (legacy `scripts` map also supported). |
+| `heroConfigs`, `shopItems`, `creepTemplates`, `minionTemplates` | Per-map roster, shop & unit templates | Genre/map-specific champion stats, items, neutral creeps, and lane minion stats synced on map load (`syncHeroConfigsFromMapData`, `syncShopItemsFromMapData`). |
 | `uiFlow` | Optional map-scoped UI flow override | Mirrors `/ui.JSON` screen graph & signal links when customized per map. |
 
 ## 2. ASCII Tile-Grid Data Convention
@@ -55,35 +56,39 @@ Maps execute declarative event-driven logic via `MapActionRule[]`:
 - **Conditions (`MapConditionType`):** `always`, `team_is`, `unit_matches` (`unitKind`, `targetRef`), `mine_ready`, `entity_in_region` (polygon hit-test via `isPointInClosedPolygon` against a closed `MapPath`).
 - **Actions (`MapActionType`):** `spawn_hero`, `spawn_minion_wave`, `follow_path`, `update_mine_conquest`, `destroy_unit`, `end_match`, `set_region_tiles` (updates `terrain` / `action_region_*` layer + `liveTileWalkability` + `rebuildMap()`), `show_message`, `grant_gold_xp`.
 
-## 5. Custom Map Scripts (`MapData.scripts`)
+## 5. Custom Map Scripts (`MapData.scriptsZip`)
 
-Maps can bundle arbitrary JavaScript modules inside `MapData.scripts` (`Record<string, string>`). This lets genre-specific maps (MOBA rules, Chess, Sudoku, Tetris, RTS, Card games, etc.) define custom rules, AI, controls, win conditions, and board/HUD rendering directly in map data without coupling genre logic into the shared engine.
+Maps bundle custom, non-shared genre JavaScript modules inside `MapData.scriptsZip` as a base64-encoded ZIP data URL (`"data:application/zip;base64,..."`, decoded synchronously via `src/game/mapScriptsZip.ts` and packed with `JSZip` DEFLATE in Map Editor). This keeps genre-specific code (MOBA rules/heroes/AI, Chess, Sudoku, Tetris, RTS, Card games, etc.) strictly inside the proper map JSON rather than mixed into `src/`.
 
 ### Module Format & Lifecycle Hooks
-Scripts execute in `MapScriptRuntime` (`src/game/engine/scripts.ts`) with `(api, engine, exports, module)` bindings (simple `export default` / `export function` syntax is also supported):
+Scripts execute in `MapScriptRuntime` (`src/game/engine/scripts.ts`) with `export function` / `export default` syntax supported:
 
 | Hook | Arguments | Return / Behavior |
 | :--- | :--- | :--- |
 | `onMapStart` | `(api)` | Runs at end of `startNewMatch()` and after `restoreMatchState()`. |
-| `onUpdate` | `(api, dt)` | Runs every simulation tick. Return `{ skipDefaultUpdate: true }` to bypass default hero/minion/creep/tower combat loops (ideal for board/puzzle/arcade maps). |
-| `onHeroUpdate` | `(api, hero, dt)` | Per-hero update (e.g. MOBA fountain aura, recall channel, passive regen/stacks). Return `{ handled: true }` to skip default handling if needed. |
-| `onCreepUpdate` | `(api, creep, dt)` | Per-creep update (e.g. jungle leash/venom attacks). |
-| `onMinionUpdate` | `(api, minion, dt)` | Per-minion update hook. |
-| `onTowerUpdate` | `(api, tower, dt)` | Per-tower update (e.g. tower aggro priority). Return `{ handled: true }` to replace default turret targeting. |
-| `onTickAI` | `(api)` | Runs every `0.25s` AI tick. Return `{ handled: true }` to supply custom genre AI. |
-| `onAutoAttack` | `(api, src, tgt, stats)` | Custom auto-attack/weapon behavior. Return `{ handled: true }` to override default attack. |
-| `onProjectileHit` | `(api, projectile, target)` | Custom projectile impact behavior. Return `{ handled: true }` to override default hit handling. |
-| `onCastAbility` | `(api, hero, key, wx, wy, stats)` | Custom Q/W/E/R skill implementations. Return `{ handled: true }` when handled. |
-| `onFinishDash` | `(api, hero, dash)` | Called when `hero.dash` completes. Return `{ handled: true }` when handled. |
-| `onTryAutoCast` | `(api, hero, stats)` | Custom auto-cast logic (e.g. `E` toggle). Return `{ handled: true }` when handled. |
-| `onGetEffectiveStats` | `(api, hero, stats)` | Return partial/modified `EffectiveStats` (e.g. passive stack bonuses). |
-| `onUnitDamaged` | `(api, src, tgt, amount, type)` | React to damage dealt on any unit. |
-| `onUnitDeath` | `(api, unit, killer)` | Handle kill rewards, buffs, respawn formulas, or custom match progression. Return `{ handled: true }` to override default bounty/respawn flow. |
-| `onBuyback` | `(api, hero)` | Custom buyback validation/cost/effect. Return `{ handled: boolean }` (`true` = succeeded, `false` = blocked). |
-| `onGroundClick` | `(api, wx, wy, button, isAttackMove)` | Handle canvas clicks for board/puzzle/RTS commands. Return `{ handled: true }` to consume click. |
-| `onKeyDown` | `(api, key, event)` | Handle keyboard presses in `PLAYING` phase. Return `{ handled: true }` to consume key. |
+| `onRestoreMatch` | `(api)` | Runs after `restoreMatchState()` finishes restoring saved entities. |
+| `onUpdate` | `(api, dt)` | Runs every simulation tick. Return `{ skipDefaultUpdate: true }` or `true` to bypass default hero/minion/creep/tower loops. |
+| `onAfterUpdate` | `(api, dt)` | Runs after default simulation tick completes. |
+| `onHeroUpdate` | `(api, hero, dt, stats)` | Per-hero update (e.g. MOBA fountain healing, recall channel). |
+| `onCreepAttack` | `(api, creep, tgt)` | Runs when a neutral creep strikes a target (e.g. venom stacks). |
+| `onTowerSelectTarget` | `(api, tower)` | Return target entity (or `null`) to override turret targeting priority. |
+| `onTickAI` | `(api, dt)` | Runs every AI tick. Return `true` to handle AI decision-making via script. |
+| `onPointUnsafeForAi` | `(api, hero, x, y)` | Return boolean indicating whether a coordinate is unsafe for AI pathing/leaping. |
+| `onAutoAttack` | `(api, src, tgt, stats, isAttackInPlace)` | Custom auto-attack behavior. Return `true` to override default attack. |
+| `onProjectileHit` | `(api, proj, tgt, srcEntity, impactPoint)` | Custom projectile impact behavior. Return `true` when handled. |
+| `onCastAbility` | `(api, hero, key, wx, wy, stats)` | Custom Q/W/E/R skill implementations. Return `true` when handled. |
+| `onFinishDash` | `(api, hero, dash, stats)` | Called when `hero.dash` completes. Return `true` when handled. |
+| `onTryAutoCast` | `(api, hero, stats)` | Custom auto-cast logic (e.g. `E` toggle). Return `true` when handled. |
+| `onGetEffectiveStats` | `(api, hero, stats)` | Mutate `stats` in place (e.g. passive stack bonuses). |
+| `onModifyArmor` | `(api, tgt, baseArmor, damageType)` | Return modified armor value before mitigation (e.g. poison armor shred). |
+| `onUnitDamaged` | `(api, src, tgt, amount, type, actualDmg)` | React to damage dealt on any unit. |
+| `onUnitDeath` | `(api, unit, killer)` | Handle kill rewards, buffs, respawn formulas, or custom match progression (`{ handled, skipDefault }`). |
+| `onGetBuybackCost` | `(api, hero)` | Return custom gold cost for buyback. |
+| `onBuyback` | `(api, hero)` | Custom buyback validation/effect. Return `true` if succeeded, `false` if blocked. |
+| `onGroundClick` | `(api, wx, wy, button, isAttackMove)` | Handle canvas clicks for board/puzzle/RTS commands. Return `true` to consume click. |
+| `onKeyDown` | `(api, key, event)` | Handle keyboard presses in `PLAYING` phase. Return `true` to consume key. |
 | `onRenderWorld` | `(api, ctx, viewW, viewH)` | World-space Canvas 2D hook inside `renderGame` (after world tiles/entities, before fog/reticle). |
-| `onRenderScreen` | `(api, ctx, viewW, viewH)` | Screen-space Canvas 2D hook above world/fog for board overlays, scores, Tetris previews, etc. |
+| `onRenderScreen` | `(api, ctx, canvasW, canvasH)` | Screen-space Canvas 2D hook above world/fog for board overlays, scores, Tetris previews, etc. |
 
 ### `api` Context & Persistence (`engine.scriptState`)
 - `api.state`: Persistent JSON-serializable object (`engine.scriptState`), automatically saved/restored in `exportMatchState()` / `restoreMatchState()`.
@@ -145,7 +150,8 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
         ├── types.ts                  # Runtime entity interfaces, ability/item/HUD/save schemas
         ├── palette.ts                # Shared 16-bit dark fantasy color palette (`PAL`)
         ├── constants/                # MapData/MapGameSettings, ASCII tile codecs, HERO_CONFIGS, SHOP_ITEMS
-        ├── mobaDefaultScripts.ts     # Default MOBA rules/heroes/AI script pack for MOBA maps & presets
+        ├── mapScriptsZip.ts          # Synchronous/JSZip base64 ZIP codec (`scriptsZip`) & `resolveMapScripts`
+        ├── mobaDefaultScripts.ts     # Generic `STARTER_MAP_SCRIPT_TEMPLATE` for new custom scripts
         ├── mapActions.ts             # MapActionRule schema, trigger/condition/action factories, default 6 rules
         ├── uiFlow.ts                 # UI flowchart schema backed by `/ui.JSON`, auto-layout & `UiSignalBus`
         ├── mapStorage.ts             # Built-in + localStorage map registry, strict JSON validation & migration
@@ -182,14 +188,14 @@ MobaEngine.update(dt)  ──► MapActionRules & MapScriptRuntime hooks (`onUpd
 ### B. Editor Pipeline (`src/components/mapEditor/`)
 - **8 Editor Modes:** `image` (`paint/`), `atlas` (`atlas/`), `tiles` (`tiles/`), `paths` (`path/`), `objects` (`object/`), `actions` (`actions/`), `ui` (`ui/`), `script` (`script/`).
 - Each mode preserves its own zoom (up to `500%`) and scroll offset; middle-mouse pans everywhere; `mirrorSymmetry` mirrors along `mirrorAxis`.
-- `Script Mode` mounts both workspace files and the active map's custom scripts (`map-scripts/*`) inside `ProjectZipStore`, syncing edits directly back into `MapData.scripts`, `maps/map.json`, `ui.JSON`, `.zip` exports, and standalone `index.html`.
+- `Script Mode` mounts both workspace files and the active map's unpacked custom scripts (`map-scripts/*`) inside `ProjectZipStore`, packing/syncing edits back into `MapData.scriptsZip`, `maps/map.json`, `ui.JSON`, `.zip` exports, and standalone `index.html`.
 
 ## 9. Classes, Singletons & Entities Reference
 
 | Class / Singleton | Location | Responsibilities & Key APIs |
 | :--- | :--- | :--- |
 | `MobaEngine` | `src/game/engine/` | Authoritative match simulation. Owns `jps`, `obstacles`, `floorDebris`, `laneFlowFields`, `actionTimerState`, `liveTileWalkability`, `fogGrid`, `scriptRuntime`, `scriptState`, and entity arrays. Methods: `rebuildMap()`, `update(dt)`, `dispatchActionTrigger()`, `getEffectiveStats()`, `castAbility()`, `buyItem()`, `setHeroPath()`, `exportMatchState()`, `restoreMatchState()`. |
-| `MapScriptRuntime` | `src/game/engine/scripts.ts` | Compiles and runs `MAP_DATA.scripts` safely inside the match loop, exposing `api` helpers and isolating per-script exceptions. |
+| `MapScriptRuntime` | `src/game/engine/scripts.ts` | Unpacks `MAP_DATA.scriptsZip` (`resolveMapScripts`) and runs script hooks safely inside the match loop, exposing `api` helpers and isolating per-script exceptions. |
 | `Quadtree<T>` | `src/game/pathfinding/` | Static spatial tree (`capacity=6`, `maxDepth=6`) for O(log n) radius obstacle queries. |
 | `JumpPointFinder` | `src/game/pathfinding/` | Grid JPS pathfinder (`cols × rows`, `walkable: Uint8Array`) with LOS smoothing & `resolveCircleCollision()`. |
 | `VectorFlowField` | `src/game/pathfinding/` | Multi-target backward-BFS vector grid per `MapPath` + `UnitLane` for O(1) unit steering. |

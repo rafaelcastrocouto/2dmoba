@@ -88,6 +88,12 @@ export interface CompiledMapScriptModule {
     type: 'physical' | 'magic' | 'true',
     actualDmg: number
   ) => void;
+  onModifyArmor?: (
+    api: MapScriptApi,
+    tgt: CombatEntity,
+    armor: number,
+    damageType: 'physical' | 'magic' | 'true'
+  ) => number | void;
   onUnitDeath?: (
     api: MapScriptApi,
     unit: CombatEntity,
@@ -343,6 +349,7 @@ export class MapScriptRuntime {
           'onFinishDash',
           'onTryAutoCast',
           'onUnitDamaged',
+          'onModifyArmor',
           'onUnitDeath',
           'onGetBuybackCost',
           'onBuyback',
@@ -561,6 +568,32 @@ export class MapScriptRuntime {
     this.callHook('onUnitDamaged', (mod) =>
       mod.onUnitDamaged?.(api, src, tgt, amount, type, actualDmg)
     );
+  }
+
+  onModifyArmor(
+    engine: EngineInternals,
+    tgt: CombatEntity,
+    baseArmor: number,
+    damageType: 'physical' | 'magic' | 'true'
+  ): number {
+    if (this.modules.length === 0) return baseArmor;
+    const api = buildScriptApi(engine);
+    let currentArmor = baseArmor;
+    for (const mod of this.modules) {
+      if (typeof mod.onModifyArmor !== 'function') continue;
+      const failKey = `${mod.name}:onModifyArmor`;
+      if (this.failedHooks.has(failKey)) continue;
+      try {
+        const res = mod.onModifyArmor(api, tgt, currentArmor, damageType);
+        if (typeof res === 'number' && Number.isFinite(res)) {
+          currentArmor = res;
+        }
+      } catch (err) {
+        this.failedHooks.add(failKey);
+        this.compileErrors[failKey] = err instanceof Error ? err.message : String(err);
+      }
+    }
+    return currentArmor;
   }
 
   onUnitDeath(

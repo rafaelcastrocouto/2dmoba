@@ -289,6 +289,7 @@ export interface MapData {
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
+  scriptsZip?: string;
   scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;
   heroConfigs?: Partial<Record<HeroId, HeroConfig>>;

@@ -8,8 +8,8 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
 ## 1. Core Architectural Principles
 
 1. **Clear Separation: Map Content vs. Engine & Editor Code**
-   - **Map Content (`maps/*.json`, `ui.JSON`, user custom maps):** Owns worlds, terrain/props/debris/fog ASCII grids, buildings, unit stats & custom units, paths/regions, declarative `actions`, custom sprites/atlases, UI screen flow, and **per-map custom JavaScript (`MapData.scripts`)**.
-   - **Game Engine & Editor Code (`src/`):** Provides reusable 2D simulation primitives (grid JPS pathfinding, vector flow fields, spatial Quadtree, Fog of War, collisions, projectiles, zones, traps, input/gamepad routing, Canvas 2D renderer, and the 8-mode visual + IDE editor). Genre-specific mechanics (including MOBA-only rules, heroes, buffs, and tower/fountain AI) live in editable map scripts rather than being hardcoded into core simulation loops.
+   - **Map Content (`maps/*.json`, `ui.JSON`, user custom maps):** Owns worlds, terrain/props/debris/fog ASCII grids, buildings, `heroConfigs`/`shopItems`/`creepTemplates`/`minionTemplates`, unit overrides & custom units, paths/regions, declarative `actions`, custom sprites/atlases, UI screen flow, and **per-map custom JavaScript bundled as base64 ZIP (`MapData.scriptsZip`: `"data:application/zip;base64,..."`)**.
+   - **Game Engine & Editor Code (`src/`):** Provides reusable 2D simulation primitives (grid JPS pathfinding, vector flow fields, spatial Quadtree, Fog of War, collisions, projectiles, zones, traps, input/gamepad routing, Canvas 2D renderer, and the 8-mode visual + IDE editor). Genre-specific mechanics (including MOBA-only rules, heroes, buffs, armor shreds, and tower/fountain AI) live strictly inside each map's `scriptsZip` bundle rather than being hardcoded into core simulation loops or `src/`.
 2. **Single-File Portable Build (`src/` -> `index.html`)**
    - Editable source lives under `src/`, static artwork in `assets/`, built-in maps in `maps/`, and UI flow in `ui.JSON`.
    - `vite.config.ts` bundles JS, CSS, and assets into root `index.html` via `npm run build`. Never hand-edit root `index.html`.
@@ -26,14 +26,14 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
 ## 2. High-Level Flow
 
 ```text
-MapData JSON (terrain, fog, paths, objects, actions, scripts, unitOverrides, customSprites)
+MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scriptsZip, customSprites)
    │
    ├──► Map Editor (`src/components/mapEditor/`)
    │      8 Modes: Image | Atlas | Tiles | Paths | Objects | Actions | UI Flow (`ui.JSON`) | Script IDE (`ProjectZipStore`)
-   │      └─► Edits live map content + `map-scripts/*.js` -> Test / Save / Export JSON / Export Zip / Export index.html
+   │      └─► Edits live map content + `map-scripts/*.js` (packed into `scriptsZip` via JSZip) -> Test / Save / Export JSON / Export Zip / Export index.html
    │
    └──► Runtime (`MobaEngine` + `MapScriptRuntime` + `renderer/` + `App.tsx`)
-          ├─► `MapScriptRuntime` runs `MapData.scripts` hooks (`onMapStart`, `onUpdate`, `onRenderWorld`, `onRenderScreen`, `onGroundClick`, `onKeyDown`, combat/AI hooks)
+          ├─► `MapScriptRuntime` unpacks `MapData.scriptsZip` and runs hooks (`onMapStart`, `onUpdate`, `onRenderWorld`, `onRenderScreen`, `onGroundClick`, `onKeyDown`, combat/armor/AI hooks)
           └─► Core engine handles generic JPS/flowfields, fog of war, collisions, projectiles, zones, and state serialization
 ```
 
@@ -41,7 +41,7 @@ MapData JSON (terrain, fog, paths, objects, actions, scripts, unitOverrides, cus
 
 ## 3. Maps to Build (Multi-Genre Roadmap)
 
-Each entry below is designed to be authored as **self-contained map content** (map JSON + sprites/tiles + paths/objects + `actions` + custom `scripts` editable in **Script Mode**) on top of the shared engine:
+Each entry below is designed to be authored as **self-contained map content** (map JSON + sprites/tiles + paths/objects + `actions` + custom `scriptsZip` editable in **Script Mode**) on top of the shared engine:
 
 1. **RTS — Warcraft 2**
    - Resource harvesting (`goldMine` / lumber props), worker/combat unit spawning via `customUnits`, fog of war exploration, group command & attack-move scripts, building construction, and tech upgrades.
