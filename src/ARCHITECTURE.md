@@ -119,4 +119,8 @@ add floating Firefly Dust particle system to main menu screen.
 4. midi mode after sample mode, a mode to compose songs like in mario paint, editor screen shows the musical sheet) select notes from available audio samples and generating music for the game and map soundtrack. add support for midi device input recording and quantization. 
 
 
-5. share mode - screen shows list of commits, integration with git services for source control (github gitlab) guide for github pages, publishing sites (itchio codepen) with publish guides to make easy for the user to upload and get their games bundles public accessible online.
+
+### share panel 
+
+
+add button before test button in map editor. shows list of commits, integration with git services for source control (github gitlab) guide for github pages, publishing sites (itchio codepen) with publish guides to make easy for the user to upload and get their games bundles public accessible online.
