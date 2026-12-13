@@ -1510,6 +1510,26 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   cutHandlerRef.current = () => canvasActions.handleCopyOrCutSelection(true);
   const pasteHandlerRef = useRef(canvasActions.handlePasteSelection);
   pasteHandlerRef.current = canvasActions.handlePasteSelection;
+  const arrowKeyHandlerRef = useRef(
+    (dx: number, dy: number, shiftKey: boolean): boolean => {
+      if (editorModeRef.current === 'atlas') {
+        return atlasActions.handleNudgeAtlasSprite(dx, dy);
+      }
+      if (editorModeRef.current === 'objects' || editorModeRef.current === 'paths') {
+        return canvasActions.nudgeSelectionWithArrows(dx, dy, shiftKey);
+      }
+      return false;
+    }
+  );
+  arrowKeyHandlerRef.current = (dx: number, dy: number, shiftKey: boolean): boolean => {
+    if (editorModeRef.current === 'atlas') {
+      return atlasActions.handleNudgeAtlasSprite(dx, dy);
+    }
+    if (editorModeRef.current === 'objects' || editorModeRef.current === 'paths') {
+      return canvasActions.nudgeSelectionWithArrows(dx, dy, shiftKey);
+    }
+    return false;
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1526,7 +1546,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         setStatusMessage('Cancelled map target pick.');
         return;
       }
-      if (!event.ctrlKey && !event.metaKey) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -1538,6 +1557,22 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       ) {
         return;
       }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (
+          event.key === 'ArrowUp' ||
+          event.key === 'ArrowDown' ||
+          event.key === 'ArrowLeft' ||
+          event.key === 'ArrowRight'
+        ) {
+          const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+          const dy = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+          if (arrowKeyHandlerRef.current(dx, dy, event.shiftKey)) {
+            event.preventDefault();
+          }
+          return;
+        }
+      }
+      if (!event.ctrlKey && !event.metaKey) return;
       const key = event.key.toLowerCase();
       if (key === 'z' && !event.shiftKey) {
         event.preventDefault();
@@ -2127,6 +2162,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     <div
       className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-2 sm:p-4 overflow-hidden"
       onMouseUp={canvasActions.stopPainting}
+      onPointerUp={canvasActions.stopPainting}
+      onPointerCancel={canvasActions.stopPainting}
     >
       <input
         ref={fileInputRef}
@@ -2157,9 +2194,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           editorMode={editorMode}
           zoomIndex={zoomIndex}
           zoom={zoom}
-          showGrid={showGrid}
-          mirrorSymmetry={mirrorSymmetry}
-          mirrorAxis={mirrorAxis}
           editorClipboard={editorClipboard}
           canUndo={canUndo}
           canRedo={canRedo}
@@ -2168,25 +2202,6 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           onZoomOut={() => setZoomIndexForCurrentMode((z) => z - 1)}
           onZoomIn={() => setZoomIndexForCurrentMode((z) => z + 1)}
           onZoomSelectIndex={(idx) => setZoomIndexForCurrentMode(idx)}
-          onToggleGrid={() => {
-            const next = !showGrid;
-            setShowGrid(next);
-            setStatusMessage(
-              `${
-                editorMode === 'atlas'
-                  ? 'Atlas grid'
-                  : editorMode === 'image'
-                    ? 'Pixel grid'
-                    : 'Tile grid'
-              } ${next ? 'enabled' : 'disabled'}.`
-            );
-          }}
-          onToggleMirror={() => {
-            setMirrorSymmetry((v) => !v);
-            setStatusMessage(
-              `${getMirrorAxisLabel(mirrorAxis)} ${!mirrorSymmetry ? 'enabled' : 'disabled'}.`
-            );
-          }}
           onOpenInGameMapDialog={persistence.handleOpenInGameMapDialog}
           onOpenSaveMapDialog={persistence.handleOpenSaveMapDialog}
           onCut={() => canvasActions.handleCopyOrCutSelection(true)}
@@ -2260,6 +2275,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             showGrid={showGrid}
             mirrorSymmetry={mirrorSymmetry}
             mirrorAxis={mirrorAxis}
+            gridIcon={icons.grid}
+            mirrorIcon={icons.mirror}
             showPathRegions={showPathRegions}
             showLanePath={showLanePath}
             hidePathLines={hidePathLines}
@@ -2308,6 +2325,27 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               const label = toolItems.find((t) => t.id === toolId)?.label ?? toolId;
               setStatusMessage(`Tool: ${label}`);
             }}
+            onToggleGrid={() => {
+              const next = !showGrid;
+              setShowGrid(next);
+              setStatusMessage(
+                `${
+                  editorMode === 'atlas'
+                    ? 'Atlas grid'
+                    : editorMode === 'image'
+                      ? 'Pixel grid'
+                      : editorMode === 'ui'
+                        ? 'UI grid'
+                        : 'Tile grid'
+                } ${next ? 'enabled' : 'disabled'}.`
+              );
+            }}
+            onToggleMirror={() => {
+              setMirrorSymmetry((v) => !v);
+              setStatusMessage(
+                `${getMirrorAxisLabel(mirrorAxis)} ${!mirrorSymmetry ? 'enabled' : 'disabled'}.`
+              );
+            }}
             onApplyPixelArea={imageActions.applyPixelArea}
             onClearSelectedPixelArea={() => setSelectedPixelArea(null)}
             onApplyTileArea={canvasActions.applyTileArea}
@@ -2324,10 +2362,18 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               setStatusMessage(`Selected atlas sprite "${key}".`);
             }}
             onDeleteAtlasSprite={atlasActions.handleDeleteCollectionSprite}
+            onMoveAtlasSprite={atlasActions.handleMoveAtlasSprite}
             onCanvasPointerDown={canvasActions.handleCanvasPointerDown}
             onCanvasPointerMove={canvasActions.handleCanvasPointerMove}
             onCanvasPointerUp={canvasActions.handleCanvasPointerUp}
-            onCanvasMouseLeave={() => {
+            onCanvasPointerLeave={() => {
+              setHoverCoords(null);
+              canvasActions.finishObjectDrag();
+              selectionDragRef.current = null;
+              setSelectionBox(null);
+              canvasActions.stopPainting();
+            }}
+            onCanvasPointerCancel={() => {
               setHoverCoords(null);
               canvasActions.finishObjectDrag();
               selectionDragRef.current = null;

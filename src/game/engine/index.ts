@@ -4,6 +4,7 @@ import {
   BLUE_TOWER_POS,
   getMapPaths,
   getMapSettings,
+  getMinionBaseTemplate,
   HERO_RADIUS,
   JUNGLE_CAMPS,
   MAP_DATA,
@@ -521,9 +522,9 @@ export class MobaEngine implements EngineInternals {
         : unitOv?.rangeType === 'Ranged'
           ? 'ranged'
           : 'melee';
-      const isRanged = kind === 'ranged';
+      const mBase = getMinionBaseTemplate(kind, MAP_DATA);
       const mOv = unitOv ?? MAP_DATA.unitOverrides?.[`minion_${kind}_${team}`];
-      const mHp = mOv?.hp ?? (isRanged ? 140 : 200);
+      const mHp = mOv?.hp ?? mBase.hp;
       const minion: MinionEntity = {
         id: `minion_procedural_${index}`,
         type: 'minion',
@@ -532,23 +533,23 @@ export class MobaEngine implements EngineInternals {
         lane: this.resolveNearestLane(object.x, object.y),
         x: object.x,
         y: object.y,
-        radius: MINION_RADIUS,
+        radius: mBase.radius || MINION_RADIUS,
         facing: team === 'blue' ? 1 : -1,
         headingAngle: team === 'blue' ? Math.atan2(-1, 1.35) : Math.atan2(1, -1.35),
-        turnRate: mOv?.turnRate ?? (isRanged ? 6.8 : 6.4),
+        turnRate: mOv?.turnRate ?? mBase.turnRate,
         hp: mHp,
         maxHp: mHp,
-        ad: mOv?.ad ?? (isRanged ? 22 : 18),
-        armor: mOv?.armor ?? (isRanged ? 2 : 4),
-        attackSpeed: mOv?.attackSpeed ?? (isRanged ? 0.95 : 1.2),
+        ad: mOv?.ad ?? mBase.ad,
+        armor: mOv?.armor ?? mBase.armor,
+        attackSpeed: mOv?.attackSpeed ?? mBase.attackSpeed,
         attackCooldown: 0,
         attackAnimTimer: 0,
         attackAngle: 0,
         walkAnimTimer: 0,
         idleAnimTimer: 0,
-        attackRange: mOv?.attackRange ?? (isRanged ? 175 : 50),
-        sightRange: mOv?.sightRange ?? 280,
-        moveSpeed: mOv?.moveSpeed ?? (isRanged ? 94 : 98),
+        attackRange: mOv?.attackRange ?? mBase.attackRange,
+        sightRange: mOv?.sightRange ?? mBase.sightRange,
+        moveSpeed: mOv?.moveSpeed ?? mBase.moveSpeed,
         path: [],
         lastPathGoal: null,
         attackTargetId: null,

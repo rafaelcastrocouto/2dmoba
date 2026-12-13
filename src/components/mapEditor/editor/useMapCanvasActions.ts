@@ -1792,7 +1792,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     });
   };
 
-  const toWorldCoords = (e: React.MouseEvent<SVGSVGElement>) => {
+  const toWorldCoords = (e: React.PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
     const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
@@ -3157,6 +3157,93 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           touchedBaseMap = true;
         }
         updatedEntities.push({ ...entity, x: pnx, y: pny });
+      } else if (entity.source === 'path' && entity.id) {
+        const initialPaths = getMapPaths(drag.initialBaseMap);
+        const initPath = initialPaths.find((p) => p.id === entity.id);
+        if (initPath && initPath.points.length > 0) {
+          const worldDim = { cellSize: worldCellSize, tilesX: worldTilesX, tilesY: worldTilesY };
+          let moveDx = Math.round(dx);
+          let moveDy = Math.round(dy);
+          if (snapPathsToGrid) {
+            const firstPt = initPath.points[0];
+            moveDx = snapCoordToTileCenter(firstPt.x + moveDx, 'x', worldDim) - firstPt.x;
+            moveDy = snapCoordToTileCenter(firstPt.y + moveDy, 'y', worldDim) - firstPt.y;
+          }
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (const pt of initPath.points) {
+            minX = Math.min(minX, pt.x);
+            maxX = Math.max(maxX, pt.x);
+            minY = Math.min(minY, pt.y);
+            maxY = Math.max(maxY, pt.y);
+          }
+          moveDx = Math.max(-minX, Math.min(worldWidth - maxX, moveDx));
+          moveDy = Math.max(-minY, Math.min(worldHeight - maxY, moveDy));
+
+          const twin = mirrorSymmetry
+            ? findMirroredTwinPath(
+                initialPaths,
+                initPath,
+                worldWidth,
+                worldHeight,
+                worldCellSize,
+                mirrorAxis
+              )
+            : null;
+
+          let twinDx = 0;
+          let twinDy = 0;
+          if (twin && twin.id !== initPath.id && twin.points.length > 0) {
+            const mZero = mirrorWorldPoint(0, 0, worldWidth, worldHeight, mirrorAxis);
+            const mMoved = mirrorWorldPoint(moveDx, moveDy, worldWidth, worldHeight, mirrorAxis);
+            twinDx = Math.round(mMoved.x - mZero.x);
+            twinDy = Math.round(mMoved.y - mZero.y);
+            let tMinX = Infinity;
+            let tMaxX = -Infinity;
+            let tMinY = Infinity;
+            let tMaxY = -Infinity;
+            for (const pt of twin.points) {
+              tMinX = Math.min(tMinX, pt.x);
+              tMaxX = Math.max(tMaxX, pt.x);
+              tMinY = Math.min(tMinY, pt.y);
+              tMaxY = Math.max(tMaxY, pt.y);
+            }
+            twinDx = Math.max(-tMinX, Math.min(worldWidth - tMaxX, twinDx));
+            twinDy = Math.max(-tMinY, Math.min(worldHeight - tMaxY, twinDy));
+          }
+
+          let updatedMainPath: MapPath = initPath;
+          nextBaseMap.paths = getMapPaths(nextBaseMap).map((path) => {
+            if (path.id === initPath.id) {
+              const movedPath: MapPath = {
+                ...path,
+                points: initPath.points.map((pt) => ({
+                  x: Math.max(0, Math.min(worldWidth, Math.round(pt.x + moveDx))),
+                  y: Math.max(0, Math.min(worldHeight, Math.round(pt.y + moveDy))),
+                })),
+              };
+              updatedMainPath = movedPath;
+              return movedPath;
+            }
+            if (twin && path.id === twin.id && twin.id !== initPath.id) {
+              return {
+                ...path,
+                points: twin.points.map((pt) => ({
+                  x: Math.max(0, Math.min(worldWidth, Math.round(pt.x + twinDx))),
+                  y: Math.max(0, Math.min(worldHeight, Math.round(pt.y + twinDy))),
+                })),
+              };
+            }
+            return path;
+          });
+          syncLaneFromPaths(nextBaseMap, nextBaseMap.paths);
+          touchedBaseMap = true;
+          updatedEntities.push(buildPathEntity(updatedMainPath, layerSettings.path.width));
+        } else {
+          updatedEntities.push(entity);
+        }
       } else {
         updatedEntities.push(entity);
       }
@@ -3175,9 +3262,95 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     if (touchedSnapshot) setSnapshot(nextSnapshot);
     if (touchedBaseMap) setBaseMap(nextBaseMap);
     if (updatedEntities.length > 0) {
-      setBoxSelectedEntities(updatedEntities);
+      const isWholePathDrag = updatedEntities.some((e) => e.source === 'path');
+      setBoxSelectedEntities(isWholePathDrag ? [] : updatedEntities);
       setSelectedEntity(updatedEntities[0]);
     }
+  };
+
+  const nudgeSelectionWithArrows = (
+    dxDir: number,
+    dyDir: number,
+    coarseShift: boolean
+  ): boolean => {
+    if (activeTool !== 'select') return false;
+    if (editorMode === 'objects') {
+      const isObjectSource = (src?: SelectedMapEntity['source']) =>
+        src === 'placed' ||
+        src === 'obstacle' ||
+        src === 'building' ||
+        src === 'camp' ||
+        src === 'structure' ||
+        src === 'debris';
+      const selectedObjects = boxSelectedEntities.filter((e) => isObjectSource(e.source));
+      const targets =
+        selectedObjects.length > 0
+          ? selectedObjects
+          : isObjectSource(selectedEntity.source)
+            ? [selectedEntity]
+            : [];
+      if (targets.length === 0) return false;
+      const usesTileGrid = snapObjectsToGrid || targets.every((t) => t.source === 'debris');
+      const step = usesTileGrid
+        ? worldCellSize
+        : coarseShift
+          ? worldCellSize
+          : Math.max(4, Math.round(worldCellSize / 8));
+      const drag: ObjectDragState = {
+        startX: 0,
+        startY: 0,
+        entities: targets.map((t) => ({ ...t })),
+        initialSnapshot: cloneSnapshot(snapshot),
+        initialBaseMap: cloneMapData(baseMap),
+        moved: true,
+      };
+      applyObjectDragDelta(drag, dxDir * step, dyDir * step);
+      if (targets.some((t) => t.source === 'placed' || t.source === 'debris')) {
+        setUndoStack((prev) => [...prev.slice(-29), drag.initialSnapshot]);
+        setRedoStack([]);
+      }
+      setStatusMessage(
+        targets.length === 1
+          ? `Moved ${targets[0].title}.`
+          : `Moved ${targets.length} selected objects.`
+      );
+      return true;
+    }
+
+    if (editorMode === 'paths') {
+      const selectedPts = boxSelectedEntities.filter((e) => e.source === 'pathPoint');
+      const targets =
+        selectedPts.length > 0
+          ? selectedPts
+          : selectedEntity.source === 'pathPoint' || selectedEntity.source === 'path'
+            ? [selectedEntity]
+            : selectedPathObj
+              ? [buildPathEntity(selectedPathObj, layerSettings.path.width)]
+              : [];
+      if (targets.length === 0) return false;
+      const step = snapPathsToGrid
+        ? worldCellSize
+        : coarseShift
+          ? worldCellSize
+          : Math.max(4, Math.round(worldCellSize / 8));
+      const drag: ObjectDragState = {
+        startX: 0,
+        startY: 0,
+        entities: targets.map((t) => ({ ...t })),
+        initialSnapshot: cloneSnapshot(snapshot),
+        initialBaseMap: cloneMapData(baseMap),
+        moved: true,
+      };
+      applyObjectDragDelta(drag, dxDir * step, dyDir * step);
+      setStatusMessage(
+        targets.length === 1
+          ? `Moved ${targets[0].title}.`
+          : `Moved ${targets.length} path points.`
+      );
+      return true;
+    }
+
+    return false;
   };
 
   const finishObjectDrag = (): boolean => {
@@ -3204,8 +3377,13 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     return true;
   };
 
-  const handleCanvasPointerDown = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (e.button !== 0) return;
+  const handleCanvasPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events
+    }
     const { x, y, col, row } = toWorldCoords(e);
     strokePaintedKeysRef.current.clear();
 
@@ -3463,6 +3641,24 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           };
           return;
         }
+        const hitLinePath = !hidePathLines ? findPathLineHit(visibleMapPaths, x, y, 24) : null;
+        const hitWholePath =
+          hitLinePath ?? (showPathRegions ? findClosedPathHit(visibleMapPaths, x, y) : null);
+        if (hitWholePath) {
+          const pathEntity = buildPathEntity(hitWholePath, layerSettings.path.width);
+          setSelectedPathId(hitWholePath.id);
+          setBoxSelectedEntities([]);
+          setSelectedEntity(pathEntity);
+          objectDragRef.current = {
+            startX: x,
+            startY: y,
+            entities: [{ ...pathEntity }],
+            initialSnapshot: cloneSnapshot(snapshot),
+            initialBaseMap: cloneMapData(baseMap),
+            moved: false,
+          };
+          return;
+        }
       }
       if (editorMode === 'objects') {
         const hitList = collectObjectsInSelection({
@@ -3542,7 +3738,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     }
   };
 
-  const handleCanvasPointerMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handleCanvasPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const coords = toWorldCoords(e);
     setHoverCoords(coords);
     if (objectDragRef.current) {
@@ -3588,8 +3784,15 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     );
   };
 
-  const handleCanvasPointerUp = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (e.button !== 0) return;
+  const handleCanvasPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore synthetic events
+    }
     if (finishObjectDrag()) {
       stopPainting();
       return;
@@ -3759,7 +3962,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     if (activeTool === 'eraser') return;
     if (activeTool !== 'select') return;
     if (editorMode === 'objects') return;
-    if (editorMode === 'paths' && entity.source === 'pathPoint') return;
+    if (editorMode === 'paths') return;
     if (!isEntitySelectableInMode(entity)) return;
     e.stopPropagation();
     if (entity.source === 'path') {
@@ -3825,6 +4028,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     togglePathClosed,
     handleDeleteSelected,
     finishObjectDrag,
+    nudgeSelectionWithArrows,
     handleCanvasPointerDown,
     handleCanvasPointerMove,
     handleCanvasPointerUp,

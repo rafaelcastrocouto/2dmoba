@@ -18,14 +18,12 @@ import {
   Trees,
   Workflow,
 } from 'lucide-react';
-import { MapData, MapMirrorAxis } from '../../../game/constants';
+import { MapData } from '../../../game/constants';
 import { EditorClipboardData, isClipboardCompatibleWithMode } from '../clipboard';
-import { EditorMode, getMirrorAxisLabel, ZOOM_LEVELS } from '../types';
+import { EditorMode, ZOOM_LEVELS } from '../types';
 
 export interface EditorHeaderIcons {
   map: string;
-  grid: string;
-  mirror: string;
   undo: string;
   redo: string;
   trash: string;
@@ -43,9 +41,6 @@ interface EditorHeaderToolbarProps {
   editorMode: EditorMode;
   zoomIndex: number;
   zoom: number;
-  showGrid: boolean;
-  mirrorSymmetry: boolean;
-  mirrorAxis: MapMirrorAxis;
   editorClipboard: EditorClipboardData | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -54,8 +49,6 @@ interface EditorHeaderToolbarProps {
   onZoomOut: () => void;
   onZoomIn: () => void;
   onZoomSelectIndex: (index: number) => void;
-  onToggleGrid: () => void;
-  onToggleMirror: () => void;
   onOpenInGameMapDialog: () => void;
   onOpenSaveMapDialog: () => void;
   onCut: () => void;
@@ -80,9 +73,6 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
   editorMode,
   zoomIndex,
   zoom,
-  showGrid,
-  mirrorSymmetry,
-  mirrorAxis,
   editorClipboard,
   canUndo,
   canRedo,
@@ -91,8 +81,6 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
   onZoomOut,
   onZoomIn,
   onZoomSelectIndex,
-  onToggleGrid,
-  onToggleMirror,
   onOpenInGameMapDialog,
   onOpenSaveMapDialog,
   onCut,
@@ -206,30 +194,6 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
           <Plus size={14} />
         </button>
       </div>
-      <button
-        type="button"
-        onClick={onToggleGrid}
-        aria-pressed={showGrid}
-        className={`rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1 ${
-          showGrid ? 'rpg-btn-active' : ''
-        }`}
-      >
-        {icons.grid && <img src={icons.grid} alt="" className="pixel-img w-3.5 h-3.5" />}
-        <span>Grid</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={onToggleMirror}
-        title={`${getMirrorAxisLabel(mirrorAxis)} (change axis in Map Settings)`}
-        aria-pressed={mirrorSymmetry}
-        className={`rpg-btn px-2 py-1.5 text-[9px] inline-flex items-center gap-1 ${
-          mirrorSymmetry ? 'rpg-btn-active' : ''
-        }`}
-      >
-        {icons.mirror && <img src={icons.mirror} alt="" className="pixel-img w-3.5 h-3.5" />}
-        <span>Mirror</span>
-      </button>
     </div>
 
     <div role="toolbar" aria-label="Topbar" className="order-2 flex flex-wrap items-center gap-1.5">

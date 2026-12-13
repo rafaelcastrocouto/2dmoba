@@ -6,6 +6,8 @@ import { cloneMapScripts } from '../mobaDefaultScripts';
 import { setMapCustomSprites } from '../sprites';
 import { cloneUiFlowGraph } from '../uiFlow';
 import { getMapPaths } from './gridEncoding';
+import { syncHeroConfigsFromMapData } from './heroConfigs';
+import { syncShopItemsFromMapData } from './shopItems';
 import type { MapData, MapEditorLayerSettings, MapGameSettings, MapUnitOverride } from './types';
 
 export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
@@ -172,6 +174,8 @@ export const EMPTY_MAP_DATA: MapData = JSON.parse(
 ) as MapData;
 export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, EMPTY_MAP_DATA];
 export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
+syncHeroConfigsFromMapData(MAP_DATA);
+syncShopItemsFromMapData(MAP_DATA);
 
 const INITIAL_SETTINGS = getMapSettings(MAP_DATA);
 export let CELL_SIZE = MAP_DATA.world.cellSize;
@@ -311,4 +315,18 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.actions = next.actions ? cloneMapActionRules(next.actions) : undefined;
   MAP_DATA.scripts = next.scripts ? cloneMapScripts(next.scripts) : undefined;
   MAP_DATA.uiFlow = next.uiFlow ? cloneUiFlowGraph(next.uiFlow) : undefined;
+  MAP_DATA.heroConfigs = next.heroConfigs
+    ? (JSON.parse(JSON.stringify(next.heroConfigs)) as MapData['heroConfigs'])
+    : undefined;
+  MAP_DATA.shopItems = next.shopItems
+    ? (JSON.parse(JSON.stringify(next.shopItems)) as MapData['shopItems'])
+    : undefined;
+  MAP_DATA.creepTemplates = next.creepTemplates
+    ? (JSON.parse(JSON.stringify(next.creepTemplates)) as MapData['creepTemplates'])
+    : undefined;
+  MAP_DATA.minionTemplates = next.minionTemplates
+    ? (JSON.parse(JSON.stringify(next.minionTemplates)) as MapData['minionTemplates'])
+    : undefined;
+  syncHeroConfigsFromMapData(MAP_DATA);
+  syncShopItemsFromMapData(MAP_DATA);
 }

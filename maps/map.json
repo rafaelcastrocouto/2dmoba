@@ -667,5 +667,385 @@
     "moba_rules.js": "// MOBA Arena Rules Script (editable in Script Mode)\n// Controls fountain healing, recall, legacy passive gold, tower targeting, jungle buffs, bounties, and buyback.\n\nfunction getTeamTower(api, team) {\n  return api.towers.find((t) => t.team === team && t.hp > 0) || null;\n}\n\nexport function onUpdate(api, dt) {\n  if (!api.map.actions) {\n    const engine = api.engine;\n    engine.passiveGoldTimer += dt;\n    if (engine.passiveGoldTimer >= api.settings.passiveGoldInterval) {\n      engine.passiveGoldTimer -= api.settings.passiveGoldInterval;\n      if (api.settings.passiveGoldAmount > 0) {\n        for (const h of api.heroes) {\n          h.gold += api.settings.passiveGoldAmount;\n          h.totalGold += api.settings.passiveGoldAmount;\n        }\n      }\n    }\n  }\n}\n\nexport function onHeroUpdate(api, hero, dt) {\n  if (hero.recallTimer > 0) {\n    hero.recallTimer -= dt;\n    if (hero.recallTimer <= 1e-6) {\n      hero.recallTimer = 0;\n      const anchor = api.getTeamSpawnAnchor(hero.team);\n      const dest = api.clampWalkable(anchor.x, anchor.y, hero.radius || 20);\n      hero.x = dest.x;\n      hero.y = dest.y;\n      api.spawnBurst(hero.x, hero.y, '#93c5fd', 12);\n    }\n  }\n\n  const fountain = hero.team === 'blue' ? api.world.blueFountain : api.world.redFountain;\n  if (fountain && !fountain.deleted && api.dist(hero.x, hero.y, fountain.x, fountain.y) <= fountain.radius) {\n    hero.hp = Math.min(hero.maxHp, hero.hp + 60 * fountain.healingMultiplier * dt);\n    hero.mana = Math.min(hero.maxMana, hero.mana + 30 * fountain.healingMultiplier * dt);\n  }\n}\n\nexport function onTowerSelectTarget(api, tower) {\n  let target = null;\n  if (tower.targetId) {\n    const existing = api.findById(tower.targetId);\n    if (\n      existing &&\n      existing.hp > 0 &&\n      existing.team !== tower.team &&\n      api.dist(tower.x, tower.y, existing.x, existing.y) <= tower.range\n    ) {\n      target = existing;\n    }\n  }\n  if (!target) {\n    let bestD = tower.range;\n    for (const m of api.minions) {\n      if (m.hp <= 0 || m.team === tower.team) continue;\n      const d = api.dist(tower.x, tower.y, m.x, m.y);\n      if (d < bestD) {\n        bestD = d;\n        target = m;\n      }\n    }\n  }\n  if (!target) {\n    for (const h of api.heroes) {\n      if (h.hp <= 0 || h.team === tower.team) continue;\n      const d = api.dist(tower.x, tower.y, h.x, h.y);\n      if (d < tower.range) {\n        target = h;\n        break;\n      }\n    }\n  }\n  return target;\n}\n\nexport function onCreepAttack(api, creep, tgt) {\n  if (creep.kind === 'snake' && !api.isTower(tgt)) {\n    tgt.poisonStacks = Math.min(4, (tgt.poisonStacks || 0) + 1);\n    tgt.poisonTimer = 2.5;\n  }\n}\n\nexport function onUnitDamaged(api, src, tgt) {\n  if (api.isCreep(tgt) && src && 'heroId' in src) {\n    tgt.aggroTargetId = src.id;\n    for (const ally of api.creeps) {\n      if (ally.hp > 0 && !ally.aggroTargetId && api.dist(ally.x, ally.y, tgt.x, tgt.y) < 180) {\n        ally.aggroTargetId = src.id;\n      }\n    }\n  }\n}\n\nexport function onUnitDeath(api, unit, killer) {\n  if (api.isCreep(unit)) {\n    unit.respawnTimer = unit.respawnDuration;\n    unit.aggroTargetId = null;\n    unit.poisonStacks = 0;\n    unit.poisonTimer = 0;\n\n    const killerHero =\n      killer && 'heroId' in killer\n        ? killer\n        : api.heroes.find((h) => h.hp > 0 && api.dist(h.x, h.y, unit.x, unit.y) < 320) || null;\n\n    if (killerHero) {\n      killerHero.cs++;\n      killerHero.gold += unit.goldReward;\n      killerHero.totalGold += unit.goldReward;\n      killerHero.xp += unit.xpReward;\n      if (killerHero.isPlayer) api.sfx.gold();\n\n      if (unit.kind === 'wolf') {\n        killerHero.buffSpeedTimer = Math.max(killerHero.buffSpeedTimer, 6);\n        killerHero.buffSpeedFactor = Math.max(killerHero.buffSpeedFactor, 0.18);\n        api.addFloatingText(killerHero.x, killerHero.y - 42, 'Wolf Swiftness!', '#cbd5e1', 1.0);\n      } else if (unit.kind === 'snake') {\n        killerHero.mana = Math.min(killerHero.maxMana, killerHero.mana + 45);\n        api.addFloatingText(killerHero.x, killerHero.y - 42, '+45 MP', '#4ade80', 1.0);\n      } else if (unit.kind === 'lion') {\n        killerHero.hp = Math.min(killerHero.maxHp, killerHero.hp + 120);\n        killerHero.jungleBuffTimer = 20;\n        killerHero.jungleBuffAd = 15;\n        killerHero.jungleBuffArmor = 10;\n        api.addFloatingText(killerHero.x, killerHero.y - 44, 'Nemean Might!', '#fbbf24', 1.15);\n        api.addKillFeed(api.heroConfigs[killerHero.heroId].name + ' slayed the Nemean Lion!');\n      }\n    }\n    api.spawnBurst(unit.x, unit.y, unit.kind === 'lion' ? '#fbbf24' : '#94a3b8', 12);\n    return { skipDefault: true };\n  }\n\n  if (api.isMinion(unit)) {\n    if (unit.isSummon) {\n      api.spawnBurst(unit.x, unit.y, '#a855f7', 8);\n      return { handled: true };\n    }\n    const killerIsHero = killer && 'heroId' in killer;\n    const teamBeneficiary =\n      unit.team === 'red'\n        ? api.player\n        : api.enemy || api.heroes.find((h) => h.team !== unit.team);\n    if (killerIsHero && (!teamBeneficiary || killer.team === teamBeneficiary.team)) {\n      killer.cs++;\n      killer.gold += 25;\n      killer.totalGold += 25;\n      killer.xp += 35;\n      if (killer.isPlayer) api.sfx.gold();\n    } else if (teamBeneficiary && api.dist(teamBeneficiary.x, teamBeneficiary.y, unit.x, unit.y) <= 520) {\n      teamBeneficiary.gold += 12;\n      teamBeneficiary.totalGold += 12;\n      teamBeneficiary.xp += 25;\n    }\n    api.spawnBurst(unit.x, unit.y, '#fbbf24', 6);\n    return { handled: true };\n  }\n\n  if (api.isHero(unit)) {\n    unit.deaths++;\n    unit.respawnTimer = (5 + unit.level * 1.5) * api.settings.respawnTimeScale;\n    const k =\n      (unit.team === 'blue' ? api.enemy : api.player) ||\n      api.heroes.find((h) => h.team !== unit.team);\n    if (k) {\n      k.kills++;\n      k.gold += 300;\n      k.totalGold += 300;\n      k.xp += 150;\n      api.addKillFeed(api.heroConfigs[k.heroId].name + ' slayed ' + api.heroConfigs[unit.heroId].name + '!');\n      if (k.isPlayer) api.sfx.kill();\n    } else {\n      api.addKillFeed(api.heroConfigs[unit.heroId].name + ' fell!');\n    }\n    api.spawnBurst(unit.x, unit.y, '#ef4444', 20);\n    if (unit.isPlayer) api.sfx.impact();\n    return { handled: true };\n  }\n}\n\nexport function onGetBuybackCost(_api, hero) {\n  return Math.round(100 + hero.level * 35 + hero.buybacksUsed * 40);\n}\n\nexport function onBuyback(api, hero) {\n  if (!hero || hero.respawnTimer <= 0) return false;\n  const cost = onGetBuybackCost(api, hero);\n  if (hero.gold < cost) return false;\n  hero.gold -= cost;\n  hero.buybacksUsed += 1;\n  api.respawnHeroAtFountain(hero);\n  api.sfx.levelUp();\n  api.spawnBurst(hero.x, hero.y, '#fde047', 18);\n  api.addFloatingText(hero.x, hero.y - 44, 'BUYBACK (-' + cost + 'g)!', '#fde047', 1.15);\n  api.addKillFeed(api.heroConfigs[hero.heroId].name + ' bought back into battle!');\n  return true;\n}\n\nexport { getTeamTower };\n",
     "moba_heroes.js": "// MOBA Hero Kits & Passives Script (editable in Script Mode)\n// Implements Heracles, Artemis, Hades, and Dionysus abilities, passives, auto-attacks, and poison DOTs.\n\nfunction tickPoisonList(api, list, dt, teamCheck) {\n  for (const unit of list) {\n    if (unit.hp <= 0) continue;\n    if (unit.poisonTimer > 0 && unit.poisonStacks > 0) {\n      unit.poisonTimer -= dt;\n      unit.poisonTickTimer = (unit.poisonTickTimer || 0) + dt;\n      if (unit.poisonTickTimer >= 0.5) {\n        unit.poisonTickTimer -= 0.5;\n        const dionysus =\n          api.heroes.find((x) => x.heroId === 'dionysus' && (!teamCheck || x.team !== unit.team)) ||\n          null;\n        api.dealDamage(dionysus, unit, unit.poisonStacks * 2, 'true');\n      }\n      if (unit.poisonTimer <= 0) unit.poisonStacks = 0;\n    }\n  }\n}\n\nfunction explodeGrape(api, p, tx, ty, src) {\n  const targets = api.unitsInRadius(tx, ty, 80, p.team);\n  for (const t of targets) {\n    api.dealDamage(src, t, p.dmg, 'magic');\n    api.applySlow(t, 0.25, 2);\n    if (!api.isTower(t)) {\n      t.poisonStacks = Math.min(8, (t.poisonStacks || 0) + 1);\n      t.poisonTimer = 3;\n    }\n  }\n  api.spawnBurst(tx, ty, '#e67e22', 14);\n}\n\nexport function onUpdate(api, dt) {\n  tickPoisonList(api, api.creeps, dt, false);\n  tickPoisonList(api, api.heroes, dt, true);\n  tickPoisonList(api, api.minions, dt, true);\n}\n\nexport function onGetEffectiveStats(_api, hero, stats) {\n  if (hero.heroId === 'artemis' && hero.passiveStacks > 0) {\n    stats.attackSpeed += hero.attackSpeed * (hero.passiveStacks * 0.08);\n    stats.moveSpeed *= 1 + hero.passiveStacks * 0.05;\n  }\n}\n\nexport function onUnitDeath(api, unit) {\n  for (const h of api.heroes) {\n    if (\n      h.hp > 0 &&\n      h.heroId === 'hades' &&\n      unit.team !== h.team &&\n      api.dist(h.x, h.y, unit.x, unit.y) <= 420\n    ) {\n      if (api.isMinion(unit) || api.isCreep(unit)) {\n        h.hp = Math.min(h.maxHp, h.hp + 8);\n        h.mana = Math.min(h.maxMana, h.mana + 3);\n      } else if (api.isHero(unit)) {\n        h.hp = Math.min(h.maxHp, h.hp + 25);\n        h.mana = Math.min(h.maxMana, h.mana + 8);\n      }\n      h.voidStacks = (h.voidStacks || 0) + 1;\n    }\n  }\n}\n\nexport function onAutoAttack(api, src, tgt, st, isAttackInPlace) {\n  const isMelee = api.heroConfigs[src.heroId].rangeType === 'Melee';\n  if (isAttackInPlace) {\n    if (isMelee) {\n      api.slashes.push({\n        x: src.x,\n        y: src.y,\n        angle: src.attackAngle,\n        radius: st.attackRange + 8,\n        color: '#fde047',\n        life: 0.16,\n        maxLife: 0.16,\n      });\n      if (src.isPlayer) api.sfx.melee();\n      return true;\n    }\n    const type =\n      src.heroId === 'dionysus' ? 'grape_auto' : src.heroId === 'hades' ? 'orbPurple' : 'arrow';\n    const dx = Math.cos(src.headingAngle);\n    const dy = Math.sin(src.headingAngle);\n    api.projectiles.push({\n      type,\n      x: src.x + dx * 14,\n      y: src.y + dy * 14,\n      dx,\n      dy,\n      srcId: src.id,\n      dmg: st.ad,\n      speed: 720,\n      team: src.team,\n      radius: 8,\n      life: 1.4,\n    });\n    if (src.isPlayer) {\n      if (src.heroId === 'artemis') api.sfx.bow();\n      else api.sfx.spellBolt();\n    }\n    return true;\n  }\n\n  if (!tgt) return false;\n\n  if (isMelee) {\n    api.dealDamage(src, tgt, st.ad, 'physical');\n    api.slashes.push({\n      x: src.x,\n      y: src.y,\n      angle: src.attackAngle,\n      radius: st.attackRange + 8,\n      color: '#fde047',\n      life: 0.16,\n      maxLife: 0.16,\n    });\n    api.spawnBurst(tgt.x, tgt.y, '#fef08a', 4);\n    if (src.isPlayer) api.sfx.melee();\n\n    if (src.heroId === 'heracles') {\n      src.autoCounter = (src.autoCounter || 0) + 1;\n      if (src.autoCounter % 3 === 0) {\n        api.dealDamage(src, tgt, st.ad * 0.45, 'physical');\n        const healAmt = Math.round(st.ad * 0.25);\n        src.hp = Math.min(src.maxHp, src.hp + healAmt);\n        api.addFloatingText(src.x, src.y - 40, '+' + healAmt + ' HP', '#34d399', 2.7);\n      }\n    }\n    return true;\n  }\n\n  const projType =\n    src.heroId === 'dionysus' ? 'grape_auto' : src.heroId === 'hades' ? 'orbPurple' : 'arrow';\n  api.projectiles.push({\n    type: projType,\n    x: src.x + Math.cos(src.attackAngle) * 14,\n    y: src.y + Math.sin(src.attackAngle) * 14,\n    tx: tgt.x,\n    ty: tgt.y,\n    tgtId: tgt.id,\n    srcId: src.id,\n    dmg: st.ad,\n    speed: 720,\n    team: src.team,\n    radius: 8,\n    life: 1.4,\n  });\n  if (src.isPlayer) {\n    if (src.heroId === 'artemis') api.sfx.bow();\n    else api.sfx.spellBolt();\n  }\n  return true;\n}\n\nexport function onProjectileHit(api, p, tgt, srcEntity, impactPoint) {\n  if (!tgt && impactPoint) {\n    if (p.type === 'grape') {\n      explodeGrape(api, p, impactPoint.x, impactPoint.y, srcEntity);\n      return true;\n    }\n    return false;\n  }\n  if (!tgt) return false;\n\n  if (p.type === 'grape') {\n    explodeGrape(api, p, tgt.x, tgt.y, srcEntity);\n    return true;\n  }\n  if (p.type === 'grape_auto') {\n    api.dealDamage(srcEntity, tgt, p.dmg, 'physical');\n    api.spawnBurst(tgt.x, tgt.y, '#a855f7', 5);\n    if (!api.isTower(tgt)) {\n      const stacksToAdd =\n        srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0 ? 2 : 1;\n      tgt.poisonStacks = Math.min(8, (tgt.poisonStacks || 0) + stacksToAdd);\n      tgt.poisonTimer = 3;\n    }\n    if (srcEntity && 'heroId' in srcEntity && srcEntity.wineCharges > 0) {\n      srcEntity.wineCharges--;\n      srcEntity.hp = Math.min(srcEntity.maxHp, srcEntity.hp + 15);\n      api.addFloatingText(srcEntity.x, srcEntity.y - 36, '+15 HP', '#34d399', 2.55);\n    }\n    return true;\n  }\n  if (p.type === 'soulbolt') {\n    api.dealDamage(srcEntity, tgt, p.dmg, 'magic');\n    api.applyStun(tgt, 0.8);\n    return true;\n  }\n  if (p.type === 'moonshot' || p.type === 'arrow') {\n    api.dealDamage(srcEntity, tgt, p.dmg, 'physical');\n    if (srcEntity && 'heroId' in srcEntity && srcEntity.heroId === 'artemis' && api.isHero(tgt)) {\n      srcEntity.passiveStacks = Math.min(5, (srcEntity.passiveStacks || 0) + 1);\n      srcEntity.passiveTimer = 5.0;\n    }\n    return true;\n  }\n  return false;\n}\n\nexport function onCastAbility(api, hero, key, wx, wy, st) {\n  const ab = api.heroConfigs[hero.heroId]?.abilities[key];\n  if (!ab) return false;\n\n  const dirX = wx - hero.x;\n  const dirY = wy - hero.y;\n  const dLen = Math.hypot(dirX, dirY) || 1;\n  const dx = dirX / dLen;\n  const dy = dirY / dLen;\n\n  if (hero.heroId === 'heracles') {\n    if (key === 'Q') {\n      const targets = api.unitsInRadius(hero.x, hero.y, ab.range, hero.team);\n      for (const t of targets) {\n        api.dealDamage(hero, t, st.ad * 1.3 + 30, 'physical');\n        if (!api.isTower(t)) api.knockback(t, hero.x, hero.y, 90);\n      }\n      api.slashes.push({\n        x: hero.x,\n        y: hero.y,\n        angle: Math.atan2(dy, dx),\n        radius: ab.range,\n        color: '#f97316',\n        life: 0.24,\n        maxLife: 0.24,\n      });\n      api.spawnBurst(hero.x, hero.y, '#e67e22', 14);\n      return true;\n    }\n    if (key === 'W') {\n      const dest = api.clampWalkable(\n        hero.x + dx * Math.min(ab.range, dLen),\n        hero.y + dy * Math.min(ab.range, dLen)\n      );\n      hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.25, type: 'slam', radius: 95 };\n      return true;\n    }\n    if (key === 'E') {\n      hero.shield = 180 + hero.level * 15;\n      hero.shieldTimer = 3;\n      hero.buffSpeedTimer = 3;\n      hero.buffSpeedFactor = 0.3;\n      api.spawnBurst(hero.x, hero.y, '#fde047', 12);\n      return true;\n    }\n    if (key === 'R') {\n      const dest = api.clampWalkable(\n        hero.x + dx * Math.min(ab.range, dLen),\n        hero.y + dy * Math.min(ab.range, dLen)\n      );\n      hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.32, type: 'wrath', radius: 130 };\n      return true;\n    }\n  } else if (hero.heroId === 'artemis') {\n    if (key === 'Q') {\n      api.projectiles.push({\n        type: 'moonshot',\n        x: hero.x,\n        y: hero.y,\n        dx,\n        dy,\n        speed: 900,\n        dmg: st.ad * 1.4 + 40,\n        team: hero.team,\n        srcId: hero.id,\n        radius: 14,\n        life: 1.2,\n        pierce: true,\n        hitIds: new Set(),\n      });\n      return true;\n    }\n    if (key === 'W') {\n      const dest = api.clampWalkable(\n        hero.x + dx * Math.min(ab.range, dLen),\n        hero.y + dy * Math.min(ab.range, dLen)\n      );\n      hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.2, type: 'dash', radius: 0 };\n      api.projectiles.push({\n        type: 'arrow',\n        x: hero.x,\n        y: hero.y,\n        dx,\n        dy,\n        speed: 800,\n        dmg: st.ad * 0.8 + 20,\n        team: hero.team,\n        srcId: hero.id,\n        radius: 10,\n        life: 0.6,\n        pierce: false,\n      });\n      return true;\n    }\n    if (key === 'E') {\n      const t = api.clampWalkable(\n        hero.x + dx * Math.min(ab.range, dLen),\n        hero.y + dy * Math.min(ab.range, dLen)\n      );\n      api.traps.push({\n        x: t.x,\n        y: t.y,\n        team: hero.team,\n        srcId: hero.id,\n        radius: 34,\n        life: 12,\n        armTime: 0.4,\n      });\n      return true;\n    }\n    if (key === 'R') {\n      const cx = hero.x + dx * Math.min(ab.range, dLen);\n      const cy = hero.y + dy * Math.min(ab.range, dLen);\n      for (let i = 0; i < 5; i++) {\n        api.zones.push({\n          type: 'volley',\n          x: cx,\n          y: cy,\n          radius: 90,\n          team: hero.team,\n          srcId: hero.id,\n          dmg: st.ad * 0.5 + 15,\n          delay: i * 0.2,\n          life: 0.5,\n          tickTimer: 0,\n        });\n      }\n      return true;\n    }\n  } else if (hero.heroId === 'hades') {\n    if (key === 'Q') {\n      api.projectiles.push({\n        type: 'soulbolt',\n        x: hero.x,\n        y: hero.y,\n        dx,\n        dy,\n        speed: 620,\n        dmg: st.ad * 1.1 + 35,\n        team: hero.team,\n        srcId: hero.id,\n        radius: 14,\n        life: 1.2,\n        pierce: false,\n      });\n      return true;\n    }\n    if (key === 'W') {\n      const dest = api.clampWalkable(\n        hero.x + dx * Math.min(ab.range, dLen),\n        hero.y + dy * Math.min(ab.range, dLen)\n      );\n      hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.25, type: 'wraith', radius: 0 };\n      api.zones.push({\n        type: 'miasma',\n        x: hero.x,\n        y: hero.y,\n        radius: 70,\n        team: hero.team,\n        srcId: hero.id,\n        dmg: st.ad * 0.3 + 8,\n        delay: 0,\n        life: 2.5,\n        tickTimer: 0,\n      });\n      return true;\n    }\n    if (key === 'E') {\n      api.engine.minions = api.minions.filter(\n        (m) => !(m.isSummon && m.summonOwnerId === hero.id)\n      );\n      const spawnBase = api.clampWalkable(\n        hero.x + dx * Math.min(72, dLen),\n        hero.y + dy * Math.min(72, dLen)\n      );\n      for (let i = 0; i < 2; i++) {\n        const offsetAngle = Math.atan2(dy, dx) + (i === 0 ? -0.6 : 0.6);\n        const pos = api.clampWalkable(\n          spawnBase.x + Math.cos(offsetAngle) * 26,\n          spawnBase.y + Math.sin(offsetAngle) * 26\n        );\n        const shade = {\n          id: api.nextId('shade'),\n          type: 'minion',\n          kind: i === 0 ? 'melee' : 'ranged',\n          team: hero.team,\n          lane: api.resolveNearestLane(pos.x, pos.y),\n          x: pos.x,\n          y: pos.y,\n          radius: 12,\n          facing: hero.facing,\n          headingAngle: hero.headingAngle,\n          turnRate: 7.5,\n          hp: 165 + hero.level * 22,\n          maxHp: 165 + hero.level * 22,\n          ad: 20 + Math.round(st.ad * 0.22),\n          armor: 5 + hero.level,\n          attackSpeed: 1.25,\n          attackCooldown: 0,\n          attackAnimTimer: 0,\n          attackAngle: 0,\n          walkAnimTimer: 0,\n          idleAnimTimer: Math.random() * 1.5,\n          attackRange: i === 0 ? 52 : 170,\n          sightRange: 260,\n          moveSpeed: 132,\n          path: [],\n          lastPathGoal: null,\n          attackTargetId: null,\n          hitFlash: 0,\n          poisonStacks: 0,\n          poisonTimer: 0,\n          poisonTickTimer: 0,\n          slowTimer: 0,\n          slowFactor: 0,\n          rootTimer: 0,\n          stunTimer: 0,\n          isSummon: true,\n          lifeTimer: 12,\n          summonOwnerId: hero.id,\n        };\n        api.assignMinionLanePath(shade);\n        api.engine.minions.push(shade);\n        api.spawnBurst(pos.x, pos.y, '#a855f7', 10);\n      }\n      api.addFloatingText(hero.x, hero.y - 42, 'Raise Shades!', '#c084fc', 1.0);\n      return true;\n    }\n    if (key === 'R') {\n      const cx = hero.x + dx * Math.min(ab.range, dLen);\n      const cy = hero.y + dy * Math.min(ab.range, dLen);\n      api.zones.push({\n        type: 'underworld',\n        x: cx,\n        y: cy,\n        radius: 130,\n        team: hero.team,\n        srcId: hero.id,\n        dmg: st.ad * 1.5 + 40,\n        delay: 0.2,\n        life: 0.8,\n        tickTimer: 0,\n        pull: true,\n      });\n      return true;\n    }\n  } else if (hero.heroId === 'dionysus') {\n    if (key === 'Q') {\n      const cx = hero.x + dx * Math.min(ab.range, dLen);\n      const cy = hero.y + dy * Math.min(ab.range, dLen);\n      api.projectiles.push({\n        type: 'grape',\n        x: hero.x,\n        y: hero.y,\n        tx: cx,\n        ty: cy,\n        dmg: st.ad * 0.9 + 25,\n        team: hero.team,\n        srcId: hero.id,\n        radius: 80,\n        speed: 520,\n        life: 1.5,\n      });\n      return true;\n    }\n    if (key === 'W') {\n      const dest = api.clampWalkable(\n        hero.x + dx * Math.min(ab.range, dLen),\n        hero.y + dy * Math.min(ab.range, dLen)\n      );\n      hero.dash = { tx: dest.x, ty: dest.y, t: 0, dur: 0.24, type: 'charge', radius: 55 };\n      api.zones.push({\n        type: 'poisontrail',\n        x: hero.x,\n        y: hero.y,\n        radius: 50,\n        team: hero.team,\n        srcId: hero.id,\n        dmg: st.ad * 0.2 + 6,\n        delay: 0,\n        life: 2.5,\n        tickTimer: 0,\n        poison: true,\n      });\n      return true;\n    }\n    if (key === 'E') {\n      hero.wineCharges = 3;\n      hero.buffSpeedTimer = 2;\n      hero.buffSpeedFactor = 0.15;\n      api.addFloatingText(hero.x, hero.y - 40, 'Wine of Madness!', '#e67e22', 1.0);\n      return true;\n    }\n    if (key === 'R') {\n      const cx = hero.x + dx * Math.min(ab.range, dLen);\n      const cy = hero.y + dy * Math.min(ab.range, dLen);\n      api.zones.push({\n        type: 'bacchanalia',\n        x: cx,\n        y: cy,\n        radius: 150,\n        team: hero.team,\n        srcId: hero.id,\n        dmg: st.ad * 0.35 + 8,\n        delay: 0.1,\n        life: 3,\n        tickTimer: 0,\n        poison: true,\n      });\n      return true;\n    }\n  }\n  return false;\n}\n\nexport function onFinishDash(api, h, d, st) {\n  if (d.type === 'slam') {\n    const targets = api.unitsInRadius(h.x, h.y, d.radius, h.team);\n    for (const t of targets) {\n      api.dealDamage(h, t, st.ad * 1.2 + 40, 'physical');\n      api.applySlow(t, 0.35, 2);\n    }\n    api.spawnBurst(h.x, h.y, '#e67e22', 18);\n    return true;\n  }\n  if (d.type === 'wrath') {\n    const targets = api.unitsInRadius(h.x, h.y, d.radius, h.team);\n    for (const t of targets) {\n      api.dealDamage(h, t, st.ad * 1.8 + 60, 'physical');\n      api.applyStun(t, 1.1);\n    }\n    api.spawnBurst(h.x, h.y, '#f1c40f', 24);\n    return true;\n  }\n  if (d.type === 'charge') {\n    const targets = api.unitsInRadius(h.x, h.y, d.radius, h.team);\n    for (const t of targets) {\n      api.dealDamage(h, t, st.ad * 1.0 + 20, 'physical');\n    }\n    api.spawnBurst(h.x, h.y, '#e67e22', 12);\n    return true;\n  }\n  return false;\n}\n\nexport function onTryAutoCast(api, h, st) {\n  if (h.respawnTimer > 0 || h.stunTimer > 0 || h.dash || h.recallTimer > 0) return true;\n  const ab = api.heroConfigs[h.heroId]?.abilities.E;\n  if (!ab || h.cooldowns.E > 0 || h.mana < ab.manaCost) return true;\n\n  const fountain = h.team === 'blue' ? api.world.blueFountain : api.world.redFountain;\n  if (fountain && !fountain.deleted && api.dist(h.x, h.y, fountain.x, fountain.y) <= fountain.radius + 15) {\n    return true;\n  }\n\n  let target = null;\n  if (h.attackTargetId) {\n    const found = api.findById(h.attackTargetId);\n    if (found && found.hp > 0 && found.team !== h.team) target = found;\n  }\n\n  if (h.heroId === 'heracles') {\n    const threat =\n      target && api.dist(h.x, h.y, target.x, target.y) <= 260\n        ? target\n        : api.findNearestEnemy(h, 250, true, false);\n    if (threat) api.castAbility(h, 'E', threat.x, threat.y);\n    return true;\n  }\n  if (h.heroId === 'artemis') {\n    const prey =\n      target && api.dist(h.x, h.y, target.x, target.y) <= ab.range\n        ? target\n        : api.findNearestEnemy(h, ab.range, false, true);\n    if (prey) api.castAbility(h, 'E', prey.x, prey.y);\n    return true;\n  }\n  if (h.heroId === 'hades') {\n    const prey =\n      target && api.dist(h.x, h.y, target.x, target.y) <= 420\n        ? target\n        : api.findNearestEnemy(h, 390, true, false);\n    if (prey) api.castAbility(h, 'E', prey.x, prey.y);\n    return true;\n  }\n  if (h.heroId === 'dionysus') {\n    if (h.wineCharges > 0) return true;\n    const prey =\n      target && api.dist(h.x, h.y, target.x, target.y) <= st.attackRange + 120\n        ? target\n        : api.findNearestEnemy(h, st.attackRange + 110, true, true);\n    if (prey) api.castAbility(h, 'E', prey.x, prey.y);\n    return true;\n  }\n  return false;\n}\n",
     "moba_ai.js": "// MOBA Bot Decision Script (editable in Script Mode)\n// Controls fountain/tower safety checks, retreat thresholds, skill usage, and lane/siege staging.\n\nfunction hasFriendlyMinionTankingTower(api, hero, tower) {\n  if (tower.hp <= 0 || tower.team === hero.team) return false;\n  if (tower.targetId === hero.id) return false;\n  const friendlyMinionsInRange = api.minions.filter(\n    (m) =>\n      m.hp > 0 &&\n      m.team === hero.team &&\n      api.dist(m.x, m.y, tower.x, tower.y) <= tower.range - 12\n  );\n  if (friendlyMinionsInRange.length === 0) return false;\n  if (tower.targetId) {\n    const tgt = api.findById(tower.targetId);\n    if (tgt && tgt.hp > 0 && tgt.team === hero.team && api.isMinion(tgt)) {\n      return true;\n    }\n    if (tgt && api.isHero(tgt)) return false;\n  }\n  return true;\n}\n\nfunction isPointInEnemyFountainDanger(api, hero, x, y) {\n  const enemyFountain = hero.team === 'blue' ? api.world.redFountain : api.world.blueFountain;\n  if (!enemyFountain || enemyFountain.deleted) return false;\n  return api.dist(x, y, enemyFountain.x, enemyFountain.y) <= enemyFountain.radius + 115;\n}\n\nfunction isPointInUntankedEnemyTower(api, hero, x, y) {\n  for (const t of api.towers) {\n    if (t.hp <= 0 || t.team === hero.team) continue;\n    if (\n      api.dist(x, y, t.x, t.y) <= t.range + 42 &&\n      !hasFriendlyMinionTankingTower(api, hero, t)\n    ) {\n      return true;\n    }\n  }\n  return false;\n}\n\nfunction getSafeStagingOutsidePoint(api, fromX, fromY, safeDist) {\n  const redTower = api.world.redTower;\n  const redFountain = api.world.redFountain;\n  const anchor = !redTower.deleted\n    ? redTower\n    : !redFountain.deleted\n      ? redFountain\n      : { x: api.world.width - 240, y: 240 };\n  const vx = anchor.x - fromX;\n  const vy = anchor.y - fromY;\n  const len = Math.hypot(vx, vy) || 1;\n  return api.clampWalkable(fromX + (vx / len) * safeDist, fromY + (vy / len) * safeDist);\n}\n\nexport function onPointUnsafeForAi(api, hero, x, y) {\n  return (\n    isPointInEnemyFountainDanger(api, hero, x, y) ||\n    isPointInUntankedEnemyTower(api, hero, x, y)\n  );\n}\n\nexport function onTickAI(api) {\n  const ai = api.enemy;\n  if (!ai || ai.hp <= 0 || ai.respawnTimer > 0 || ai.stunTimer > 0) return true;\n\n  const p = api.player;\n  const difficulty = api.difficulty;\n  const aggroRange = difficulty === 'titan' ? 650 : difficulty === 'champion' ? 480 : 350;\n  const skillChance = difficulty === 'titan' ? 0.65 : difficulty === 'champion' ? 0.4 : 0.22;\n\n  const dPlayer = p && p.hp > 0 ? api.dist(ai.x, ai.y, p.x, p.y) : Infinity;\n  const st = api.getEffectiveStats(ai);\n  const enemyTower = api.towers.find((t) => t.team === 'blue' && t.hp > 0) || null;\n  const targetedByEnemyTower = Boolean(enemyTower && enemyTower.targetId === ai.id);\n\n  if (ai.hp < ai.maxHp * 0.24) {\n    ai.attackTargetId = null;\n    ai.attackMoveTarget = null;\n    const rf = api.world.redFountain;\n    const retreatHome = !rf.deleted ? { x: rf.x - 40, y: rf.y + 40 } : api.getTeamSpawnAnchor('red');\n    if (ai.path.length === 0) api.setHeroPath(ai, retreatHome.x, retreatHome.y);\n    return true;\n  }\n\n  if (targetedByEnemyTower || onPointUnsafeForAi(api, ai, ai.x, ai.y)) {\n    ai.attackTargetId = null;\n    ai.attackMoveTarget = null;\n    const bf = api.world.blueFountain;\n    const bt = api.world.blueTower;\n    const inFountainDanger = isPointInEnemyFountainDanger(api, ai, ai.x, ai.y) && !bf.deleted;\n    const dangerCenter = inFountainDanger\n      ? bf\n      : enemyTower || (!bt.deleted ? bt : { x: ai.x, y: ai.y });\n    const safeRadius = inFountainDanger\n      ? bf.radius + 160\n      : (enemyTower ? enemyTower.range : 318) + 100;\n    const retreatPt = getSafeStagingOutsidePoint(api, dangerCenter.x, dangerCenter.y, safeRadius);\n    if (ai.path.length === 0 || api.dist(ai.x, ai.y, retreatPt.x, retreatPt.y) > 40) {\n      api.setHeroPath(ai, retreatPt.x, retreatPt.y);\n    }\n    return true;\n  }\n\n  const playerSafeToEngage =\n    Boolean(p) &&\n    p.hp > 0 &&\n    !isPointInEnemyFountainDanger(api, ai, p.x, p.y) &&\n    !isPointInUntankedEnemyTower(api, ai, p.x, p.y);\n\n  if (\n    p &&\n    p.hp > 0 &&\n    dPlayer < api.heroConfigs[ai.heroId].abilities.Q.range + 100 &&\n    Math.random() < skillChance\n  ) {\n    const keys = ['Q', 'W', 'E', 'R'].filter((k) => {\n      const ab = api.heroConfigs[ai.heroId].abilities[k];\n      if (ai.cooldowns[k] > 0 || ai.mana < ab.manaCost) return false;\n      const isGapCloser = k === 'W' || (ai.heroId === 'heracles' && k === 'R');\n      if (isGapCloser) {\n        const dx = p.x - ai.x;\n        const dy = p.y - ai.y;\n        const len = Math.hypot(dx, dy) || 1;\n        const step = Math.min(ab.range, len);\n        const landX = ai.x + (dx / len) * step;\n        const landY = ai.y + (dy / len) * step;\n        if (onPointUnsafeForAi(api, ai, landX, landY) || !playerSafeToEngage) {\n          return false;\n        }\n      }\n      return true;\n    });\n    if (keys.length > 0) {\n      const k = keys[Math.floor(Math.random() * keys.length)];\n      api.castAbility(ai, k, p.x, p.y);\n      return true;\n    }\n  }\n\n  if (\n    p &&\n    p.hp > 0 &&\n    dPlayer <= st.attackRange + p.radius + 16 &&\n    !isPointInEnemyFountainDanger(api, ai, p.x, p.y) &&\n    (playerSafeToEngage || !enemyTower || hasFriendlyMinionTankingTower(api, ai, enemyTower))\n  ) {\n    ai.attackTargetId = p.id;\n    ai.path = [];\n    return true;\n  }\n\n  const nearUnit = api.findNearestEnemy(ai, st.attackRange + 80, true, false);\n  if (nearUnit) {\n    const canHitFromSafeSpot =\n      api.dist(ai.x, ai.y, nearUnit.x, nearUnit.y) <= st.attackRange + (nearUnit.radius || 0) &&\n      (!api.isTower(nearUnit) || hasFriendlyMinionTankingTower(api, ai, nearUnit));\n    const targetIsSafe =\n      !onPointUnsafeForAi(api, ai, nearUnit.x, nearUnit.y) &&\n      (!api.isTower(nearUnit) || hasFriendlyMinionTankingTower(api, ai, nearUnit));\n\n    if (canHitFromSafeSpot || targetIsSafe) {\n      ai.attackTargetId = nearUnit.id;\n      return true;\n    }\n  }\n\n  ai.attackTargetId = null;\n  const bf = api.world.blueFountain;\n  if (\n    p &&\n    playerSafeToEngage &&\n    (dPlayer < aggroRange || (p.hp < p.maxHp * 0.5 && dPlayer < 750))\n  ) {\n    if (ai.path.length === 0 || Math.random() < 0.2) api.setHeroPath(ai, p.x, p.y);\n  } else if (enemyTower) {\n    if (hasFriendlyMinionTankingTower(api, ai, enemyTower)) {\n      if (ai.path.length === 0 || Math.random() < 0.1) {\n        api.setHeroPath(ai, enemyTower.x, enemyTower.y);\n      }\n    } else {\n      const waitPt = getSafeStagingOutsidePoint(\n        api,\n        enemyTower.x,\n        enemyTower.y,\n        enemyTower.range + 95\n      );\n      if (api.dist(ai.x, ai.y, waitPt.x, waitPt.y) > 45 && (ai.path.length === 0 || Math.random() < 0.15)) {\n        api.setHeroPath(ai, waitPt.x, waitPt.y);\n      }\n    }\n  } else if (!bf.deleted) {\n    const siegePt = getSafeStagingOutsidePoint(api, bf.x, bf.y, bf.radius + 145);\n    if (api.dist(ai.x, ai.y, siegePt.x, siegePt.y) > 45 && (ai.path.length === 0 || Math.random() < 0.12)) {\n      api.setHeroPath(ai, siegePt.x, siegePt.y);\n    }\n  } else if (p && p.hp > 0 && playerSafeToEngage) {\n    if (ai.path.length === 0 || Math.random() < 0.12) {\n      api.setHeroPath(ai, p.x, p.y);\n    }\n  }\n  return true;\n}\n"
+  },
+  "heroConfigs": {
+    "heracles": {
+      "id": "heracles",
+      "name": "Heracles",
+      "role": "Warrior · Frontline Bruiser",
+      "rangeType": "Melee",
+      "attackRange": 76,
+      "baseHp": 910,
+      "baseMana": 300,
+      "manaPerLevel": 32,
+      "baseAd": 68,
+      "adPerLevel": 7.5,
+      "attackSpeed": 0.9,
+      "moveSpeed": 212,
+      "turnRate": 6.0,
+      "armor": 19,
+      "sightRange": 460,
+      "passiveName": "Twelve Labors",
+      "passiveDescription": "Every 3rd club strike deals +45% bonus damage and heals Heracles.",
+      "portrait": "portrait_heracles",
+      "abilities": {
+        "Q": {
+          "key": "Q",
+          "name": "Hydra Cleave",
+          "cooldown": 8,
+          "manaCost": 50,
+          "range": 150,
+          "description": "Sweeps the battle club in a wide arc, dealing heavy damage and knocking enemies back.",
+          "icon": "icon_heracles_E"
+        },
+        "W": {
+          "key": "W",
+          "name": "Nemean Slam",
+          "cooldown": 6.5,
+          "manaCost": 40,
+          "range": 160,
+          "description": "Lunges forward and slams the ground, dealing AoE damage and slowing enemies by 35%.",
+          "icon": "icon_heracles_Q"
+        },
+        "E": {
+          "key": "E",
+          "name": "Lion's Hide",
+          "cooldown": 10,
+          "manaCost": 45,
+          "range": 0,
+          "description": "Grants a damage-absorbing golden shield and +30% movement speed for 3s.",
+          "icon": "icon_heracles_W"
+        },
+        "R": {
+          "key": "R",
+          "name": "Wrath of Olympus",
+          "cooldown": 21,
+          "manaCost": 80,
+          "range": 350,
+          "description": "Leaps to target area, crashing down in a shockwave that stuns enemies for 1.1s.",
+          "icon": "icon_heracles_R"
+        }
+      }
+    },
+    "artemis": {
+      "id": "artemis",
+      "name": "Artemis",
+      "role": "Hunter · Ranged Marksman",
+      "rangeType": "Ranged",
+      "attackRange": 270,
+      "baseHp": 740,
+      "baseMana": 340,
+      "manaPerLevel": 40,
+      "baseAd": 60,
+      "adPerLevel": 7,
+      "attackSpeed": 1.08,
+      "moveSpeed": 222,
+      "turnRate": 8.0,
+      "armor": 12,
+      "sightRange": 520,
+      "passiveName": "Hunt Momentum",
+      "passiveDescription": "Hitting enemy heroes builds up to 5 stacks (+8% attack speed & +5% move speed each).",
+      "portrait": "portrait_artemis",
+      "abilities": {
+        "Q": {
+          "key": "Q",
+          "name": "Piercing Moonshot",
+          "cooldown": 5.8,
+          "manaCost": 40,
+          "range": 600,
+          "description": "Fires a lunar arrow in a line piercing minions and heroes for heavy damage.",
+          "icon": "icon_artemis_Q"
+        },
+        "W": {
+          "key": "W",
+          "name": "Stag's Dash",
+          "cooldown": 8.5,
+          "manaCost": 45,
+          "range": 185,
+          "description": "Dashes toward cursor while firing a swift silver bolt at the nearest enemy.",
+          "icon": "icon_artemis_E"
+        },
+        "E": {
+          "key": "E",
+          "name": "Snare of the Grove",
+          "cooldown": 10.5,
+          "manaCost": 45,
+          "range": 330,
+          "description": "Places an enchanted snare trap that roots the first enemy who steps on it for 1.5s.",
+          "icon": "icon_artemis_W"
+        },
+        "R": {
+          "key": "R",
+          "name": "Rain of Silver",
+          "cooldown": 21,
+          "manaCost": 80,
+          "range": 450,
+          "description": "Calls down 5 lunar arrow volleys in target area, dealing sustained AoE damage and slowing 40%.",
+          "icon": "icon_artemis_R"
+        }
+      }
+    },
+    "hades": {
+      "id": "hades",
+      "name": "Hades",
+      "role": "Necromage · Burst Controller",
+      "rangeType": "Ranged",
+      "attackRange": 240,
+      "baseHp": 800,
+      "baseMana": 400,
+      "manaPerLevel": 48,
+      "baseAd": 54,
+      "adPerLevel": 6,
+      "attackSpeed": 0.92,
+      "moveSpeed": 208,
+      "turnRate": 6.6,
+      "armor": 14,
+      "sightRange": 480,
+      "passiveName": "Soul Harvest",
+      "passiveDescription": "Enemies killed near Hades restore 25 HP and 8 MP. Minions slain heal for 8 HP.",
+      "portrait": "portrait_hades",
+      "abilities": {
+        "Q": {
+          "key": "Q",
+          "name": "Soul Flay",
+          "cooldown": 6,
+          "manaCost": 45,
+          "range": 320,
+          "description": "Fires a spectral bolt that deals magic damage and stuns the first enemy hit for 0.8s.",
+          "icon": "icon_hades_Q"
+        },
+        "W": {
+          "key": "W",
+          "name": "Wraith Step",
+          "cooldown": 9,
+          "manaCost": 40,
+          "range": 200,
+          "description": "Sinks into the ground and emerges at target location, leaving behind a slowing miasma.",
+          "icon": "icon_hades_E"
+        },
+        "E": {
+          "key": "E",
+          "name": "Underworld Shades",
+          "cooldown": 11,
+          "manaCost": 50,
+          "range": 260,
+          "description": "Summons 2 spectral underworld shades for 12s that march and strike nearby foes.",
+          "icon": "icon_hades_W"
+        },
+        "R": {
+          "key": "R",
+          "name": "Dawn of the Dead",
+          "cooldown": 24,
+          "manaCost": 90,
+          "range": 400,
+          "description": "Opens the underworld in target area — enemies are pulled inward and take heavy magic damage.",
+          "icon": "icon_hades_R"
+        }
+      }
+    },
+    "dionysus": {
+      "id": "dionysus",
+      "name": "Dionysus",
+      "role": "Offlaner · Poison Bruiser",
+      "rangeType": "Mid-Ranged",
+      "attackRange": 200,
+      "baseHp": 860,
+      "baseMana": 320,
+      "manaPerLevel": 36,
+      "baseAd": 62,
+      "adPerLevel": 6.8,
+      "attackSpeed": 0.95,
+      "moveSpeed": 218,
+      "turnRate": 6.8,
+      "armor": 16,
+      "sightRange": 460,
+      "passiveName": "Intoxication",
+      "passiveDescription": "Attacks apply a stacking poison (3s). Each stack deals 4 true dmg/s and reduces enemy armor by 2.",
+      "portrait": "portrait_dionysus",
+      "abilities": {
+        "Q": {
+          "key": "Q",
+          "name": "Grape Toss",
+          "cooldown": 5.5,
+          "manaCost": 40,
+          "range": 420,
+          "description": "Hurls an exploding grape that splashes poison in an area, slowing enemies by 25% for 2s.",
+          "icon": "icon_dionysus_Q"
+        },
+        "W": {
+          "key": "W",
+          "name": "Reveler's Charge",
+          "cooldown": 9,
+          "manaCost": 45,
+          "range": 220,
+          "description": "Charges forward, knocking aside enemies and leaving a trail of poison for 2s.",
+          "icon": "icon_dionysus_E"
+        },
+        "E": {
+          "key": "E",
+          "name": "Wine of Madness",
+          "cooldown": 10,
+          "manaCost": 50,
+          "range": 0,
+          "description": "Dionysus drinks deeply — his next 3 attacks apply double poison stacks and heal him for 15 HP each.",
+          "icon": "icon_dionysus_W"
+        },
+        "R": {
+          "key": "R",
+          "name": "Bacchanalia",
+          "cooldown": 22,
+          "manaCost": 85,
+          "range": 380,
+          "description": "Convulses the ground in a large area, dealing poison damage over 3s and intoxicating all enemies.",
+          "icon": "icon_dionysus_R"
+        }
+      }
+    }
+  },
+  "shopItems": [
+    {
+      "id": "hermes_sandals",
+      "name": "Sandals of Hermes",
+      "cost": 220,
+      "icon": "icon_boots",
+      "summary": "+35 Speed · +10% Atk Spd",
+      "bonusSpeed": 35,
+      "bonusAs": 0.1
+    },
+    {
+      "id": "bronze_xiphos",
+      "name": "Bronze Xiphos",
+      "cost": 300,
+      "icon": "icon_sword",
+      "summary": "+24 Atk Dmg · +18% Atk Spd",
+      "bonusAd": 24,
+      "bonusAs": 0.18
+    },
+    {
+      "id": "aegis_plate",
+      "name": "Aegis Breastplate",
+      "cost": 320,
+      "icon": "icon_shield",
+      "summary": "+190 Max HP · +12 Armor",
+      "bonusHp": 190,
+      "bonusArmor": 12
+    },
+    {
+      "id": "apollos_lyre",
+      "name": "Apollo's Lyre",
+      "cost": 280,
+      "icon": "icon_lyre",
+      "summary": "+20% Cooldown · +6 MP/s",
+      "bonusCdr": 0.2,
+      "bonusManaRegen": 6
+    },
+    {
+      "id": "poseidons_trident",
+      "name": "Poseidon's Trident",
+      "cost": 650,
+      "icon": "icon_trident",
+      "summary": "+38 Atk Dmg · +25% Atk Spd · +20 Spd",
+      "bonusAd": 38,
+      "bonusAs": 0.25,
+      "bonusSpeed": 20
+    },
+    {
+      "id": "chronos_hourglass",
+      "name": "Chronos Hourglass",
+      "cost": 720,
+      "icon": "icon_hourglass",
+      "summary": "+25% CDR · +150 HP · +10 MP/s",
+      "bonusCdr": 0.25,
+      "bonusHp": 150,
+      "bonusManaRegen": 10
+    },
+    {
+      "id": "golden_fleece",
+      "name": "Golden Fleece",
+      "cost": 820,
+      "icon": "icon_fleece",
+      "summary": "+360 HP · +24 Armor · +6 HP/s",
+      "bonusHp": 360,
+      "bonusArmor": 24,
+      "bonusHpRegen": 6
+    },
+    {
+      "id": "zeus_thunderbolt",
+      "name": "Zeus Thunderbolt",
+      "cost": 950,
+      "icon": "icon_thunderbolt",
+      "summary": "+58 Atk Dmg · +30% Atk Spd · +15% CDR",
+      "bonusAd": 58,
+      "bonusAs": 0.3,
+      "bonusCdr": 0.15
+    }
+  ],
+  "creepTemplates": {
+    "wolf": {
+      "hp": 240,
+      "ad": 16,
+      "armor": 6,
+      "attackSpeed": 1.25,
+      "attackRange": 44,
+      "sightRange": 300,
+      "moveSpeed": 145,
+      "turnRate": 8.2,
+      "radius": 16,
+      "respawnDuration": 30,
+      "goldReward": 35,
+      "xpReward": 45
+    },
+    "snake": {
+      "hp": 210,
+      "ad": 18,
+      "armor": 4,
+      "attackSpeed": 1.05,
+      "attackRange": 62,
+      "sightRange": 300,
+      "moveSpeed": 118,
+      "turnRate": 6.8,
+      "radius": 15,
+      "respawnDuration": 30,
+      "goldReward": 40,
+      "xpReward": 50
+    },
+    "lion": {
+      "hp": 540,
+      "ad": 30,
+      "armor": 14,
+      "attackSpeed": 0.95,
+      "attackRange": 56,
+      "sightRange": 300,
+      "moveSpeed": 132,
+      "turnRate": 5.0,
+      "radius": 24,
+      "respawnDuration": 45,
+      "goldReward": 95,
+      "xpReward": 110
+    }
+  },
+  "minionTemplates": {
+    "melee": {
+      "hp": 200,
+      "ad": 18,
+      "armor": 4,
+      "attackSpeed": 1.2,
+      "attackRange": 50,
+      "sightRange": 280,
+      "moveSpeed": 98,
+      "turnRate": 6.4,
+      "radius": 12
+    },
+    "ranged": {
+      "hp": 140,
+      "ad": 22,
+      "armor": 2,
+      "attackSpeed": 0.95,
+      "attackRange": 175,
+      "sightRange": 280,
+      "moveSpeed": 94,
+      "turnRate": 6.8,
+      "radius": 12
+    }
   }
 }

@@ -1,6 +1,14 @@
 import type { SpriteCollectionManifest } from '../atlas';
 import type { MapActionRule } from '../mapActions';
-import type { FloorDebris, Obstacle, Point } from '../types';
+import type {
+  CreepKind,
+  FloorDebris,
+  HeroConfig,
+  HeroId,
+  Obstacle,
+  Point,
+  ShopItem,
+} from '../types';
 import type { UiFlowGraph } from '../uiFlow';
 
 export interface JungleCampDef {
@@ -209,6 +217,33 @@ export interface MapCustomUnitDef {
   team?: 'blue' | 'red';
 }
 
+export interface CreepTemplate {
+  hp: number;
+  ad: number;
+  armor: number;
+  attackSpeed: number;
+  attackRange: number;
+  sightRange: number;
+  moveSpeed: number;
+  turnRate: number;
+  radius: number;
+  respawnDuration: number;
+  goldReward: number;
+  xpReward: number;
+}
+
+export interface MinionTemplate {
+  hp: number;
+  ad: number;
+  armor: number;
+  attackSpeed: number;
+  attackRange: number;
+  sightRange: number;
+  moveSpeed: number;
+  turnRate: number;
+  radius: number;
+}
+
 export interface MapData {
   version: number;
   id: string;
@@ -256,5 +291,9 @@ export interface MapData {
   actions?: MapActionRule[];
   scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;
+  heroConfigs?: Partial<Record<HeroId, HeroConfig>>;
+  shopItems?: ShopItem[];
+  creepTemplates?: Partial<Record<CreepKind, CreepTemplate>>;
+  minionTemplates?: Partial<Record<'melee' | 'ranged', MinionTemplate>>;
   settings?: Partial<MapGameSettings>;
 }

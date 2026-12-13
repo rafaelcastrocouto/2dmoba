@@ -1,6 +1,7 @@
 import type { ShopItem } from '../types';
+import type { MapData } from './types';
 
-export const SHOP_ITEMS: ShopItem[] = [
+export const DEFAULT_SHOP_ITEMS: ShopItem[] = [
   {
     id: 'hermes_sandals',
     name: 'Sandals of Hermes',
@@ -78,3 +79,19 @@ export const SHOP_ITEMS: ShopItem[] = [
     bonusCdr: 0.15,
   },
 ];
+
+export const SHOP_ITEMS: ShopItem[] = DEFAULT_SHOP_ITEMS.map((item) => ({ ...item }));
+
+export function syncShopItemsFromMapData(
+  mapData?: Pick<MapData, 'shopItems'> | null
+): void {
+  const source =
+    Array.isArray(mapData?.shopItems) && mapData.shopItems.length > 0
+      ? mapData.shopItems
+      : DEFAULT_SHOP_ITEMS;
+  SHOP_ITEMS.splice(
+    0,
+    SHOP_ITEMS.length,
+    ...source.map((item) => ({ ...item }))
+  );
+}

@@ -9,10 +9,13 @@ import {
   encodeCustomLayerTilesToAscii,
   encodeMapDebris,
   encodeMapProps,
+  getCreepBaseTemplate,
   getMapDebris,
   getMapObstacles,
   getMapPaths,
+  getMinionBaseTemplate,
   HERO_CONFIGS,
+  MAP_DATA,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -387,68 +390,38 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
   }
   if (item.paletteKind === 'minion') {
     const isRanged = item.id.includes('ranged');
+    const tpl = getMinionBaseTemplate(isRanged ? 'ranged' : 'melee', MAP_DATA);
     return {
-      hp: isRanged ? 140 : 200,
-      ad: isRanged ? 22 : 18,
-      armor: isRanged ? 2 : 4,
-      attackRange: isRanged ? 175 : 50,
-      sightRange: 280,
-      attackSpeed: isRanged ? 0.95 : 1.2,
-      moveSpeed: isRanged ? 94 : 98,
-      turnRate: isRanged ? 6.8 : 6.4,
+      hp: tpl.hp,
+      ad: tpl.ad,
+      armor: tpl.armor,
+      attackRange: tpl.attackRange,
+      sightRange: tpl.sightRange,
+      attackSpeed: tpl.attackSpeed,
+      moveSpeed: tpl.moveSpeed,
+      turnRate: tpl.turnRate,
       rangeType: isRanged ? 'Ranged' : 'Melee',
       team: item.team ?? 'blue',
     };
   }
   if (item.paletteKind === 'neutral') {
-    if (item.id === 'creep_snake') {
-      return {
-        hp: 210,
-        ad: 18,
-        armor: 4,
-        attackRange: 62,
-        sightRange: 300,
-        attackSpeed: 1.05,
-        moveSpeed: 118,
-        turnRate: 6.8,
-        rangeType: 'Melee',
-        team: 'neutral',
-        respawnDuration: 30,
-        goldReward: 40,
-        xpReward: 50,
-      };
-    }
-    if (item.id === 'creep_lion') {
-      return {
-        hp: 540,
-        ad: 30,
-        armor: 14,
-        attackRange: 56,
-        sightRange: 300,
-        attackSpeed: 0.95,
-        moveSpeed: 132,
-        turnRate: 5.0,
-        rangeType: 'Melee',
-        team: 'neutral',
-        respawnDuration: 45,
-        goldReward: 95,
-        xpReward: 110,
-      };
-    }
+    const kind =
+      item.id === 'creep_snake' ? 'snake' : item.id === 'creep_lion' ? 'lion' : 'wolf';
+    const tpl = getCreepBaseTemplate(kind, MAP_DATA);
     return {
-      hp: 240,
-      ad: 16,
-      armor: 6,
-      attackRange: 44,
-      sightRange: 300,
-      attackSpeed: 1.25,
-      moveSpeed: 145,
-      turnRate: 8.2,
+      hp: tpl.hp,
+      ad: tpl.ad,
+      armor: tpl.armor,
+      attackRange: tpl.attackRange,
+      sightRange: tpl.sightRange,
+      attackSpeed: tpl.attackSpeed,
+      moveSpeed: tpl.moveSpeed,
+      turnRate: tpl.turnRate,
       rangeType: 'Melee',
       team: 'neutral',
-      respawnDuration: 30,
-      goldReward: 35,
-      xpReward: 45,
+      respawnDuration: tpl.respawnDuration,
+      goldReward: tpl.goldReward,
+      xpReward: tpl.xpReward,
     };
   }
   if (item.paletteKind === 'building') {

@@ -186,6 +186,26 @@ export function isValidMapJson(raw: unknown): raw is MapData {
   const validUiFlow =
     candidate.uiFlow === undefined || isValidUiFlowGraph(candidate.uiFlow);
 
+  const validHeroConfigs =
+    candidate.heroConfigs === undefined || isRecord(candidate.heroConfigs);
+
+  const validShopItems =
+    candidate.shopItems === undefined ||
+    (Array.isArray(candidate.shopItems) &&
+      candidate.shopItems.every(
+        (item) =>
+          isRecord(item) &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.cost === 'number'
+      ));
+
+  const validCreepTemplates =
+    candidate.creepTemplates === undefined || isRecord(candidate.creepTemplates);
+
+  const validMinionTemplates =
+    candidate.minionTemplates === undefined || isRecord(candidate.minionTemplates);
+
   const validColorPalette =
     candidate.colorPalette === undefined ||
     (Array.isArray(candidate.colorPalette) &&
@@ -217,6 +237,10 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validActions &&
     validScripts &&
     validUiFlow &&
+    validHeroConfigs &&
+    validShopItems &&
+    validCreepTemplates &&
+    validMinionTemplates &&
     (candidate.settings === undefined || isRecord(candidate.settings)) &&
     isRecord(lane) &&
     isPoint(lane.start) &&

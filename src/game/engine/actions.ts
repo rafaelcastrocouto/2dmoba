@@ -4,6 +4,7 @@ import {
   decodeCustomLayerTiles,
   encodeCustomLayerTilesToAscii,
   getMapPaths,
+  getMinionBaseTemplate,
   GOLD_MINE_BONUS_GOLD,
   GOLD_MINE_BONUS_XP,
   GOLD_MINE_CAPTURE_RADIUS,
@@ -686,6 +687,9 @@ export function spawnWaveFromAction(engine: EngineInternals, action?: MapActionD
         headingAngle = Math.atan2(vy, vx);
       }
 
+      const meleeBase = getMinionBaseTemplate('melee', MAP_DATA);
+      const meleeOv = MAP_DATA.unitOverrides?.[`minion_melee_${team}`];
+      const meleeHp = meleeOv?.hp ?? meleeBase.hp;
       for (let i = 0; i < meleeCount; i++) {
         const melee: MinionEntity = {
           id: nextId('minion'),
@@ -695,23 +699,23 @@ export function spawnWaveFromAction(engine: EngineInternals, action?: MapActionD
           lane: laneId,
           x: sx + (i - 1) * 28,
           y: sy + (i - 1) * 22,
-          radius: MINION_RADIUS,
+          radius: meleeBase.radius || MINION_RADIUS,
           facing: team === 'blue' ? 1 : -1,
           headingAngle,
-          turnRate: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.turnRate ?? 6.4,
-          hp: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.hp ?? 200,
-          maxHp: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.hp ?? 200,
-          ad: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.ad ?? 18,
-          armor: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.armor ?? 4,
-          attackSpeed: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.attackSpeed ?? 1.2,
+          turnRate: meleeOv?.turnRate ?? meleeBase.turnRate,
+          hp: meleeHp,
+          maxHp: meleeHp,
+          ad: meleeOv?.ad ?? meleeBase.ad,
+          armor: meleeOv?.armor ?? meleeBase.armor,
+          attackSpeed: meleeOv?.attackSpeed ?? meleeBase.attackSpeed,
           attackCooldown: 0,
           attackAnimTimer: 0,
           attackAngle: 0,
           walkAnimTimer: 0,
           idleAnimTimer: Math.random() * 2.0,
-          attackRange: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.attackRange ?? 50,
-          sightRange: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.sightRange ?? 280,
-          moveSpeed: MAP_DATA.unitOverrides?.[`minion_melee_${team}`]?.moveSpeed ?? 98,
+          attackRange: meleeOv?.attackRange ?? meleeBase.attackRange,
+          sightRange: meleeOv?.sightRange ?? meleeBase.sightRange,
+          moveSpeed: meleeOv?.moveSpeed ?? meleeBase.moveSpeed,
           path: [],
           lastPathGoal: null,
           attackTargetId: null,
@@ -732,9 +736,10 @@ export function spawnWaveFromAction(engine: EngineInternals, action?: MapActionD
           pathId: wavePath?.id,
         });
       }
+      const rangedBase = getMinionBaseTemplate('ranged', MAP_DATA);
+      const rangedOv = MAP_DATA.unitOverrides?.[`minion_ranged_${team}`];
+      const rangedHp = rangedOv?.hp ?? rangedBase.hp;
       for (let i = 0; i < rangedCount; i++) {
-        const rangedOv = MAP_DATA.unitOverrides?.[`minion_ranged_${team}`];
-        const rangedHp = rangedOv?.hp ?? 140;
         const ranged: MinionEntity = {
           id: nextId('minion'),
           type: 'minion',
@@ -743,23 +748,23 @@ export function spawnWaveFromAction(engine: EngineInternals, action?: MapActionD
           lane: laneId,
           x: sx - dir * 28 + (i - 0.5) * 32,
           y: sy + dir * 24 + (i - 0.5) * 26,
-          radius: MINION_RADIUS,
+          radius: rangedBase.radius || MINION_RADIUS,
           facing: team === 'blue' ? 1 : -1,
           headingAngle,
-          turnRate: rangedOv?.turnRate ?? 6.8,
+          turnRate: rangedOv?.turnRate ?? rangedBase.turnRate,
           hp: rangedHp,
           maxHp: rangedHp,
-          ad: rangedOv?.ad ?? 22,
-          armor: rangedOv?.armor ?? 2,
-          attackSpeed: rangedOv?.attackSpeed ?? 0.95,
+          ad: rangedOv?.ad ?? rangedBase.ad,
+          armor: rangedOv?.armor ?? rangedBase.armor,
+          attackSpeed: rangedOv?.attackSpeed ?? rangedBase.attackSpeed,
           attackCooldown: 0,
           attackAnimTimer: 0,
           attackAngle: 0,
           walkAnimTimer: 0,
           idleAnimTimer: Math.random() * 2.0,
-          attackRange: rangedOv?.attackRange ?? 175,
-          sightRange: rangedOv?.sightRange ?? 280,
-          moveSpeed: rangedOv?.moveSpeed ?? 94,
+          attackRange: rangedOv?.attackRange ?? rangedBase.attackRange,
+          sightRange: rangedOv?.sightRange ?? rangedBase.sightRange,
+          moveSpeed: rangedOv?.moveSpeed ?? rangedBase.moveSpeed,
           path: [],
           lastPathGoal: null,
           attackTargetId: null,

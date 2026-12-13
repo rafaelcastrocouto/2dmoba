@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, FileCode2, FilePlus2, Upload, X } from 'lucide-react';
+import { Archive, FileCode2, FilePlus2, FlipHorizontal2, Grid3X3, Upload, X } from 'lucide-react';
 import { AutotileSetDef, SpriteCollectionManifest, SpriteSheetEntry } from '../../../game/atlas';
 import {
   CustomTileLayerDef,
@@ -25,6 +25,7 @@ import {
   EditorMode,
   EditorSnapshot,
   EditorToolId,
+  getMirrorAxisLabel,
   getMirrorGuideLines,
   ImageSpriteLayer,
   LayerKey,
@@ -76,6 +77,8 @@ interface EditorViewportProps {
   showGrid: boolean;
   mirrorSymmetry: boolean;
   mirrorAxis: MapMirrorAxis;
+  gridIcon?: string;
+  mirrorIcon?: string;
   showPathRegions: boolean;
   showLanePath: boolean;
   hidePathLines: boolean;
@@ -121,6 +124,8 @@ interface EditorViewportProps {
   selectionDragRef: React.MutableRefObject<SelectionDrag | null>;
   objectDragRef: React.MutableRefObject<ObjectDragState | null>;
   onSelectTool: (toolId: EditorToolId) => void;
+  onToggleGrid: () => void;
+  onToggleMirror: () => void;
   onApplyPixelArea: (clear: boolean) => void;
   onClearSelectedPixelArea: () => void;
   onApplyTileArea: (clear: boolean) => void;
@@ -134,10 +139,12 @@ interface EditorViewportProps {
   onSetImageSelectionBox: (box: ImageBox | null) => void;
   onSelectAtlasSprite: (key: string) => void;
   onDeleteAtlasSprite: (key: string) => void;
-  onCanvasPointerDown: (e: React.MouseEvent<SVGSVGElement>) => void;
-  onCanvasPointerMove: (e: React.MouseEvent<SVGSVGElement>) => void;
-  onCanvasPointerUp: (e: React.MouseEvent<SVGSVGElement>) => void;
-  onCanvasMouseLeave: () => void;
+  onMoveAtlasSprite: (key: string, targetCol: number, targetRow: number) => void;
+  onCanvasPointerDown: (e: React.PointerEvent<SVGSVGElement>) => void;
+  onCanvasPointerMove: (e: React.PointerEvent<SVGSVGElement>) => void;
+  onCanvasPointerUp: (e: React.PointerEvent<SVGSVGElement>) => void;
+  onCanvasPointerLeave: () => void;
+  onCanvasPointerCancel: () => void;
   getEditorSpriteDimensions: (
     spriteKey: string,
     fallback?: { width: number; height: number }
@@ -225,6 +232,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   showGrid,
   mirrorSymmetry,
   mirrorAxis,
+  gridIcon,
+  mirrorIcon,
   showPathRegions,
   showLanePath,
   hidePathLines,
@@ -264,6 +273,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   imageStrokeDirtyRef,
   objectDragRef,
   onSelectTool,
+  onToggleGrid,
+  onToggleMirror,
   onApplyPixelArea,
   onClearSelectedPixelArea,
   onApplyTileArea,
@@ -277,10 +288,12 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onSetImageSelectionBox,
   onSelectAtlasSprite,
   onDeleteAtlasSprite,
+  onMoveAtlasSprite,
   onCanvasPointerDown,
   onCanvasPointerMove,
   onCanvasPointerUp,
-  onCanvasMouseLeave,
+  onCanvasPointerLeave,
+  onCanvasPointerCancel,
   getEditorSpriteDimensions,
   renderMapSprite,
   isBoxSelected,
@@ -351,8 +364,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
               : `Click or drag pixels to draw (${imageColor}) · right-click to pick color`
       : editorMode === 'atlas'
         ? activeTool === 'eraser'
-          ? 'Click a sprite cell in the atlas to remove it from the collection'
-          : 'Click a sprite cell to inspect, rename, edit grid spacing, or bind 3×3 autotile slots'
+          ? 'Click or tap a sprite cell in the atlas to remove it from the collection'
+          : 'Drag sprites to reposition on the grid, use arrow keys to move, or click to inspect'
         : editorMode === 'actions'
           ? pickTarget
             ? pickTarget.kind === 'pathPoint'
@@ -364,7 +377,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           : editorMode === 'tiles' && activeTool === 'select'
             ? 'Drag a rectangle to select tiles; click a tile to inspect it'
             : editorMode === 'paths' && activeTool === 'select'
-              ? 'Click a path, closed region, or point, or drag a box to select points'
+              ? 'Click or drag paths, regions, or points (touch & arrow keys supported), or box-select points'
               : editorMode === 'paths' && activeTool === 'addPoint'
                 ? selectedPathObj
                   ? `Click map to add a point to ${selectedPathObj.name}`
@@ -374,7 +387,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   : editorMode === 'paths' && activeTool === 'erasePoint'
                     ? 'Click a path point to remove it'
                     : editorMode === 'objects' && activeTool === 'select'
-                      ? 'Click or drag objects & debris to move them, or drag empty space to box-select'
+                      ? 'Drag objects & debris (touch & arrow keys supported), or drag empty space to box-select'
                       : activeTool === 'select'
                         ? 'Click to inspect or drag to box-select objects'
                         : activeTool === 'eraser'
@@ -417,6 +430,54 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
             </button>
           );
         })}
+
+        {editorMode !== 'script' && (
+          <>
+            <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
+            <button
+              type="button"
+              onClick={onToggleGrid}
+              title={
+                editorMode === 'atlas'
+                  ? 'Toggle atlas grid'
+                  : editorMode === 'image'
+                    ? 'Toggle pixel grid'
+                    : editorMode === 'ui'
+                      ? 'Toggle UI grid'
+                      : 'Toggle tile grid'
+              }
+              aria-label="Toggle Grid"
+              aria-pressed={showGrid}
+              className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
+                showGrid ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {gridIcon ? (
+                <img src={gridIcon} alt="" className="pixel-img w-4 h-4 object-contain" />
+              ) : (
+                <Grid3X3 size={15} />
+              )}
+            </button>
+            {editorMode !== 'actions' && editorMode !== 'ui' && (
+              <button
+                type="button"
+                onClick={onToggleMirror}
+                title={`Mirror symmetry (${getMirrorAxisLabel(mirrorAxis)})`}
+                aria-label="Toggle Mirror Symmetry"
+                aria-pressed={mirrorSymmetry}
+                className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
+                  mirrorSymmetry ? 'rpg-btn-active' : ''
+                }`}
+              >
+                {mirrorIcon ? (
+                  <img src={mirrorIcon} alt="" className="pixel-img w-4 h-4 object-contain" />
+                ) : (
+                  <FlipHorizontal2 size={15} />
+                )}
+              </button>
+            )}
+          </>
+        )}
 
         {editorMode === 'script' && (
           <>
@@ -634,6 +695,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   viewportSize={viewportSize}
                   onSelectSprite={onSelectAtlasSprite}
                   onDeleteSprite={onDeleteAtlasSprite}
+                  onMoveSpriteToCell={onMoveAtlasSprite}
                 />
               ) : editorMode === 'ui' ? (
                 <div
@@ -674,11 +736,12 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   viewBox={`0 0 ${worldWidth} ${worldHeight}`}
                   role="img"
                   aria-label="2DMOBA map editor canvas"
-                  onMouseDown={onCanvasPointerDown}
-                  onMouseMove={onCanvasPointerMove}
-                  onMouseLeave={onCanvasMouseLeave}
-                  onMouseUp={onCanvasPointerUp}
-                  className={`w-full h-full block ${
+                  onPointerDown={onCanvasPointerDown}
+                  onPointerMove={onCanvasPointerMove}
+                  onPointerLeave={onCanvasPointerLeave}
+                  onPointerCancel={onCanvasPointerCancel}
+                  onPointerUp={onCanvasPointerUp}
+                  className={`w-full h-full block touch-none ${
                     (editorMode === 'objects' || editorMode === 'paths') && activeTool === 'select'
                       ? 'cursor-default'
                       : 'cursor-crosshair'

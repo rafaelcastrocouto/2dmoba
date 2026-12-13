@@ -167,7 +167,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                     fill="none"
                     stroke="transparent"
                     strokeWidth={28}
-                    className={editorMode === 'paths' && activeTool === 'select' ? 'cursor-pointer' : undefined}
+                    className={editorMode === 'paths' && activeTool === 'select' ? 'cursor-move' : undefined}
                     pointerEvents={
                       editorMode === 'paths' && activeTool === 'select' ? 'stroke' : 'none'
                     }
@@ -192,7 +192,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                     <g
                       key={pointEntityId}
                       className={
-                        editorMode === 'paths' && activeTool === 'select' ? 'cursor-pointer' : undefined
+                        editorMode === 'paths' && activeTool === 'select' ? 'cursor-move' : undefined
                       }
                       pointerEvents={
                         editorMode === 'paths' && activeTool === 'select' ? 'all' : 'none'

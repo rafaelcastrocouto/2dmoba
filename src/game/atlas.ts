@@ -479,8 +479,16 @@ export function packSpritesFixedGrid(
     });
   }
 
+  return buildManifestFromEntries(entries, grid, autotileSets);
+}
+
+export function computeAtlasSheetDimensions(
+  entries: SpriteSheetEntry[],
+  grid: SpriteGridConfig
+): { sheetWidth: number; sheetHeight: number } {
   let maxUsedRow = 1;
-  let maxRightPx = grid.padX * 2 + grid.cols * grid.cellW + Math.max(0, grid.cols - 1) * grid.spacingX;
+  let maxRightPx =
+    grid.padX * 2 + grid.cols * grid.cellW + Math.max(0, grid.cols - 1) * grid.spacingX;
   let maxBottomPx = 0;
 
   for (const entry of entries) {
@@ -496,9 +504,21 @@ export function packSpritesFixedGrid(
     Math.max(0, maxUsedRow - 1) * grid.spacingY;
 
   return {
-    version: 2,
     sheetWidth: Math.max(64, maxRightPx),
     sheetHeight: Math.max(64, gridHeight, maxBottomPx),
+  };
+}
+
+function buildManifestFromEntries(
+  entries: SpriteSheetEntry[],
+  grid: SpriteGridConfig,
+  autotileSets: AutotileSetDef[] = DEFAULT_AUTOTILE_SETS
+): SpriteCollectionManifest {
+  const { sheetWidth, sheetHeight } = computeAtlasSheetDimensions(entries, grid);
+  return {
+    version: 2,
+    sheetWidth,
+    sheetHeight,
     grid,
     autotileSets: autotileSets.map((set) => ({
       ...set,
@@ -506,6 +526,244 @@ export function packSpritesFixedGrid(
     })),
     sprites: entries,
   };
+}
+
+export function realignSpritesToGrid(
+  sprites: SpriteSheetEntry[],
+  rawGrid?: Partial<SpriteGridConfig> | null,
+  autotileSets: AutotileSetDef[] = DEFAULT_AUTOTILE_SETS
+): SpriteCollectionManifest {
+  const grid = clampGridConfig(rawGrid);
+  if (sprites.length === 0) {
+    return buildManifestFromEntries([], grid, autotileSets);
+  }
+
+  const occupied = new Set<string>();
+  const realigned: SpriteSheetEntry[] = [];
+  let canPreserveAll = true;
+
+  for (const s of sprites) {
+    const col = Number.isFinite(s.col) ? Math.max(0, Math.round(s.col)) : -1;
+    const row = Number.isFinite(s.row) ? Math.max(0, Math.round(s.row)) : -1;
+    const spanCols = computeGridSpanCols(s.w, grid);
+    const spanRows = computeGridSpanRows(s.h, grid);
+    if (col < 0 || row < 0 || col + spanCols > grid.cols) {
+      canPreserveAll = false;
+      break;
+    }
+    let overlaps = false;
+    for (let r = row; r < row + spanRows; r++) {
+      for (let c = col; c < col + spanCols; c++) {
+        const cellKey = `${c},${r}`;
+        if (occupied.has(cellKey)) {
+          overlaps = true;
+          break;
+        }
+        occupied.add(cellKey);
+      }
+      if (overlaps) break;
+    }
+    if (overlaps) {
+      canPreserveAll = false;
+      break;
+    }
+    const pos = computeSpritePositionInSlot(s.w, s.h, col, row, spanCols, spanRows, grid);
+    realigned.push({
+      ...s,
+      col,
+      row,
+      spanCols,
+      spanRows,
+      x: pos.x,
+      y: pos.y,
+    });
+  }
+
+  if (canPreserveAll) {
+    return buildManifestFromEntries(realigned, grid, autotileSets);
+  }
+
+  return packSpritesFixedGrid(
+    sprites.map((s) => ({
+      key: s.key,
+      category: s.category,
+      w: s.w,
+      h: s.h,
+      autotileGroup: s.autotileGroup,
+      autotileSlot: s.autotileSlot,
+    })),
+    grid,
+    autotileSets
+  );
+}
+
+export function moveAtlasSpriteToCell(
+  manifest: SpriteCollectionManifest,
+  spriteKey: string,
+  targetCol: number,
+  targetRow: number,
+  autotileSets: AutotileSetDef[] = manifest.autotileSets ?? DEFAULT_AUTOTILE_SETS
+): SpriteCollectionManifest {
+  const grid = clampGridConfig(manifest.grid);
+  const target = manifest.sprites.find((s) => s.key === spriteKey);
+  if (!target) return manifest;
+
+  const targetSpanCols = computeGridSpanCols(target.w, grid);
+  const targetSpanRows = computeGridSpanRows(target.h, grid);
+  const nextCol = Math.max(0, Math.min(grid.cols - targetSpanCols, Math.round(targetCol)));
+  const nextRow = Math.max(0, Math.round(targetRow));
+
+  if (
+    nextCol === (target.col ?? 0) &&
+    nextRow === (target.row ?? 0) &&
+    targetSpanCols === (target.spanCols ?? 1) &&
+    targetSpanRows === (target.spanRows ?? 1)
+  ) {
+    return realignSpritesToGrid(manifest.sprites, grid, autotileSets);
+  }
+
+  const origCol = Math.max(0, Math.min(grid.cols - targetSpanCols, target.col ?? 0));
+  const origRow = Math.max(0, target.row ?? 0);
+
+  const rectsOverlap = (
+    c1: number,
+    r1: number,
+    sc1: number,
+    sr1: number,
+    c2: number,
+    r2: number,
+    sc2: number,
+    sr2: number
+  ) => c1 < c2 + sc2 && c1 + sc1 > c2 && r1 < r2 + sr2 && r1 + sr1 > r2;
+
+  const normalizedOthers = manifest.sprites
+    .filter((s) => s.key !== spriteKey)
+    .map((s) => ({
+      ...s,
+      col: Math.max(0, s.col ?? 0),
+      row: Math.max(0, s.row ?? 0),
+      spanCols: computeGridSpanCols(s.w, grid),
+      spanRows: computeGridSpanRows(s.h, grid),
+    }));
+
+  const overlappingOthers = normalizedOthers.filter((o) =>
+    rectsOverlap(nextCol, nextRow, targetSpanCols, targetSpanRows, o.col, o.row, o.spanCols, o.spanRows)
+  );
+  const nonOverlappingOthers = normalizedOthers.filter(
+    (o) =>
+      !rectsOverlap(nextCol, nextRow, targetSpanCols, targetSpanRows, o.col, o.row, o.spanCols, o.spanRows)
+  );
+
+  const occupied = new Set<string>();
+  const markCells = (col: number, row: number, sc: number, sr: number) => {
+    for (let r = row; r < row + sr; r++) {
+      for (let c = col; c < col + sc; c++) {
+        occupied.add(`${c},${r}`);
+      }
+    }
+  };
+  const canPlace = (col: number, row: number, sc: number, sr: number): boolean => {
+    if (col < 0 || row < 0 || col + sc > grid.cols) return false;
+    for (let r = row; r < row + sr; r++) {
+      for (let c = col; c < col + sc; c++) {
+        if (occupied.has(`${c},${r}`)) return false;
+      }
+    }
+    return true;
+  };
+
+  markCells(nextCol, nextRow, targetSpanCols, targetSpanRows);
+  for (const o of nonOverlappingOthers) {
+    markCells(o.col, o.row, o.spanCols, o.spanRows);
+  }
+
+  const placementMap = new Map<string, { col: number; row: number; spanCols: number; spanRows: number }>();
+  placementMap.set(spriteKey, {
+    col: nextCol,
+    row: nextRow,
+    spanCols: targetSpanCols,
+    spanRows: targetSpanRows,
+  });
+  for (const o of nonOverlappingOthers) {
+    placementMap.set(o.key, {
+      col: o.col,
+      row: o.row,
+      spanCols: o.spanCols,
+      spanRows: o.spanRows,
+    });
+  }
+
+  // If a single overlapping sprite fits cleanly in the dragged sprite's vacated slot, swap directly.
+  if (
+    overlappingOthers.length === 1 &&
+    canPlace(origCol, origRow, overlappingOthers[0].spanCols, overlappingOthers[0].spanRows)
+  ) {
+    const collider = overlappingOthers[0];
+    markCells(origCol, origRow, collider.spanCols, collider.spanRows);
+    placementMap.set(collider.key, {
+      col: origCol,
+      row: origRow,
+      spanCols: collider.spanCols,
+      spanRows: collider.spanRows,
+    });
+  } else {
+    for (const collider of overlappingOthers) {
+      let placedCol = 0;
+      let placedRow = 0;
+      if (canPlace(origCol, origRow, collider.spanCols, collider.spanRows)) {
+        placedCol = origCol;
+        placedRow = origRow;
+      } else {
+        let found = false;
+        for (let r = 0; r < 1000 && !found; r++) {
+          for (let c = 0; c <= grid.cols - collider.spanCols; c++) {
+            if (canPlace(c, r, collider.spanCols, collider.spanRows)) {
+              placedCol = c;
+              placedRow = r;
+              found = true;
+              break;
+            }
+          }
+        }
+      }
+      markCells(placedCol, placedRow, collider.spanCols, collider.spanRows);
+      placementMap.set(collider.key, {
+        col: placedCol,
+        row: placedRow,
+        spanCols: collider.spanCols,
+        spanRows: collider.spanRows,
+      });
+    }
+  }
+
+  const nextEntries: SpriteSheetEntry[] = manifest.sprites.map((s) => {
+    const placed = placementMap.get(s.key) ?? {
+      col: s.col ?? 0,
+      row: s.row ?? 0,
+      spanCols: computeGridSpanCols(s.w, grid),
+      spanRows: computeGridSpanRows(s.h, grid),
+    };
+    const pos = computeSpritePositionInSlot(
+      s.w,
+      s.h,
+      placed.col,
+      placed.row,
+      placed.spanCols,
+      placed.spanRows,
+      grid
+    );
+    return {
+      ...s,
+      col: placed.col,
+      row: placed.row,
+      spanCols: placed.spanCols,
+      spanRows: placed.spanRows,
+      x: pos.x,
+      y: pos.y,
+    };
+  });
+
+  return buildManifestFromEntries(nextEntries, grid, autotileSets);
 }
 
 /**

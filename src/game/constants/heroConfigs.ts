@@ -1,6 +1,7 @@
 import type { HeroConfig, HeroId } from '../types';
+import type { MapData } from './types';
 
-export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
+export const DEFAULT_HERO_CONFIGS: Record<HeroId, HeroConfig> = {
   heracles: {
     id: 'heracles',
     name: 'Heracles',
@@ -234,3 +235,46 @@ export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
     },
   },
 };
+
+function cloneHeroConfig(cfg: HeroConfig): HeroConfig {
+  return {
+    ...cfg,
+    abilities: {
+      Q: { ...cfg.abilities.Q },
+      W: { ...cfg.abilities.W },
+      E: { ...cfg.abilities.E },
+      R: { ...cfg.abilities.R },
+    },
+  };
+}
+
+export const HERO_CONFIGS: Record<HeroId, HeroConfig> = {
+  heracles: cloneHeroConfig(DEFAULT_HERO_CONFIGS.heracles),
+  artemis: cloneHeroConfig(DEFAULT_HERO_CONFIGS.artemis),
+  hades: cloneHeroConfig(DEFAULT_HERO_CONFIGS.hades),
+  dionysus: cloneHeroConfig(DEFAULT_HERO_CONFIGS.dionysus),
+};
+
+export function syncHeroConfigsFromMapData(
+  mapData?: Pick<MapData, 'heroConfigs'> | null
+): void {
+  const fromMap = mapData?.heroConfigs;
+  (Object.keys(DEFAULT_HERO_CONFIGS) as HeroId[]).forEach((heroId) => {
+    const base = DEFAULT_HERO_CONFIGS[heroId];
+    const override = fromMap?.[heroId];
+    if (!override) {
+      HERO_CONFIGS[heroId] = cloneHeroConfig(base);
+      return;
+    }
+    HERO_CONFIGS[heroId] = {
+      ...base,
+      ...override,
+      abilities: {
+        Q: { ...base.abilities.Q, ...(override.abilities?.Q ?? {}) },
+        W: { ...base.abilities.W, ...(override.abilities?.W ?? {}) },
+        E: { ...base.abilities.E, ...(override.abilities?.E ?? {}) },
+        R: { ...base.abilities.R, ...(override.abilities?.R ?? {}) },
+      },
+    };
+  });
+}

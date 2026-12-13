@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  computeGridSpanCols,
+  computeGridSpanRows,
   getGridSlotMetrics,
   SpriteCollectionManifest,
   SpriteSheetEntry,
@@ -17,6 +19,23 @@ interface AtlasViewportProps {
   viewportSize: { w: number; h: number };
   onSelectSprite: (key: string) => void;
   onDeleteSprite: (key: string) => void;
+  onMoveSpriteToCell: (key: string, targetCol: number, targetRow: number) => void;
+}
+
+interface AtlasDragState {
+  key: string;
+  pointerId: number;
+  origCol: number;
+  origRow: number;
+  spanCols: number;
+  spanRows: number;
+  startSvgX: number;
+  startSvgY: number;
+  dx: number;
+  dy: number;
+  targetCol: number;
+  targetRow: number;
+  moved: boolean;
 }
 
 export const AtlasViewport: React.FC<AtlasViewportProps> = ({
@@ -29,8 +48,11 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
   viewportSize,
   onSelectSprite,
   onDeleteSprite,
+  onMoveSpriteToCell,
 }) => {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<AtlasDragState | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const { displayW, displayH } = useMemo(() => {
     const pad = 32;
@@ -46,9 +68,18 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
   }, [manifest.sheetWidth, manifest.sheetHeight, viewportSize, zoom]);
 
   const grid = manifest.grid;
+  const effLabel = grid.showLabels ? grid.labelHeight : 0;
+  const stepX = Math.max(1, grid.cellW + grid.spacingX);
+  const stepY = Math.max(1, grid.cellH + effLabel + grid.spacingY);
+
   const totalRows = useMemo(
-    () => Math.max(1, ...manifest.sprites.map((s) => (s.row ?? 0) + (s.spanRows ?? 1))),
-    [manifest.sprites]
+    () =>
+      Math.max(
+        1,
+        dragState?.moved ? dragState.targetRow + dragState.spanRows : 1,
+        ...manifest.sprites.map((s) => (s.row ?? 0) + (s.spanRows ?? 1))
+      ),
+    [manifest.sprites, dragState]
   );
 
   // Compute bounding rectangles for each 3x3 autotile group visible on the sheet
@@ -87,15 +118,232 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
     return result;
   }, [manifest.sprites, grid]);
 
+  const toSvgCoords = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const rect = svg.getBoundingClientRect();
+    const nx = (clientX - rect.left) / Math.max(1, rect.width);
+    const ny = (clientY - rect.top) / Math.max(1, rect.height);
+    return {
+      x: nx * manifest.sheetWidth,
+      y: ny * manifest.sheetHeight,
+    };
+  };
+
+  const handleSpritePointerDown = (
+    e: React.PointerEvent<SVGGElement>,
+    sprite: SpriteSheetEntry
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+
+    if (activeTool === 'eraser') {
+      if (manifest.sprites.length > 1) {
+        onDeleteSprite(sprite.key);
+      }
+      return;
+    }
+
+    onSelectSprite(sprite.key);
+    const { x, y } = toSvgCoords(e.clientX, e.clientY);
+    const spanCols = sprite.spanCols ?? computeGridSpanCols(sprite.w, grid);
+    const spanRows = sprite.spanRows ?? computeGridSpanRows(sprite.h, grid);
+    const origCol = Math.max(0, Math.min(grid.cols - spanCols, sprite.col ?? 0));
+    const origRow = Math.max(0, sprite.row ?? 0);
+
+    try {
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore synthetic pointer events without active pointer capture
+    }
+
+    setDragState({
+      key: sprite.key,
+      pointerId: e.pointerId,
+      origCol,
+      origRow,
+      spanCols,
+      spanRows,
+      startSvgX: x,
+      startSvgY: y,
+      dx: 0,
+      dy: 0,
+      targetCol: origCol,
+      targetRow: origRow,
+      moved: false,
+    });
+  };
+
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const { x, y } = toSvgCoords(e.clientX, e.clientY);
+    const dx = x - dragState.startSvgX;
+    const dy = y - dragState.startSvgY;
+    const moved = dragState.moved || Math.hypot(dx, dy) >= 4;
+    const targetCol = Math.max(
+      0,
+      Math.min(grid.cols - dragState.spanCols, dragState.origCol + Math.round(dx / stepX))
+    );
+    const targetRow = Math.max(0, dragState.origRow + Math.round(dy / stepY));
+    setDragState((prev) =>
+      prev
+        ? {
+            ...prev,
+            dx,
+            dy,
+            targetCol,
+            targetRow,
+            moved,
+          }
+        : null
+    );
+  };
+
+  const finishSpriteDrag = (e: React.PointerEvent<SVGSVGElement>, cancelled = false) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    try {
+      if (svgRef.current?.hasPointerCapture?.(e.pointerId)) {
+        svgRef.current.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release failures
+    }
+    const finalDrag = dragState;
+    setDragState(null);
+    if (
+      !cancelled &&
+      finalDrag.moved &&
+      (finalDrag.targetCol !== finalDrag.origCol || finalDrag.targetRow !== finalDrag.origRow)
+    ) {
+      onMoveSpriteToCell(finalDrag.key, finalDrag.targetCol, finalDrag.targetRow);
+    }
+  };
+
+  const renderSpriteEntry = (sprite: SpriteSheetEntry, isDraggingOverlay: boolean) => {
+    const metrics = getGridSlotMetrics(
+      sprite.col ?? 0,
+      sprite.row ?? 0,
+      sprite.spanCols ?? 1,
+      sprite.spanRows ?? 1,
+      grid
+    );
+    const isSelected = sprite.key === selectedSpriteKey;
+    const isHovered = sprite.key === hoveredKey;
+    const url = customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key);
+    const maxChars = Math.max(4, Math.floor(metrics.slotW / 5));
+    const displayLabel =
+      sprite.key.length > maxChars
+        ? `${sprite.key.slice(0, maxChars - 1)}…`
+        : sprite.key;
+    const dragTransform =
+      isDraggingOverlay && dragState?.moved
+        ? `translate(${dragState.dx} ${dragState.dy})`
+        : undefined;
+
+    return (
+      <g
+        key={isDraggingOverlay ? `drag-${sprite.key}` : sprite.key}
+        transform={dragTransform}
+        opacity={isDraggingOverlay ? 0.92 : dragState?.moved && dragState.key === sprite.key ? 0.28 : 1}
+        className={
+          activeTool === 'eraser'
+            ? 'cursor-pointer touch-none'
+            : 'cursor-move touch-none'
+        }
+        pointerEvents={isDraggingOverlay ? 'none' : undefined}
+        onPointerEnter={isDraggingOverlay ? undefined : () => setHoveredKey(sprite.key)}
+        onPointerDown={
+          isDraggingOverlay ? undefined : (e) => handleSpritePointerDown(e, sprite)
+        }
+      >
+        <rect
+          x={metrics.slotX}
+          y={metrics.contentY}
+          width={metrics.slotW}
+          height={metrics.contentH}
+          fill={
+            isSelected
+              ? 'rgba(56, 189, 248, 0.16)'
+              : isHovered
+                ? activeTool === 'eraser'
+                  ? 'rgba(248, 113, 113, 0.18)'
+                  : 'rgba(253, 224, 71, 0.12)'
+                : 'transparent'
+          }
+        />
+        {grid.showLabels && grid.labelHeight > 0 && (
+          <text
+            x={metrics.slotX + 1}
+            y={metrics.contentY - 3}
+            fontSize={8}
+            fontFamily="monospace"
+            fill={isSelected ? '#7dd3fc' : sprite.autotileGroup ? '#6ee7b7' : '#d4c3a2'}
+            pointerEvents="none"
+          >
+            {displayLabel}
+          </text>
+        )}
+        {url && (
+          <image
+            href={url}
+            x={sprite.x}
+            y={sprite.y}
+            width={sprite.w}
+            height={sprite.h}
+            preserveAspectRatio="none"
+            style={{ imageRendering: 'pixelated' }}
+          />
+        )}
+        {(isSelected || isHovered || isDraggingOverlay) && (
+          <rect
+            x={metrics.slotX - 1}
+            y={metrics.contentY - 1}
+            width={metrics.slotW + 2}
+            height={metrics.contentH + 2}
+            fill="none"
+            stroke={
+              isDraggingOverlay
+                ? '#fde047'
+                : isSelected
+                  ? '#38bdf8'
+                  : activeTool === 'eraser'
+                    ? '#f87171'
+                    : '#fde047'
+            }
+            strokeWidth={isSelected || isDraggingOverlay ? 2 : 1.4}
+            pointerEvents="none"
+          />
+        )}
+      </g>
+    );
+  };
+
+  const draggedSprite = dragState?.moved
+    ? manifest.sprites.find((s) => s.key === dragState.key) ?? null
+    : null;
+  const targetPreviewMetrics = dragState?.moved
+    ? getGridSlotMetrics(
+        dragState.targetCol,
+        dragState.targetRow,
+        dragState.spanCols,
+        dragState.spanRows,
+        grid
+      )
+    : null;
+
   return (
     <div
       style={{ width: `${displayW}px`, height: `${displayH}px` }}
       className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38] bg-[#18121c]"
     >
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${manifest.sheetWidth} ${manifest.sheetHeight}`}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full block select-none"
+        onPointerMove={handleSvgPointerMove}
+        onPointerUp={(e) => finishSpriteDrag(e, false)}
+        onPointerCancel={(e) => finishSpriteDrag(e, true)}
         onPointerLeave={() => setHoveredKey(null)}
       >
         <defs>
@@ -126,98 +374,26 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
         ))}
 
         {/* Sprites and cell labels */}
-        {manifest.sprites.map((sprite) => {
-          const metrics = getGridSlotMetrics(
-            sprite.col ?? 0,
-            sprite.row ?? 0,
-            sprite.spanCols ?? 1,
-            sprite.spanRows ?? 1,
-            grid
-          );
-          const isSelected = sprite.key === selectedSpriteKey;
-          const isHovered = sprite.key === hoveredKey;
-          const url = customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key);
-          const maxChars = Math.max(4, Math.floor(metrics.slotW / 5));
-          const displayLabel =
-            sprite.key.length > maxChars
-              ? `${sprite.key.slice(0, maxChars - 1)}…`
-              : sprite.key;
+        {manifest.sprites.map((sprite) => renderSpriteEntry(sprite, false))}
 
-          return (
-            <g
-              key={sprite.key}
-              className="cursor-pointer"
-              onPointerEnter={() => setHoveredKey(sprite.key)}
-              onClick={(e) => {
-                if (e.button !== 0) return;
-                if (activeTool === 'eraser') {
-                  if (manifest.sprites.length > 1) {
-                    onDeleteSprite(sprite.key);
-                  }
-                } else {
-                  onSelectSprite(sprite.key);
-                }
-              }}
-            >
-              <rect
-                x={metrics.slotX}
-                y={metrics.contentY}
-                width={metrics.slotW}
-                height={metrics.contentH}
-                fill={
-                  isSelected
-                    ? 'rgba(56, 189, 248, 0.16)'
-                    : isHovered
-                      ? activeTool === 'eraser'
-                        ? 'rgba(248, 113, 113, 0.18)'
-                        : 'rgba(253, 224, 71, 0.12)'
-                      : 'transparent'
-                }
-              />
-              {grid.showLabels && grid.labelHeight > 0 && (
-                <text
-                  x={metrics.slotX + 1}
-                  y={metrics.contentY - 3}
-                  fontSize={8}
-                  fontFamily="monospace"
-                  fill={isSelected ? '#7dd3fc' : sprite.autotileGroup ? '#6ee7b7' : '#d4c3a2'}
-                  pointerEvents="none"
-                >
-                  {displayLabel}
-                </text>
-              )}
-              {url && (
-                <image
-                  href={url}
-                  x={sprite.x}
-                  y={sprite.y}
-                  width={sprite.w}
-                  height={sprite.h}
-                  preserveAspectRatio="none"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-              )}
-              {(isSelected || isHovered) && (
-                <rect
-                  x={metrics.slotX - 1}
-                  y={metrics.contentY - 1}
-                  width={metrics.slotW + 2}
-                  height={metrics.contentH + 2}
-                  fill="none"
-                  stroke={
-                    isSelected
-                      ? '#38bdf8'
-                      : activeTool === 'eraser'
-                        ? '#f87171'
-                        : '#fde047'
-                  }
-                  strokeWidth={isSelected ? 2 : 1.4}
-                  pointerEvents="none"
-                />
-              )}
-            </g>
-          );
-        })}
+        {/* Target grid slot preview while dragging */}
+        {targetPreviewMetrics && (
+          <g pointerEvents="none">
+            <rect
+              x={targetPreviewMetrics.slotX - 1}
+              y={targetPreviewMetrics.contentY - 1}
+              width={targetPreviewMetrics.slotW + 2}
+              height={targetPreviewMetrics.contentH + 2}
+              fill="rgba(56, 189, 248, 0.18)"
+              stroke="#38bdf8"
+              strokeWidth={2}
+              strokeDasharray="4 2"
+            />
+          </g>
+        )}
+
+        {/* Floating dragged sprite preview */}
+        {draggedSprite && renderSpriteEntry(draggedSprite, true)}
 
         {/* Fixed grid cells & spacing gutters overlay */}
         {showGrid && (

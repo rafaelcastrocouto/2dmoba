@@ -2,6 +2,7 @@ import {
   BLUE_FORGE_POS,
   BLUE_FOUNTAIN,
   BLUE_TOWER_POS,
+  getCreepBaseTemplate,
   getMapSettings,
   HERO_CONFIGS,
   HERO_RADIUS,
@@ -30,51 +31,7 @@ import { isCreep, isHero, isTower } from './math';
 import type { EngineInternals } from './types';
 
 export function getCreepTemplate(kind: CreepKind) {
-  const base =
-    kind === 'wolf'
-      ? {
-          hp: 240,
-          ad: 16,
-          armor: 6,
-          attackSpeed: 1.25,
-          attackRange: 44,
-          sightRange: 300,
-          moveSpeed: 145,
-          turnRate: 8.2,
-          radius: 16,
-          respawnDuration: 30,
-          goldReward: 35,
-          xpReward: 45,
-        }
-      : kind === 'snake'
-        ? {
-            hp: 210,
-            ad: 18,
-            armor: 4,
-            attackSpeed: 1.05,
-            attackRange: 62,
-            sightRange: 300,
-            moveSpeed: 118,
-            turnRate: 6.8,
-            radius: 15,
-            respawnDuration: 30,
-            goldReward: 40,
-            xpReward: 50,
-          }
-        : {
-            hp: 540,
-            ad: 30,
-            armor: 14,
-            attackSpeed: 0.95,
-            attackRange: 56,
-            sightRange: 300,
-            moveSpeed: 132,
-            turnRate: 5.0,
-            radius: 24,
-            respawnDuration: 45,
-            goldReward: 95,
-            xpReward: 110,
-          };
+  const base = getCreepBaseTemplate(kind, MAP_DATA);
   const ov = MAP_DATA.unitOverrides?.[`creep_${kind}`];
   if (!ov) return base;
   return {

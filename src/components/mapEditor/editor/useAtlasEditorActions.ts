@@ -3,8 +3,11 @@ import {
   AUTOTILE_SLOT_ORDER,
   AutotileSetDef,
   AutotileSlot,
+  computeGridSpanCols,
+  moveAtlasSpriteToCell,
   optimizeSpriteGridLayout,
   packSpritesFixedGrid,
+  realignSpritesToGrid,
   SpriteCategory,
   SpriteCollectionManifest,
   SpriteSheetEntry,
@@ -205,15 +208,10 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
       return { ...set, slots: updatedSlots };
     });
 
-    const nextManifest = packSpritesFixedGrid(
-      atlasManifest.sprites.map((s) => ({
-        key: s.key === oldKey ? newKey : s.key,
-        category: s.category,
-        w: s.w,
-        h: s.h,
-        autotileGroup: s.autotileGroup,
-        autotileSlot: s.autotileSlot,
-      })),
+    const nextManifest = realignSpritesToGrid(
+      atlasManifest.sprites.map((s) =>
+        s.key === oldKey ? { ...s, key: newKey } : { ...s }
+      ),
       atlasManifest.grid,
       nextSets
     );
@@ -249,17 +247,49 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
     setStatusMessage(`Moved "${key}" to ${category}.`);
   };
 
+  const handleMoveAtlasSprite = (spriteKey: string, targetCol: number, targetRow: number) => {
+    const target = atlasManifest.sprites.find((s) => s.key === spriteKey);
+    if (!target) return false;
+    const spanCols = computeGridSpanCols(target.w, atlasManifest.grid);
+    const clampedCol = Math.max(
+      0,
+      Math.min(atlasManifest.grid.cols - spanCols, Math.round(targetCol))
+    );
+    const clampedRow = Math.max(0, Math.round(targetRow));
+    if (clampedCol === (target.col ?? 0) && clampedRow === (target.row ?? 0)) {
+      return false;
+    }
+    pushAtlasUndo();
+    const nextManifest = moveAtlasSpriteToCell(
+      atlasManifest,
+      spriteKey,
+      clampedCol,
+      clampedRow,
+      autotileSets
+    );
+    setAtlasManifest(nextManifest);
+    const moved = nextManifest.sprites.find((s) => s.key === spriteKey);
+    setStatusMessage(
+      `Moved "${spriteKey}" to grid (${moved?.col ?? clampedCol}, ${moved?.row ?? clampedRow}).`
+    );
+    return true;
+  };
+
+  const handleNudgeAtlasSprite = (dxCols: number, dyRows: number): boolean => {
+    if (!selectedImageSpriteKey) return false;
+    const current = atlasManifest.sprites.find((s) => s.key === selectedImageSpriteKey);
+    if (!current) return false;
+    return handleMoveAtlasSprite(
+      current.key,
+      (current.col ?? 0) + dxCols,
+      (current.row ?? 0) + dyRows
+    );
+  };
+
   const handleUpdateAtlasGrid = (nextGrid: SpriteGridConfig) => {
     pushAtlasUndo();
-    const nextManifest = packSpritesFixedGrid(
-      atlasManifest.sprites.map((s) => ({
-        key: s.key,
-        category: s.category,
-        w: s.w,
-        h: s.h,
-        autotileGroup: s.autotileGroup,
-        autotileSlot: s.autotileSlot,
-      })),
+    const nextManifest = realignSpritesToGrid(
+      atlasManifest.sprites.map((s) => ({ ...s })),
       nextGrid,
       autotileSets
     );
@@ -407,6 +437,8 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
     handleDeleteCollectionSprite,
     handleRenameAtlasSprite,
     handleChangeAtlasSpriteCategory,
+    handleMoveAtlasSprite,
+    handleNudgeAtlasSprite,
     handleUpdateAtlasGrid,
     handleOptimizeAtlasGrid,
     handleAssignAutotileSlot,

@@ -3,6 +3,7 @@ import {
   clampGridConfig,
   DEFAULT_AUTOTILE_SETS,
   packSpritesFixedGrid,
+  realignSpritesToGrid,
   SpriteCollectionManifest,
 } from '../../../game/atlas';
 
@@ -24,14 +25,7 @@ export function normalizeSpriteCollectionManifest(
 
   const sprites = Array.isArray(raw?.sprites) ? raw.sprites : [];
   if (raw?.version === 2 && raw.grid && sprites.every((s) => Number.isFinite(s.col))) {
-    return {
-      version: 2,
-      sheetWidth: raw.sheetWidth ?? 64,
-      sheetHeight: raw.sheetHeight ?? 64,
-      grid,
-      autotileSets,
-      sprites: sprites.map((s) => ({ ...s })),
-    };
+    return realignSpritesToGrid(sprites, grid, autotileSets);
   }
   return packSpritesFixedGrid(
     sprites.map((s) => ({
