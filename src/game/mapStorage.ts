@@ -223,6 +223,20 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     (Array.isArray(candidate.fog) &&
       candidate.fog.every((row) => typeof row === 'string' && /^[FHN]+$/.test(row)));
 
+  const validSoundtrack =
+    candidate.soundtrack === undefined ||
+    (isRecord(candidate.soundtrack) &&
+      Array.isArray(candidate.soundtrack.songs) &&
+      candidate.soundtrack.songs.every(
+        (song) =>
+          isRecord(song) &&
+          typeof song.id === 'string' &&
+          typeof song.name === 'string' &&
+          typeof song.bpm === 'number' &&
+          Array.isArray(song.instruments) &&
+          Array.isArray(song.notes)
+      ));
+
   return (
     typeof candidate.name === 'string' &&
     candidate.name.trim().length > 0 &&
@@ -242,6 +256,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validColorPalette &&
     validPaths &&
     validActions &&
+    validSoundtrack &&
     validScripts &&
     validScriptsZip &&
     validUiFlow &&

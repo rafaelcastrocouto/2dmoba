@@ -253,7 +253,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   {soundIconSrc && (
                     <img src={soundIconSrc} alt="" className="pixel-img w-3.5 h-3.5" />
                   )}
-                  <span>{optionsPrefs.muted ? 'SFX: Muted' : 'SFX: On'}</span>
+                  <span>{optionsPrefs.muted ? 'Audio: Muted' : 'Audio: On'}</span>
                 </button>
               </div>
 
@@ -308,16 +308,23 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               <div>
                 <div className="flex justify-between items-center text-[11px] mb-1">
                   <span className="text-[#e6dccb]">Music Volume</span>
-                  <span className="font-rpg-num text-[#b7ab9a] text-[10px]">Coming Soon</span>
+                  <span className="font-rpg-num text-[#fde08a]">
+                    {Math.round(optionsPrefs.musicVolume * 100)}%
+                  </span>
                 </div>
                 <input
                   type="range"
                   min={0}
                   max={100}
                   step={5}
-                  value={50}
-                  disabled
-                  aria-label="Music Volume (Coming Soon)"
+                  value={Math.round(optionsPrefs.musicVolume * 100)}
+                  onChange={(e) => {
+                    const val = Number(e.target.value) / 100;
+                    onUpdateOptions({ ...optionsPrefs, musicVolume: val });
+                  }}
+                  onMouseUp={() => sfx.uiConfirm()}
+                  onTouchEnd={() => sfx.uiConfirm()}
+                  aria-label="Music Volume"
                   className="rpg-slider"
                 />
               </div>

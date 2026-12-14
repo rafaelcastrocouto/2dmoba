@@ -9,6 +9,7 @@ export function syncAudioPrefs(prefs: UserOptionsPrefs) {
   sfx.muted = prefs.muted;
   sfx.masterVolume = prefs.masterVolume;
   sfx.sfxVolume = prefs.sfxVolume;
+  sfx.musicVolume = prefs.musicVolume;
 }
 
 export function buildHudSnapshot(engine: MobaEngine): HudSnapshot {

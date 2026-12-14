@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   Minus,
+  Music,
   Plus,
   Route,
   Save,
@@ -253,6 +254,7 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
             ['objects', 'Object', <Trees size={15} />],
             ['actions', 'Action', <Workflow size={15} />],
             ['sample', 'Sample', <AudioLines size={15} />],
+            ['midi', 'MIDI', <Music size={15} />],
             ['ui', 'UI', <LayoutDashboard size={15} />],
             ['script', 'Script', <Code2 size={15} />],
           ] as const

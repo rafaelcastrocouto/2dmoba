@@ -22,6 +22,7 @@ import {
   MapEditorLayerSettings,
   MapMirrorAxis,
   MapPath,
+  MapSoundtrack,
   MapTerrainTileLayerSettings,
   MapUnitOverride,
   MapUnitStats,
@@ -57,6 +58,7 @@ export type EditorMode =
   | 'objects'
   | 'actions'
   | 'sample'
+  | 'midi'
   | 'ui'
   | 'script';
 export type EditorPanel = 'openMap' | 'saveMap' | 'mapSettings' | null;
@@ -649,6 +651,7 @@ export function serializeEditedMapData(params: {
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
   audioSamples?: MapAudioSample[];
+  soundtrack?: MapSoundtrack;
   scripts?: Record<string, string>;
   scriptsZip?: string;
   uiFlow?: UiFlowGraph;
@@ -666,6 +669,7 @@ export function serializeEditedMapData(params: {
     removedPaletteUnitIds,
     actions,
     audioSamples,
+    soundtrack,
     scripts,
     scriptsZip,
     uiFlow,
@@ -685,6 +689,14 @@ export function serializeEditedMapData(params: {
         : undefined;
   } else if (baseMap.audioSamples?.length) {
     out.audioSamples = JSON.parse(JSON.stringify(baseMap.audioSamples)) as MapAudioSample[];
+  }
+  if (soundtrack !== undefined) {
+    out.soundtrack =
+      soundtrack.songs.length > 0
+        ? (JSON.parse(JSON.stringify(soundtrack)) as MapSoundtrack)
+        : undefined;
+  } else if (baseMap.soundtrack?.songs?.length) {
+    out.soundtrack = JSON.parse(JSON.stringify(baseMap.soundtrack)) as MapSoundtrack;
   }
   if (scripts !== undefined) {
     const clonedScripts = cloneMapScripts(scripts);

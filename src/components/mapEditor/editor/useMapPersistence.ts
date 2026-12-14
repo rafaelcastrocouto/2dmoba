@@ -9,11 +9,13 @@ import {
   MapData,
   MapEditorLayerSettings,
   MapMirrorAxis,
+  MapSoundtrack,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
 import { resolveMapScripts } from '../../../game/mapScriptsZip';
+import { cloneSoundtrack, createStarterSoundtrack } from '../midi';
 import { cloneAudioSamples } from '../sample';
 import { cloneUiFlowGraph, getLiveUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
 import {
@@ -59,6 +61,7 @@ interface UseMapPersistenceParams {
   removedPaletteUnitIds: string[];
   mapActions: MapActionRule[];
   audioSamples: MapAudioSample[];
+  soundtrack: MapSoundtrack;
   mapScripts: Record<string, string>;
   getPackedScriptsZip?: (scripts: Record<string, string>) => string | undefined;
   uiFlow: UiFlowGraph;
@@ -106,6 +109,9 @@ interface UseMapPersistenceParams {
   setMapActions: React.Dispatch<React.SetStateAction<MapActionRule[]>>;
   setAudioSamples: React.Dispatch<React.SetStateAction<MapAudioSample[]>>;
   setSelectedSampleId: React.Dispatch<React.SetStateAction<string | null>>;
+  setSoundtrack: React.Dispatch<React.SetStateAction<MapSoundtrack>>;
+  setActiveMidiSongId: React.Dispatch<React.SetStateAction<string>>;
+  setActiveMidiInstrumentId: React.Dispatch<React.SetStateAction<string>>;
   setMapScripts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   onSyncMapScriptsToIde?: (scripts?: Record<string, string>) => void;
   setSelectedRuleId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -140,6 +146,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     removedPaletteUnitIds,
     mapActions,
     audioSamples,
+    soundtrack,
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
@@ -185,6 +192,9 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setMapActions,
     setAudioSamples,
     setSelectedSampleId,
+    setSoundtrack,
+    setActiveMidiSongId,
+    setActiveMidiInstrumentId,
     setMapScripts,
     onSyncMapScriptsToIde,
     setSelectedRuleId,
@@ -217,6 +227,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       removedPaletteUnitIds,
       actions: mapActions,
       audioSamples,
+      soundtrack,
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip?.(mapScripts),
       uiFlow,
@@ -288,6 +299,14 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     const loadedAudioSamples = cloneAudioSamples(hydrated.audioSamples);
     setAudioSamples(loadedAudioSamples);
     setSelectedSampleId(loadedAudioSamples[0]?.id ?? null);
+    const loadedSoundtrack =
+      cloneSoundtrack(hydrated.soundtrack) ?? createStarterSoundtrack();
+    setSoundtrack(loadedSoundtrack);
+    const initialSong =
+      loadedSoundtrack.songs.find((s) => s.id === loadedSoundtrack.activeSongId) ??
+      loadedSoundtrack.songs[0];
+    setActiveMidiSongId(initialSong?.id ?? '');
+    setActiveMidiInstrumentId(initialSong?.instruments[0]?.id ?? '');
     const loadedScripts = resolveMapScripts(hydrated) ?? {};
     setMapScripts(loadedScripts);
     onSyncMapScriptsToIde?.(loadedScripts);

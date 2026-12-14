@@ -711,6 +711,38 @@ export default function App() {
     prevPhaseRef.current = phase;
   }, [phase]);
 
+  const musicPhaseRef = useRef<GamePhase>(phase);
+  const musicMapIdRef = useRef<string>(activeMapData.id);
+  useEffect(() => {
+    const prevMusicPhase = musicPhaseRef.current;
+    const prevMusicMapId = musicMapIdRef.current;
+    musicPhaseRef.current = phase;
+    musicMapIdRef.current = activeMapData.id;
+
+    sfx.setSoundtrack(activeMapData.soundtrack);
+    if (phase === 'PLAYING') {
+      if (sfx.shouldAutoPlayMapSoundtrack()) {
+        if (prevMusicPhase === 'PAUSED' && prevMusicMapId === activeMapData.id) {
+          sfx.resumeMusic();
+        } else {
+          sfx.startMusic();
+        }
+      } else {
+        sfx.stopMusic();
+      }
+    } else if (phase === 'PAUSED') {
+      sfx.pauseMusic();
+    } else if (phase !== 'MAP_EDITOR') {
+      sfx.stopMusic();
+    }
+  }, [phase, activeMapData.id, activeMapData.soundtrack]);
+
+  useEffect(() => {
+    return () => {
+      sfx.stopMusic();
+    };
+  }, []);
+
 
 
   const handleDeleteSavedMatch = useCallback((id: string) => {

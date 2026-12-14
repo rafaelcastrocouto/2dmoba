@@ -86,7 +86,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
             </div>
           )}
           <p className="start-menu-tagline text-[11px] tracking-wider text-[#efe2c6] mt-3 mb-0 drop-shadow-[0_2px_2px_rgba(12,9,16,0.95)]">
-            Build you own browser MOBA.
+            Build you own 2D browser game.
           </p>
         </div>
 

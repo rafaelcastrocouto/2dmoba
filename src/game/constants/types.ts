@@ -284,7 +284,50 @@ export interface MapAudioSample {
   source: 'synth' | 'recorded';
   audioWebmBase64?: string;
   durationSec?: number;
+  iconSpriteKey?: string;
+  baseMidiNote?: number;
   synth?: MapAudioSampleSynthParams;
+}
+
+export type MidiQuantizeGrid = 'off' | '1/4' | '1/8' | '1/16' | '1/32' | '1/8T' | '1/16T';
+
+export interface MapMidiInstrument {
+  id: string;
+  name: string;
+  sampleId: string;
+  spriteKey: string;
+  baseMidiNote?: number;
+  volume?: number;
+  transpose?: number;
+  muted?: boolean;
+  solo?: boolean;
+}
+
+export interface MapMidiNote {
+  id: string;
+  instrumentId: string;
+  midi: number;
+  step: number;
+  durationSteps?: number;
+  velocity?: number;
+}
+
+export interface MapMidiSong {
+  id: string;
+  name: string;
+  bpm: number;
+  stepsPerBar: number;
+  totalBars: number;
+  quantize: MidiQuantizeGrid;
+  loop: boolean;
+  instruments: MapMidiInstrument[];
+  notes: MapMidiNote[];
+}
+
+export interface MapSoundtrack {
+  activeSongId?: string;
+  autoPlayInGame?: boolean;
+  songs: MapMidiSong[];
 }
 
 export interface MapData {
@@ -333,6 +376,7 @@ export interface MapData {
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
   audioSamples?: MapAudioSample[];
+  soundtrack?: MapSoundtrack;
   scriptsZip?: string;
   scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;

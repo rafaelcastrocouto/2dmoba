@@ -176,6 +176,7 @@ export const EMPTY_MAP_DATA: MapData = JSON.parse(
 export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, EMPTY_MAP_DATA];
 export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
 sfx.registerMapSamples(MAP_DATA.audioSamples);
+sfx.setSoundtrack(MAP_DATA.soundtrack);
 syncHeroConfigsFromMapData(MAP_DATA);
 syncShopItemsFromMapData(MAP_DATA);
 
@@ -319,6 +320,10 @@ export function applyMapData(next: MapData): void {
     ? (JSON.parse(JSON.stringify(next.audioSamples)) as MapData['audioSamples'])
     : undefined;
   sfx.registerMapSamples(MAP_DATA.audioSamples);
+  MAP_DATA.soundtrack = next.soundtrack
+    ? (JSON.parse(JSON.stringify(next.soundtrack)) as MapData['soundtrack'])
+    : undefined;
+  sfx.setSoundtrack(MAP_DATA.soundtrack);
   MAP_DATA.scriptsZip =
     typeof next.scriptsZip === 'string' && next.scriptsZip.length > 0
       ? next.scriptsZip

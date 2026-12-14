@@ -13,9 +13,13 @@ import {
   MapAudioSampleSynthParams,
   MapData,
   MapEditorLayerSettings,
+  MapMidiInstrument,
+  MapMidiSong,
   MapPath,
   MapPathScatterSettings,
+  MapSoundtrack,
   MapTerrainTileLayerSettings,
+  MidiQuantizeGrid,
   ProceduralMapObject,
 } from '../../../game/constants';
 import { MapActionRule } from '../../../game/mapActions';
@@ -60,6 +64,13 @@ import {
   PathPropertiesSection,
   UnitsScatterControls,
 } from '../path';
+import {
+  MidiInstrumentsPanel,
+  MidiLayerOptions,
+  MidiPropertiesSection,
+  MidiSongsBox,
+  ProceduralSongStyle,
+} from '../midi';
 import {
   SampleLayerOptions,
   SampleLayersBox,
@@ -348,6 +359,31 @@ interface EditorSidebarProps {
   onBakeSelectedSampleToWebm: () => void;
   onDownloadSelectedSampleWebm: () => void;
   onTriggerImportAudioFile: () => void;
+  soundtrack: MapSoundtrack;
+  midiSong: MapMidiSong;
+  midiActiveInstrumentId: string;
+  onUpdateMidiSong: (updater: (cur: MapMidiSong) => MapMidiSong) => void;
+  onToggleSoundtrackAutoPlay: (autoPlay: boolean) => void;
+  onClearMidiSongNotes: () => void;
+  onSelectMidiSong: (songId: string) => void;
+  onSetMapSoundtrackSong: (songId: string) => void;
+  onCreateMidiSong: () => void;
+  onDuplicateMidiSong: (songId: string) => void;
+  onDeleteMidiSong: (songId: string) => void;
+  onLoadStarterKondoSong: () => void;
+  onChangeMidiQuantize: (grid: MidiQuantizeGrid) => void;
+  onQuantizeAllMidiNotes: () => void;
+  onTransposeMidiSong: (semitones: number) => void;
+  onGenerateMidiSong: (style: ProceduralSongStyle) => void;
+  onLoadSnesSamplePack: () => void;
+  onSelectMidiInstrument: (instrumentId: string) => void;
+  onAddMidiInstrument: () => void;
+  onDeleteMidiInstrument: (instrumentId: string) => void;
+  onUpdateMidiInstrument: (
+    instrumentId: string,
+    patch: Partial<MapMidiInstrument>
+  ) => void;
+  onAuditionMidiInstrument: (instrumentId: string) => void;
 }
 
 export const EditorSidebar: React.FC<EditorSidebarProps> = ({
@@ -566,6 +602,28 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onBakeSelectedSampleToWebm,
   onDownloadSelectedSampleWebm,
   onTriggerImportAudioFile,
+  soundtrack,
+  midiSong,
+  midiActiveInstrumentId,
+  onUpdateMidiSong,
+  onToggleSoundtrackAutoPlay,
+  onClearMidiSongNotes,
+  onSelectMidiSong,
+  onSetMapSoundtrackSong,
+  onCreateMidiSong,
+  onDuplicateMidiSong,
+  onDeleteMidiSong,
+  onLoadStarterKondoSong,
+  onChangeMidiQuantize,
+  onQuantizeAllMidiNotes,
+  onTransposeMidiSong,
+  onGenerateMidiSong,
+  onLoadSnesSamplePack,
+  onSelectMidiInstrument,
+  onAddMidiInstrument,
+  onDeleteMidiInstrument,
+  onUpdateMidiInstrument,
+  onAuditionMidiInstrument,
 }) => {
   const selectedUiScreen =
     uiFlow.screens.find((s) => s.id === selectedUiScreenId) ?? null;
@@ -585,6 +643,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             editorMode !== 'atlas' &&
             editorMode !== 'actions' &&
             editorMode !== 'sample' &&
+            editorMode !== 'midi' &&
             editorMode !== 'ui' &&
             editorMode !== 'script' &&
             canDeleteSelected && (
@@ -614,6 +673,14 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           <SamplePropertiesSection
             selectedSample={selectedSample}
             onUpdateSampleMeta={onUpdateSampleMeta}
+          />
+        ) : editorMode === 'midi' ? (
+          <MidiPropertiesSection
+            song={midiSong}
+            soundtrack={soundtrack}
+            onUpdateSong={onUpdateMidiSong}
+            onToggleAutoPlayInGame={onToggleSoundtrackAutoPlay}
+            onClearSongNotes={onClearMidiSongNotes}
           />
         ) : editorMode === 'ui' ? (
           <UiPropertiesSection
@@ -946,6 +1013,21 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         />
       )}
 
+      {editorMode === 'midi' && (
+        <MidiSongsBox
+          songs={soundtrack.songs}
+          activeSongId={midiSong.id}
+          soundtrackActiveSongId={soundtrack.activeSongId}
+          layersIconUrl={icons.layers}
+          onSelectSong={onSelectMidiSong}
+          onSetMapSoundtrackSong={onSetMapSoundtrackSong}
+          onCreateSong={onCreateMidiSong}
+          onDuplicateSong={onDuplicateMidiSong}
+          onDeleteSong={onDeleteMidiSong}
+          onLoadStarterKondoSong={onLoadStarterKondoSong}
+        />
+      )}
+
       {editorMode === 'script' && (
         <ScriptFileTreeBox
           store={scriptStore}
@@ -970,9 +1052,11 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                 ? 'ARCHIVE & EXPORT'
                 : editorMode === 'sample'
                   ? 'SAMPLE OPTIONS'
-                  : editorMode === 'ui'
-                    ? 'UI FLOW OPTIONS'
-                    : 'LAYER OPTIONS'}
+                  : editorMode === 'midi'
+                    ? 'QUANTIZE & GENERATOR'
+                    : editorMode === 'ui'
+                      ? 'UI FLOW OPTIONS'
+                      : 'LAYER OPTIONS'}
             </span>
           </div>
           <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
@@ -1064,6 +1148,17 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           />
         )}
 
+        {editorMode === 'midi' && (
+          <MidiLayerOptions
+            quantize={midiSong.quantize}
+            onChangeQuantize={onChangeMidiQuantize}
+            onQuantizeAllNotes={onQuantizeAllMidiNotes}
+            onTransposeSong={onTransposeMidiSong}
+            onGenerateSong={onGenerateMidiSong}
+            onLoadSnesSamplePack={onLoadSnesSamplePack}
+          />
+        )}
+
         {editorMode === 'script' && (
           <ScriptLayerOptions
             wordWrap={scriptWordWrap}
@@ -1111,6 +1206,18 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           isBaking={isBakingSample}
           onChangeSynth={onChangeSampleSynth}
           onApplyAudioEdits={onBakeSelectedSampleToWebm}
+        />
+      ) : editorMode === 'midi' ? (
+        <MidiInstrumentsPanel
+          song={midiSong}
+          audioSamples={audioSamples}
+          atlasSprites={atlasManifest.sprites}
+          activeInstrumentId={midiActiveInstrumentId}
+          onSelectInstrument={onSelectMidiInstrument}
+          onAddInstrument={onAddMidiInstrument}
+          onDeleteInstrument={onDeleteMidiInstrument}
+          onUpdateInstrument={onUpdateMidiInstrument}
+          onAuditionInstrument={onAuditionMidiInstrument}
         />
       ) : editorMode === 'ui' ? (
         <UiConnectionsPanel

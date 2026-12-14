@@ -5,6 +5,7 @@ import {
   Eraser,
   Link2,
   MousePointer2,
+  Music,
   Paintbrush,
   PaintBucket,
   Plus,
@@ -27,9 +28,13 @@ import {
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
+  MapMidiInstrument,
+  MapMidiSong,
   MapPath,
   MapPathScatterSettings,
+  MapSoundtrack,
   MapTerrainTileLayerSettings,
+  MidiQuantizeGrid,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../../game/constants';
@@ -86,6 +91,24 @@ import {
   findPathPointHit,
   getProceduralMapObjects,
 } from '../path';
+import {
+  cloneMidiSong,
+  cloneSoundtrack,
+  createEmptyMidiSong,
+  createStarterKondoSong,
+  createStarterSoundtrack,
+  generateProceduralMidiSong,
+  getQuantizeStepSize,
+  listMidiInputDevices,
+  mergeSnesStarterSamples,
+  MidiInputDeviceInfo,
+  midiToNoteName,
+  parseMidiMessageData,
+  ProceduralSongStyle,
+  quantizeStep,
+  QWERTY_KEY_TO_MIDI,
+  requestWebMidiAccess,
+} from '../midi';
 import {
   applyAudioEditParams,
   AudioInputDeviceOption,
@@ -241,11 +264,28 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     initialMap?.actions ? cloneMapActionRules(initialMap.actions) : createDefaultMapActionRules()
   );
   const [audioSamples, setAudioSamples] = useState<MapAudioSample[]>(() =>
-    cloneAudioSamples(initialMap?.audioSamples)
+    initialMap?.audioSamples?.length
+      ? cloneAudioSamples(initialMap.audioSamples)
+      : mergeSnesStarterSamples([])
   );
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(
-    () => initialMap?.audioSamples?.[0]?.id ?? null
+    () => initialMap?.audioSamples?.[0]?.id ?? 'snes_pulse_lead'
   );
+  const [soundtrack, setSoundtrack] = useState<MapSoundtrack>(() =>
+    cloneSoundtrack(initialMap?.soundtrack) ?? createStarterSoundtrack()
+  );
+  const [midiUndoStack, setMidiUndoStack] = useState<MapSoundtrack[]>([]);
+  const [midiRedoStack, setMidiRedoStack] = useState<MapSoundtrack[]>([]);
+  const [activeMidiSongId, setActiveMidiSongId] = useState<string>(() => {
+    const initial = initialMap?.soundtrack;
+    return initial?.activeSongId ?? initial?.songs?.[0]?.id ?? 'song_kingdom_march_85';
+  });
+  const [activeMidiInstrumentId, setActiveMidiInstrumentId] = useState<string>(() => {
+    const initial = initialMap?.soundtrack;
+    const firstSong =
+      initial?.songs?.find((s) => s.id === initial.activeSongId) ?? initial?.songs?.[0];
+    return firstSong?.instruments?.[0]?.id ?? 'inst_lead';
+  });
   const [mapScripts, setMapScripts] = useState<Record<string, string>>(
     () => resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {}
   );
@@ -327,6 +367,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     objects: 2,
     actions: 2,
     sample: 2,
+    midi: 2,
     ui: 2,
     script: 2,
   });
@@ -469,6 +510,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     objects: { left: 0, top: 0 },
     actions: { left: 0, top: 0 },
     sample: { left: 0, top: 0 },
+    midi: { left: 0, top: 0 },
     ui: { left: 0, top: 0 },
     script: { left: 0, top: 0 },
   });
@@ -1033,6 +1075,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     removedPaletteUnitIds,
     mapActions,
     audioSamples,
+    soundtrack,
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
@@ -1078,6 +1121,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setMapActions,
     setAudioSamples,
     setSelectedSampleId,
+    setSoundtrack,
+    setActiveMidiSongId,
+    setActiveMidiInstrumentId,
     setMapScripts,
     onSyncMapScriptsToIde: (nextScripts) => {
       scriptStore.syncMapScripts(nextScripts);
@@ -2508,6 +2554,537 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     }
   };
 
+  // ---- MIDI Mode State, Playback Sequencer, Quantized MIDI Input & Song Editing ----
+  const activeMidiSong = useMemo<MapMidiSong>(
+    () =>
+      soundtrack.songs.find((s) => s.id === activeMidiSongId) ??
+      soundtrack.songs[0] ??
+      createStarterKondoSong(),
+    [soundtrack.songs, activeMidiSongId]
+  );
+  const midiResolvedInstrumentId = useMemo(() => {
+    if (activeMidiSong.instruments.some((i) => i.id === activeMidiInstrumentId)) {
+      return activeMidiInstrumentId;
+    }
+    return activeMidiSong.instruments[0]?.id ?? '';
+  }, [activeMidiSong.instruments, activeMidiInstrumentId]);
+
+  const [isMidiPlaying, setIsMidiPlaying] = useState(false);
+  const [midiPlayheadStep, setMidiPlayheadStep] = useState(0);
+  const [midiCursorStep, setMidiCursorStep] = useState(0);
+  const [midiMetronomeEnabled, setMidiMetronomeEnabled] = useState(false);
+  const [isMidiRecording, setIsMidiRecording] = useState(false);
+  const [midiAccessGranted, setMidiAccessGranted] = useState(false);
+  const [midiDevices, setMidiDevices] = useState<MidiInputDeviceInfo[]>([]);
+  const [selectedMidiDeviceId, setSelectedMidiDeviceId] = useState<string>('__all__');
+  const [midiAuditionEnabled, setMidiAuditionEnabled] = useState(true);
+  const [lastMidiEventLabel, setLastMidiEventLabel] = useState('');
+  const [activePressedMidis, setActivePressedMidis] = useState<number[]>([]);
+  const [selectedMidiNoteId, setSelectedMidiNoteId] = useState<string | null>(null);
+  const midiSupported =
+    typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
+
+  const soundtrackRef = useRef(soundtrack);
+  soundtrackRef.current = soundtrack;
+  const activeMidiSongRef = useRef(activeMidiSong);
+  activeMidiSongRef.current = activeMidiSong;
+  const midiResolvedInstrumentIdRef = useRef(midiResolvedInstrumentId);
+  midiResolvedInstrumentIdRef.current = midiResolvedInstrumentId;
+  const audioSamplesRef = useRef(audioSamples);
+  audioSamplesRef.current = audioSamples;
+  const isMidiPlayingRef = useRef(isMidiPlaying);
+  isMidiPlayingRef.current = isMidiPlaying;
+  const isMidiRecordingRef = useRef(isMidiRecording);
+  isMidiRecordingRef.current = isMidiRecording;
+  const midiAuditionEnabledRef = useRef(midiAuditionEnabled);
+  midiAuditionEnabledRef.current = midiAuditionEnabled;
+  const midiMetronomeRef = useRef(midiMetronomeEnabled);
+  midiMetronomeRef.current = midiMetronomeEnabled;
+  const midiPlayheadStepRef = useRef(midiPlayheadStep);
+  midiPlayheadStepRef.current = midiPlayheadStep;
+  const midiCursorStepRef = useRef(midiCursorStep);
+  midiCursorStepRef.current = midiCursorStep;
+  const selectedMidiDeviceIdRef = useRef(selectedMidiDeviceId);
+  selectedMidiDeviceIdRef.current = selectedMidiDeviceId;
+
+  const midiAccessRef = useRef<MIDIAccess | null>(null);
+  const midiAccessRequestedRef = useRef(false);
+  const midiSeqTimerRef = useRef<number | null>(null);
+  const midiSeqRafRef = useRef<number | null>(null);
+  const midiSeqStartCtxTimeRef = useRef(0);
+  const midiSeqStartStepOffsetRef = useRef(0);
+  const midiSeqScheduledUntilRef = useRef(-0.001);
+  const midiSeqMetronomeBeatRef = useRef(-1);
+
+  // Sync live map soundtrack with runtime SoundFX so Test button immediately plays edited songs
+  useEffect(() => {
+    sfx.setSoundtrack(soundtrack);
+  }, [soundtrack]);
+
+  // Seed SNES '85 samples & starter melody when entering MIDI mode if missing
+  useEffect(() => {
+    if (editorMode !== 'midi') return;
+    setAudioSamples((curr) => {
+      const merged = mergeSnesStarterSamples(curr);
+      return merged.length === curr.length ? curr : merged;
+    });
+    if (soundtrack.songs.length === 0) {
+      const starter = createStarterSoundtrack();
+      setSoundtrack(starter);
+      setActiveMidiSongId(starter.songs[0].id);
+      setActiveMidiInstrumentId(starter.songs[0].instruments[0]?.id ?? '');
+    }
+  }, [editorMode, soundtrack.songs.length]);
+
+  const stopMidiPlayback = (rewind = false) => {
+    if (midiSeqTimerRef.current !== null) {
+      window.clearInterval(midiSeqTimerRef.current);
+      midiSeqTimerRef.current = null;
+    }
+    if (midiSeqRafRef.current !== null) {
+      window.cancelAnimationFrame(midiSeqRafRef.current);
+      midiSeqRafRef.current = null;
+    }
+    setIsMidiPlaying(false);
+    if (rewind) {
+      setMidiPlayheadStep(0);
+      midiPlayheadStepRef.current = 0;
+    }
+  };
+
+  useEffect(() => {
+    if (editorMode !== 'midi' && isMidiPlayingRef.current) {
+      stopMidiPlayback(false);
+    }
+  }, [editorMode]);
+
+  useEffect(() => {
+    return () => {
+      if (midiSeqTimerRef.current !== null) window.clearInterval(midiSeqTimerRef.current);
+      if (midiSeqRafRef.current !== null) window.cancelAnimationFrame(midiSeqRafRef.current);
+      if (midiAccessRef.current) {
+        midiAccessRef.current.inputs.forEach((input) => {
+          input.onmidimessage = null;
+        });
+      }
+    };
+  }, []);
+
+  const commitSoundtrackChange = (
+    updater: (cur: MapSoundtrack) => MapSoundtrack,
+    pushUndo = true
+  ) => {
+    setSoundtrack((prev) => {
+      const next = updater(prev);
+      if (pushUndo && next !== prev) {
+        setMidiUndoStack((u) => [...u.slice(-29), cloneSoundtrack(prev)!]);
+        setMidiRedoStack([]);
+      }
+      return next;
+    });
+  };
+
+  const handleUpdateActiveMidiSong = (
+    updater: (cur: MapMidiSong) => MapMidiSong,
+    pushUndo = true
+  ) => {
+    const targetId = activeMidiSongRef.current.id;
+    commitSoundtrackChange(
+      (st) => ({
+        ...st,
+        songs: st.songs.map((s) => (s.id === targetId ? updater(s) : s)),
+      }),
+      pushUndo
+    );
+  };
+
+  const handleUndoMidi = () => {
+    setMidiUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setMidiRedoStack((r) => [...r, cloneSoundtrack(soundtrackRef.current)!]);
+      setSoundtrack(previous);
+      setStatusMessage('Undid MIDI sheet edit.');
+      return u.slice(0, -1);
+    });
+  };
+
+  const handleRedoMidi = () => {
+    setMidiRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setMidiUndoStack((u) => [...u, cloneSoundtrack(soundtrackRef.current)!]);
+      setSoundtrack(next);
+      setStatusMessage('Redid MIDI sheet edit.');
+      return r.slice(0, -1);
+    });
+  };
+
+  const handleAuditionMidiNote = (
+    midi: number,
+    instrumentId?: string,
+    velocity = 0.88
+  ) => {
+    const song = activeMidiSongRef.current;
+    const inst =
+      song.instruments.find((i) => i.id === (instrumentId ?? midiResolvedInstrumentIdRef.current)) ??
+      song.instruments[0];
+    if (!inst) return;
+    const sample = audioSamplesRef.current.find((s) => s.id === inst.sampleId);
+    sfx.playSampleNote(
+      inst.sampleId,
+      midi + (inst.transpose ?? 0),
+      velocity * (inst.volume ?? 0.85),
+      0.34,
+      'music',
+      0,
+      sample,
+      inst.baseMidiNote ?? sample?.baseMidiNote ?? 60,
+      true
+    );
+  };
+
+  const handleAddMidiNote = (
+    midi: number,
+    step: number,
+    durationSteps = 2,
+    velocity = 0.88
+  ): string => {
+    const instId = midiResolvedInstrumentIdRef.current;
+    const id = `mn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    handleUpdateActiveMidiSong((cur) => {
+      const filtered = cur.notes.filter(
+        (n) => !(n.instrumentId === instId && n.midi === midi && Math.abs(n.step - step) < 0.05)
+      );
+      return {
+        ...cur,
+        notes: [
+          ...filtered,
+          { id, instrumentId: instId, midi, step, durationSteps, velocity },
+        ],
+      };
+    });
+    setSelectedMidiNoteId(id);
+    return id;
+  };
+
+  const handleMoveMidiNote = (noteId: string, midi: number, step: number) => {
+    handleUpdateActiveMidiSong(
+      (cur) => ({
+        ...cur,
+        notes: cur.notes.map((n) => (n.id === noteId ? { ...n, midi, step } : n)),
+      }),
+      false
+    );
+  };
+
+  const handleDeleteMidiNote = (noteId: string) => {
+    handleUpdateActiveMidiSong((cur) => ({
+      ...cur,
+      notes: cur.notes.filter((n) => n.id !== noteId),
+    }));
+    if (selectedMidiNoteId === noteId) setSelectedMidiNoteId(null);
+  };
+
+  const startMidiPlayback = (fromStep = midiPlayheadStepRef.current) => {
+    const ctx = sfx.ensureContext();
+    if (!ctx) {
+      setStatusMessage('Web Audio API unavailable in this browser.');
+      return;
+    }
+    const song = activeMidiSongRef.current;
+    const totalSteps = Math.max(16, (song.totalBars || 8) * (song.stepsPerBar || 16));
+    const startOffset = fromStep >= totalSteps - 0.1 ? 0 : Math.max(0, fromStep);
+
+    for (const inst of song.instruments) {
+      const smp = audioSamplesRef.current.find((s) => s.id === inst.sampleId);
+      if (smp) void sfx.preloadSample(smp);
+    }
+
+    if (midiSeqTimerRef.current !== null) window.clearInterval(midiSeqTimerRef.current);
+    if (midiSeqRafRef.current !== null) window.cancelAnimationFrame(midiSeqRafRef.current);
+
+    midiSeqStartCtxTimeRef.current = ctx.currentTime;
+    midiSeqStartStepOffsetRef.current = startOffset;
+    midiSeqScheduledUntilRef.current = startOffset - 0.0001;
+    midiSeqMetronomeBeatRef.current = Math.floor(startOffset / 4) - 1;
+    setIsMidiPlaying(true);
+
+    const scheduleTick = () => {
+      const curCtx = sfx.ensureContext();
+      const curSong = activeMidiSongRef.current;
+      if (!curCtx) return;
+      const stepDur = 60 / Math.max(40, curSong.bpm) / 4;
+      const stepsTotal = Math.max(16, (curSong.totalBars || 8) * (curSong.stepsPerBar || 16));
+      const elapsedSteps = (curCtx.currentTime - midiSeqStartCtxTimeRef.current) / stepDur;
+      const rawStep = midiSeqStartStepOffsetRef.current + elapsedSteps;
+      const lookaheadSteps = 0.1 / stepDur;
+      const windowEnd = curSong.loop ? rawStep + lookaheadSteps : Math.min(stepsTotal, rawStep + lookaheadSteps);
+
+      if (windowEnd > midiSeqScheduledUntilRef.current) {
+        const fromLinear = midiSeqScheduledUntilRef.current;
+        const startCycle = Math.floor(Math.max(0, fromLinear) / stepsTotal);
+        const endCycle = Math.floor(Math.max(0, windowEnd) / stepsTotal);
+        const anySolo = curSong.instruments.some((i) => i.solo);
+        const instById = new Map<string, MapMidiInstrument>();
+        for (const i of curSong.instruments) instById.set(i.id, i);
+
+        for (let cycle = startCycle; cycle <= endCycle; cycle++) {
+          const cycleOff = cycle * stepsTotal;
+          for (const note of curSong.notes) {
+            const lin = cycleOff + note.step;
+            if (lin <= fromLinear || lin > windowEnd) continue;
+            const inst = instById.get(note.instrumentId);
+            if (!inst || inst.muted || (anySolo && !inst.solo)) continue;
+            const delaySec = Math.max(0, (lin - rawStep) * stepDur);
+            const durSec = Math.max(0.08, (note.durationSteps ?? 2) * stepDur * 1.15);
+            const sample = audioSamplesRef.current.find((s) => s.id === inst.sampleId);
+            sfx.playSampleNote(
+              inst.sampleId,
+              note.midi + (inst.transpose ?? 0),
+              (note.velocity ?? 0.85) * (inst.volume ?? 0.85),
+              durSec,
+              'music',
+              delaySec,
+              sample,
+              inst.baseMidiNote ?? sample?.baseMidiNote ?? 60,
+              true
+            );
+          }
+
+          if (midiMetronomeRef.current) {
+            for (let bStep = 0; bStep < stepsTotal; bStep += 4) {
+              const beatIdx = Math.round((cycleOff + bStep) / 4);
+              const lin = cycleOff + bStep;
+              if (lin > fromLinear && lin <= windowEnd && beatIdx > midiSeqMetronomeBeatRef.current) {
+                midiSeqMetronomeBeatRef.current = beatIdx;
+                const delaySec = Math.max(0, (lin - rawStep) * stepDur);
+                sfx.playMetronomeClick(bStep % (curSong.stepsPerBar || 16) === 0, delaySec, true);
+              }
+            }
+          }
+        }
+        midiSeqScheduledUntilRef.current = windowEnd;
+      }
+
+      if (!curSong.loop && rawStep >= stepsTotal) {
+        stopMidiPlayback(true);
+      }
+    };
+
+    const rafTick = () => {
+      if (!isMidiPlayingRef.current) return;
+      const curCtx = sfx.ctx;
+      const curSong = activeMidiSongRef.current;
+      if (curCtx) {
+        const stepDur = 60 / Math.max(40, curSong.bpm) / 4;
+        const stepsTotal = Math.max(16, (curSong.totalBars || 8) * (curSong.stepsPerBar || 16));
+        const raw =
+          midiSeqStartStepOffsetRef.current +
+          (curCtx.currentTime - midiSeqStartCtxTimeRef.current) / stepDur;
+        const wrapped = curSong.loop ? raw % stepsTotal : Math.min(stepsTotal, raw);
+        setMidiPlayheadStep(wrapped);
+        midiPlayheadStepRef.current = wrapped;
+      }
+      midiSeqRafRef.current = window.requestAnimationFrame(rafTick);
+    };
+
+    scheduleTick();
+    midiSeqTimerRef.current = window.setInterval(scheduleTick, 25);
+    midiSeqRafRef.current = window.requestAnimationFrame(rafTick);
+  };
+
+  const handleToggleMidiPlay = () => {
+    if (isMidiPlaying) {
+      stopMidiPlayback(false);
+    } else {
+      startMidiPlayback(midiPlayheadStepRef.current);
+    }
+  };
+
+  const bindMidiAccessListeners = (access: MIDIAccess) => {
+    const syncDevices = () => {
+      const list = listMidiInputDevices(access);
+      setMidiDevices(list);
+      access.inputs.forEach((input) => {
+        input.onmidimessage = (ev) => {
+          const devFilter = selectedMidiDeviceIdRef.current;
+          if (devFilter && devFilter !== '__all__' && input.id !== devFilter) return;
+          if (!ev.data) return;
+          const parsed = parseMidiMessageData(ev.data);
+          if (parsed.kind === 'noteon') {
+            setActivePressedMidis((prev) =>
+              prev.includes(parsed.note) ? prev : [...prev, parsed.note]
+            );
+            setLastMidiEventLabel(
+              `${midiToNoteName(parsed.note)} · vel ${Math.round(parsed.velocity * 127)}`
+            );
+            if (midiAuditionEnabledRef.current) {
+              handleAuditionMidiNote(parsed.note, undefined, parsed.velocity);
+            }
+            if (isMidiRecordingRef.current) {
+              const curSong = activeMidiSongRef.current;
+              const stepsTotal = Math.max(
+                16,
+                (curSong.totalBars || 8) * (curSong.stepsPerBar || 16)
+              );
+              const qSize = Math.max(
+                0.5,
+                Math.round(getQuantizeStepSize(curSong.quantize) * 2) / 2
+              );
+              const targetStep = isMidiPlayingRef.current
+                ? quantizeStep(midiPlayheadStepRef.current, curSong.quantize, stepsTotal)
+                : quantizeStep(midiCursorStepRef.current, curSong.quantize, stepsTotal);
+              handleAddMidiNote(parsed.note, targetStep, Math.max(1, Math.round(qSize)), parsed.velocity);
+              if (!isMidiPlayingRef.current) {
+                const nextCursor = (targetStep + Math.max(1, Math.round(qSize))) % stepsTotal;
+                setMidiCursorStep(nextCursor);
+                midiCursorStepRef.current = nextCursor;
+              }
+            }
+          } else if (parsed.kind === 'noteoff') {
+            setActivePressedMidis((prev) => prev.filter((n) => n !== parsed.note));
+          }
+        };
+      });
+    };
+
+    syncDevices();
+    access.onstatechange = syncDevices;
+  };
+
+  const handleConnectMidiDevices = async () => {
+    const access = await requestWebMidiAccess();
+    if (!access) {
+      setStatusMessage(
+        'Web MIDI access unavailable or denied. You can still use the on-screen piano or QWERTY keys.'
+      );
+      return;
+    }
+    midiAccessRef.current = access;
+    setMidiAccessGranted(true);
+    bindMidiAccessListeners(access);
+    const count = listMidiInputDevices(access).length;
+    setStatusMessage(
+      count > 0
+        ? `Connected ${count} MIDI input device${count === 1 ? '' : 's'}.`
+        : 'MIDI ready — plug in a USB MIDI keyboard or use on-screen keys.'
+    );
+  };
+
+  // Probe Web MIDI only when entering MIDI Mode (never on startup)
+  useEffect(() => {
+    if (editorMode !== 'midi') return;
+    if (midiAccessRequestedRef.current || !midiSupported) return;
+    midiAccessRequestedRef.current = true;
+    void handleConnectMidiDevices();
+  }, [editorMode, midiSupported]);
+
+  // QWERTY piano & spacebar transport inside MIDI mode
+  useEffect(() => {
+    if (editorMode !== 'midi') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        if (isMidiPlayingRef.current) stopMidiPlayback(false);
+        else startMidiPlayback(midiPlayheadStepRef.current);
+        return;
+      }
+      const midi = QWERTY_KEY_TO_MIDI[e.key.toLowerCase()];
+      if (midi !== undefined) {
+        setActivePressedMidis((prev) => (prev.includes(midi) ? prev : [...prev, midi]));
+        setLastMidiEventLabel(`${midiToNoteName(midi)} (Key)`);
+        if (midiAuditionEnabledRef.current) {
+          handleAuditionMidiNote(midi, undefined, 0.9);
+        }
+        if (isMidiRecordingRef.current) {
+          const curSong = activeMidiSongRef.current;
+          const stepsTotal = Math.max(
+            16,
+            (curSong.totalBars || 8) * (curSong.stepsPerBar || 16)
+          );
+          const qSize = Math.max(1, Math.round(getQuantizeStepSize(curSong.quantize)));
+          const targetStep = isMidiPlayingRef.current
+            ? quantizeStep(midiPlayheadStepRef.current, curSong.quantize, stepsTotal)
+            : quantizeStep(midiCursorStepRef.current, curSong.quantize, stepsTotal);
+          handleAddMidiNote(midi, targetStep, qSize, 0.9);
+          if (!isMidiPlayingRef.current) {
+            const nextCur = (targetStep + qSize) % stepsTotal;
+            setMidiCursorStep(nextCur);
+            midiCursorStepRef.current = nextCur;
+          }
+        }
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const midi = QWERTY_KEY_TO_MIDI[e.key.toLowerCase()];
+      if (midi !== undefined) {
+        setActivePressedMidis((prev) => prev.filter((n) => n !== midi));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [editorMode]);
+
+  const handleQuantizeAllMidiNotes = () => {
+    handleUpdateActiveMidiSong((cur) => {
+      const totalSteps = Math.max(16, (cur.totalBars || 8) * (cur.stepsPerBar || 16));
+      return {
+        ...cur,
+        notes: cur.notes.map((n) => ({
+          ...n,
+          step: quantizeStep(n.step, cur.quantize, totalSteps),
+        })),
+      };
+    });
+    setStatusMessage(`Quantized all notes in "${activeMidiSong.name}" to ${activeMidiSong.quantize}.`);
+  };
+
+  const handleTransposeMidiSong = (semitones: number) => {
+    handleUpdateActiveMidiSong((cur) => ({
+      ...cur,
+      notes: cur.notes.map((n) => ({
+        ...n,
+        midi: Math.max(36, Math.min(96, n.midi + semitones)),
+      })),
+    }));
+    setStatusMessage(`Transposed "${activeMidiSong.name}" by ${semitones > 0 ? `+${semitones}` : semitones} st.`);
+  };
+
+  const handleGenerateMidiSong = (style: ProceduralSongStyle) => {
+    handleUpdateActiveMidiSong((cur) => generateProceduralMidiSong(style, cur));
+    setStatusMessage(`Generated ${style} composition on "${activeMidiSong.name}".`);
+  };
+
+  const handleLoadSnesSamplePack = () => {
+    setAudioSamples((curr) => mergeSnesStarterSamples(curr));
+    setStatusMessage("SNES '85 sample kit loaded and available for MIDI instruments.");
+  };
+
+  const handleLoadStarterKondoSong = () => {
+    const starter = createStarterKondoSong();
+    const copy: MapMidiSong = {
+      ...starter,
+      id: `song_${Date.now().toString(36)}`,
+    };
+    setAudioSamples((curr) => mergeSnesStarterSamples(curr));
+    commitSoundtrackChange((st) => ({
+      ...st,
+      activeSongId: copy.id,
+      songs: [...st.songs, copy],
+    }));
+    setActiveMidiSongId(copy.id);
+    setActiveMidiInstrumentId(copy.instruments[0]?.id ?? '');
+    setStatusMessage(`Added "${copy.name}" inspired by Koji Kondo SNES/85 style.`);
+  };
+
   const renderPaletteButton = (item: PaletteItem) => {
     const thumb = tileSpriteUrls[item.id];
     const selected =
@@ -2572,19 +3149,25 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               ? [{ id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> }]
               : editorMode === 'sample'
                 ? [{ id: 'select' as const, label: 'Audio Lab', icon: <AudioLines size={16} /> }]
-                : editorMode === 'ui'
+                : editorMode === 'midi'
                   ? [
-                      { id: 'select' as const, label: 'Select & Move', icon: <MousePointer2 size={16} /> },
-                      { id: 'add' as const, label: 'New Connection', icon: <Link2 size={16} /> },
-                      { id: 'eraser' as const, label: 'Delete', icon: <Eraser size={16} /> },
+                      { id: 'brush' as const, label: 'Stamp Note', icon: <Music size={16} /> },
+                      { id: 'select' as const, label: 'Select / Move Note', icon: <MousePointer2 size={16} /> },
+                      { id: 'eraser' as const, label: 'Erase Note', icon: <Eraser size={16} /> },
                     ]
-                  : editorMode === 'script'
-                    ? [{ id: 'select' as const, label: 'Code Editor', icon: <Code2 size={16} /> }]
-                    : [
-                        { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
-                        { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
-                        { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
-                      ];
+                  : editorMode === 'ui'
+                    ? [
+                        { id: 'select' as const, label: 'Select & Move', icon: <MousePointer2 size={16} /> },
+                        { id: 'add' as const, label: 'New Connection', icon: <Link2 size={16} /> },
+                        { id: 'eraser' as const, label: 'Delete', icon: <Eraser size={16} /> },
+                      ]
+                    : editorMode === 'script'
+                      ? [{ id: 'select' as const, label: 'Code Editor', icon: <Code2 size={16} /> }]
+                      : [
+                          { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+                          { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
+                          { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
+                        ];
 
   const objectEditorItem =
     allEditorPaletteItems.find((item) => item.id === objectEditorItemId) ?? PROP_ITEMS[0];
@@ -2663,21 +3246,25 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       ? scriptHistoryStatus.canUndo
       : editorMode === 'ui'
         ? uiUndoStack.length > 0
-        : editorMode === 'image'
-          ? imageUndoStack.length > 0
-          : editorMode === 'atlas'
-            ? atlasUndoStack.length > 0
-            : undoStack.length > 0;
+        : editorMode === 'midi'
+          ? midiUndoStack.length > 0
+          : editorMode === 'image'
+            ? imageUndoStack.length > 0
+            : editorMode === 'atlas'
+              ? atlasUndoStack.length > 0
+              : undoStack.length > 0;
   const canRedo =
     editorMode === 'script'
       ? scriptHistoryStatus.canRedo
       : editorMode === 'ui'
         ? uiRedoStack.length > 0
-        : editorMode === 'image'
-          ? imageRedoStack.length > 0
-          : editorMode === 'atlas'
-            ? atlasRedoStack.length > 0
-            : redoStack.length > 0;
+        : editorMode === 'midi'
+          ? midiRedoStack.length > 0
+          : editorMode === 'image'
+            ? imageRedoStack.length > 0
+            : editorMode === 'atlas'
+              ? atlasRedoStack.length > 0
+              : redoStack.length > 0;
 
   const downloadBlobFile = (blob: Blob, fileName: string) => {
     const url = URL.createObjectURL(blob);
@@ -2877,6 +3464,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       removedPaletteUnitIds,
       actions: mapActions,
       audioSamples,
+      soundtrack,
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip(mapScripts),
       uiFlow,
@@ -2938,6 +3526,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         removedPaletteUnitIds,
         actions: mapActions,
         audioSamples,
+        soundtrack,
         scripts: mapScripts,
         scriptsZip: packedZip,
         uiFlow,
@@ -3052,6 +3641,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               handleUndoUi();
               return;
             }
+            if (editorMode === 'midi') {
+              handleUndoMidi();
+              return;
+            }
             canvasActions.handleUndo();
           }}
           onRedo={() => {
@@ -3061,6 +3654,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             }
             if (editorMode === 'ui') {
               handleRedoUi();
+              return;
+            }
+            if (editorMode === 'midi') {
+              handleRedoMidi();
               return;
             }
             canvasActions.handleRedo();
@@ -3289,6 +3886,56 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             }
             onHoverSampleSpectrogram={setSampleHoverInfo}
             onBakeSelectedSampleToWebm={() => void handleBakeSelectedSampleToWebm()}
+            midiSong={activeMidiSong}
+            audioSamples={audioSamples}
+            midiActiveInstrumentId={midiResolvedInstrumentId}
+            isMidiPlaying={isMidiPlaying}
+            midiPlayheadStep={midiPlayheadStep}
+            midiCursorStep={midiCursorStep}
+            midiMetronomeEnabled={midiMetronomeEnabled}
+            isMidiRecording={isMidiRecording}
+            midiSupported={midiSupported}
+            midiAccessGranted={midiAccessGranted}
+            midiDevices={midiDevices}
+            selectedMidiDeviceId={selectedMidiDeviceId}
+            midiAuditionEnabled={midiAuditionEnabled}
+            lastMidiEventLabel={lastMidiEventLabel}
+            activePressedMidis={activePressedMidis}
+            selectedMidiNoteId={selectedMidiNoteId}
+            onSelectMidiInstrument={(id) => setActiveMidiInstrumentId(id)}
+            onToggleMidiPlay={handleToggleMidiPlay}
+            onStopMidi={() => stopMidiPlayback(true)}
+            onToggleMidiLoop={() =>
+              handleUpdateActiveMidiSong((cur) => ({ ...cur, loop: !cur.loop }))
+            }
+            onChangeMidiBpm={(bpm) =>
+              handleUpdateActiveMidiSong((cur) => ({
+                ...cur,
+                bpm: Math.max(40, Math.min(240, Math.round(bpm || 120))),
+              }))
+            }
+            onChangeMidiTotalBars={(bars) =>
+              handleUpdateActiveMidiSong((cur) => ({
+                ...cur,
+                totalBars: Math.max(2, Math.min(32, Math.round(bars || 8))),
+              }))
+            }
+            onChangeMidiQuantize={(grid) =>
+              handleUpdateActiveMidiSong((cur) => ({ ...cur, quantize: grid }))
+            }
+            onToggleMidiMetronome={() => setMidiMetronomeEnabled((v) => !v)}
+            onToggleMidiRecording={() => setIsMidiRecording((v) => !v)}
+            onConnectMidi={() => void handleConnectMidiDevices()}
+            onSelectMidiDevice={(deviceId) => setSelectedMidiDeviceId(deviceId)}
+            onToggleMidiAudition={() => setMidiAuditionEnabled((v) => !v)}
+            onSetMidiCursorStep={(step) => setMidiCursorStep(step)}
+            onSelectMidiNote={(id) => setSelectedMidiNoteId(id)}
+            onAddMidiNote={handleAddMidiNote}
+            onMoveMidiNote={handleMoveMidiNote}
+            onDeleteMidiNote={handleDeleteMidiNote}
+            onAuditionMidiNote={handleAuditionMidiNote}
+            onGenerateMidiSong={handleGenerateMidiSong}
+            onQuantizeAllMidiNotes={handleQuantizeAllMidiNotes}
           />
 
           <EditorSidebar
@@ -3597,6 +4244,111 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onBakeSelectedSampleToWebm={() => void handleBakeSelectedSampleToWebm()}
             onDownloadSelectedSampleWebm={handleDownloadSelectedSampleWebm}
             onTriggerImportAudioFile={() => audioFileInputRef.current?.click()}
+            soundtrack={soundtrack}
+            midiSong={activeMidiSong}
+            midiActiveInstrumentId={midiResolvedInstrumentId}
+            onUpdateMidiSong={(updater) => handleUpdateActiveMidiSong(updater)}
+            onToggleSoundtrackAutoPlay={(autoPlay) =>
+              commitSoundtrackChange((st) => ({ ...st, autoPlayInGame: autoPlay }))
+            }
+            onClearMidiSongNotes={() => {
+              handleUpdateActiveMidiSong((cur) => ({ ...cur, notes: [] }));
+              setStatusMessage(`Cleared all notes from "${activeMidiSong.name}".`);
+            }}
+            onSelectMidiSong={(songId) => {
+              stopMidiPlayback(true);
+              setActiveMidiSongId(songId);
+              const found = soundtrack.songs.find((s) => s.id === songId);
+              setActiveMidiInstrumentId(found?.instruments[0]?.id ?? '');
+            }}
+            onSetMapSoundtrackSong={(songId) => {
+              commitSoundtrackChange((st) => ({ ...st, activeSongId: songId }));
+              const chosen = soundtrack.songs.find((s) => s.id === songId);
+              setStatusMessage(`Set "${chosen?.name ?? songId}" as active Map Soundtrack.`);
+            }}
+            onCreateMidiSong={() => {
+              const created = createEmptyMidiSong(soundtrack.songs.length + 1, audioSamples);
+              commitSoundtrackChange((st) => ({ ...st, songs: [...st.songs, created] }));
+              setActiveMidiSongId(created.id);
+              setActiveMidiInstrumentId(created.instruments[0]?.id ?? '');
+              setStatusMessage(`Created new song "${created.name}".`);
+            }}
+            onDuplicateMidiSong={(songId) => {
+              const src = soundtrack.songs.find((s) => s.id === songId);
+              if (!src) return;
+              const copy: MapMidiSong = {
+                ...cloneMidiSong(src),
+                id: `song_${Date.now().toString(36)}`,
+                name: `${src.name} Copy`,
+              };
+              commitSoundtrackChange((st) => ({ ...st, songs: [...st.songs, copy] }));
+              setActiveMidiSongId(copy.id);
+              setStatusMessage(`Duplicated "${src.name}".`);
+            }}
+            onDeleteMidiSong={(songId) => {
+              if (soundtrack.songs.length <= 1) return;
+              commitSoundtrackChange((st) => {
+                const nextSongs = st.songs.filter((s) => s.id !== songId);
+                const nextActive =
+                  st.activeSongId === songId ? nextSongs[0]?.id : st.activeSongId;
+                return { ...st, activeSongId: nextActive, songs: nextSongs };
+              });
+              if (activeMidiSongId === songId) {
+                const fallback = soundtrack.songs.find((s) => s.id !== songId);
+                setActiveMidiSongId(fallback?.id ?? '');
+                setActiveMidiInstrumentId(fallback?.instruments[0]?.id ?? '');
+              }
+            }}
+            onLoadStarterKondoSong={handleLoadStarterKondoSong}
+            onChangeMidiQuantize={(grid) =>
+              handleUpdateActiveMidiSong((cur) => ({ ...cur, quantize: grid }))
+            }
+            onQuantizeAllMidiNotes={handleQuantizeAllMidiNotes}
+            onTransposeMidiSong={handleTransposeMidiSong}
+            onGenerateMidiSong={handleGenerateMidiSong}
+            onLoadSnesSamplePack={handleLoadSnesSamplePack}
+            onSelectMidiInstrument={(id) => setActiveMidiInstrumentId(id)}
+            onAddMidiInstrument={() => {
+              const fallbackSample = audioSamples[0];
+              if (!fallbackSample) return;
+              const newInst: MapMidiInstrument = {
+                id: `inst_${Date.now().toString(36)}`,
+                name: fallbackSample.name,
+                sampleId: fallbackSample.id,
+                spriteKey: fallbackSample.iconSpriteKey ?? 'orbBlue',
+                baseMidiNote: fallbackSample.baseMidiNote ?? 60,
+                volume: 0.85,
+                transpose: 0,
+              };
+              handleUpdateActiveMidiSong((cur) => ({
+                ...cur,
+                instruments: [...cur.instruments, newInst],
+              }));
+              setActiveMidiInstrumentId(newInst.id);
+            }}
+            onDeleteMidiInstrument={(instrumentId) => {
+              if (activeMidiSong.instruments.length <= 1) return;
+              handleUpdateActiveMidiSong((cur) => ({
+                ...cur,
+                instruments: cur.instruments.filter((i) => i.id !== instrumentId),
+                notes: cur.notes.filter((n) => n.instrumentId !== instrumentId),
+              }));
+              if (midiResolvedInstrumentId === instrumentId) {
+                const nextInst = activeMidiSong.instruments.find((i) => i.id !== instrumentId);
+                setActiveMidiInstrumentId(nextInst?.id ?? '');
+              }
+            }}
+            onUpdateMidiInstrument={(instrumentId, patch) =>
+              handleUpdateActiveMidiSong((cur) => ({
+                ...cur,
+                instruments: cur.instruments.map((i) =>
+                  i.id === instrumentId ? { ...i, ...patch } : i
+                ),
+              }))
+            }
+            onAuditionMidiInstrument={(instrumentId) =>
+              handleAuditionMidiNote(60, instrumentId, 0.88)
+            }
           />
         </div>
 
@@ -3700,7 +4452,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                     ? `SAMPLE · SAMPLES: ${audioSamples.length} · ACTIVE: ${
                         selectedSample?.name ?? 'NONE'
                       } · WEBM: ${formatBytesCompact(selectedSample?.audioWebmBase64)}`
-                    : editorMode === 'ui'
+                    : editorMode === 'midi'
+                      ? `MIDI · SONG: ${activeMidiSong.name.toUpperCase()} · ${activeMidiSong.bpm} BPM · NOTES: ${
+                          activeMidiSong.notes.length
+                        } · Q ${activeMidiSong.quantize}`
+                      : editorMode === 'ui'
                       ? `UI · SCREENS: ${uiFlow.screens.length} · LINKS: ${
                           uiFlow.connections.filter((c) => c.enabled).length
                         }/${uiFlow.connections.length}`

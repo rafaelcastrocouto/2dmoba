@@ -1582,6 +1582,13 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       );
       return;
     }
+    if (mode === 'midi') {
+      setActiveTool('brush');
+      setStatusMessage(
+        'MIDI mode selected. Stamp notes with sprite icons, play/record MIDI devices, and compose map music.'
+      );
+      return;
+    }
     if (mode === 'ui') {
       setStatusMessage(
         'UI mode selected. Arrange screens, connect event signals, or inspect screen/link parameters.'
@@ -3777,6 +3784,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       editorMode === 'tiles' ||
       editorMode === 'actions' ||
       editorMode === 'sample' ||
+      editorMode === 'midi' ||
       editorMode === 'ui' ||
       editorMode === 'script'
     ) {

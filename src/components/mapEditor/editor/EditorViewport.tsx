@@ -7,14 +7,21 @@ import {
   MapAudioSampleSynthParams,
   MapData,
   MapEditorLayerSettings,
+  MapMidiSong,
   MapMirrorAxis,
   MapPath,
+  MidiQuantizeGrid,
   ProceduralMapObject,
 } from '../../../game/constants';
 import { MapActionRule } from '../../../game/mapActions';
 import { UiFlowGraph } from '../../../game/uiFlow';
 import { ActionsSvgLayer } from '../actions';
 import { AtlasViewport } from '../atlas';
+import {
+  MidiInputDeviceInfo,
+  MidiSheetViewport,
+  ProceduralSongStyle,
+} from '../midi';
 import { ObjectsSvgLayer } from '../object';
 import { ImageBox, PaintViewport } from '../paint';
 import { FlowFieldPreviewData, PathSvgLayer } from '../path';
@@ -230,6 +237,42 @@ interface EditorViewportProps {
   onUpdateSampleTrim: (trimStart: number, trimEnd: number) => void;
   onHoverSampleSpectrogram: (info: { timeSec: number; freqHz: number; db: number } | null) => void;
   onBakeSelectedSampleToWebm: () => void;
+  midiSong: MapMidiSong;
+  audioSamples: MapAudioSample[];
+  midiActiveInstrumentId: string;
+  isMidiPlaying: boolean;
+  midiPlayheadStep: number;
+  midiCursorStep: number;
+  midiMetronomeEnabled: boolean;
+  isMidiRecording: boolean;
+  midiSupported: boolean;
+  midiAccessGranted: boolean;
+  midiDevices: MidiInputDeviceInfo[];
+  selectedMidiDeviceId: string;
+  midiAuditionEnabled: boolean;
+  lastMidiEventLabel: string;
+  activePressedMidis: number[];
+  selectedMidiNoteId: string | null;
+  onSelectMidiInstrument: (instrumentId: string) => void;
+  onToggleMidiPlay: () => void;
+  onStopMidi: () => void;
+  onToggleMidiLoop: () => void;
+  onChangeMidiBpm: (bpm: number) => void;
+  onChangeMidiTotalBars: (bars: number) => void;
+  onChangeMidiQuantize: (grid: MidiQuantizeGrid) => void;
+  onToggleMidiMetronome: () => void;
+  onToggleMidiRecording: () => void;
+  onConnectMidi: () => void;
+  onSelectMidiDevice: (deviceId: string) => void;
+  onToggleMidiAudition: () => void;
+  onSetMidiCursorStep: (step: number) => void;
+  onSelectMidiNote: (noteId: string | null) => void;
+  onAddMidiNote: (midi: number, step: number, durationSteps?: number) => string;
+  onMoveMidiNote: (noteId: string, midi: number, step: number) => void;
+  onDeleteMidiNote: (noteId: string) => void;
+  onAuditionMidiNote: (midi: number, instrumentId?: string, velocity?: number) => void;
+  onGenerateMidiSong: (style: ProceduralSongStyle) => void;
+  onQuantizeAllMidiNotes: () => void;
 }
 
 export const EditorViewport: React.FC<EditorViewportProps> = ({
@@ -394,6 +437,42 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onUpdateSampleTrim,
   onHoverSampleSpectrogram,
   onBakeSelectedSampleToWebm,
+  midiSong,
+  audioSamples,
+  midiActiveInstrumentId,
+  isMidiPlaying,
+  midiPlayheadStep,
+  midiCursorStep,
+  midiMetronomeEnabled,
+  isMidiRecording,
+  midiSupported,
+  midiAccessGranted,
+  midiDevices,
+  selectedMidiDeviceId,
+  midiAuditionEnabled,
+  lastMidiEventLabel,
+  activePressedMidis,
+  selectedMidiNoteId,
+  onSelectMidiInstrument,
+  onToggleMidiPlay,
+  onStopMidi,
+  onToggleMidiLoop,
+  onChangeMidiBpm,
+  onChangeMidiTotalBars,
+  onChangeMidiQuantize,
+  onToggleMidiMetronome,
+  onToggleMidiRecording,
+  onConnectMidi,
+  onSelectMidiDevice,
+  onToggleMidiAudition,
+  onSetMidiCursorStep,
+  onSelectMidiNote,
+  onAddMidiNote,
+  onMoveMidiNote,
+  onDeleteMidiNote,
+  onAuditionMidiNote,
+  onGenerateMidiSong,
+  onQuantizeAllMidiNotes,
 }) => {
   const helperText =
     editorMode === 'script'
@@ -406,6 +485,10 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           : sampleHoverInfo
             ? `Spectrogram ${sampleHoverInfo.timeSec.toFixed(2)}s · ${sampleHoverInfo.freqHz} Hz · ${sampleHoverInfo.db} dB`
             : 'Compose multi-oscillator audio, shape ADSR & filter, record Microphone / Custom Input, and save WebM base64 to map JSON'
+      : editorMode === 'midi'
+        ? isMidiRecording
+          ? `MIDI Recording (${midiSong.quantize}) — play MIDI controller, piano keys, or QWERTY to stamp notes`
+          : 'Stamp sprite notes onto the musical sheet, pick audio samples, record MIDI devices with quantization, and score the map soundtrack'
       : editorMode === 'ui'
         ? activeTool === 'add'
           ? pendingConnectSourceId
@@ -498,7 +581,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           );
         })}
 
-        {editorMode !== 'script' && editorMode !== 'sample' && (
+        {editorMode !== 'script' && editorMode !== 'sample' && editorMode !== 'midi' && (
           <>
             <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
             <button
@@ -595,6 +678,32 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           </>
         )}
 
+        {editorMode === 'midi' && (
+          <>
+            <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
+            <button
+              type="button"
+              onClick={onToggleMidiPlay}
+              title={isMidiPlaying ? 'Pause song playback' : 'Play song on sheet'}
+              aria-label={isMidiPlaying ? 'Pause song' : 'Play song'}
+              className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
+                isMidiPlaying ? 'rpg-btn-active' : 'rpg-btn-gold'
+              }`}
+            >
+              {isMidiPlaying ? <Square size={15} /> : <Play size={15} />}
+            </button>
+            <button
+              type="button"
+              onClick={onStopMidi}
+              title="Stop & rewind song"
+              aria-label="Stop song"
+              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0"
+            >
+              <Square size={14} />
+            </button>
+          </>
+        )}
+
         {editorMode === 'script' && (
           <>
             <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
@@ -653,6 +762,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 ? selectedSample
                   ? `${(selectedSample.durationSec ?? sampleActiveBuffer?.duration ?? 0).toFixed(2)}s · WebM ${formatBytesCompact(selectedSample.audioWebmBase64)}`
                   : 'No sample'
+                : editorMode === 'midi'
+                  ? `${midiSong.bpm} BPM · ${midiSong.totalBars} bars · Q ${midiSong.quantize}`
                 : editorMode === 'ui'
                   ? `${uiFlow.screens.length} screens · ${uiFlow.connections.length} links`
                 : editorMode === 'image'
@@ -774,6 +885,49 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 onTriggerImportAudioFile={onTriggerImportAudioFile}
                 onUpdateTrim={onUpdateSampleTrim}
                 onHoverSpectrogram={onHoverSampleSpectrogram}
+              />
+            </div>
+          ) : editorMode === 'midi' ? (
+            <div className="absolute inset-0 flex flex-col overflow-hidden">
+              <MidiSheetViewport
+                song={midiSong}
+                audioSamples={audioSamples}
+                activeInstrumentId={midiActiveInstrumentId}
+                activeTool={activeTool}
+                zoom={zoom}
+                isPlaying={isMidiPlaying}
+                playheadStep={midiPlayheadStep}
+                cursorStep={midiCursorStep}
+                metronomeEnabled={midiMetronomeEnabled}
+                isMidiRecording={isMidiRecording}
+                midiSupported={midiSupported}
+                midiAccessGranted={midiAccessGranted}
+                midiDevices={midiDevices}
+                selectedMidiDeviceId={selectedMidiDeviceId}
+                midiAuditionEnabled={midiAuditionEnabled}
+                lastMidiEventLabel={lastMidiEventLabel}
+                activePressedMidis={activePressedMidis}
+                selectedNoteId={selectedMidiNoteId}
+                onSelectInstrument={onSelectMidiInstrument}
+                onTogglePlay={onToggleMidiPlay}
+                onStop={onStopMidi}
+                onToggleLoop={onToggleMidiLoop}
+                onChangeBpm={onChangeMidiBpm}
+                onChangeTotalBars={onChangeMidiTotalBars}
+                onChangeQuantize={onChangeMidiQuantize}
+                onToggleMetronome={onToggleMidiMetronome}
+                onToggleMidiRecording={onToggleMidiRecording}
+                onConnectMidi={onConnectMidi}
+                onSelectMidiDevice={onSelectMidiDevice}
+                onToggleMidiAudition={onToggleMidiAudition}
+                onSetCursorStep={onSetMidiCursorStep}
+                onSelectNote={onSelectMidiNote}
+                onAddNote={onAddMidiNote}
+                onMoveNote={onMoveMidiNote}
+                onDeleteNote={onDeleteMidiNote}
+                onAuditionMidi={onAuditionMidiNote}
+                onGenerateSong={onGenerateMidiSong}
+                onQuantizeAllNotes={onQuantizeAllMidiNotes}
               />
             </div>
           ) : (
