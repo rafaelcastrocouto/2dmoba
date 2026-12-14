@@ -30,6 +30,7 @@ Map content lives declaratively in JSON (`maps/map.json`, `maps/emptyMap.json`, 
 | `actions` | Visual trigger-condition-action rules | `MapActionRule[]` evaluated during match lifecycle. |
 | `scriptsZip` | **Custom Map Scripts (ZIP Base64)** | `"data:application/zip;base64,..."` bundling per-map JS scripts (e.g. `moba_rules.js`, `moba_heroes.js`, `moba_ai.js`), unpacked by `MapScriptRuntime` (legacy `scripts` map also supported). |
 | `heroConfigs`, `shopItems`, `creepTemplates`, `minionTemplates` | Per-map roster, shop & unit templates | Genre/map-specific champion stats, items, neutral creeps, and lane minion stats synced on map load (`syncHeroConfigsFromMapData`, `syncShopItemsFromMapData`). |
+| `audioSamples` | Custom Map Audio Samples | `MapAudioSample[]` carrying `"data:audio/webm;base64,..."` payloads and multi-oscillator / filter / ADSR recipes edited in Sample Mode and playable via `sfx.playSample()`. |
 | `uiFlow` | Optional map-scoped UI flow override | Mirrors `/ui.JSON` screen graph & signal links when customized per map. |
 
 ## 2. ASCII Tile-Grid Data Convention
@@ -144,6 +145,7 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
     │       ├── path/                 # Paths mode: waypoints, closed regions, vector flow preview, object scatter
     │       ├── object/               # Objects mode: palette placement, properties & unified unit/custom-unit editor
     │       ├── actions/              # Actions mode: trigger/condition/action rule builder + Open/Save modals
+    │       ├── sample/               # Sample mode: multi-oscillator synth, spectrogram, mic/custom recording & WebM base64 codec
     │       ├── ui/                   # UI mode: screen flowchart canvas, signal/method links & `ui.JSON` sync
     │       └── script/               # Script mode: CodeMirror IDE, file tree, map script sync, JSZip & standalone HTML
     └── game/
@@ -186,7 +188,7 @@ MobaEngine.update(dt)  ──► MapActionRules & MapScriptRuntime hooks (`onUpd
 - **Map Agnosticism:** `src/game/engine/` provides reusable 2D simulation primitives (world grid, JPS/flowfields, fog of war, entities, projectiles, zones, action rules, custom script host) driven by `MAP_DATA`; MOBA-only mechanics live in editable map scripts.
 
 ### B. Editor Pipeline (`src/components/mapEditor/`)
-- **8 Editor Modes:** `image` (`paint/`), `atlas` (`atlas/`), `tiles` (`tiles/`), `paths` (`path/`), `objects` (`object/`), `actions` (`actions/`), `ui` (`ui/`), `script` (`script/`).
+- **9 Editor Modes:** `image` (`paint/`), `atlas` (`atlas/`), `tiles` (`tiles/`), `paths` (`path/`), `objects` (`object/`), `actions` (`actions/`), `sample` (`sample/`), `ui` (`ui/`), `script` (`script/`).
 - Each mode preserves its own zoom (up to `500%`) and scroll offset; middle-mouse pans everywhere; `mirrorSymmetry` mirrors along `mirrorAxis`.
 - `Script Mode` mounts both workspace files and the active map's unpacked custom scripts (`map-scripts/*`) inside `ProjectZipStore`, packing/syncing edits back into `MapData.scriptsZip`, `maps/map.json`, `ui.JSON`, `.zip` exports, and standalone `index.html`.
 

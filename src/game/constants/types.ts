@@ -244,6 +244,49 @@ export interface MinionTemplate {
   radius: number;
 }
 
+export type SampleOscillatorWaveform = 'sine' | 'square' | 'sawtooth' | 'triangle';
+export type SampleFilterType = 'lowpass' | 'highpass' | 'bandpass' | 'notch';
+
+export interface MapAudioSampleOscillator {
+  id: string;
+  enabled: boolean;
+  waveform: SampleOscillatorWaveform;
+  frequency: number;
+  detune: number;
+  gain: number;
+  pitchEndRatio: number;
+}
+
+export interface MapAudioSampleSynthParams {
+  duration: number;
+  masterGain: number;
+  attack: number;
+  decay: number;
+  sustain: number;
+  release: number;
+  filterType: SampleFilterType;
+  filterFreq: number;
+  filterQ: number;
+  noiseMix: number;
+  playbackRate: number;
+  trimStart: number;
+  trimEnd: number;
+  fadeIn: number;
+  fadeOut: number;
+  normalize: boolean;
+  reverse: boolean;
+  oscillators: MapAudioSampleOscillator[];
+}
+
+export interface MapAudioSample {
+  id: string;
+  name: string;
+  source: 'synth' | 'recorded';
+  audioWebmBase64?: string;
+  durationSec?: number;
+  synth?: MapAudioSampleSynthParams;
+}
+
 export interface MapData {
   version: number;
   id: string;
@@ -289,6 +332,7 @@ export interface MapData {
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
+  audioSamples?: MapAudioSample[];
   scriptsZip?: string;
   scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;

@@ -1,8 +1,10 @@
 import React from 'react';
-import { Archive, FileCode2, FilePlus2, FlipHorizontal2, Grid3X3, Upload, X } from 'lucide-react';
+import { Archive, Disc3, FileCode2, FilePlus2, FlipHorizontal2, Grid3X3, Mic, Play, Square, Upload, X } from 'lucide-react';
 import { AutotileSetDef, SpriteCollectionManifest, SpriteSheetEntry } from '../../../game/atlas';
 import {
   CustomTileLayerDef,
+  MapAudioSample,
+  MapAudioSampleSynthParams,
   MapData,
   MapEditorLayerSettings,
   MapMirrorAxis,
@@ -16,6 +18,13 @@ import { AtlasViewport } from '../atlas';
 import { ObjectsSvgLayer } from '../object';
 import { ImageBox, PaintViewport } from '../paint';
 import { FlowFieldPreviewData, PathSvgLayer } from '../path';
+import {
+  AudioInputDeviceOption,
+  AudioInputSourceKind,
+  formatBytesCompact,
+  SampleSpectrogramViewport,
+  SpectrogramData,
+} from '../sample';
 import { CodeMirrorHandle, ProjectZipStore, ScriptEditorViewport } from '../script';
 import { TileArea, TilesSvgLayer } from '../tiles';
 import { UiFlowViewport } from '../ui';
@@ -195,6 +204,32 @@ interface EditorViewportProps {
   onDeleteUiConnection: (connectionId: string) => void;
   onSetPendingConnectSource: (screenId: string | null) => void;
   onCreateUiConnection: (sourceId: string, targetId: string) => void;
+  selectedSample: MapAudioSample | null;
+  sampleSynth: MapAudioSampleSynthParams;
+  sampleSpectrogram: SpectrogramData | null;
+  sampleActiveBuffer: AudioBuffer | null;
+  isPlayingSample: boolean;
+  loopSamplePreview: boolean;
+  samplePlaybackProgress: number;
+  isRecordingAudio: boolean;
+  recordingSeconds: number;
+  liveInputLevel: number;
+  liveFftBins: Uint8Array | null;
+  isBakingSample: boolean;
+  sampleInputSourceKind: AudioInputSourceKind;
+  sampleSelectedDeviceId: string;
+  sampleAudioDevices: AudioInputDeviceOption[];
+  sampleHoverInfo: { timeSec: number; freqHz: number; db: number } | null;
+  onTogglePlaySample: () => void;
+  onToggleLoopSample: () => void;
+  onStartAudioRecording: () => void;
+  onStopAudioRecording: () => void;
+  onSelectSampleInputSource: (kind: AudioInputSourceKind, deviceId?: string) => void;
+  onRefreshAudioDevices: () => void;
+  onTriggerImportAudioFile: () => void;
+  onUpdateSampleTrim: (trimStart: number, trimEnd: number) => void;
+  onHoverSampleSpectrogram: (info: { timeSec: number; freqHz: number; db: number } | null) => void;
+  onBakeSelectedSampleToWebm: () => void;
 }
 
 export const EditorViewport: React.FC<EditorViewportProps> = ({
@@ -333,12 +368,44 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onDeleteUiConnection,
   onSetPendingConnectSource,
   onCreateUiConnection,
+  selectedSample,
+  sampleSynth,
+  sampleSpectrogram,
+  sampleActiveBuffer,
+  isPlayingSample,
+  loopSamplePreview,
+  samplePlaybackProgress,
+  isRecordingAudio,
+  recordingSeconds,
+  liveInputLevel,
+  liveFftBins,
+  isBakingSample,
+  sampleInputSourceKind,
+  sampleSelectedDeviceId,
+  sampleAudioDevices,
+  sampleHoverInfo,
+  onTogglePlaySample,
+  onToggleLoopSample,
+  onStartAudioRecording,
+  onStopAudioRecording,
+  onSelectSampleInputSource,
+  onRefreshAudioDevices,
+  onTriggerImportAudioFile,
+  onUpdateSampleTrim,
+  onHoverSampleSpectrogram,
+  onBakeSelectedSampleToWebm,
 }) => {
   const helperText =
     editorMode === 'script'
       ? activeScriptPath
         ? `Editing ${activeScriptPath} · manage files, tabs, Project ZIP, or Standalone index.html`
         : 'Select or create a file in Project Files to edit with CodeMirror'
+      : editorMode === 'sample'
+        ? isRecordingAudio
+          ? `Recording audio from ${sampleInputSourceKind === 'system' ? 'System / Tab' : 'Microphone'} (${recordingSeconds.toFixed(1)}s)...`
+          : sampleHoverInfo
+            ? `Spectrogram ${sampleHoverInfo.timeSec.toFixed(2)}s · ${sampleHoverInfo.freqHz} Hz · ${sampleHoverInfo.db} dB`
+            : 'Compose multi-oscillator audio, shape ADSR & filter, record Microphone / Custom Input, and save WebM base64 to map JSON'
       : editorMode === 'ui'
         ? activeTool === 'add'
           ? pendingConnectSourceId
@@ -431,7 +498,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           );
         })}
 
-        {editorMode !== 'script' && (
+        {editorMode !== 'script' && editorMode !== 'sample' && (
           <>
             <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
             <button
@@ -476,6 +543,55 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 )}
               </button>
             )}
+          </>
+        )}
+
+        {editorMode === 'sample' && (
+          <>
+            <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
+            <button
+              type="button"
+              disabled={!selectedSample || isRecordingAudio}
+              onClick={onTogglePlaySample}
+              title={isPlayingSample ? 'Stop audio playback' : 'Play active sample'}
+              aria-label={isPlayingSample ? 'Stop audio playback' : 'Play active sample'}
+              className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 disabled:opacity-45 ${
+                isPlayingSample ? 'rpg-btn-active' : 'rpg-btn-gold'
+              }`}
+            >
+              {isPlayingSample ? <Square size={15} /> : <Play size={15} />}
+            </button>
+            <button
+              type="button"
+              onClick={isRecordingAudio ? onStopAudioRecording : onStartAudioRecording}
+              disabled={isBakingSample}
+              title={isRecordingAudio ? 'Stop recording' : 'Record Microphone / Custom Input'}
+              aria-label={isRecordingAudio ? 'Stop recording' : 'Record audio'}
+              className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 text-[#fca5a5] ${
+                isRecordingAudio ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {isRecordingAudio ? <Square size={15} /> : <Mic size={15} />}
+            </button>
+            <button
+              type="button"
+              onClick={onTriggerImportAudioFile}
+              title="Import custom audio input file"
+              aria-label="Import audio file"
+              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0"
+            >
+              <Upload size={15} />
+            </button>
+            <button
+              type="button"
+              disabled={!selectedSample || isBakingSample}
+              onClick={onBakeSelectedSampleToWebm}
+              title="Bake sample as WebM base64 into map JSON"
+              aria-label="Bake WebM to Map JSON"
+              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 text-[#86efac] disabled:opacity-45"
+            >
+              <Disc3 size={15} />
+            </button>
           </>
         )}
 
@@ -533,8 +649,12 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
               ? activeScriptPath
                 ? `Ln ${scriptCursor.line}, Col ${scriptCursor.col}`
                 : 'No file'
-              : editorMode === 'ui'
-                ? `${uiFlow.screens.length} screens · ${uiFlow.connections.length} links`
+              : editorMode === 'sample'
+                ? selectedSample
+                  ? `${(selectedSample.durationSec ?? sampleActiveBuffer?.duration ?? 0).toFixed(2)}s · WebM ${formatBytesCompact(selectedSample.audioWebmBase64)}`
+                  : 'No sample'
+                : editorMode === 'ui'
+                  ? `${uiFlow.screens.length} screens · ${uiFlow.connections.length} links`
                 : editorMode === 'image'
                   ? selectedImageSprite
                     ? hoverImagePixel
@@ -625,6 +745,35 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 onPromptCreateFile={onPromptCreateScriptFile}
                 onCursorChange={onScriptCursorChange}
                 onHistoryChange={onScriptHistoryChange}
+              />
+            </div>
+          ) : editorMode === 'sample' ? (
+            <div className="absolute inset-0 flex flex-col overflow-hidden">
+              <SampleSpectrogramViewport
+                sample={selectedSample}
+                synth={sampleSynth}
+                spectrogram={sampleSpectrogram}
+                activeBuffer={sampleActiveBuffer}
+                isPlaying={isPlayingSample}
+                loopPreview={loopSamplePreview}
+                playbackProgress={samplePlaybackProgress}
+                isRecording={isRecordingAudio}
+                recordingSeconds={recordingSeconds}
+                liveInputLevel={liveInputLevel}
+                liveFftBins={liveFftBins}
+                isBaking={isBakingSample}
+                inputSourceKind={sampleInputSourceKind}
+                selectedDeviceId={sampleSelectedDeviceId}
+                audioDevices={sampleAudioDevices}
+                onTogglePlay={onTogglePlaySample}
+                onToggleLoop={onToggleLoopSample}
+                onStartRecording={onStartAudioRecording}
+                onStopRecording={onStopAudioRecording}
+                onSelectInputSource={onSelectSampleInputSource}
+                onRefreshDevices={onRefreshAudioDevices}
+                onTriggerImportAudioFile={onTriggerImportAudioFile}
+                onUpdateTrim={onUpdateSampleTrim}
+                onHoverSpectrogram={onHoverSampleSpectrogram}
               />
             </div>
           ) : (

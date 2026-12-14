@@ -16,6 +16,7 @@ import {
   getMinionBaseTemplate,
   HERO_CONFIGS,
   MAP_DATA,
+  MapAudioSample,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -55,6 +56,7 @@ export type EditorMode =
   | 'paths'
   | 'objects'
   | 'actions'
+  | 'sample'
   | 'ui'
   | 'script';
 export type EditorPanel = 'openMap' | 'saveMap' | 'mapSettings' | null;
@@ -646,6 +648,7 @@ export function serializeEditedMapData(params: {
   customUnits?: MapCustomUnitDef[];
   removedPaletteUnitIds?: string[];
   actions?: MapActionRule[];
+  audioSamples?: MapAudioSample[];
   scripts?: Record<string, string>;
   scriptsZip?: string;
   uiFlow?: UiFlowGraph;
@@ -662,6 +665,7 @@ export function serializeEditedMapData(params: {
     customUnits,
     removedPaletteUnitIds,
     actions,
+    audioSamples,
     scripts,
     scriptsZip,
     uiFlow,
@@ -673,6 +677,14 @@ export function serializeEditedMapData(params: {
     out.actions = cloneMapActionRules(actions);
   } else if (baseMap.actions) {
     out.actions = cloneMapActionRules(baseMap.actions);
+  }
+  if (audioSamples !== undefined) {
+    out.audioSamples =
+      audioSamples.length > 0
+        ? (JSON.parse(JSON.stringify(audioSamples)) as MapAudioSample[])
+        : undefined;
+  } else if (baseMap.audioSamples?.length) {
+    out.audioSamples = JSON.parse(JSON.stringify(baseMap.audioSamples)) as MapAudioSample[];
   }
   if (scripts !== undefined) {
     const clonedScripts = cloneMapScripts(scripts);

@@ -4,6 +4,7 @@ import { SpriteCollectionManifest } from '../../../game/atlas';
 import {
   CELL_SIZE,
   decodeCustomLayerTiles,
+  MapAudioSample,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -13,6 +14,7 @@ import {
 } from '../../../game/constants';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
 import { resolveMapScripts } from '../../../game/mapScriptsZip';
+import { cloneAudioSamples } from '../sample';
 import { cloneUiFlowGraph, getLiveUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
 import {
   deleteCustomInGameMap,
@@ -56,6 +58,7 @@ interface UseMapPersistenceParams {
   customUnits: MapCustomUnitDef[];
   removedPaletteUnitIds: string[];
   mapActions: MapActionRule[];
+  audioSamples: MapAudioSample[];
   mapScripts: Record<string, string>;
   getPackedScriptsZip?: (scripts: Record<string, string>) => string | undefined;
   uiFlow: UiFlowGraph;
@@ -101,6 +104,8 @@ interface UseMapPersistenceParams {
   setSelectedPathId: React.Dispatch<React.SetStateAction<string | null>>;
   setBoxSelectedEntities: React.Dispatch<React.SetStateAction<SelectedMapEntity[]>>;
   setMapActions: React.Dispatch<React.SetStateAction<MapActionRule[]>>;
+  setAudioSamples: React.Dispatch<React.SetStateAction<MapAudioSample[]>>;
+  setSelectedSampleId: React.Dispatch<React.SetStateAction<string | null>>;
   setMapScripts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   onSyncMapScriptsToIde?: (scripts?: Record<string, string>) => void;
   setSelectedRuleId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -134,6 +139,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    audioSamples,
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
@@ -177,6 +183,8 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setSelectedPathId,
     setBoxSelectedEntities,
     setMapActions,
+    setAudioSamples,
+    setSelectedSampleId,
     setMapScripts,
     onSyncMapScriptsToIde,
     setSelectedRuleId,
@@ -208,6 +216,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      audioSamples,
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip?.(mapScripts),
       uiFlow,
@@ -276,6 +285,9 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setBoxSelectedEntities([]);
     const loadedActions = hydrated.actions ? cloneMapActionRules(hydrated.actions) : [];
     setMapActions(loadedActions);
+    const loadedAudioSamples = cloneAudioSamples(hydrated.audioSamples);
+    setAudioSamples(loadedAudioSamples);
+    setSelectedSampleId(loadedAudioSamples[0]?.id ?? null);
     const loadedScripts = resolveMapScripts(hydrated) ?? {};
     setMapScripts(loadedScripts);
     onSyncMapScriptsToIde?.(loadedScripts);

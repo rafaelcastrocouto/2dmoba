@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  AudioLines,
   Code2,
   Eraser,
   Link2,
@@ -21,6 +22,8 @@ import {
   DEFAULT_MAP_DATA,
   getMapPaths,
   getMapSettings,
+  MapAudioSample,
+  MapAudioSampleSynthParams,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -47,6 +50,7 @@ import {
   InGameMapEntry,
 } from '../../../game/mapStorage';
 import { buildNavigationGrid, VectorFlowField } from '../../../game/pathfinding';
+import { sfx } from '../../../game/sound';
 import { getSpriteDataUrl, subscribeSpritesUpdated } from '../../../game/sprites';
 import {
   autoLayoutUiFlowGraph,
@@ -82,6 +86,24 @@ import {
   findPathPointHit,
   getProceduralMapObjects,
 } from '../path';
+import {
+  applyAudioEditParams,
+  AudioInputDeviceOption,
+  AudioInputSourceKind,
+  blobToWebmDataUrl,
+  cloneAudioSamples,
+  computeSpectrogramData,
+  createDefaultAudioSample,
+  createDefaultSynthParams,
+  createSampleId,
+  decodeAudioDataUrl,
+  encodeAudioBufferToWebmDataUrl,
+  formatBytesCompact,
+  getEditorAudioContext,
+  pickPreferredWebmMimeType,
+  renderSynthToAudioBuffer,
+  SpectrogramData,
+} from '../sample';
 import { MapSettingsModal } from '../settingsModal';
 import {
   CodeMirrorHandle,
@@ -218,6 +240,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [mapActions, setMapActions] = useState<MapActionRule[]>(() =>
     initialMap?.actions ? cloneMapActionRules(initialMap.actions) : createDefaultMapActionRules()
   );
+  const [audioSamples, setAudioSamples] = useState<MapAudioSample[]>(() =>
+    cloneAudioSamples(initialMap?.audioSamples)
+  );
+  const [selectedSampleId, setSelectedSampleId] = useState<string | null>(
+    () => initialMap?.audioSamples?.[0]?.id ?? null
+  );
   const [mapScripts, setMapScripts] = useState<Record<string, string>>(
     () => resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {}
   );
@@ -298,6 +326,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     paths: 2,
     objects: 2,
     actions: 2,
+    sample: 2,
     ui: 2,
     script: 2,
   });
@@ -423,6 +452,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [scriptBusyLabel, setScriptBusyLabel] = useState<string | null>(null);
   const [creatingNewScriptFile, setCreatingNewScriptFile] = useState(false);
 
+  const audioFileInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageStrokeDirtyRef = useRef(false);
@@ -438,6 +468,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     paths: { left: 0, top: 0 },
     objects: { left: 0, top: 0 },
     actions: { left: 0, top: 0 },
+    sample: { left: 0, top: 0 },
     ui: { left: 0, top: 0 },
     script: { left: 0, top: 0 },
   });
@@ -1001,6 +1032,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     customUnits,
     removedPaletteUnitIds,
     mapActions,
+    audioSamples,
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
@@ -1044,6 +1076,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setSelectedPathId,
     setBoxSelectedEntities,
     setMapActions,
+    setAudioSamples,
+    setSelectedSampleId,
     setMapScripts,
     onSyncMapScriptsToIde: (nextScripts) => {
       scriptStore.syncMapScripts(nextScripts);
@@ -1727,6 +1761,710 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     return set?.slots.c ?? 'grass_auto_c';
   }, [layerSettings.tiles.grass.autotileSetId, autotileSets]);
 
+  const selectedSample = useMemo(
+    () => audioSamples.find((s) => s.id === selectedSampleId) ?? audioSamples[0] ?? null,
+    [audioSamples, selectedSampleId]
+  );
+  const sampleSynth = useMemo<MapAudioSampleSynthParams>(
+    () => selectedSample?.synth ?? createDefaultSynthParams(),
+    [selectedSample]
+  );
+
+  const [sampleActiveBuffer, setSampleActiveBuffer] = useState<AudioBuffer | null>(null);
+  const [sampleSpectrogram, setSampleSpectrogram] = useState<SpectrogramData | null>(null);
+  const [isPlayingSample, setIsPlayingSample] = useState(false);
+  const [loopSamplePreview, setLoopSamplePreview] = useState(false);
+  const [samplePlaybackProgress, setSamplePlaybackProgress] = useState(0);
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [liveInputLevel, setLiveInputLevel] = useState(0);
+  const [liveFftBins, setLiveFftBins] = useState<Uint8Array | null>(null);
+  const [isBakingSample, setIsBakingSample] = useState(false);
+  const [sampleInputSourceKind, setSampleInputSourceKind] = useState<AudioInputSourceKind>('mic');
+  const [sampleSelectedDeviceId, setSampleSelectedDeviceId] = useState<string>('');
+  const [sampleAudioDevices, setSampleAudioDevices] = useState<AudioInputDeviceOption[]>([]);
+  const [sampleHoverInfo, setSampleHoverInfo] = useState<{
+    timeSec: number;
+    freqHz: number;
+    db: number;
+  } | null>(null);
+
+  const sampleSourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
+  const samplePlayRafRef = useRef<number | null>(null);
+  const rawRecordedBufferCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
+  const synthBakeSigRef = useRef<Record<string, string>>({});
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordingRafRef = useRef<number | null>(null);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
+  const recordingTargetSampleIdRef = useRef<string | null>(null);
+  const loopSamplePreviewRef = useRef(loopSamplePreview);
+  loopSamplePreviewRef.current = loopSamplePreview;
+
+  // Keep global sfx registry aligned with live edited map audio samples
+  useEffect(() => {
+    sfx.registerMapSamples(audioSamples);
+  }, [audioSamples]);
+
+  // Seed a starter multi-oscillator patch when entering Sample Mode with an empty library
+  useEffect(() => {
+    if (editorMode === 'sample' && audioSamples.length === 0) {
+      const starter = createDefaultAudioSample(1);
+      setAudioSamples([starter]);
+      setSelectedSampleId(starter.id);
+    }
+  }, [editorMode, audioSamples.length]);
+
+  const stopSamplePlayback = () => {
+    if (samplePlayRafRef.current !== null) {
+      window.cancelAnimationFrame(samplePlayRafRef.current);
+      samplePlayRafRef.current = null;
+    }
+    if (sampleSourceNodeRef.current) {
+      try {
+        sampleSourceNodeRef.current.onended = null;
+        sampleSourceNodeRef.current.stop();
+        sampleSourceNodeRef.current.disconnect();
+      } catch {
+        // already stopped
+      }
+      sampleSourceNodeRef.current = null;
+    }
+    setIsPlayingSample(false);
+    setSamplePlaybackProgress(0);
+  };
+
+  const cleanupRecordingStream = () => {
+    if (recordingRafRef.current !== null) {
+      window.cancelAnimationFrame(recordingRafRef.current);
+      recordingRafRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      }
+      mediaStreamRef.current = null;
+    }
+    setLiveInputLevel(0);
+    setLiveFftBins(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopSamplePlayback();
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      cleanupRecordingStream();
+    };
+  }, []);
+
+  const refreshAudioDevices = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+      setSampleAudioDevices([]);
+      return;
+    }
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices
+        .filter((d) => d.kind === 'audioinput')
+        .map((d, idx) => ({
+          deviceId: d.deviceId,
+          label: d.label || `Audio Input ${idx + 1}`,
+        }));
+      setSampleAudioDevices(inputs);
+      if (!sampleSelectedDeviceId && inputs[0]?.deviceId) {
+        setSampleSelectedDeviceId(inputs[0].deviceId);
+      }
+    } catch {
+      // ignore permissions restrictions until capture starts
+    }
+  };
+
+  useEffect(() => {
+    if (editorMode === 'sample') {
+      void refreshAudioDevices();
+    }
+  }, [editorMode]);
+
+  const computeEffectiveSampleBuffer = async (
+    target: MapAudioSample
+  ): Promise<AudioBuffer | null> => {
+    const synth = target.synth ?? createDefaultSynthParams();
+    if (target.source === 'recorded') {
+      if (!target.audioWebmBase64) return null;
+      const cacheKey = `${target.id}:${target.audioWebmBase64.length}:${target.audioWebmBase64.slice(-24)}`;
+      let rawBuf = rawRecordedBufferCacheRef.current.get(cacheKey);
+      if (!rawBuf) {
+        const decoded = await decodeAudioDataUrl(target.audioWebmBase64);
+        if (!decoded) return null;
+        rawBuf = decoded;
+        rawRecordedBufferCacheRef.current.set(cacheKey, rawBuf);
+      }
+      return applyAudioEditParams(rawBuf, synth, true);
+    }
+    return renderSynthToAudioBuffer(synth);
+  };
+
+  // Recompute waveform + STFT spectrogram whenever active sample or synth/edit params change
+  useEffect(() => {
+    if (!selectedSample) {
+      setSampleActiveBuffer(null);
+      setSampleSpectrogram(null);
+      return;
+    }
+    let cancelled = false;
+    void computeEffectiveSampleBuffer(selectedSample)
+      .then((buf) => {
+        if (cancelled) return;
+        setSampleActiveBuffer(buf);
+        setSampleSpectrogram(buf ? computeSpectrogramData(buf) : null);
+        if (
+          buf &&
+          (selectedSample.durationSec === undefined ||
+            Math.abs(selectedSample.durationSec - buf.duration) > 0.01)
+        ) {
+          setAudioSamples((curr) =>
+            curr.map((s) =>
+              s.id === selectedSample.id
+                ? { ...s, durationSec: Number(buf.duration.toFixed(3)) }
+                : s
+            )
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSampleActiveBuffer(null);
+          setSampleSpectrogram(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedSample?.id,
+    selectedSample?.source,
+    selectedSample?.audioWebmBase64,
+    selectedSample?.synth,
+  ]);
+
+  // Debounce-bake synth samples into audioWebmBase64 so map JSON always holds playable WebM base64
+  useEffect(() => {
+    if (!selectedSample || selectedSample.source !== 'synth') return;
+    const synthSig = JSON.stringify(selectedSample.synth ?? {});
+    if (selectedSample.audioWebmBase64 && synthBakeSigRef.current[selectedSample.id] === synthSig) {
+      return;
+    }
+    const sampleId = selectedSample.id;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const buf = await renderSynthToAudioBuffer(selectedSample.synth ?? createDefaultSynthParams());
+          const webmDataUrl = await encodeAudioBufferToWebmDataUrl(buf);
+          synthBakeSigRef.current[sampleId] = synthSig;
+          setAudioSamples((curr) =>
+            curr.map((s) =>
+              s.id === sampleId
+                ? {
+                    ...s,
+                    audioWebmBase64: webmDataUrl,
+                    durationSec: Number(buf.duration.toFixed(3)),
+                  }
+                : s
+            )
+          );
+        } catch {
+          // Headless/muted browsers without MediaRecorder retain synth recipe & duration cleanly
+        }
+      })();
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [selectedSample?.id, selectedSample?.source, selectedSample?.synth]);
+
+  const playAudioBufferPreview = (buf: AudioBuffer, label: string) => {
+    stopSamplePlayback();
+    const ctx = getEditorAudioContext();
+    if (!ctx) {
+      setStatusMessage('Web Audio API is unavailable in this browser.');
+      return;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = loopSamplePreviewRef.current;
+    src.connect(ctx.destination);
+    const startTime = ctx.currentTime;
+    const duration = Math.max(0.05, buf.duration);
+    sampleSourceNodeRef.current = src;
+    setIsPlayingSample(true);
+    setSamplePlaybackProgress(0);
+
+    const tick = () => {
+      if (sampleSourceNodeRef.current !== src) return;
+      const elapsed = ctx.currentTime - startTime;
+      if (loopSamplePreviewRef.current) {
+        setSamplePlaybackProgress((elapsed % duration) / duration);
+        samplePlayRafRef.current = window.requestAnimationFrame(tick);
+      } else if (elapsed < duration) {
+        setSamplePlaybackProgress(Math.min(1, elapsed / duration));
+        samplePlayRafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        setSamplePlaybackProgress(0);
+      }
+    };
+    samplePlayRafRef.current = window.requestAnimationFrame(tick);
+
+    src.onended = () => {
+      if (sampleSourceNodeRef.current === src) {
+        sampleSourceNodeRef.current = null;
+        if (samplePlayRafRef.current !== null) {
+          window.cancelAnimationFrame(samplePlayRafRef.current);
+          samplePlayRafRef.current = null;
+        }
+        setIsPlayingSample(false);
+        setSamplePlaybackProgress(0);
+      }
+    };
+    src.start(0);
+    setStatusMessage(`Playing audio sample "${label}".`);
+  };
+
+  const handleTogglePlaySample = () => {
+    if (isPlayingSample) {
+      stopSamplePlayback();
+      return;
+    }
+    if (!selectedSample) return;
+    if (sampleActiveBuffer) {
+      playAudioBufferPreview(sampleActiveBuffer, selectedSample.name);
+      return;
+    }
+    void computeEffectiveSampleBuffer(selectedSample).then((buf) => {
+      if (!buf) {
+        setStatusMessage(`"${selectedSample.name}" has no audio data yet — record or load audio.`);
+        return;
+      }
+      playAudioBufferPreview(buf, selectedSample.name);
+    });
+  };
+
+  const handlePlaySampleById = (sampleId: string) => {
+    const target = audioSamples.find((s) => s.id === sampleId);
+    if (!target) return;
+    setSelectedSampleId(sampleId);
+    void computeEffectiveSampleBuffer(target).then((buf) => {
+      if (!buf) {
+        setStatusMessage(`"${target.name}" has no audio data yet.`);
+        return;
+      }
+      playAudioBufferPreview(buf, target.name);
+    });
+  };
+
+  const handleCreateSynthSample = () => {
+    const next = createDefaultAudioSample(audioSamples.length + 1);
+    setAudioSamples((curr) => [...curr, next]);
+    setSelectedSampleId(next.id);
+    setStatusMessage(`Created multi-oscillator sample "${next.name}".`);
+  };
+
+  const handleCreateRecordedSample = () => {
+    const next: MapAudioSample = {
+      id: createSampleId('rec'),
+      name: `Recording ${audioSamples.filter((s) => s.source === 'recorded').length + 1}`,
+      source: 'recorded',
+      durationSec: 0,
+      synth: createDefaultSynthParams({
+        filterFreq: 12000,
+        filterQ: 0.7,
+        masterGain: 1,
+      }),
+    };
+    setAudioSamples((curr) => [...curr, next]);
+    setSelectedSampleId(next.id);
+    setStatusMessage(`Created recorded sample slot "${next.name}". Click Record or load a custom file.`);
+  };
+
+  const handleDuplicateSample = (sampleId: string) => {
+    const src = audioSamples.find((s) => s.id === sampleId);
+    if (!src) return;
+    const copy: MapAudioSample = {
+      ...(JSON.parse(JSON.stringify(src)) as MapAudioSample),
+      id: createSampleId(src.source === 'recorded' ? 'rec' : 'sfx'),
+      name: `${src.name} Copy`,
+    };
+    setAudioSamples((curr) => [...curr, copy]);
+    setSelectedSampleId(copy.id);
+    setStatusMessage(`Duplicated "${src.name}" -> "${copy.name}".`);
+  };
+
+  const handleDeleteSample = (sampleId: string) => {
+    const victim = audioSamples.find((s) => s.id === sampleId);
+    if (!victim) return;
+    if (selectedSampleId === sampleId) stopSamplePlayback();
+    setAudioSamples((curr) => {
+      const filtered = curr.filter((s) => s.id !== sampleId);
+      if (selectedSampleId === sampleId) {
+        setSelectedSampleId(filtered[0]?.id ?? null);
+      }
+      return filtered;
+    });
+    setStatusMessage(`Deleted audio sample "${victim.name}".`);
+  };
+
+  const handleRenameSample = (sampleId: string, name: string) => {
+    setAudioSamples((curr) => curr.map((s) => (s.id === sampleId ? { ...s, name } : s)));
+  };
+
+  const handleUpdateSampleMeta = (
+    sampleId: string,
+    patch: Partial<Pick<MapAudioSample, 'id' | 'name'>>
+  ) => {
+    const nextId = patch.id?.trim();
+    if (nextId && nextId !== sampleId && audioSamples.some((s) => s.id === nextId)) {
+      setStatusMessage(`Sample ID "${nextId}" is already in use.`);
+      return;
+    }
+    setAudioSamples((curr) =>
+      curr.map((s) =>
+        s.id === sampleId
+          ? { ...s, ...patch, id: nextId || s.id }
+          : s
+      )
+    );
+    if (nextId && selectedSampleId === sampleId) {
+      setSelectedSampleId(nextId);
+    }
+  };
+
+  const handleChangeSampleSynth = (nextSynth: MapAudioSampleSynthParams) => {
+    if (!selectedSample) return;
+    setAudioSamples((curr) =>
+      curr.map((s) => (s.id === selectedSample.id ? { ...s, synth: nextSynth } : s))
+    );
+  };
+
+  const handleApplySamplePreset = (presetId: string, presetSynth: MapAudioSampleSynthParams) => {
+    if (!selectedSample) {
+      const created: MapAudioSample = {
+        id: createSampleId(presetId),
+        name: `Synth ${presetId}`,
+        source: 'synth',
+        durationSec: presetSynth.duration,
+        synth: presetSynth,
+      };
+      setAudioSamples([created]);
+      setSelectedSampleId(created.id);
+      setStatusMessage(`Created "${created.name}" from preset.`);
+      return;
+    }
+    setAudioSamples((curr) =>
+      curr.map((s) =>
+        s.id === selectedSample.id
+          ? {
+              ...s,
+              source: 'synth',
+              durationSec: presetSynth.duration,
+              synth: presetSynth,
+            }
+          : s
+      )
+    );
+    setStatusMessage(`Applied "${presetId}" synth preset to "${selectedSample.name}".`);
+  };
+
+  const handleBakeSelectedSampleToWebm = async () => {
+    if (!selectedSample) return;
+    setIsBakingSample(true);
+    setStatusMessage(`Encoding "${selectedSample.name}" to WebM base64...`);
+    try {
+      const buf = await computeEffectiveSampleBuffer(selectedSample);
+      if (!buf) {
+        setStatusMessage(`No audio buffer available to encode for "${selectedSample.name}".`);
+        return;
+      }
+      const webmDataUrl = await encodeAudioBufferToWebmDataUrl(buf);
+      const cleanEditSynth: MapAudioSampleSynthParams = {
+        ...(selectedSample.synth ?? createDefaultSynthParams()),
+        ...(selectedSample.source === 'recorded'
+          ? {
+              trimStart: 0,
+              trimEnd: 1,
+              playbackRate: 1,
+              fadeIn: 0,
+              fadeOut: 0,
+              reverse: false,
+            }
+          : {}),
+      };
+      if (selectedSample.source === 'synth') {
+        synthBakeSigRef.current[selectedSample.id] = JSON.stringify(cleanEditSynth);
+      }
+      setAudioSamples((curr) =>
+        curr.map((s) =>
+          s.id === selectedSample.id
+            ? {
+                ...s,
+                audioWebmBase64: webmDataUrl,
+                durationSec: Number(buf.duration.toFixed(3)),
+                synth: cleanEditSynth,
+              }
+            : s
+        )
+      );
+      setStatusMessage(
+        `Saved "${selectedSample.name}" to map data as WebM base64 (${formatBytesCompact(webmDataUrl)}).`
+      );
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error
+          ? `WebM encoding unavailable: ${err.message}`
+          : 'Could not encode audio buffer to WebM.'
+      );
+    } finally {
+      setIsBakingSample(false);
+    }
+  };
+
+  const handleDownloadSelectedSampleWebm = () => {
+    if (!selectedSample?.audioWebmBase64) return;
+    const comma = selectedSample.audioWebmBase64.indexOf(',');
+    if (comma === -1) return;
+    const bin = atob(selectedSample.audioWebmBase64.slice(comma + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const safeName =
+      selectedSample.name
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '_')
+        .replace(/^_|_$/g, '') || selectedSample.id;
+    downloadBlobFile(new Blob([bytes], { type: 'audio/webm' }), `${safeName}.webm`);
+    setStatusMessage(`Downloaded "${safeName}.webm".`);
+  };
+
+  const handleStartAudioRecording = async () => {
+    if (isRecordingAudio) return;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices) {
+      setStatusMessage('Media recording is unavailable in this browser.');
+      return;
+    }
+    if (typeof MediaRecorder === 'undefined') {
+      setStatusMessage('MediaRecorder API is unavailable in this browser.');
+      return;
+    }
+
+    stopSamplePlayback();
+
+    // Record into active empty recording slot, or create a fresh recorded sample slot
+    let targetId = selectedSample?.id ?? null;
+    if (!selectedSample || selectedSample.source === 'synth' || selectedSample.audioWebmBase64) {
+      const created: MapAudioSample = {
+        id: createSampleId('rec'),
+        name: `Recording ${audioSamples.filter((s) => s.source === 'recorded').length + 1}`,
+        source: 'recorded',
+        durationSec: 0,
+        synth: createDefaultSynthParams({
+          filterFreq: 12000,
+          filterQ: 0.7,
+          masterGain: 1,
+        }),
+      };
+      setAudioSamples((curr) => [...curr, created]);
+      setSelectedSampleId(created.id);
+      targetId = created.id;
+    }
+    recordingTargetSampleIdRef.current = targetId;
+
+    try {
+      let stream: MediaStream;
+      if (sampleInputSourceKind === 'system') {
+        stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+        if (stream.getAudioTracks().length === 0) {
+          for (const t of stream.getTracks()) t.stop();
+          setStatusMessage('System/Tab share had no audio track enabled.');
+          return;
+        }
+      } else {
+        const audioConstraint: MediaTrackConstraints | boolean =
+          sampleInputSourceKind === 'device' && sampleSelectedDeviceId
+            ? { deviceId: { exact: sampleSelectedDeviceId } }
+            : true;
+        stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraint });
+      }
+
+      mediaStreamRef.current = stream;
+      void refreshAudioDevices();
+
+      const audioCtx = getEditorAudioContext();
+      let analyser: AnalyserNode | null = null;
+      let fftBuffer: Uint8Array<ArrayBuffer> | null = null;
+      if (audioCtx) {
+        const audioOnlyStream = new MediaStream(stream.getAudioTracks());
+        const sourceNode = audioCtx.createMediaStreamSource(audioOnlyStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.7;
+        sourceNode.connect(analyser);
+        fftBuffer = new Uint8Array(analyser.frequencyBinCount);
+      }
+
+      const mimeType = pickPreferredWebmMimeType();
+      const recordStream = new MediaStream(stream.getAudioTracks());
+      const recorder = mimeType
+        ? new MediaRecorder(recordStream, { mimeType })
+        : new MediaRecorder(recordStream);
+      recordedChunksRef.current = [];
+      mediaRecorderRef.current = recorder;
+
+      const startedAt = performance.now();
+      setIsRecordingAudio(true);
+      setRecordingSeconds(0);
+
+      const updateMeter = () => {
+        if (mediaRecorderRef.current !== recorder) return;
+        setRecordingSeconds((performance.now() - startedAt) / 1000);
+        if (analyser && fftBuffer) {
+          analyser.getByteFrequencyData(fftBuffer);
+          let sum = 0;
+          for (let i = 0; i < fftBuffer.length; i++) sum += fftBuffer[i];
+          setLiveInputLevel(Math.min(1, sum / Math.max(1, fftBuffer.length * 95)));
+          setLiveFftBins(new Uint8Array(fftBuffer));
+        }
+        recordingRafRef.current = window.requestAnimationFrame(updateMeter);
+      };
+      recordingRafRef.current = window.requestAnimationFrame(updateMeter);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordedChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        cleanupRecordingStream();
+        setIsRecordingAudio(false);
+        mediaRecorderRef.current = null;
+        const blob = new Blob(recordedChunksRef.current, { type: mimeType || 'audio/webm' });
+        const saveTargetId = recordingTargetSampleIdRef.current;
+        if (!saveTargetId || blob.size === 0) {
+          setStatusMessage('Recording cancelled (no audio captured).');
+          return;
+        }
+        setIsBakingSample(true);
+        void (async () => {
+          try {
+            const webmDataUrl = await blobToWebmDataUrl(blob);
+            const decoded = await decodeAudioDataUrl(webmDataUrl);
+            const dur = decoded ? Number(decoded.duration.toFixed(3)) : Number(((performance.now() - startedAt) / 1000).toFixed(3));
+            setAudioSamples((curr) =>
+              curr.map((s) =>
+                s.id === saveTargetId
+                  ? {
+                      ...s,
+                      source: 'recorded',
+                      audioWebmBase64: webmDataUrl,
+                      durationSec: dur,
+                    }
+                  : s
+              )
+            );
+            setStatusMessage(
+              `Recorded ${dur.toFixed(2)}s audio and stored WebM base64 (${formatBytesCompact(webmDataUrl)}) in map data.`
+            );
+          } catch {
+            setStatusMessage('Failed to encode recorded audio to WebM base64.');
+          } finally {
+            setIsBakingSample(false);
+          }
+        })();
+      };
+
+      recorder.start(100);
+      setStatusMessage('Recording audio... press Stop when finished.');
+    } catch (err) {
+      cleanupRecordingStream();
+      setIsRecordingAudio(false);
+      setStatusMessage(
+        err instanceof Error
+          ? `Audio capture permission denied or unavailable: ${err.message}`
+          : 'Could not start microphone or custom audio recording.'
+      );
+    }
+  };
+
+  const handleStopAudioRecording = () => {
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      rec.stop();
+    } else {
+      cleanupRecordingStream();
+      setIsRecordingAudio(false);
+    }
+  };
+
+  const handleImportAudioFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setIsBakingSample(true);
+    setStatusMessage(`Importing "${file.name}" and converting to WebM base64...`);
+    try {
+      const ctx = getEditorAudioContext();
+      const arrBuf = await file.arrayBuffer();
+      let decoded: AudioBuffer | null = null;
+      if (ctx) {
+        try {
+          decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+        } catch {
+          decoded = null;
+        }
+      }
+      let webmDataUrl: string;
+      if (decoded) {
+        try {
+          webmDataUrl = await encodeAudioBufferToWebmDataUrl(decoded);
+        } catch {
+          webmDataUrl = await blobToWebmDataUrl(file);
+        }
+      } else {
+        webmDataUrl = await blobToWebmDataUrl(file);
+        decoded = await decodeAudioDataUrl(webmDataUrl);
+      }
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'Custom Audio';
+      const nextSample: MapAudioSample = {
+        id: createSampleId('rec'),
+        name: baseName,
+        source: 'recorded',
+        durationSec: decoded ? Number(decoded.duration.toFixed(3)) : 0,
+        audioWebmBase64: webmDataUrl,
+        synth: createDefaultSynthParams({
+          filterFreq: 12000,
+          filterQ: 0.7,
+          masterGain: 1,
+        }),
+      };
+      setAudioSamples((curr) => [...curr, nextSample]);
+      setSelectedSampleId(nextSample.id);
+      setStatusMessage(
+        `Imported "${file.name}" (${nextSample.durationSec?.toFixed(2) ?? '0.00'}s · ${formatBytesCompact(webmDataUrl)}) as WebM base64.`
+      );
+    } catch {
+      setStatusMessage(`Could not decode "${file.name}". Try WAV, MP3, OGG, or WebM.`);
+    } finally {
+      setIsBakingSample(false);
+    }
+  };
+
   const renderPaletteButton = (item: PaletteItem) => {
     const thumb = tileSpriteUrls[item.id];
     const selected =
@@ -1789,19 +2527,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               ]
             : editorMode === 'actions'
               ? [{ id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> }]
-              : editorMode === 'ui'
-                ? [
-                    { id: 'select' as const, label: 'Select & Move', icon: <MousePointer2 size={16} /> },
-                    { id: 'add' as const, label: 'New Connection', icon: <Link2 size={16} /> },
-                    { id: 'eraser' as const, label: 'Delete', icon: <Eraser size={16} /> },
-                  ]
-                : editorMode === 'script'
-                  ? [{ id: 'select' as const, label: 'Code Editor', icon: <Code2 size={16} /> }]
-                  : [
-                      { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
-                      { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
-                      { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
-                    ];
+              : editorMode === 'sample'
+                ? [{ id: 'select' as const, label: 'Audio Lab', icon: <AudioLines size={16} /> }]
+                : editorMode === 'ui'
+                  ? [
+                      { id: 'select' as const, label: 'Select & Move', icon: <MousePointer2 size={16} /> },
+                      { id: 'add' as const, label: 'New Connection', icon: <Link2 size={16} /> },
+                      { id: 'eraser' as const, label: 'Delete', icon: <Eraser size={16} /> },
+                    ]
+                  : editorMode === 'script'
+                    ? [{ id: 'select' as const, label: 'Code Editor', icon: <Code2 size={16} /> }]
+                    : [
+                        { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
+                        { id: 'add' as const, label: 'Add', icon: <Plus size={16} /> },
+                        { id: 'eraser' as const, label: 'Erase', icon: <Eraser size={16} /> },
+                      ];
 
   const objectEditorItem =
     allEditorPaletteItems.find((item) => item.id === objectEditorItemId) ?? PROP_ITEMS[0];
@@ -2093,6 +2833,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       customUnits,
       removedPaletteUnitIds,
       actions: mapActions,
+      audioSamples,
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip(mapScripts),
       uiFlow,
@@ -2153,6 +2894,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         customUnits,
         removedPaletteUnitIds,
         actions: mapActions,
+        audioSamples,
         scripts: mapScripts,
         scriptsZip: packedZip,
         uiFlow,
@@ -2221,6 +2963,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         type="file"
         accept=".zip,application/zip"
         onChange={(e) => void handleImportZipFile(e)}
+        className="hidden"
+      />
+      <input
+        ref={audioFileInputRef}
+        type="file"
+        accept="audio/*,.webm,.wav,.mp3,.ogg,.m4a"
+        onChange={(e) => void handleImportAudioFile(e)}
         className="hidden"
       />
 
@@ -2466,6 +3215,37 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onDeleteUiConnection={handleDeleteUiConnection}
             onSetPendingConnectSource={setPendingConnectSourceId}
             onCreateUiConnection={handleCreateUiConnection}
+            selectedSample={selectedSample}
+            sampleSynth={sampleSynth}
+            sampleSpectrogram={sampleSpectrogram}
+            sampleActiveBuffer={sampleActiveBuffer}
+            isPlayingSample={isPlayingSample}
+            loopSamplePreview={loopSamplePreview}
+            samplePlaybackProgress={samplePlaybackProgress}
+            isRecordingAudio={isRecordingAudio}
+            recordingSeconds={recordingSeconds}
+            liveInputLevel={liveInputLevel}
+            liveFftBins={liveFftBins}
+            isBakingSample={isBakingSample}
+            sampleInputSourceKind={sampleInputSourceKind}
+            sampleSelectedDeviceId={sampleSelectedDeviceId}
+            sampleAudioDevices={sampleAudioDevices}
+            sampleHoverInfo={sampleHoverInfo}
+            onTogglePlaySample={handleTogglePlaySample}
+            onToggleLoopSample={() => setLoopSamplePreview((v) => !v)}
+            onStartAudioRecording={() => void handleStartAudioRecording()}
+            onStopAudioRecording={handleStopAudioRecording}
+            onSelectSampleInputSource={(kind, deviceId) => {
+              setSampleInputSourceKind(kind);
+              if (deviceId) setSampleSelectedDeviceId(deviceId);
+            }}
+            onRefreshAudioDevices={() => void refreshAudioDevices()}
+            onTriggerImportAudioFile={() => audioFileInputRef.current?.click()}
+            onUpdateSampleTrim={(trimStart, trimEnd) =>
+              handleChangeSampleSynth({ ...sampleSynth, trimStart, trimEnd })
+            }
+            onHoverSampleSpectrogram={setSampleHoverInfo}
+            onBakeSelectedSampleToWebm={() => void handleBakeSelectedSampleToWebm()}
           />
 
           <EditorSidebar
@@ -2753,6 +3533,27 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onAutoLayoutUiFlow={handleAutoLayoutUiFlow}
             onResetDefaultUiFlow={handleResetDefaultUiFlow}
             onClearUiSignalLog={() => uiSignalBus.clearLog()}
+            audioSamples={audioSamples}
+            selectedSample={selectedSample}
+            selectedSampleId={selectedSampleId}
+            sampleSynth={sampleSynth}
+            isBakingSample={isBakingSample}
+            onSelectSample={(id) => {
+              stopSamplePlayback();
+              setSelectedSampleId(id);
+            }}
+            onCreateSynthSample={handleCreateSynthSample}
+            onCreateRecordedSample={handleCreateRecordedSample}
+            onDuplicateSample={handleDuplicateSample}
+            onDeleteSample={handleDeleteSample}
+            onRenameSample={handleRenameSample}
+            onPlaySampleById={handlePlaySampleById}
+            onUpdateSampleMeta={handleUpdateSampleMeta}
+            onChangeSampleSynth={handleChangeSampleSynth}
+            onApplySamplePreset={handleApplySamplePreset}
+            onBakeSelectedSampleToWebm={() => void handleBakeSelectedSampleToWebm()}
+            onDownloadSelectedSampleWebm={handleDownloadSelectedSampleWebm}
+            onTriggerImportAudioFile={() => audioFileInputRef.current?.click()}
           />
         </div>
 
@@ -2852,17 +3653,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                   ? `ACTIONS · RULES: ${mapActions.length} (${
                       mapActions.filter((r) => r.enabled).length
                     } ACTIVE)`
-                  : editorMode === 'ui'
-                    ? `UI · SCREENS: ${uiFlow.screens.length} · LINKS: ${
-                        uiFlow.connections.filter((c) => c.enabled).length
-                      }/${uiFlow.connections.length}`
-                    : editorMode === 'script'
-                      ? `SCRIPT · FILES: ${scriptStore.getEditablePaths().length} · TABS: ${
-                          openScriptTabs.length
-                        } · MODIFIED: ${scriptStore.getModifiedPaths().length}`
-                      : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${
-                          paintedTileEntries.length
-                        } · OBJECTS: ${snapshot.placedItems.length}`}
+                  : editorMode === 'sample'
+                    ? `SAMPLE · SAMPLES: ${audioSamples.length} · ACTIVE: ${
+                        selectedSample?.name ?? 'NONE'
+                      } · WEBM: ${formatBytesCompact(selectedSample?.audioWebmBase64)}`
+                    : editorMode === 'ui'
+                      ? `UI · SCREENS: ${uiFlow.screens.length} · LINKS: ${
+                          uiFlow.connections.filter((c) => c.enabled).length
+                        }/${uiFlow.connections.length}`
+                      : editorMode === 'script'
+                        ? `SCRIPT · FILES: ${scriptStore.getEditablePaths().length} · TABS: ${
+                            openScriptTabs.length
+                          } · MODIFIED: ${scriptStore.getModifiedPaths().length}`
+                        : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${
+                            paintedTileEntries.length
+                          } · OBJECTS: ${snapshot.placedItems.length}`}
           </span>
         </footer>
       </section>

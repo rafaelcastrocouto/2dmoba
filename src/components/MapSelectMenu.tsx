@@ -195,7 +195,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
             data-gamepad-start="true"
             className="rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50"
           >
-            Choose Champion
+            Load Map
           </button>
         </footer>
       </section>

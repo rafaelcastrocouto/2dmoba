@@ -1576,6 +1576,12 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       setStatusMessage('Action mode selected. Edit triggers, conditions, and actions in the panel.');
       return;
     }
+    if (mode === 'sample') {
+      setStatusMessage(
+        'Sample mode selected. Synthesize multi-oscillator audio, inspect spectrogram, or record WebM.'
+      );
+      return;
+    }
     if (mode === 'ui') {
       setStatusMessage(
         'UI mode selected. Arrange screens, connect event signals, or inspect screen/link parameters.'
@@ -3769,7 +3775,10 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       editorMode === 'image' ||
       editorMode === 'atlas' ||
       editorMode === 'tiles' ||
-      editorMode === 'actions'
+      editorMode === 'actions' ||
+      editorMode === 'sample' ||
+      editorMode === 'ui' ||
+      editorMode === 'script'
     ) {
       return false;
     }

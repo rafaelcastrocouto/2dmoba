@@ -3,6 +3,7 @@ import rawMapData from '../../../maps/map.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import { cloneMapActionRules } from '../mapActions';
 import { cloneMapScripts } from '../mapScriptsZip';
+import { sfx } from '../sound';
 import { setMapCustomSprites } from '../sprites';
 import { cloneUiFlowGraph } from '../uiFlow';
 import { getMapPaths } from './gridEncoding';
@@ -174,6 +175,7 @@ export const EMPTY_MAP_DATA: MapData = JSON.parse(
 ) as MapData;
 export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, EMPTY_MAP_DATA];
 export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
+sfx.registerMapSamples(MAP_DATA.audioSamples);
 syncHeroConfigsFromMapData(MAP_DATA);
 syncShopItemsFromMapData(MAP_DATA);
 
@@ -313,6 +315,10 @@ export function applyMapData(next: MapData): void {
     ? [...next.removedPaletteUnitIds]
     : undefined;
   MAP_DATA.actions = next.actions ? cloneMapActionRules(next.actions) : undefined;
+  MAP_DATA.audioSamples = next.audioSamples
+    ? (JSON.parse(JSON.stringify(next.audioSamples)) as MapData['audioSamples'])
+    : undefined;
+  sfx.registerMapSamples(MAP_DATA.audioSamples);
   MAP_DATA.scriptsZip =
     typeof next.scriptsZip === 'string' && next.scriptsZip.length > 0
       ? next.scriptsZip

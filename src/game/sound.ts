@@ -1,10 +1,31 @@
+import type { MapAudioSample } from './constants';
 import { AbilityKey } from './types';
+
+function dataUrlToArrayBuffer(dataUrl: string): ArrayBuffer | null {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return null;
+  const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  if (!b64) return null;
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return bytes.buffer;
+  } catch {
+    return null;
+  }
+}
 
 class SoundFX {
   ctx: AudioContext | null = null;
   muted = false;
   masterVolume = 0.85;
   sfxVolume = 0.85;
+  private mapSamples = new Map<string, MapAudioSample>();
+  private decodedBufferCache = new Map<string, AudioBuffer>();
+  private decodingPending = new Map<string, Promise<AudioBuffer | null>>();
 
   ensure(): AudioContext | null {
     if (this.muted || this.masterVolume <= 0.001 || this.sfxVolume <= 0.001) return null;
@@ -18,6 +39,65 @@ class SoundFX {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  registerMapSamples(samples?: MapAudioSample[]): void {
+    this.mapSamples.clear();
+    if (!samples) return;
+    for (const sample of samples) {
+      if (sample?.id) {
+        this.mapSamples.set(sample.id, sample);
+      }
+      if (sample?.name) {
+        this.mapSamples.set(sample.name.toLowerCase(), sample);
+      }
+    }
+  }
+
+  async playAudioDataUrl(dataUrl: string, vol = 1): Promise<boolean> {
+    const ctx = this.ensure();
+    if (!ctx || !dataUrl) return false;
+    let buffer = this.decodedBufferCache.get(dataUrl) ?? null;
+    if (!buffer) {
+      let pending = this.decodingPending.get(dataUrl);
+      if (!pending) {
+        pending = (async () => {
+          const ab = dataUrlToArrayBuffer(dataUrl);
+          if (!ab) return null;
+          try {
+            const decoded = await ctx.decodeAudioData(ab.slice(0));
+            if (this.decodedBufferCache.size > 64) {
+              this.decodedBufferCache.clear();
+            }
+            this.decodedBufferCache.set(dataUrl, decoded);
+            return decoded;
+          } catch {
+            return null;
+          } finally {
+            this.decodingPending.delete(dataUrl);
+          }
+        })();
+        this.decodingPending.set(dataUrl, pending);
+      }
+      buffer = await pending;
+    }
+    if (!buffer) return false;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = Math.max(0.001, Math.min(2, vol * this.masterVolume * this.sfxVolume));
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start();
+    return true;
+  }
+
+  async playSample(sampleIdOrName: string, vol = 1): Promise<boolean> {
+    const sample =
+      this.mapSamples.get(sampleIdOrName) ??
+      this.mapSamples.get(sampleIdOrName.toLowerCase());
+    if (!sample?.audioWebmBase64) return false;
+    return this.playAudioDataUrl(sample.audioWebmBase64, vol);
   }
 
   tone(

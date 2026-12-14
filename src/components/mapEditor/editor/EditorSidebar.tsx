@@ -9,6 +9,8 @@ import {
 } from '../../../game/atlas';
 import {
   CustomTileLayerDef,
+  MapAudioSample,
+  MapAudioSampleSynthParams,
   MapData,
   MapEditorLayerSettings,
   MapPath,
@@ -58,6 +60,12 @@ import {
   PathPropertiesSection,
   UnitsScatterControls,
 } from '../path';
+import {
+  SampleLayerOptions,
+  SampleLayersBox,
+  SamplePropertiesSection,
+  SampleSynthControlsPanel,
+} from '../sample';
 import {
   ProjectZipStore,
   ScriptFileTreeBox,
@@ -322,6 +330,24 @@ interface EditorSidebarProps {
   onAutoLayoutUiFlow: () => void;
   onResetDefaultUiFlow: () => void;
   onClearUiSignalLog: () => void;
+  audioSamples: MapAudioSample[];
+  selectedSample: MapAudioSample | null;
+  selectedSampleId: string | null;
+  sampleSynth: MapAudioSampleSynthParams;
+  isBakingSample: boolean;
+  onSelectSample: (sampleId: string) => void;
+  onCreateSynthSample: () => void;
+  onCreateRecordedSample: () => void;
+  onDuplicateSample: (sampleId: string) => void;
+  onDeleteSample: (sampleId: string) => void;
+  onRenameSample: (sampleId: string, name: string) => void;
+  onPlaySampleById: (sampleId: string) => void;
+  onUpdateSampleMeta: (sampleId: string, patch: Partial<Pick<MapAudioSample, 'id' | 'name'>>) => void;
+  onChangeSampleSynth: (next: MapAudioSampleSynthParams) => void;
+  onApplySamplePreset: (presetId: string, synth: MapAudioSampleSynthParams) => void;
+  onBakeSelectedSampleToWebm: () => void;
+  onDownloadSelectedSampleWebm: () => void;
+  onTriggerImportAudioFile: () => void;
 }
 
 export const EditorSidebar: React.FC<EditorSidebarProps> = ({
@@ -522,6 +548,24 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onAutoLayoutUiFlow,
   onResetDefaultUiFlow,
   onClearUiSignalLog,
+  audioSamples,
+  selectedSample,
+  selectedSampleId,
+  sampleSynth,
+  isBakingSample,
+  onSelectSample,
+  onCreateSynthSample,
+  onCreateRecordedSample,
+  onDuplicateSample,
+  onDeleteSample,
+  onRenameSample,
+  onPlaySampleById,
+  onUpdateSampleMeta,
+  onChangeSampleSynth,
+  onApplySamplePreset,
+  onBakeSelectedSampleToWebm,
+  onDownloadSelectedSampleWebm,
+  onTriggerImportAudioFile,
 }) => {
   const selectedUiScreen =
     uiFlow.screens.find((s) => s.id === selectedUiScreenId) ?? null;
@@ -540,6 +584,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           {editorMode !== 'image' &&
             editorMode !== 'atlas' &&
             editorMode !== 'actions' &&
+            editorMode !== 'sample' &&
             editorMode !== 'ui' &&
             editorMode !== 'script' &&
             canDeleteSelected && (
@@ -564,6 +609,11 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             onRenameFile={onRenameScriptFile}
             onRevertFile={onRevertScriptFile}
             onCloseTab={onCloseScriptTab}
+          />
+        ) : editorMode === 'sample' ? (
+          <SamplePropertiesSection
+            selectedSample={selectedSample}
+            onUpdateSampleMeta={onUpdateSampleMeta}
           />
         ) : editorMode === 'ui' ? (
           <UiPropertiesSection
@@ -881,6 +931,21 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         />
       )}
 
+      {editorMode === 'sample' && (
+        <SampleLayersBox
+          samples={audioSamples}
+          selectedSampleId={selectedSampleId}
+          layersIconUrl={icons.layers}
+          onSelectSample={onSelectSample}
+          onCreateSynthSample={onCreateSynthSample}
+          onCreateRecordedSample={onCreateRecordedSample}
+          onDuplicateSample={onDuplicateSample}
+          onDeleteSample={onDeleteSample}
+          onRenameSample={onRenameSample}
+          onPlaySample={onPlaySampleById}
+        />
+      )}
+
       {editorMode === 'script' && (
         <ScriptFileTreeBox
           store={scriptStore}
@@ -903,9 +968,11 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             <span>
               {editorMode === 'script'
                 ? 'ARCHIVE & EXPORT'
-                : editorMode === 'ui'
-                  ? 'UI FLOW OPTIONS'
-                  : 'LAYER OPTIONS'}
+                : editorMode === 'sample'
+                  ? 'SAMPLE OPTIONS'
+                  : editorMode === 'ui'
+                    ? 'UI FLOW OPTIONS'
+                    : 'LAYER OPTIONS'}
             </span>
           </div>
           <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
@@ -985,6 +1052,18 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           />
         )}
 
+        {editorMode === 'sample' && (
+          <SampleLayerOptions
+            hasSelectedSample={Boolean(selectedSample)}
+            hasWebmPayload={Boolean(selectedSample?.audioWebmBase64)}
+            isBaking={isBakingSample}
+            onApplyPreset={onApplySamplePreset}
+            onBakeSelectedToWebm={onBakeSelectedSampleToWebm}
+            onDownloadSelectedWebm={onDownloadSelectedSampleWebm}
+            onTriggerImportAudioFile={onTriggerImportAudioFile}
+          />
+        )}
+
         {editorMode === 'script' && (
           <ScriptLayerOptions
             wordWrap={scriptWordWrap}
@@ -1024,6 +1103,14 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           onSelectTab={onSelectScriptTab}
           onCloseTab={onCloseScriptTab}
           onRevertFile={onRevertScriptFile}
+        />
+      ) : editorMode === 'sample' ? (
+        <SampleSynthControlsPanel
+          sample={selectedSample}
+          synth={sampleSynth}
+          isBaking={isBakingSample}
+          onChangeSynth={onChangeSampleSynth}
+          onApplyAudioEdits={onBakeSelectedSampleToWebm}
         />
       ) : editorMode === 'ui' ? (
         <UiConnectionsPanel
