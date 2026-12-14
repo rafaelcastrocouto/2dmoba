@@ -129,9 +129,14 @@ export default function App() {
   const [liveUiFlow, setLiveUiFlow] = useState<UiFlowGraph>(() => getLiveUiFlowGraph());
   const effectiveUiFlow = activeMapData.uiFlow ?? liveUiFlow;
   const startMenuNode = getUiScreenNode(effectiveUiFlow, 'start_menu');
+  const chooseMapNode = getUiScreenNode(effectiveUiFlow, 'choose_map');
   const chooseHeroNode = getUiScreenNode(effectiveUiFlow, 'choose_hero');
+  const loadMenuNode = getUiScreenNode(effectiveUiFlow, 'load_menu');
   const inGameNode = getUiScreenNode(effectiveUiFlow, 'in_game');
   const shopDrawerNode = getUiScreenNode(effectiveUiFlow, 'shop_drawer');
+  const buybackBannerNode = getUiScreenNode(effectiveUiFlow, 'buyback_banner');
+  const pauseModalNode = getUiScreenNode(effectiveUiFlow, 'pause_modal');
+  const gameOverModalNode = getUiScreenNode(effectiveUiFlow, 'game_over_modal');
   const optionsModalNode = getUiScreenNode(effectiveUiFlow, 'options_modal');
   const gamepadSimulatorNode = getUiScreenNode(effectiveUiFlow, 'gamepad_simulator');
 
@@ -1424,6 +1429,7 @@ export default function App() {
 
       {phase === 'START_MENU' && startMenuNode?.visible !== false && (
         <StartMenu
+          screenNode={startMenuNode}
           showTitleBanner={startMenuNode?.params?.titleBanner !== false}
           onNewGame={() => {
             uiSignalBus.emit('start_menu', 'new_game_pressed');
@@ -1448,6 +1454,7 @@ export default function App() {
 
       {phase === 'LOAD_MENU' && (
         <LoadMenu
+          screenNode={loadMenuNode}
           saves={savedMatches}
           onLoadSave={(record) => {
             uiSignalBus.emit('load_menu', 'load_save_pressed', {
@@ -1467,6 +1474,7 @@ export default function App() {
 
       {phase === 'MAP_SELECT' && (
         <MapSelectMenu
+          screenNode={chooseMapNode}
           maps={inGameMaps}
           selectedMapId={selectedMapId}
           onSelectMap={(mapId) => {
@@ -1503,6 +1511,7 @@ export default function App() {
 
       {phase === 'HERO_SELECT' && (
         <HeroSelectMenu
+          screenNode={chooseHeroNode}
           mapData={activeMapData}
           isEditorTest={Boolean(customTestMapRef.current)}
           selectedHero={selectedHero}
@@ -1539,6 +1548,11 @@ export default function App() {
 
       {(phase === 'PLAYING' || phase === 'PAUSED' || phase === 'GAME_OVER') && (
         <GameHud
+          inGameNode={inGameNode}
+          shopDrawerNode={shopDrawerNode}
+          buybackBannerNode={buybackBannerNode}
+          pauseModalNode={pauseModalNode}
+          gameOverModalNode={gameOverModalNode}
           hud={hud}
           shopOpen={shopOpen && shopDrawerNode?.visible !== false}
           topSwapped={optionsPrefs.topSwapped}
@@ -1611,6 +1625,7 @@ export default function App() {
 
       {optionsOpen && optionsModalNode?.visible !== false && (
         <OptionsModal
+          screenNode={optionsModalNode}
           keyBindings={keyBindings}
           gamepadBindings={gamepadBindings}
           optionsPrefs={optionsPrefs}

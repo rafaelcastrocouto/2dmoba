@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
 import { UiScreenCategory, UiScreenNodeDef, UiSignalConnection } from '../../../game/uiFlow';
 import { CATEGORY_THEME } from './UiFlowViewport';
 
@@ -7,8 +7,10 @@ interface UiLayersBoxProps {
   screens: UiScreenNodeDef[];
   connections: UiSignalConnection[];
   selectedScreenId: string | null;
+  editingScreenId: string | null;
   layersIconUrl: string;
   onSelectScreen: (screenId: string) => void;
+  onEditScreen: (screenId: string) => void;
   onToggleScreenVisible: (screenId: string) => void;
   onCreateScreen: (label: string, category: UiScreenCategory) => void;
   onDeleteScreen: (screenId: string) => void;
@@ -18,8 +20,10 @@ export const UiLayersBox: React.FC<UiLayersBoxProps> = ({
   screens,
   connections,
   selectedScreenId,
+  editingScreenId,
   layersIconUrl,
   onSelectScreen,
+  onEditScreen,
   onToggleScreenVisible,
   onCreateScreen,
   onDeleteScreen,
@@ -136,19 +140,35 @@ export const UiLayersBox: React.FC<UiLayersBoxProps> = ({
                   </div>
                 </div>
               </div>
-              {screens.length > 1 && (
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onDeleteScreen(screen.id);
+                    onEditScreen(screen.id);
                   }}
-                  title={`Delete ${screen.label}`}
-                  className="p-0.5 text-[#9ca3af] hover:text-[#fca5a5] shrink-0"
+                  title={`Edit ${screen.label} DOM elements`}
+                  className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 shrink-0 ${
+                    editingScreenId === screen.id ? 'rpg-btn-gold' : 'text-[#ffe9b3]'
+                  }`}
                 >
-                  <Trash2 size={11} />
+                  <Pencil size={9} />
+                  <span>Edit</span>
                 </button>
-              )}
+                {screens.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteScreen(screen.id);
+                    }}
+                    title={`Delete ${screen.label}`}
+                    className="p-0.5 text-[#9ca3af] hover:text-[#fca5a5] shrink-0"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

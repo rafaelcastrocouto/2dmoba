@@ -14,14 +14,18 @@ import {
 } from '../game/keybindings';
 import { sfx } from '../game/sound';
 import { getSpriteDataUrl } from '../game/sprites';
+import { resolveUiElementOverride } from '../game/uiDomRuntime';
+import { UiScreenNodeDef } from '../game/uiFlow';
 import {
   BindableAction,
   GamepadAction,
   GamepadBindings,
   KeyBindings,
 } from '../game/types';
+import { CustomUiElements } from './CustomUiElements';
 
 interface OptionsModalProps {
+  screenNode?: UiScreenNodeDef;
   keyBindings: KeyBindings;
   gamepadBindings: GamepadBindings;
   optionsPrefs: UserOptionsPrefs;
@@ -45,6 +49,7 @@ const GAMEPAD_GROUPS: GamepadBindingMeta['group'][] = [
 ];
 
 export const OptionsModal: React.FC<OptionsModalProps> = ({
+  screenNode,
   keyBindings,
   gamepadBindings,
   optionsPrefs,
@@ -193,6 +198,17 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
     sfx.uiConfirm();
   };
 
+  const titleCtrl = resolveUiElementOverride(screenNode, 'el_options_title', {
+    className: 'font-rpg-title text-[18px] text-[#fff5db] mt-1 mb-0',
+    text: 'OPTIONS',
+  });
+  const doneBtnCtrl = resolveUiElementOverride(screenNode, 'el_options_btn_done', {
+    className: 'rpg-btn rpg-btn-gold px-4 py-2 text-[11px] whitespace-nowrap shrink-0',
+    text: 'Done',
+    signal: 'close_pressed',
+    defaultAction: onClose,
+  });
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0910]/80 p-4 overflow-y-auto"
@@ -208,9 +224,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             <p className="text-[10px] tracking-widest text-[#c7a76b] m-0">
               AUDIO · LAYOUT · KEYBOARD · JOYSTICK
             </p>
-            <h2 className="font-rpg-title text-[18px] text-[#fff5db] mt-1 mb-0">
-              OPTIONS
-            </h2>
+            {titleCtrl.visible && <h2 className={titleCtrl.className}>{titleCtrl.text}</h2>}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -220,17 +234,20 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             >
               Reset Defaults
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              data-gamepad-default="true"
-              data-gamepad-back="true"
-              className="rpg-btn rpg-btn-gold px-4 py-2 text-[11px] whitespace-nowrap shrink-0"
-            >
-              Done
-            </button>
+            {doneBtnCtrl.visible && (
+              <button
+                type="button"
+                onClick={doneBtnCtrl.onClick}
+                data-gamepad-default="true"
+                data-gamepad-back="true"
+                className={doneBtnCtrl.className}
+              >
+                {doneBtnCtrl.text}
+              </button>
+            )}
           </div>
         </div>
+        <CustomUiElements screen={screenNode} />
 
         <div className="flex-1 min-h-0 overflow-y-auto pt-3.5 pr-1">
           {/* Audio & Corner Layout Row */}

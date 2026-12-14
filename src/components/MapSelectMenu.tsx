@@ -6,10 +6,14 @@ import {
   ImportedMapCandidate,
   InGameMapEntry,
 } from '../game/mapStorage';
+import { resolveUiElementOverride } from '../game/uiDomRuntime';
+import { UiScreenNodeDef } from '../game/uiFlow';
+import { CustomUiElements } from './CustomUiElements';
 import { MapImportPickerModal } from './MapImportPickerModal';
 import { MapPreviewSvg } from './MapPreviewSvg';
 
 interface MapSelectMenuProps {
+  screenNode?: UiScreenNodeDef;
   maps: InGameMapEntry[];
   selectedMapId: string;
   onSelectMap: (mapId: string) => void;
@@ -25,6 +29,7 @@ interface MapSelectMenuProps {
 }
 
 export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
+  screenNode,
   maps,
   selectedMapId,
   onSelectMap,
@@ -95,6 +100,33 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
     }
   };
 
+  const titleCtrl = resolveUiElementOverride(screenNode, 'el_map_title', {
+    className: 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0',
+    text: 'CHOOSE A MAP',
+  });
+  const subtitleCtrl = resolveUiElementOverride(screenNode, 'el_map_subtitle', {
+    className: 'text-[11px] text-[#c7baaa] mt-1 mb-0',
+    text: 'Select a battlefield before choosing your champion.',
+  });
+  const loadBtnCtrl = resolveUiElementOverride(screenNode, 'el_map_btn_load', {
+    className: 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap inline-flex items-center gap-1.5',
+    text: 'Load',
+    signal: 'import_pressed',
+    defaultAction: handleLoadClick,
+  });
+  const backBtnCtrl = resolveUiElementOverride(screenNode, 'el_map_btn_back', {
+    className: 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap',
+    text: 'Back',
+    signal: 'back_pressed',
+    defaultAction: onBack,
+  });
+  const continueBtnCtrl = resolveUiElementOverride(screenNode, 'el_map_btn_continue', {
+    className: 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50',
+    text: 'Load Map',
+    signal: 'continue_pressed',
+    defaultAction: onContinue,
+  });
+
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
       <section data-gamepad-scope="screen" className="rpg-window w-[820px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col gap-4">
@@ -109,24 +141,31 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
 
         <header className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3 shrink-0">
           <div>
-            <h1 className="font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0">CHOOSE A MAP</h1>
-            <p className="text-[11px] text-[#c7baaa] mt-1 mb-0">Select a battlefield before choosing your champion.</p>
+            {titleCtrl.visible && <h1 className={titleCtrl.className}>{titleCtrl.text}</h1>}
+            {subtitleCtrl.visible && <p className={subtitleCtrl.className}>{subtitleCtrl.text}</p>}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {onImportMaps && (
+            {onImportMaps && loadBtnCtrl.visible && (
               <button
                 type="button"
-                onClick={handleLoadClick}
+                onClick={loadBtnCtrl.onClick}
                 title="Load custom map from JSON map file or saved game file"
-                className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap inline-flex items-center gap-1.5"
+                className={loadBtnCtrl.className}
               >
                 <Upload size={13} />
-                <span>Load</span>
+                <span>{loadBtnCtrl.text}</span>
               </button>
             )}
-            <button type="button" onClick={onBack} data-gamepad-back="true" className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap">
-              Back
-            </button>
+            {backBtnCtrl.visible && (
+              <button
+                type="button"
+                onClick={backBtnCtrl.onClick}
+                data-gamepad-back="true"
+                className={backBtnCtrl.className}
+              >
+                {backBtnCtrl.text}
+              </button>
+            )}
           </div>
         </header>
 
@@ -186,17 +225,21 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
           })}
         </div>
 
+        <CustomUiElements screen={screenNode} />
+
         <footer className="flex justify-end shrink-0">
-          <button
-            type="button"
-            onClick={onContinue}
-            disabled={!hasSelectedMap}
-            data-gamepad-default="true"
-            data-gamepad-start="true"
-            className="rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50"
-          >
-            Load Map
-          </button>
+          {continueBtnCtrl.visible && (
+            <button
+              type="button"
+              onClick={continueBtnCtrl.onClick}
+              disabled={!hasSelectedMap}
+              data-gamepad-default="true"
+              data-gamepad-start="true"
+              className={continueBtnCtrl.className}
+            >
+              {continueBtnCtrl.text}
+            </button>
+          )}
         </footer>
       </section>
 

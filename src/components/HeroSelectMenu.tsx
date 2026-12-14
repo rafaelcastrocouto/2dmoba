@@ -9,9 +9,13 @@ import {
 import { formatKeyShort } from '../game/keybindings';
 import { getSpriteDataUrl } from '../game/sprites';
 import { AbilityKey, Difficulty, HeroId, KeyBindings } from '../game/types';
+import { resolveUiElementOverride } from '../game/uiDomRuntime';
+import { UiScreenNodeDef } from '../game/uiFlow';
+import { CustomUiElements } from './CustomUiElements';
 import { isBuiltInMapId, MapPreviewSvg } from './MapPreviewSvg';
 
 interface HeroSelectMenuProps {
+  screenNode?: UiScreenNodeDef;
   mapData: MapData;
   isEditorTest?: boolean;
   selectedHero: HeroId;
@@ -40,6 +44,7 @@ const ABILITY_BIND_MAP: Record<AbilityKey, keyof KeyBindings> = {
 };
 
 export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
+  screenNode,
   mapData,
   isEditorTest = false,
   selectedHero,
@@ -53,6 +58,22 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   onBack,
   onStartMatch,
 }) => {
+  const titleCtrl = resolveUiElementOverride(screenNode, 'el_hero_title', {
+    className: 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0',
+    text: 'CHOOSE YOUR CHAMPION',
+  });
+  const backBtnCtrl = resolveUiElementOverride(screenNode, 'el_hero_btn_back', {
+    className: 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0',
+    text: isEditorTest ? 'Back to Editor' : 'Back',
+    signal: 'back_pressed',
+    defaultAction: onBack,
+  });
+  const startBtnCtrl = resolveUiElementOverride(screenNode, 'el_hero_btn_start', {
+    className: 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0',
+    text: 'Start Match',
+    signal: 'start_match_pressed',
+    defaultAction: onStartMatch,
+  });
   const heroes = Object.values(HERO_CONFIGS);
   const customSprites = mapData.customSprites ?? {};
   const resolveSpriteUrl = (key: string): string => customSprites[key] ?? getSpriteDataUrl(key);
@@ -100,9 +121,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
         {/* Sticky Top Header & All Action Buttons */}
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0">
-              CHOOSE YOUR CHAMPION
-            </h1>
+            {titleCtrl.visible && <h1 className={titleCtrl.className}>{titleCtrl.text}</h1>}
             <span className="text-[10px] text-[#e4ba67] truncate max-w-full">
               Map: {mapData.name}
             </span>
@@ -136,25 +155,30 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
               >
                 {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               </button>
-              <button
-                type="button"
-                onClick={onBack}
-                data-gamepad-back="true"
-                className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
-              >
-                {isEditorTest ? 'Back to Editor' : 'Back'}
-              </button>
-              <button
-                type="button"
-                onClick={onStartMatch}
-                data-gamepad-default="true"
-                data-gamepad-start="true"
-                className="rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0"
-              >
-                Start Match
-              </button>
+              {backBtnCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={backBtnCtrl.onClick}
+                  data-gamepad-back="true"
+                  className={backBtnCtrl.className}
+                >
+                  {isEditorTest && backBtnCtrl.text === 'Back' ? 'Back to Editor' : backBtnCtrl.text}
+                </button>
+              )}
+              {startBtnCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={startBtnCtrl.onClick}
+                  data-gamepad-default="true"
+                  data-gamepad-start="true"
+                  className={startBtnCtrl.className}
+                >
+                  {startBtnCtrl.text}
+                </button>
+              )}
             </div>
           </div>
+          <CustomUiElements screen={screenNode} />
           {fullscreenError && (
             <p role="alert" className="m-0 mt-2 text-[9px] text-[#ef9a9a]">
               {fullscreenError}

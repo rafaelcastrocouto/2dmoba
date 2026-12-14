@@ -1,0 +1,651 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Copy,
+  Eye,
+  EyeOff,
+  Play,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Zap,
+} from 'lucide-react';
+import backgroundUrl from '../../../../assets/background.jpg';
+import { getSpriteDataUrl } from '../../../game/sprites';
+import {
+  deleteDomElementById,
+  insertDomElement,
+  moveDomElementOrder,
+  UiDomElementDef,
+  UiDomTag,
+  UiScreenNodeDef,
+  updateDomElementById,
+} from '../../../game/uiFlow';
+import { CATEGORY_THEME } from './UiFlowViewport';
+import { getEffectiveScreenDomElements } from './uiDefaultDom';
+
+interface UiScreenWysiwygEditorProps {
+  screen: UiScreenNodeDef;
+  selectedElementId: string | null;
+  onSelectElement: (elementId: string | null) => void;
+  onUpdateScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
+  onResetDefaultElements: () => void;
+  onTestEmitSignal: (sourceId: string, signal: string) => void;
+  onBackToFlowchart: () => void;
+}
+
+const CONTAINER_TAGS = new Set<UiDomTag>(['div', 'section', 'header']);
+const TEXT_EDITABLE_TAGS = new Set<UiDomTag>(['h1', 'h2', 'p', 'span', 'button', 'a']);
+
+function createNewCustomElement(tag: UiDomTag, screen: UiScreenNodeDef): UiDomElementDef {
+  const id = `custom_el_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+  if (tag === 'button') {
+    return {
+      id,
+      tag: 'button',
+      label: 'Custom Button',
+      text: 'New Button',
+      className: 'rpg-btn rpg-btn-gold px-4 py-2 text-[12px] whitespace-nowrap',
+      onClickSignal: screen.signals[0] ?? 'action_triggered',
+      visible: true,
+    };
+  }
+  if (tag === 'h1' || tag === 'h2') {
+    return {
+      id,
+      tag,
+      label: 'Custom Heading',
+      text: 'HEADING TEXT',
+      className: 'font-rpg-title text-[18px] text-[#ffe9b3] m-0',
+      visible: true,
+    };
+  }
+  if (tag === 'p' || tag === 'span') {
+    return {
+      id,
+      tag,
+      label: 'Custom Text',
+      text: 'Double-click to edit text',
+      className: 'text-[11px] text-[#e6dccb] m-0',
+      visible: true,
+    };
+  }
+  if (tag === 'img') {
+    return {
+      id,
+      tag: 'img',
+      label: 'Custom Sprite',
+      className: 'pixel-img w-8 h-8 object-contain',
+      spriteKey: 'goldcoin',
+      visible: true,
+    };
+  }
+  if (tag === 'input') {
+    return {
+      id,
+      tag: 'input',
+      label: 'Custom Input',
+      text: 'Enter text...',
+      className: 'rpg-well px-2.5 py-1.5 text-[11px] text-[#ffe9b3] w-full',
+      visible: true,
+    };
+  }
+  return {
+    id,
+    tag,
+    label: 'Custom Container',
+    className: 'rpg-well p-3 flex flex-col gap-2 items-center justify-center',
+    visible: true,
+    children: [],
+  };
+}
+
+function cloneWithFreshIds(el: UiDomElementDef): UiDomElementDef {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return {
+    ...el,
+    id: `custom_el_${Date.now().toString(36)}_${suffix}`,
+    label: el.label ? `${el.label} Copy` : undefined,
+    children: el.children ? el.children.map((c) => cloneWithFreshIds(c)) : undefined,
+  };
+}
+
+export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
+  screen,
+  selectedElementId,
+  onSelectElement,
+  onUpdateScreenElements,
+  onResetDefaultElements,
+  onTestEmitSignal,
+  onBackToFlowchart,
+}) => {
+  const [previewMode, setPreviewMode] = useState(false);
+  const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
+  const [inlineDraft, setInlineDraft] = useState('');
+
+  const theme = CATEGORY_THEME[screen.category] ?? CATEGORY_THEME.panel;
+  const elements = getEffectiveScreenDomElements(screen);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (inlineEditingId) {
+          e.preventDefault();
+          e.stopPropagation();
+          setInlineEditingId(null);
+          return;
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [inlineEditingId]);
+
+  const handleAddElement = (tag: UiDomTag) => {
+    const newEl = createNewCustomElement(tag, screen);
+    const findContainerId = (list: UiDomElementDef[], id: string | null): string | null => {
+      if (!id) return list[0] && CONTAINER_TAGS.has(list[0].tag) ? list[0].id : null;
+      for (const item of list) {
+        if (item.id === id) {
+          return CONTAINER_TAGS.has(item.tag) ? item.id : null;
+        }
+        if (item.children) {
+          const found = findContainerId(item.children, id);
+          if (found) return found;
+        }
+      }
+      return list[0] && CONTAINER_TAGS.has(list[0].tag) ? list[0].id : null;
+    };
+
+    const parentId = findContainerId(elements, selectedElementId);
+    const next = insertDomElement(elements, parentId, newEl);
+    onUpdateScreenElements(next, `Added <${tag}> element to "${screen.label}".`);
+    onSelectElement(newEl.id);
+  };
+
+  const commitInlineText = (elementId: string) => {
+    setInlineEditingId(null);
+    const next = updateDomElementById(elements, elementId, (el) => ({
+      ...el,
+      text: inlineDraft,
+    }));
+    onUpdateScreenElements(next, 'Edited element text.');
+  };
+
+  const handleDuplicate = (el: UiDomElementDef) => {
+    const copy = cloneWithFreshIds(el);
+    const insertAfterSibling = (list: UiDomElementDef[]): UiDomElementDef[] => {
+      const idx = list.findIndex((item) => item.id === el.id);
+      if (idx >= 0) {
+        const next = [...list];
+        next.splice(idx + 1, 0, copy);
+        return next;
+      }
+      return list.map((item) =>
+        item.children
+          ? { ...item, children: insertAfterSibling(item.children) }
+          : item
+      );
+    };
+    onUpdateScreenElements(insertAfterSibling(elements), `Duplicated <${el.tag}> element.`);
+    onSelectElement(copy.id);
+  };
+
+  const handleDelete = (el: UiDomElementDef) => {
+    if (elements.length === 1 && elements[0].id === el.id) return;
+    onUpdateScreenElements(deleteDomElementById(elements, el.id), `Removed <${el.tag}> element.`);
+    if (selectedElementId === el.id) {
+      onSelectElement(null);
+    }
+  };
+
+  const renderDomElement = (el: UiDomElementDef): React.ReactNode => {
+    const isHidden = el.visible === false;
+    if (previewMode && isHidden) return null;
+
+    const isSelected = !previewMode && selectedElementId === el.id;
+    const isInlineEditing = !previewMode && inlineEditingId === el.id;
+    const isInteractiveButton = el.tag === 'button' || el.tag === 'a';
+
+    const selectOutlineClass = isSelected
+      ? 'outline outline-2 outline-[#38bdf8] outline-offset-2 relative'
+      : !previewMode
+        ? 'hover:outline hover:outline-1 hover:outline-dashed hover:outline-[#fde08a]/70 relative'
+        : '';
+
+    const hiddenClass = isHidden ? 'opacity-35 outline outline-1 outline-dashed outline-[#ef4444]' : '';
+    const mergedClassName = [el.className, selectOutlineClass, hiddenClass]
+      .filter(Boolean)
+      .join(' ');
+
+    const handleClick = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (previewMode) {
+        if (el.tag === 'a' && el.href) {
+          e.preventDefault();
+        }
+        if (el.onClickSignal) {
+          onTestEmitSignal(screen.id, el.onClickSignal);
+        }
+        return;
+      }
+      if (el.tag === 'a') e.preventDefault();
+      onSelectElement(el.id);
+    };
+
+    const handleDoubleClick = (e: React.MouseEvent) => {
+      if (previewMode) return;
+      e.stopPropagation();
+      if (!TEXT_EDITABLE_TAGS.has(el.tag)) return;
+      setInlineEditingId(el.id);
+      setInlineDraft(el.text ?? '');
+    };
+
+    const spriteUrl = el.spriteKey ? getSpriteDataUrl(el.spriteKey) : '';
+
+    const overlayControls =
+      isSelected && !isInlineEditing ? (
+        <span
+          contentEditable={false}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute -top-6 left-0 z-30 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/95 border border-[#38bdf8] px-1 py-0.5 text-[8.5px] font-mono text-[#e0f2fe] shadow-md whitespace-nowrap pointer-events-auto"
+        >
+          <span className="text-[#7dd3fc] font-bold px-0.5">&lt;{el.tag}&gt;</span>
+          {el.onClickSignal && (
+            <span className="inline-flex items-center gap-0.5 px-1 text-[#fde68a] border-l border-[#334155]">
+              <Zap size={8} />
+              {el.onClickSignal}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onUpdateScreenElements(moveDomElementOrder(elements, el.id, -1));
+            }}
+            title="Move up"
+            className="p-0.5 hover:text-[#fde68a]"
+          >
+            <ArrowUp size={9} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onUpdateScreenElements(moveDomElementOrder(elements, el.id, 1));
+            }}
+            title="Move down"
+            className="p-0.5 hover:text-[#fde68a]"
+          >
+            <ArrowDown size={9} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onUpdateScreenElements(
+                updateDomElementById(elements, el.id, (cur) => ({
+                  ...cur,
+                  visible: cur.visible === false,
+                }))
+              );
+            }}
+            title={isHidden ? 'Show element' : 'Hide element'}
+            className="p-0.5 hover:text-[#fde68a]"
+          >
+            {isHidden ? <Eye size={9} /> : <EyeOff size={9} />}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDuplicate(el);
+            }}
+            title="Duplicate element"
+            className="p-0.5 hover:text-[#bbf7d0]"
+          >
+            <Copy size={9} />
+          </button>
+          {!(elements.length === 1 && elements[0].id === el.id) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDelete(el);
+              }}
+              title="Delete element"
+              className="p-0.5 text-[#fca5a5] hover:text-white"
+            >
+              <Trash2 size={9} />
+            </button>
+          )}
+        </span>
+      ) : null;
+
+    if (el.tag === 'img') {
+      return (
+        <span
+          key={el.id}
+          onClick={handleClick}
+          className={`inline-flex items-center justify-center cursor-pointer ${selectOutlineClass} ${hiddenClass}`}
+        >
+          {overlayControls}
+          {spriteUrl ? (
+            <img src={spriteUrl} alt={el.label ?? el.id} className={el.className} />
+          ) : (
+            <span className={`${el.className} inline-flex items-center justify-center bg-[#23192e] border border-[#6d4d38] text-[9px] text-[#c7baaa] px-1`}>
+              {el.spriteKey ?? 'img'}
+            </span>
+          )}
+        </span>
+      );
+    }
+
+    if (el.tag === 'input') {
+      return (
+        <div
+          key={el.id}
+          onClick={handleClick}
+          className={`inline-block w-full ${selectOutlineClass} ${hiddenClass}`}
+        >
+          {overlayControls}
+          <input
+            type="text"
+            readOnly={!previewMode}
+            value={previewMode ? undefined : el.text ?? ''}
+            defaultValue={previewMode ? el.text ?? '' : undefined}
+            placeholder={el.label ?? 'Input'}
+            className={el.className}
+          />
+        </div>
+      );
+    }
+
+    const childNodes = (el.children ?? []).map((child) => renderDomElement(child));
+
+    const innerContent = isInlineEditing ? (
+      <input
+        type="text"
+        value={inlineDraft}
+        autoFocus
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => setInlineDraft(e.target.value)}
+        onBlur={() => commitInlineText(el.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitInlineText(el.id);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setInlineEditingId(null);
+          }
+        }}
+        className="bg-[#0e0a15] text-[#fff5db] border border-[#38bdf8] px-1.5 py-0.5 rounded outline-none w-full min-w-[90px] font-inherit text-inherit text-center"
+      />
+    ) : (
+      <>
+        {overlayControls}
+        {spriteUrl && <img src={spriteUrl} alt="" className="pixel-img w-5 h-5 shrink-0" />}
+        {el.text !== undefined && <span>{el.text}</span>}
+        {isInteractiveButton && !previewMode && el.onClickSignal && (
+          <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/75 px-1 py-0.2 text-[8px] font-mono text-[#fde68a] border border-[#6d4d38]/60 align-middle">
+            <Zap size={8} />
+            {el.onClickSignal}
+          </span>
+        )}
+        {childNodes}
+      </>
+    );
+
+    switch (el.tag) {
+      case 'section':
+        return (
+          <section
+            key={el.id}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </section>
+        );
+      case 'header':
+        return (
+          <header
+            key={el.id}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </header>
+        );
+      case 'h1':
+        return (
+          <h1
+            key={el.id}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </h1>
+        );
+      case 'h2':
+        return (
+          <h2
+            key={el.id}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </h2>
+        );
+      case 'p':
+        return (
+          <p
+            key={el.id}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </p>
+        );
+      case 'span':
+        return (
+          <span
+            key={el.id}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </span>
+        );
+      case 'button':
+        return (
+          <button
+            key={el.id}
+            type="button"
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </button>
+        );
+      case 'a':
+        return (
+          <a
+            key={el.id}
+            href={el.href ?? '#'}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </a>
+        );
+      default:
+        return (
+          <div
+            key={el.id}
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            className={mergedClassName}
+          >
+            {innerContent}
+          </div>
+        );
+    }
+  };
+
+  return (
+    <div className="w-full h-full flex flex-col bg-[#120f1a] overflow-hidden select-none">
+      {/* Maximized Screen Header Bar with Back button at top right */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#1c1524] border-b-2 border-[#4d3c2b]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="px-1.5 py-0.5 rounded text-[8.5px] font-bold tracking-wider shrink-0"
+            style={{
+              backgroundColor: theme.badgeBg,
+              color: theme.badgeText,
+              border: `1px solid ${theme.border}`,
+            }}
+          >
+            {theme.label}
+          </span>
+          <span className="text-[12px] font-bold text-[#fff5db] truncate">
+            {screen.label}
+          </span>
+          <span className="text-[9.5px] font-mono text-[#94a3b8] hidden sm:inline truncate">
+            {screen.componentName} · id: {screen.id}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="inline-flex items-center gap-1 pr-1 border-r border-[#4d3c2b]">
+            <button
+              type="button"
+              onClick={() => handleAddElement('div')}
+              title="Add container <div>"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#bfdbfe]"
+            >
+              <Plus size={10} />
+              Div
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddElement('h2')}
+              title="Add heading <h2>"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#ffe9b3]"
+            >
+              <Plus size={10} />
+              H2
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddElement('p')}
+              title="Add text <p>"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#e6dccb]"
+            >
+              <Plus size={10} />
+              Text
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddElement('button')}
+              title="Add <button> with signal event"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#fde68a]"
+            >
+              <Plus size={10} />
+              Button
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddElement('img')}
+              title="Add sprite <img>"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#bbf7d0]"
+            >
+              <Plus size={10} />
+              Img
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPreviewMode((p) => !p);
+              setInlineEditingId(null);
+            }}
+            title={
+              previewMode
+                ? 'Switch to WYSIWYG Design Mode'
+                : 'Preview mode — click buttons to test emitted signal events'
+            }
+            className={`rpg-btn px-2 py-1 text-[9.5px] inline-flex items-center gap-1 ${
+              previewMode ? 'rpg-btn-active text-[#bbf7d0]' : ''
+            }`}
+          >
+            <Play size={11} />
+            {previewMode ? 'Live Test On' : 'Test Events'}
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetDefaultElements}
+            title="Restore default DOM elements for this screen"
+            className="rpg-btn px-2 py-1 text-[9.5px] inline-flex items-center gap-1"
+          >
+            <RotateCcw size={11} />
+            Reset DOM
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackToFlowchart}
+            data-gamepad-back="true"
+            className="rpg-btn rpg-btn-gold px-3 py-1 text-[10px] inline-flex items-center gap-1 whitespace-nowrap"
+          >
+            <ArrowLeft size={12} />
+            Back
+          </button>
+        </div>
+      </div>
+
+      {/* Maximized Rendered Screen WYSIWYG Viewport */}
+      <div
+        onClick={() => {
+          if (!previewMode) onSelectElement(null);
+        }}
+        className="flex-1 min-h-0 relative overflow-auto p-6 flex items-center justify-center"
+        style={{
+          backgroundImage:
+            screen.category === 'menu'
+              ? `radial-gradient(circle at center, rgba(12,9,16,0.52) 0%, rgba(12,9,16,0.82) 100%), url(${backgroundUrl})`
+              : undefined,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundColor: '#120f1a',
+        }}
+      >
+        <div className="w-full h-full flex items-center justify-center min-h-min">
+          {elements.map((el) => renderDomElement(el))}
+        </div>
+
+        {/* Subtle bottom-left WYSIWYG hint */}
+        <div className="absolute pointer-events-none bottom-2.5 left-3 z-10 hidden sm:block">
+          <div className="rounded bg-[#140e1c]/85 border border-[#4d3c2b] px-2 py-0.5 text-[9px] text-[#c7baaa]">
+            {previewMode
+              ? 'Live Event Preview — click any button to emit its bound UI signal.'
+              : 'Click an element to inspect CSS classes & events · Double-click text to edit inline.'}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

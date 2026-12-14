@@ -14,7 +14,7 @@ import {
   ProceduralMapObject,
 } from '../../../game/constants';
 import { MapActionRule } from '../../../game/mapActions';
-import { UiFlowGraph } from '../../../game/uiFlow';
+import { UiDomElementDef, UiFlowGraph } from '../../../game/uiFlow';
 import { ActionsSvgLayer } from '../actions';
 import { AtlasViewport } from '../atlas';
 import {
@@ -34,7 +34,7 @@ import {
 } from '../sample';
 import { CodeMirrorHandle, ProjectZipStore, ScriptEditorViewport } from '../script';
 import { TileArea, TilesSvgLayer } from '../tiles';
-import { UiFlowViewport } from '../ui';
+import { UiFlowViewport, UiScreenWysiwygEditor } from '../ui';
 import {
   ActionPickTarget,
   EditorLayerMode,
@@ -201,9 +201,17 @@ interface EditorViewportProps {
   snapUiToGrid: boolean;
   showUiArrowLabels: boolean;
   selectedUiScreenId: string | null;
+  editingUiScreenId: string | null;
+  selectedUiDomElementId: string | null;
   selectedUiConnectionId: string | null;
   pendingConnectSourceId: string | null;
   onSelectUiScreen: (screenId: string | null) => void;
+  onEditUiScreen: (screenId: string) => void;
+  onExitEditUiScreen: () => void;
+  onSelectUiDomElement: (elementId: string | null) => void;
+  onUpdateEditingScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
+  onResetDefaultScreenElements: () => void;
+  onTestUiEmitSignal: (sourceId: string, signal: string, payloadJson?: string) => void;
   onSelectUiConnection: (connectionId: string | null) => void;
   onMoveUiScreen: (screenId: string, x: number, y: number, commit: boolean) => void;
   onBeginDragUiScreen: () => void;
@@ -401,9 +409,17 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   snapUiToGrid,
   showUiArrowLabels,
   selectedUiScreenId,
+  editingUiScreenId,
+  selectedUiDomElementId,
   selectedUiConnectionId,
   pendingConnectSourceId,
   onSelectUiScreen,
+  onEditUiScreen,
+  onExitEditUiScreen,
+  onSelectUiDomElement,
+  onUpdateEditingScreenElements,
+  onResetDefaultScreenElements,
+  onTestUiEmitSignal,
   onSelectUiConnection,
   onMoveUiScreen,
   onBeginDragUiScreen,
@@ -490,16 +506,18 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           ? `MIDI Recording (${midiSong.quantize}) — play MIDI controller, piano keys, or QWERTY to stamp notes`
           : 'Stamp sprite notes onto the musical sheet, pick audio samples, record MIDI devices with quantization, and score the map soundtrack'
       : editorMode === 'ui'
-        ? activeTool === 'add'
-          ? pendingConnectSourceId
-            ? `Connecting from "${
-                uiFlow.screens.find((s) => s.id === pendingConnectSourceId)?.label ??
-                pendingConnectSourceId
-              }" — click target screen (Esc to cancel)`
-            : 'New Connection tool: click source screen, then click target screen to connect signal'
-          : activeTool === 'eraser'
-            ? 'Delete tool: click a signal arrow or custom screen node to remove it'
-            : 'Drag UI screen boxes to arrange the flowchart; click a screen or arrow to inspect parameters'
+        ? editingUiScreenId
+          ? `WYSIWYG Screen Editor — click elements to change CSS classes & button events · double-click text to edit`
+          : activeTool === 'add'
+            ? pendingConnectSourceId
+              ? `Connecting from "${
+                  uiFlow.screens.find((s) => s.id === pendingConnectSourceId)?.label ??
+                  pendingConnectSourceId
+                }" — click target screen (Esc to cancel)`
+              : 'New Connection tool: click source screen, then click target screen to connect signal'
+            : activeTool === 'eraser'
+              ? 'Delete tool: click a signal arrow or custom screen node to remove it'
+              : 'Drag UI screen boxes to arrange the flowchart, or click Edit to customize DOM elements'
         : editorMode === 'image'
       ? activeTool === 'select'
         ? `Drag a rectangle to select pixels for fill; click a pixel to pick color (${
@@ -581,7 +599,10 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           );
         })}
 
-        {editorMode !== 'script' && editorMode !== 'sample' && editorMode !== 'midi' && (
+        {editorMode !== 'script' &&
+          editorMode !== 'sample' &&
+          editorMode !== 'midi' &&
+          !(editorMode === 'ui' && Boolean(editingUiScreenId)) && (
           <>
             <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
             <button
@@ -765,7 +786,9 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 : editorMode === 'midi'
                   ? `${midiSong.bpm} BPM · ${midiSong.totalBars} bars · Q ${midiSong.quantize}`
                 : editorMode === 'ui'
-                  ? `${uiFlow.screens.length} screens · ${uiFlow.connections.length} links`
+                  ? editingUiScreenId
+                    ? `Editing: ${uiFlow.screens.find((s) => s.id === editingUiScreenId)?.label ?? editingUiScreenId}`
+                    : `${uiFlow.screens.length} screens · ${uiFlow.connections.length} links`
                 : editorMode === 'image'
                   ? selectedImageSprite
                     ? hoverImagePixel
@@ -930,6 +953,28 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 onQuantizeAllNotes={onQuantizeAllMidiNotes}
               />
             </div>
+          ) : editorMode === 'ui' && editingUiScreenId ? (
+            <div className="absolute inset-0 flex flex-col overflow-hidden">
+              {(() => {
+                const editingScreen = uiFlow.screens.find(
+                  (s) => s.id === editingUiScreenId
+                );
+                if (!editingScreen) return null;
+                return (
+                  <UiScreenWysiwygEditor
+                    screen={editingScreen}
+                    selectedElementId={selectedUiDomElementId}
+                    onSelectElement={onSelectUiDomElement}
+                    onUpdateScreenElements={onUpdateEditingScreenElements}
+                    onResetDefaultElements={onResetDefaultScreenElements}
+                    onTestEmitSignal={(sourceId, signal) =>
+                      onTestUiEmitSignal(sourceId, signal)
+                    }
+                    onBackToFlowchart={onExitEditUiScreen}
+                  />
+                );
+              })()}
+            </div>
           ) : (
             <div
               ref={viewportScrollRef}
@@ -1025,6 +1070,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     onDeleteConnection={onDeleteUiConnection}
                     onSetPendingConnectSource={onSetPendingConnectSource}
                     onCreateConnection={onCreateUiConnection}
+                    onEditScreen={onEditUiScreen}
                   />
                 </div>
               ) : (

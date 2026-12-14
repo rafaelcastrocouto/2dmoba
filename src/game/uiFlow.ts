@@ -4,6 +4,32 @@ export type UiScreenCategory = 'menu' | 'gameplay' | 'modal' | 'panel' | 'editor
 
 export type UiScreenParamValue = string | number | boolean;
 
+export type UiDomTag =
+  | 'div'
+  | 'section'
+  | 'header'
+  | 'h1'
+  | 'h2'
+  | 'p'
+  | 'span'
+  | 'button'
+  | 'img'
+  | 'input'
+  | 'a';
+
+export interface UiDomElementDef {
+  id: string;
+  tag: UiDomTag;
+  label?: string;
+  text?: string;
+  className: string;
+  onClickSignal?: string;
+  spriteKey?: string;
+  href?: string;
+  visible?: boolean;
+  children?: UiDomElementDef[];
+}
+
 export interface UiScreenNodeDef {
   id: string;
   label: string;
@@ -18,6 +44,7 @@ export interface UiScreenNodeDef {
   signals: string[];
   methods: string[];
   params: Record<string, UiScreenParamValue>;
+  elements?: UiDomElementDef[];
 }
 
 export interface UiSignalConnection {
@@ -57,6 +84,132 @@ export const UI_FLOW_WORLD_W = 1480;
 export const UI_FLOW_WORLD_H = 980;
 export const UI_FLOW_STORAGE_KEY = '2dmoba_ui_json_v1';
 
+export function cloneDomElements(elements?: UiDomElementDef[]): UiDomElementDef[] | undefined {
+  if (!Array.isArray(elements)) return undefined;
+  return elements.map((el) => ({
+    ...el,
+    children: cloneDomElements(el.children),
+  }));
+}
+
+export function findDomElementById(
+  elements: UiDomElementDef[] | undefined,
+  elementId: string | null
+): UiDomElementDef | null {
+  if (!elements || !elementId) return null;
+  for (const el of elements) {
+    if (el.id === elementId) return el;
+    const found = findDomElementById(el.children, elementId);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function updateDomElementById(
+  elements: UiDomElementDef[],
+  elementId: string,
+  updater: (el: UiDomElementDef) => UiDomElementDef
+): UiDomElementDef[] {
+  return elements.map((el) => {
+    const nextEl = el.id === elementId ? updater(el) : el;
+    if (nextEl.children && nextEl.children.length > 0) {
+      return {
+        ...nextEl,
+        children: updateDomElementById(nextEl.children, elementId, updater),
+      };
+    }
+    return nextEl;
+  });
+}
+
+export function deleteDomElementById(
+  elements: UiDomElementDef[],
+  elementId: string
+): UiDomElementDef[] {
+  const out: UiDomElementDef[] = [];
+  for (const el of elements) {
+    if (el.id === elementId) continue;
+    out.push(
+      el.children
+        ? {
+            ...el,
+            children: deleteDomElementById(el.children, elementId),
+          }
+        : el
+    );
+  }
+  return out;
+}
+
+export function insertDomElement(
+  elements: UiDomElementDef[],
+  parentId: string | null,
+  newElement: UiDomElementDef
+): UiDomElementDef[] {
+  if (!parentId) {
+    return [...elements, newElement];
+  }
+  let inserted = false;
+  const attach = (list: UiDomElementDef[]): UiDomElementDef[] =>
+    list.map((el) => {
+      if (el.id === parentId) {
+        inserted = true;
+        return {
+          ...el,
+          children: [...(el.children ?? []), newElement],
+        };
+      }
+      if (el.children && el.children.length > 0) {
+        return {
+          ...el,
+          children: attach(el.children),
+        };
+      }
+      return el;
+    });
+  const next = attach(elements);
+  return inserted ? next : [...next, newElement];
+}
+
+export function moveDomElementOrder(
+  elements: UiDomElementDef[],
+  elementId: string,
+  delta: -1 | 1
+): UiDomElementDef[] {
+  const idx = elements.findIndex((el) => el.id === elementId);
+  if (idx >= 0) {
+    const targetIdx = idx + delta;
+    if (targetIdx < 0 || targetIdx >= elements.length) return elements;
+    const copy = [...elements];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(targetIdx, 0, item);
+    return copy;
+  }
+  return elements.map((el) =>
+    el.children && el.children.length > 0
+      ? {
+          ...el,
+          children: moveDomElementOrder(el.children, elementId, delta),
+        }
+      : el
+  );
+}
+
+export function flattenDomElements(elements?: UiDomElementDef[]): UiDomElementDef[] {
+  if (!elements || elements.length === 0) return [];
+  const list: UiDomElementDef[] = [];
+  const walk = (arr: UiDomElementDef[]) => {
+    for (const el of arr) {
+      list.push(el);
+      if (el.children && el.children.length > 0) {
+        walk(el.children);
+      }
+    }
+  };
+  walk(elements);
+  return list;
+}
+
 function parseRawUiFlowDocument(rawText: string): UiFlowGraph {
   try {
     const parsed = JSON.parse(rawText) as unknown;
@@ -87,6 +240,7 @@ export function cloneUiFlowGraph(graph?: UiFlowGraph | null): UiFlowGraph {
       signals: [...s.signals],
       methods: [...s.methods],
       params: { ...s.params },
+      elements: cloneDomElements(s.elements),
     })),
     connections: source.connections.map((c) => ({ ...c })),
   };
@@ -111,7 +265,8 @@ export function isValidUiFlowGraph(raw: unknown): raw is UiFlowGraph {
       Array.isArray(s.signals) &&
       Array.isArray(s.methods) &&
       Boolean(s.params) &&
-      typeof s.params === 'object'
+      typeof s.params === 'object' &&
+      (s.elements === undefined || Array.isArray(s.elements))
   );
   const validConnections = candidate.connections.every(
     (c) =>
@@ -136,6 +291,7 @@ export function serializeUiFlowToJsonText(graph: UiFlowGraph): string {
       signals: [...s.signals],
       methods: [...s.methods],
       params: { ...s.params },
+      ...(s.elements ? { elements: cloneDomElements(s.elements) } : {}),
     })),
     connections: graph.connections.map((c) => ({ ...c })),
   };

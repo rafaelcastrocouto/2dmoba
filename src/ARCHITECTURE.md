@@ -104,20 +104,9 @@ for our pixel art special effects, add explosions electricity and other special 
 add floating Firefly Dust particle system to main menu screen.
 
 
-### new modes in map editor 
+## 5. new mode in map editor: frame mode 
 
-
-1. frame mode after atlas mode, screen shows an animation timeline with keyframes and multiple animation tracks. easy take inspiration from the godot's animation node and their ui animation controls. support for easing tools, grid and snap. 
-
-
-2. dom mode after ui mode where the user will be able to see and edit the dom elements from each file listed in ui screens. ui screens will also be displayed on the side with the same list. the editor screen will show the rendered html elements and allow the user to edit then in WYSIWYG editor style. allow to change classes and connected events in the properties.
-
-
-3. sample mode after action mode, a mode to create audio from multiple oscillators with basic envelope filters and audio edit parameters, editor screen shows the audio spectogram. allow media recoding audio from microphone or custom input and save custom map json data with audio webm base64 string format. 
-
-
-4. midi mode after sample mode, a mode to compose songs like in mario paint, editor screen shows the musical sheet) select notes from available audio samples and generating music for the game and map soundtrack. add support for midi device input recording and quantization. 
-
+after atlas mode, screen shows an animation timeline with keyframes and multiple animation tracks. easy take inspiration from the godot's animation node and their ui animation controls. support for easing tools, grid and snap. 
 
 
 ### share panel 

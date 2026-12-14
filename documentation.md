@@ -102,7 +102,7 @@ Scripts execute in `MapScriptRuntime` (`src/game/engine/scripts.ts`) with `expor
 
 ## 6. UI Flow Schema (`/ui.JSON` & `MapData.uiFlow`)
 
-Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `label`, `category`, `componentName`, `phase`, `visible`, `x`, `y`, `width`, `height`, `signals[]`, `methods[]`, `params{}`) plus directional event connections (`sourceId.signal -> targetId.method`, optional `condition`, `payloadJson`, `deferred`, `oneShot`). Edited live in **UI Mode** or `Script Mode` and executed at runtime by `uiSignalBus`.
+Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `label`, `category`, `componentName`, `phase`, `visible`, `x`, `y`, `width`, `height`, `signals[]`, `methods[]`, `params{}`, optional `elements[]` WYSIWYG DOM tree) plus directional event connections (`sourceId.signal -> targetId.method`, optional `condition`, `payloadJson`, `deferred`, `oneShot`). Edited live in **UI Mode** (both flowchart and maximized per-screen WYSIWYG DOM editor) or `Script Mode`, and executed at runtime by `uiSignalBus` + `uiDomRuntime.ts`.
 
 ---
 
@@ -148,7 +148,7 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
     │       ├── actions/              # Actions mode: trigger/condition/action rule builder + Open/Save modals
     │       ├── sample/               # Sample mode: multi-oscillator synth, spectrogram, mic/custom recording & WebM base64 codec
     │       ├── midi/                 # MIDI mode: Mario Paint sheet music editor, SNES '85 presets, sprite note icons, Web MIDI & quantization
-    │       ├── ui/                   # UI mode: screen flowchart canvas, signal/method links & `ui.JSON` sync
+    │       ├── ui/                   # UI mode: screen flowchart canvas, maximized WYSIWYG DOM editor & `ui.JSON` sync
     │       └── script/               # Script mode: CodeMirror IDE, file tree, map script sync, JSZip & standalone HTML
     └── game/
         ├── types.ts                  # Runtime entity interfaces, ability/item/HUD/save schemas

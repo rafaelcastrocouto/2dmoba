@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { HERO_CONFIGS, MAX_HERO_ITEMS, SHOP_ITEMS } from '../game/constants';
 import { formatKeyLabel, formatKeyShort } from '../game/keybindings';
 import { getSpriteDataUrl } from '../game/sprites';
+import { resolveUiElementOverride } from '../game/uiDomRuntime';
+import { UiScreenNodeDef } from '../game/uiFlow';
 import {
   AbilityConfig,
   AbilityKey,
@@ -10,6 +12,7 @@ import {
   KeyBindings,
   KillFeedItem,
 } from '../game/types';
+import { CustomUiElements } from './CustomUiElements';
 
 export interface HudSnapshot {
   phase: GamePhase;
@@ -45,6 +48,11 @@ export interface HudSnapshot {
 }
 
 interface GameHudProps {
+  inGameNode?: UiScreenNodeDef;
+  shopDrawerNode?: UiScreenNodeDef;
+  buybackBannerNode?: UiScreenNodeDef;
+  pauseModalNode?: UiScreenNodeDef;
+  gameOverModalNode?: UiScreenNodeDef;
   hud: HudSnapshot;
   shopOpen: boolean;
   topSwapped: boolean;
@@ -85,6 +93,11 @@ const ABILITY_BIND_MAP: Record<AbilityKey, keyof KeyBindings> = {
 };
 
 export const GameHud: React.FC<GameHudProps> = ({
+  inGameNode,
+  shopDrawerNode,
+  buybackBannerNode,
+  pauseModalNode,
+  gameOverModalNode,
   hud,
   shopOpen,
   topSwapped,
@@ -241,6 +254,111 @@ export const GameHud: React.FC<GameHudProps> = ({
     hud.items.length < MAX_HERO_ITEMS &&
     SHOP_ITEMS.some((item) => !hud.items.includes(item.id) && hud.gold >= item.cost);
 
+  const hudPauseBtn = resolveUiElementOverride(inGameNode, 'el_hud_btn_pause', {
+    className: 'rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0',
+    text: 'Pause',
+    signal: 'pause_pressed',
+    defaultAction: onPause,
+  });
+  const hudShopBtn = resolveUiElementOverride(inGameNode, 'el_hud_btn_shop', {
+    className: `rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0 ${
+      shopOpen || canAffordShopItem ? 'rpg-btn-gold' : ''
+    }`,
+    text: `Shop (${shopKeyHint})`,
+    signal: 'shop_toggled',
+    defaultAction: onToggleShop,
+  });
+
+  const buybackTitleCtrl = resolveUiElementOverride(buybackBannerNode, 'el_buyback_title', {
+    className: 'font-rpg-title text-[12px] text-[#fca5a5]',
+    text: 'FALLEN IN BATTLE',
+  });
+  const buybackBtnCtrl = resolveUiElementOverride(buybackBannerNode, 'el_buyback_btn', {
+    className: 'rpg-btn rpg-btn-gold inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-rpg-num whitespace-nowrap',
+    text: `Buyback (${hud.buybackCost}g)`,
+    signal: 'buyback_pressed',
+    defaultAction: onBuyback,
+  });
+
+  const shopTitleCtrl = resolveUiElementOverride(shopDrawerNode, 'el_shop_title', {
+    className: 'text-[12px] text-[#ffe9b3] font-bold',
+    text: 'Olympian Forge',
+  });
+  const shopCloseCtrl = resolveUiElementOverride(shopDrawerNode, 'el_shop_btn_close', {
+    className: 'rpg-btn px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0',
+    text: 'Close',
+    signal: 'close_pressed',
+    defaultAction: onToggleShop,
+  });
+
+  const pauseWindowCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_window', {
+    className: 'rpg-window pause-menu-window w-[420px] p-6 text-center',
+  });
+  const pauseTitleCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_title', {
+    className: 'font-rpg-title text-[16px] text-[#ffe9b3] m-0',
+    text: 'MATCH PAUSED',
+  });
+  const pauseResumeCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_btn_resume', {
+    className: 'rpg-btn rpg-btn-gold py-2.5 text-[12px]',
+    text: 'Resume Match',
+    signal: 'resume_pressed',
+    defaultAction: onResume,
+  });
+  const pauseSaveCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_btn_save', {
+    className: 'rpg-btn py-2.5 text-[12px]',
+    text: 'Save Game',
+    signal: 'save_pressed',
+    defaultAction: onSaveGame,
+  });
+  const pauseOptionsCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_btn_options', {
+    className: 'rpg-btn py-2.5 text-[12px]',
+    text: 'Options',
+    signal: 'options_pressed',
+    defaultAction: onOpenOptions,
+  });
+  const pauseRestartCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_btn_restart', {
+    className: 'rpg-btn py-2.5 text-[12px]',
+    text: 'Restart Match',
+    signal: 'restart_pressed',
+    defaultAction: onRestart,
+  });
+  const pauseMenuCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_btn_menu', {
+    className: 'rpg-btn py-2.5 text-[12px]',
+    text: 'Main Menu',
+    signal: 'main_menu_pressed',
+    defaultAction: onMainMenu,
+  });
+
+  const gameOverWindowCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_window', {
+    className: 'rpg-window w-[440px] p-6 text-center',
+  });
+  const gameOverTitleCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_title', {
+    className: 'font-rpg-title text-[22px] mt-2.5 mb-0 text-[#fff5db]',
+    text: hud.endTitle,
+  });
+  const gameOverReasonCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_reason', {
+    className: 'text-[11px] text-[#e4ba67] m-0',
+    text: hud.endReason,
+  });
+  const gameOverAgainCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_btn_again', {
+    className: 'rpg-btn rpg-btn-gold flex-1 py-2.5 text-[12px] whitespace-nowrap',
+    text: 'Play Again',
+    signal: 'play_again_pressed',
+    defaultAction: onRestart,
+  });
+  const gameOverHeroCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_btn_hero', {
+    className: 'rpg-btn flex-1 py-2.5 text-[12px] whitespace-nowrap',
+    text: 'Change Hero',
+    signal: 'change_hero_pressed',
+    defaultAction: onChangeHero,
+  });
+  const gameOverMenuCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_btn_menu', {
+    className: 'rpg-btn w-full py-2 text-[11px] whitespace-nowrap',
+    text: 'Main Menu',
+    signal: 'main_menu_pressed',
+    defaultAction: onMainMenu,
+  });
+
   return (
     <>
       {/* Top HUD boxes stay pinned to opposite corners at every viewport size. */}
@@ -277,27 +395,29 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div className="hud-status-right flex flex-col justify-between h-full min-w-[238px]">
             <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onPause}
-                  title="Pause Match (Esc)"
-                  className="rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0"
-                >
-                  {pauseIconSrc && <img src={pauseIconSrc} alt="Pause" className="pixel-img w-3 h-3" />}
-                  <span className="hud-status-btn-label">Pause</span>
-                </button>
+                {hudPauseBtn.visible && (
+                  <button
+                    type="button"
+                    onClick={hudPauseBtn.onClick}
+                    title="Pause Match (Esc)"
+                    className={hudPauseBtn.className}
+                  >
+                    {pauseIconSrc && <img src={pauseIconSrc} alt="Pause" className="pixel-img w-3 h-3" />}
+                    <span className="hud-status-btn-label">{hudPauseBtn.text}</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={onToggleShop}
-                  title={`Open Shop (${formatKeyLabel(keyBindings.shop)})`}
-                  className={`rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0 ${
-                    shopOpen || canAffordShopItem ? 'rpg-btn-gold' : ''
-                  }`}
-                >
-                  {shopIconSrc && <img src={shopIconSrc} alt="Shop" className="pixel-img w-3 h-3" />}
-                  <span className="hud-status-btn-label">Shop ({shopKeyHint})</span>
-                </button>
+                {hudShopBtn.visible && (
+                  <button
+                    type="button"
+                    onClick={hudShopBtn.onClick}
+                    title={`Open Shop (${formatKeyLabel(keyBindings.shop)})`}
+                    className={hudShopBtn.className}
+                  >
+                    {shopIconSrc && <img src={shopIconSrc} alt="Shop" className="pixel-img w-3 h-3" />}
+                    <span className="hud-status-btn-label">{hudShopBtn.text}</span>
+                  </button>
+                )}
               </div>
 
               <div className="hud-status-summary leading-tight pl-1.5 border-l border-[#5e3f2b] text-right shrink-0">
@@ -400,26 +520,31 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* Fallen Respawn Banner with Buyback */}
-      {hud.respawnTimer > 0 && (
+      {hud.respawnTimer > 0 && buybackBannerNode?.visible !== false && (
         <div
           data-gamepad-scope="buyback"
           className="rpg-window fixed top-[138px] left-1/2 -translate-x-1/2 z-20 px-5 py-2.5 text-center flex flex-col items-center gap-2 min-w-[220px]"
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <div className="font-rpg-title text-[12px] text-[#fca5a5]">FALLEN IN BATTLE</div>
+          {buybackTitleCtrl.visible && (
+            <div className={buybackTitleCtrl.className}>{buybackTitleCtrl.text}</div>
+          )}
           <div className="font-rpg-num text-[12px] text-[#f3ead3]">
             Respawning in {hud.respawnTimer.toFixed(1)}s
           </div>
-          <button
-            type="button"
-            disabled={!canBuyback}
-            onClick={onBuyback}
-            data-gamepad-default="true"
-            className="rpg-btn rpg-btn-gold inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-rpg-num whitespace-nowrap"
-          >
-            {goldCoinSrc && <img src={goldCoinSrc} alt="" className="pixel-img w-3.5 h-3.5" />}
-            <span>Buyback ({hud.buybackCost}g)</span>
-          </button>
+          {buybackBtnCtrl.visible && (
+            <button
+              type="button"
+              disabled={!canBuyback}
+              onClick={buybackBtnCtrl.onClick}
+              data-gamepad-default="true"
+              className={buybackBtnCtrl.className}
+            >
+              {goldCoinSrc && <img src={goldCoinSrc} alt="" className="pixel-img w-3.5 h-3.5" />}
+              <span>{buybackBtnCtrl.text}</span>
+            </button>
+          )}
+          <CustomUiElements screen={buybackBannerNode} />
         </div>
       )}
 
@@ -435,7 +560,9 @@ export const GameHud: React.FC<GameHudProps> = ({
         >
           <div className="flex justify-between items-center border-b-2 border-[#4c3d32] pb-2 shrink-0">
             <div>
-              <div className="text-[12px] text-[#ffe9b3] font-bold">Olympian Forge</div>
+              {shopTitleCtrl.visible && (
+                <div className={shopTitleCtrl.className}>{shopTitleCtrl.text}</div>
+              )}
               <div
                 className="text-[10px]"
                 style={{ color: hud.canShop ? '#86efac' : '#fca5a5' }}
@@ -447,15 +574,18 @@ export const GameHud: React.FC<GameHudProps> = ({
                   : 'Return to Forge/Base to buy!'}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onToggleShop}
-              data-gamepad-back="true"
-              className="rpg-btn px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0"
-            >
-              Close
-            </button>
+            {shopCloseCtrl.visible && (
+              <button
+                type="button"
+                onClick={shopCloseCtrl.onClick}
+                data-gamepad-back="true"
+                className={shopCloseCtrl.className}
+              >
+                {shopCloseCtrl.text}
+              </button>
+            )}
           </div>
+          <CustomUiElements screen={shopDrawerNode} />
 
           <div className="mt-1.5 shrink-0">
             <div className="text-[9px] text-[#c7baaa] mb-1">Quick Buy</div>
@@ -831,30 +961,36 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* Pause Modal */}
-      {hud.phase === 'PAUSED' && (
+      {hud.phase === 'PAUSED' && pauseModalNode?.visible !== false && (
         <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
-          <div className="rpg-window pause-menu-window w-[420px] p-6 text-center">
-            <h2 className="font-rpg-title text-[16px] text-[#ffe9b3] m-0">MATCH PAUSED</h2>
+          <div className={pauseWindowCtrl.className}>
+            {pauseTitleCtrl.visible && (
+              <h2 className={pauseTitleCtrl.className}>{pauseTitleCtrl.text}</h2>
+            )}
             <p className="text-[11px] text-[#bdb1a0] mt-2.5 mb-0">
               {cfg.name} · Level {hud.level} · {clockStr}
             </p>
             <div className="flex flex-col gap-2.5 mt-5">
-              <button
-                type="button"
-                onClick={onResume}
-                data-gamepad-default="true"
-                data-gamepad-back="true"
-                className="rpg-btn rpg-btn-gold py-2.5 text-[12px]"
-              >
-                Resume Match
-              </button>
-              <button
-                type="button"
-                onClick={onSaveGame}
-                className="rpg-btn py-2.5 text-[12px]"
-              >
-                Save Game
-              </button>
+              {pauseResumeCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={pauseResumeCtrl.onClick}
+                  data-gamepad-default="true"
+                  data-gamepad-back="true"
+                  className={pauseResumeCtrl.className}
+                >
+                  {pauseResumeCtrl.text}
+                </button>
+              )}
+              {pauseSaveCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={pauseSaveCtrl.onClick}
+                  className={pauseSaveCtrl.className}
+                >
+                  {pauseSaveCtrl.text}
+                </button>
+              )}
               {saveNotice && (
                 <div
                   role="status"
@@ -865,12 +1001,24 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {saveNotice.text}
                 </div>
               )}
-              <button type="button" onClick={onOpenOptions} className="rpg-btn py-2.5 text-[12px]">
-                Options
-              </button>
-              <button type="button" onClick={onRestart} className="rpg-btn py-2.5 text-[12px]">
-                Restart Match
-              </button>
+              {pauseOptionsCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={pauseOptionsCtrl.onClick}
+                  className={pauseOptionsCtrl.className}
+                >
+                  {pauseOptionsCtrl.text}
+                </button>
+              )}
+              {pauseRestartCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={pauseRestartCtrl.onClick}
+                  className={pauseRestartCtrl.className}
+                >
+                  {pauseRestartCtrl.text}
+                </button>
+              )}
               <button type="button" onClick={onChangeHero} className="rpg-btn py-2.5 text-[12px]">
                 Hero Selection
               </button>
@@ -883,22 +1031,35 @@ export const GameHud: React.FC<GameHudProps> = ({
                   Back to Editor
                 </button>
               )}
-              <button type="button" onClick={onMainMenu} className="rpg-btn py-2.5 text-[12px]">
-                Main Menu
-              </button>
+              {pauseMenuCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={pauseMenuCtrl.onClick}
+                  className={pauseMenuCtrl.className}
+                >
+                  {pauseMenuCtrl.text}
+                </button>
+              )}
+              <CustomUiElements screen={pauseModalNode} />
             </div>
           </div>
         </div>
       )}
 
       {/* Game Over Modal */}
-      {hud.phase === 'GAME_OVER' && (
+      {hud.phase === 'GAME_OVER' && gameOverModalNode?.visible !== false && (
         <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
-          <div className="rpg-window w-[440px] p-6 text-center">
-            <p className="text-[11px] text-[#e4ba67] m-0">{hud.endReason}</p>
-            <h2 className="font-rpg-title text-[22px] mt-2.5 mb-0 text-[#fff5db]">
-              {hud.endTitle}
-            </h2>
+          <div className={gameOverWindowCtrl.className}>
+            {gameOverReasonCtrl.visible && (
+              <p className={gameOverReasonCtrl.className}>
+                {hud.endReason || gameOverReasonCtrl.text}
+              </p>
+            )}
+            {gameOverTitleCtrl.visible && (
+              <h2 className={gameOverTitleCtrl.className}>
+                {hud.endTitle || gameOverTitleCtrl.text}
+              </h2>
+            )}
             <div className="grid grid-cols-2 gap-2.5 mt-4 text-left">
               <div className="rpg-well p-2.5">
                 <div className="text-[10px] text-[#b7ab9a]">Combat Score</div>
@@ -924,30 +1085,37 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
             </div>
             <div className="flex flex-wrap gap-2.5 mt-5">
-              <button
-                type="button"
-                onClick={onRestart}
-                data-gamepad-default="true"
-                data-gamepad-start="true"
-                className="rpg-btn rpg-btn-gold flex-1 py-2.5 text-[12px] whitespace-nowrap"
-              >
-                Play Again
-              </button>
-              <button
-                type="button"
-                onClick={onChangeHero}
-                className="rpg-btn flex-1 py-2.5 text-[12px] whitespace-nowrap"
-              >
-                Change Hero
-              </button>
-              <button
-                type="button"
-                onClick={onMainMenu}
-                className="rpg-btn w-full py-2 text-[11px] whitespace-nowrap"
-              >
-                Main Menu
-              </button>
+              {gameOverAgainCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={gameOverAgainCtrl.onClick}
+                  data-gamepad-default="true"
+                  data-gamepad-start="true"
+                  className={gameOverAgainCtrl.className}
+                >
+                  {gameOverAgainCtrl.text}
+                </button>
+              )}
+              {gameOverHeroCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={gameOverHeroCtrl.onClick}
+                  className={gameOverHeroCtrl.className}
+                >
+                  {gameOverHeroCtrl.text}
+                </button>
+              )}
+              {gameOverMenuCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={gameOverMenuCtrl.onClick}
+                  className={gameOverMenuCtrl.className}
+                >
+                  {gameOverMenuCtrl.text}
+                </button>
+              )}
             </div>
+            <CustomUiElements screen={gameOverModalNode} />
           </div>
         </div>
       )}

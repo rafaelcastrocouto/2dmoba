@@ -120,6 +120,8 @@ interface UseMapPersistenceParams {
   setUiUndoStack: React.Dispatch<React.SetStateAction<UiFlowGraph[]>>;
   setUiRedoStack: React.Dispatch<React.SetStateAction<UiFlowGraph[]>>;
   setSelectedUiScreenId: React.Dispatch<React.SetStateAction<string | null>>;
+  setEditingUiScreenId?: React.Dispatch<React.SetStateAction<string | null>>;
+  setSelectedUiDomElementId?: React.Dispatch<React.SetStateAction<string | null>>;
   setSelectedUiConnectionId: React.Dispatch<React.SetStateAction<string | null>>;
   setPendingConnectSourceId: React.Dispatch<React.SetStateAction<string | null>>;
   setSelectedEntity: React.Dispatch<React.SetStateAction<SelectedMapEntity>>;
@@ -203,6 +205,8 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setUiUndoStack,
     setUiRedoStack,
     setSelectedUiScreenId,
+    setEditingUiScreenId,
+    setSelectedUiDomElementId,
     setSelectedUiConnectionId,
     setPendingConnectSourceId,
     setSelectedEntity,
@@ -319,6 +323,8 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setUiUndoStack([]);
     setUiRedoStack([]);
     setSelectedUiScreenId(loadedUiFlow.screens[0]?.id ?? null);
+    setEditingUiScreenId?.(null);
+    setSelectedUiDomElementId?.(null);
     setSelectedUiConnectionId(null);
     setPendingConnectSourceId(null);
     const loadedCellSize = hydrated.world?.cellSize ?? CELL_SIZE;

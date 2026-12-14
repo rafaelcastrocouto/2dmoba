@@ -3,3 +3,9 @@ export { UiPropertiesSection } from './UiPropertiesSection';
 export { UiLayersBox } from './UiLayersBox';
 export { UiLayerOptions } from './UiLayerOptions';
 export { UiConnectionsPanel } from './UiConnectionsPanel';
+export { UiScreenWysiwygEditor } from './UiScreenWysiwygEditor';
+export { UiDomTreePanel } from './UiDomTreePanel';
+export {
+  createDefaultScreenDomElements,
+  getEffectiveScreenDomElements,
+} from './uiDefaultDom';

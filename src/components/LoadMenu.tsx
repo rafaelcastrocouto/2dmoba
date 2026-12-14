@@ -7,9 +7,13 @@ import {
 } from '../game/saveStorage';
 import { sfx } from '../game/sound';
 import { getSpriteDataUrl } from '../game/sprites';
+import { resolveUiElementOverride } from '../game/uiDomRuntime';
+import { UiScreenNodeDef } from '../game/uiFlow';
 import { SavedMatchRecord } from '../game/types';
+import { CustomUiElements } from './CustomUiElements';
 
 interface LoadMenuProps {
+  screenNode?: UiScreenNodeDef;
   saves: SavedMatchRecord[];
   onLoadSave: (record: SavedMatchRecord) => void;
   onDeleteSave: (id: string) => void;
@@ -50,6 +54,7 @@ function formatDifficulty(diff: string): string {
 }
 
 export const LoadMenu: React.FC<LoadMenuProps> = ({
+  screenNode,
   saves,
   onLoadSave,
   onDeleteSave,
@@ -171,6 +176,22 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
     }
   };
 
+  const titleCtrl = resolveUiElementOverride(screenNode, 'el_load_title', {
+    className: 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0',
+    text: 'LOAD GAME',
+  });
+  const importBtnCtrl = resolveUiElementOverride(screenNode, 'el_load_btn_import', {
+    className: 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0',
+    text: 'Import (.json)',
+    defaultAction: handleImportButtonClick,
+  });
+  const backBtnCtrl = resolveUiElementOverride(screenNode, 'el_load_btn_back', {
+    className: 'rpg-btn px-3.5 py-2 text-[11px] whitespace-nowrap shrink-0',
+    text: 'Back',
+    signal: 'back_pressed',
+    defaultAction: onBack,
+  });
+
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
       <section
@@ -189,22 +210,22 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
         {/* Sticky Header */}
         <header className="menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3.5">
           <div>
-            <h1 className="font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0">
-              LOAD GAME
-            </h1>
+            {titleCtrl.visible && <h1 className={titleCtrl.className}>{titleCtrl.text}</h1>}
             <p className="text-[11px] text-[#c7baaa] mt-1 mb-0">
               Resume a saved match or transfer archives with Export and Import.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleImportButtonClick}
-              className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
-            >
-              Import (.json)
-            </button>
+            {importBtnCtrl.visible && (
+              <button
+                type="button"
+                onClick={importBtnCtrl.onClick}
+                className={importBtnCtrl.className}
+              >
+                {importBtnCtrl.text}
+              </button>
+            )}
             <button
               type="button"
               disabled={saves.length === 0}
@@ -213,16 +234,19 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
             >
               Export All
             </button>
-            <button
-              type="button"
-              onClick={onBack}
-              data-gamepad-back="true"
-              className="rpg-btn px-3.5 py-2 text-[11px] whitespace-nowrap shrink-0"
-            >
-              Back
-            </button>
+            {backBtnCtrl.visible && (
+              <button
+                type="button"
+                onClick={backBtnCtrl.onClick}
+                data-gamepad-back="true"
+                className={backBtnCtrl.className}
+              >
+                {backBtnCtrl.text}
+              </button>
+            )}
           </div>
         </header>
+        <CustomUiElements screen={screenNode} />
 
         {/* Feedback Notice */}
         {notice && (

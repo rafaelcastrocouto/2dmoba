@@ -68,6 +68,7 @@ import {
   serializeUiFlowToJsonText,
   UI_FLOW_WORLD_H,
   UI_FLOW_WORLD_W,
+  UiDomElementDef,
   UiFlowGraph,
   UiScreenCategory,
   UiScreenNodeDef,
@@ -344,6 +345,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const graph = initialMap?.uiFlow ?? getLiveUiFlowGraph();
     return graph.screens[0]?.id ?? null;
   });
+  const [editingUiScreenId, setEditingUiScreenId] = useState<string | null>(null);
+  const [selectedUiDomElementId, setSelectedUiDomElementId] = useState<string | null>(null);
   const [selectedUiConnectionId, setSelectedUiConnectionId] = useState<string | null>(null);
   const [pendingConnectSourceId, setPendingConnectSourceId] = useState<string | null>(null);
   const [snapUiToGrid, setSnapUiToGrid] = useState(true);
@@ -1152,6 +1155,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setUiUndoStack,
     setUiRedoStack,
     setSelectedUiScreenId,
+    setEditingUiScreenId,
+    setSelectedUiDomElementId,
     setSelectedUiConnectionId,
     setPendingConnectSourceId,
     setSelectedEntity,
@@ -1369,6 +1374,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setSelectedUiScreenId((cur) =>
       cur && previous.screens.some((s) => s.id === cur) ? cur : previous.screens[0]?.id ?? null
     );
+    setEditingUiScreenId((cur) =>
+      cur && previous.screens.some((s) => s.id === cur) ? cur : null
+    );
     setSelectedUiConnectionId((cur) =>
       cur && previous.connections.some((c) => c.id === cur) ? cur : null
     );
@@ -1388,6 +1396,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     syncUiJsonFromGraph(restored);
     setSelectedUiScreenId((cur) =>
       cur && restored.screens.some((s) => s.id === cur) ? cur : restored.screens[0]?.id ?? null
+    );
+    setEditingUiScreenId((cur) =>
+      cur && restored.screens.some((s) => s.id === cur) ? cur : null
     );
     setSelectedUiConnectionId((cur) =>
       cur && restored.connections.some((c) => c.id === cur) ? cur : null
@@ -1425,6 +1436,78 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleSelectUiScreen = (screenId: string | null) => {
     setSelectedUiScreenId(screenId);
     if (screenId) setSelectedUiConnectionId(null);
+  };
+
+  const handleEditUiScreen = (screenId: string) => {
+    const target = uiFlow.screens.find((s) => s.id === screenId);
+    if (!target) return;
+    setEditingUiScreenId(screenId);
+    setSelectedUiScreenId(screenId);
+    setSelectedUiConnectionId(null);
+    setSelectedUiDomElementId(null);
+    setPendingConnectSourceId(null);
+    setActiveTool('select');
+    setStatusMessage(`Editing "${target.label}" DOM — click elements to inspect classes & button events.`);
+  };
+
+  const handleExitEditUiScreen = () => {
+    setEditingUiScreenId(null);
+    setSelectedUiDomElementId(null);
+    setStatusMessage('Returned to UI Signal Flowchart.');
+  };
+
+  const handleUpdateEditingScreenElements = (
+    nextElements: UiDomElementDef[],
+    logMsg?: string
+  ) => {
+    if (!editingUiScreenId) return;
+    const next = cloneUiFlowGraph(uiFlow);
+    next.screens = next.screens.map((s) =>
+      s.id === editingUiScreenId ? { ...s, elements: nextElements } : s
+    );
+    commitUiGraph(next, logMsg);
+  };
+
+  const handleResetDefaultScreenElements = () => {
+    if (!editingUiScreenId) return;
+    const target = uiFlow.screens.find((s) => s.id === editingUiScreenId);
+    if (!target) return;
+    const next = cloneUiFlowGraph(uiFlow);
+    next.screens = next.screens.map((s) => {
+      if (s.id !== editingUiScreenId) return s;
+      const copy = { ...s };
+      delete copy.elements;
+      return copy;
+    });
+    setSelectedUiDomElementId(null);
+    commitUiGraph(next, `Restored default DOM layout for "${target.label}".`);
+  };
+
+  const handleCreateUiConnectionQuick = (
+    sourceId: string,
+    signal: string,
+    targetId: string,
+    method: string
+  ) => {
+    const source = uiFlow.screens.find((s) => s.id === sourceId);
+    const target = uiFlow.screens.find((s) => s.id === targetId);
+    if (!source || !target) return;
+    const conn: UiSignalConnection = {
+      id: `conn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      sourceId,
+      signal,
+      targetId,
+      method,
+      enabled: true,
+    };
+    const next = cloneUiFlowGraph(uiFlow);
+    next.screens = next.screens.map((s) =>
+      s.id === sourceId && !s.signals.includes(signal)
+        ? { ...s, signals: [...s.signals, signal] }
+        : s
+    );
+    next.connections.push(conn);
+    commitUiGraph(next, `Linked ${source.label}.${signal}() → ${target.label}.${method}()`);
   };
 
   const handleSelectUiConnection = (connId: string | null) => {
@@ -1501,6 +1584,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     commitUiGraph(next, `Deleted UI screen "${target.label}" and its signal links.`);
     if (selectedUiScreenId === screenId) {
       setSelectedUiScreenId(next.screens[0]?.id ?? null);
+    }
+    if (editingUiScreenId === screenId) {
+      setEditingUiScreenId(null);
+      setSelectedUiDomElementId(null);
     }
     if (pendingConnectSourceId === screenId) {
       setPendingConnectSourceId(null);
@@ -1604,6 +1691,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const fresh = createDefaultUiFlowGraph();
     commitUiGraph(fresh, 'Restored default 2DMOBA ui.JSON flowchart and signal connections.');
     setSelectedUiScreenId(fresh.screens[0]?.id ?? null);
+    setEditingUiScreenId(null);
+    setSelectedUiDomElementId(null);
     setSelectedUiConnectionId(null);
     setPendingConnectSourceId(null);
   };
@@ -3845,9 +3934,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             snapUiToGrid={snapUiToGrid}
             showUiArrowLabels={showUiArrowLabels}
             selectedUiScreenId={selectedUiScreenId}
+            editingUiScreenId={editingUiScreenId}
+            selectedUiDomElementId={selectedUiDomElementId}
             selectedUiConnectionId={selectedUiConnectionId}
             pendingConnectSourceId={pendingConnectSourceId}
             onSelectUiScreen={handleSelectUiScreen}
+            onEditUiScreen={handleEditUiScreen}
+            onExitEditUiScreen={handleExitEditUiScreen}
+            onSelectUiDomElement={setSelectedUiDomElementId}
+            onUpdateEditingScreenElements={handleUpdateEditingScreenElements}
+            onResetDefaultScreenElements={handleResetDefaultScreenElements}
+            onTestUiEmitSignal={handleTestUiEmitSignal}
             onSelectUiConnection={handleSelectUiConnection}
             onMoveUiScreen={handleMoveUiScreen}
             onBeginDragUiScreen={handleBeginDragUiScreen}
@@ -4188,12 +4285,18 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onCreateStarterMapScript={handleCreateStarterMapScript}
             uiFlow={uiFlow}
             selectedUiScreenId={selectedUiScreenId}
+            editingUiScreenId={editingUiScreenId}
+            selectedUiDomElementId={selectedUiDomElementId}
             selectedUiConnectionId={selectedUiConnectionId}
             pendingConnectSourceId={pendingConnectSourceId}
             snapUiToGrid={snapUiToGrid}
             showUiArrowLabels={showUiArrowLabels}
             uiSignalLog={uiSignalLog}
             onSelectUiScreen={handleSelectUiScreen}
+            onEditUiScreen={handleEditUiScreen}
+            onSelectUiDomElement={setSelectedUiDomElementId}
+            onUpdateEditingScreenElements={handleUpdateEditingScreenElements}
+            onCreateUiConnectionQuick={handleCreateUiConnectionQuick}
             onSelectUiConnection={handleSelectUiConnection}
             onToggleUiScreenVisible={handleToggleUiScreenVisible}
             onCreateUiScreen={handleCreateUiScreen}

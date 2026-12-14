@@ -24,6 +24,7 @@ import {
 } from '../../../game/constants';
 import { MapActionRule } from '../../../game/mapActions';
 import {
+  UiDomElementDef,
   UiFlowGraph,
   UiScreenCategory,
   UiScreenNodeDef,
@@ -92,6 +93,7 @@ import {
 } from '../tiles';
 import {
   UiConnectionsPanel,
+  UiDomTreePanel,
   UiLayerOptions,
   UiLayersBox,
   UiPropertiesSection,
@@ -316,12 +318,23 @@ interface EditorSidebarProps {
   onCreateStarterMapScript: () => void;
   uiFlow: UiFlowGraph;
   selectedUiScreenId: string | null;
+  editingUiScreenId: string | null;
+  selectedUiDomElementId: string | null;
   selectedUiConnectionId: string | null;
   pendingConnectSourceId: string | null;
   snapUiToGrid: boolean;
   showUiArrowLabels: boolean;
   uiSignalLog: UiSignalEmissionRecord[];
   onSelectUiScreen: (screenId: string | null) => void;
+  onEditUiScreen: (screenId: string) => void;
+  onSelectUiDomElement: (elementId: string | null) => void;
+  onUpdateEditingScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
+  onCreateUiConnectionQuick: (
+    sourceId: string,
+    signal: string,
+    targetId: string,
+    method: string
+  ) => void;
   onSelectUiConnection: (connId: string | null) => void;
   onToggleUiScreenVisible: (screenId: string) => void;
   onCreateUiScreen: (label: string, category: UiScreenCategory) => void;
@@ -562,12 +575,18 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onCreateStarterMapScript,
   uiFlow,
   selectedUiScreenId,
+  editingUiScreenId,
+  selectedUiDomElementId,
   selectedUiConnectionId,
   pendingConnectSourceId,
   snapUiToGrid,
   showUiArrowLabels,
   uiSignalLog,
   onSelectUiScreen,
+  onEditUiScreen,
+  onSelectUiDomElement,
+  onUpdateEditingScreenElements,
+  onCreateUiConnectionQuick,
   onSelectUiConnection,
   onToggleUiScreenVisible,
   onCreateUiScreen,
@@ -627,6 +646,10 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
 }) => {
   const selectedUiScreen =
     uiFlow.screens.find((s) => s.id === selectedUiScreenId) ?? null;
+  const editingUiScreen =
+    editingUiScreenId
+      ? uiFlow.screens.find((s) => s.id === editingUiScreenId) ?? null
+      : null;
   const selectedUiConnection =
     uiFlow.connections.find((c) => c.id === selectedUiConnectionId) ?? null;
 
@@ -687,7 +710,14 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             graph={uiFlow}
             selectedScreen={selectedUiScreen}
             selectedConnection={selectedUiConnection}
+            editingScreen={editingUiScreen}
+            selectedDomElementId={selectedUiDomElementId}
+            atlasSprites={atlasManifest.sprites}
             onUpdateScreen={onUpdateUiScreen}
+            onEditScreen={onEditUiScreen}
+            onSelectDomElement={onSelectUiDomElement}
+            onUpdateEditingScreenElements={onUpdateEditingScreenElements}
+            onCreateConnectionQuick={onCreateUiConnectionQuick}
             onDeleteScreen={onDeleteUiScreen}
             onUpdateConnection={onUpdateUiConnection}
             onDeleteConnection={onDeleteUiConnection}
@@ -990,8 +1020,10 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           screens={uiFlow.screens}
           connections={uiFlow.connections}
           selectedScreenId={selectedUiScreenId}
+          editingScreenId={editingUiScreenId}
           layersIconUrl={icons.layers}
           onSelectScreen={onSelectUiScreen}
+          onEditScreen={onEditUiScreen}
           onToggleScreenVisible={onToggleUiScreenVisible}
           onCreateScreen={onCreateUiScreen}
           onDeleteScreen={onDeleteUiScreen}
@@ -1220,16 +1252,26 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           onAuditionInstrument={onAuditionMidiInstrument}
         />
       ) : editorMode === 'ui' ? (
-        <UiConnectionsPanel
-          connections={uiFlow.connections}
-          selectedConnectionId={selectedUiConnectionId}
-          selectedScreenId={selectedUiScreenId}
-          signalLog={uiSignalLog}
-          onSelectConnection={onSelectUiConnection}
-          onToggleConnectionEnabled={onToggleUiConnectionEnabled}
-          onDeleteConnection={onDeleteUiConnection}
-          onClearLog={onClearUiSignalLog}
-        />
+        <div className="flex flex-col gap-3">
+          {editingUiScreen && (
+            <UiDomTreePanel
+              screen={editingUiScreen}
+              selectedElementId={selectedUiDomElementId}
+              onSelectElement={onSelectUiDomElement}
+              onUpdateScreenElements={onUpdateEditingScreenElements}
+            />
+          )}
+          <UiConnectionsPanel
+            connections={uiFlow.connections}
+            selectedConnectionId={selectedUiConnectionId}
+            selectedScreenId={selectedUiScreenId}
+            signalLog={uiSignalLog}
+            onSelectConnection={onSelectUiConnection}
+            onToggleConnectionEnabled={onToggleUiConnectionEnabled}
+            onDeleteConnection={onDeleteUiConnection}
+            onClearLog={onClearUiSignalLog}
+          />
+        </div>
       ) : editorMode === 'image' ? (
         <PaintSpriteCollection
           sprites={atlasManifest.sprites}

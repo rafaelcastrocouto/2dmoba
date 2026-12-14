@@ -1,18 +1,31 @@
 import React, { useState } from 'react';
-import { Play, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
+import type { SpriteSheetEntry } from '../../../game/atlas';
 import {
+  findDomElementById,
+  UiDomElementDef,
+  UiDomTag,
   UiFlowGraph,
   UiScreenCategory,
   UiScreenNodeDef,
   UiScreenParamValue,
   UiSignalConnection,
+  updateDomElementById,
 } from '../../../game/uiFlow';
+import { getEffectiveScreenDomElements } from './uiDefaultDom';
 
 interface UiPropertiesSectionProps {
   graph: UiFlowGraph;
   selectedScreen: UiScreenNodeDef | null;
   selectedConnection: UiSignalConnection | null;
+  editingScreen: UiScreenNodeDef | null;
+  selectedDomElementId: string | null;
+  atlasSprites: SpriteSheetEntry[];
   onUpdateScreen: (screenId: string, updater: (cur: UiScreenNodeDef) => UiScreenNodeDef) => void;
+  onEditScreen: (screenId: string) => void;
+  onSelectDomElement: (elementId: string | null) => void;
+  onUpdateEditingScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
+  onCreateConnectionQuick: (sourceId: string, signal: string, targetId: string, method: string) => void;
   onDeleteScreen: (screenId: string) => void;
   onUpdateConnection: (
     connId: string,
@@ -26,12 +39,50 @@ interface UiPropertiesSectionProps {
 }
 
 const CATEGORIES: UiScreenCategory[] = ['menu', 'gameplay', 'modal', 'panel', 'editor'];
+const DOM_TAGS: UiDomTag[] = [
+  'div',
+  'section',
+  'header',
+  'h1',
+  'h2',
+  'p',
+  'span',
+  'button',
+  'img',
+  'input',
+  'a',
+];
+const QUICK_CLASS_CHIPS = [
+  'rpg-window',
+  'rpg-well',
+  'rpg-panel',
+  'rpg-btn',
+  'rpg-btn-gold',
+  'rpg-btn-active',
+  'font-rpg-title',
+  'w-full',
+  'text-center',
+  'text-[#ffe9b3]',
+  'text-[#fca5a5]',
+  'text-[#86efac]',
+  'flex',
+  'flex-col',
+  'gap-2',
+  'p-3',
+];
 
 export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   graph,
   selectedScreen,
   selectedConnection,
+  editingScreen,
+  selectedDomElementId,
+  atlasSprites,
   onUpdateScreen,
+  onEditScreen,
+  onSelectDomElement,
+  onUpdateEditingScreenElements,
+  onCreateConnectionQuick,
   onDeleteScreen,
   onUpdateConnection,
   onDeleteConnection,
@@ -43,6 +94,323 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   const [newMethodName, setNewMethodName] = useState('');
   const [newParamKey, setNewParamKey] = useState('');
   const [newParamVal, setNewParamVal] = useState('');
+  const [quickTargetScreenId, setQuickTargetScreenId] = useState('');
+
+  if (editingScreen && selectedDomElementId) {
+    const domElements = getEffectiveScreenDomElements(editingScreen);
+    const selectedEl = findDomElementById(domElements, selectedDomElementId);
+    if (selectedEl) {
+      const updateSelectedEl = (updater: (el: UiDomElementDef) => UiDomElementDef) => {
+        onUpdateEditingScreenElements(
+          updateDomElementById(domElements, selectedEl.id, updater)
+        );
+      };
+
+      const toggleClassToken = (token: string) => {
+        const tokens = selectedEl.className.split(/\s+/).filter(Boolean);
+        const has = tokens.includes(token);
+        const nextTokens = has ? tokens.filter((t) => t !== token) : [...tokens, token];
+        updateSelectedEl((el) => ({ ...el, className: nextTokens.join(' ') }));
+      };
+
+      const classTokenSet = new Set(selectedEl.className.split(/\s+/).filter(Boolean));
+      const matchedConnections = selectedEl.onClickSignal
+        ? graph.connections.filter(
+            (c) =>
+              c.sourceId === editingScreen.id && c.signal === selectedEl.onClickSignal
+          )
+        : [];
+      const resolvedQuickTargetId =
+        quickTargetScreenId && graph.screens.some((s) => s.id === quickTargetScreenId)
+          ? quickTargetScreenId
+          : graph.screens.find((s) => s.id !== editingScreen.id)?.id ?? editingScreen.id;
+      const resolvedQuickTarget = graph.screens.find((s) => s.id === resolvedQuickTargetId);
+
+      return (
+        <div className="rpg-well p-2 flex flex-col gap-2 text-[10px]">
+          <div className="flex items-center justify-between gap-1.5 border-b border-[#3b2d22] pb-1.5">
+            <div className="min-w-0">
+              <div className="text-[11px] text-[#7dd3fc] font-semibold truncate font-mono">
+                &lt;{selectedEl.tag}&gt; {selectedEl.label || selectedEl.id}
+              </div>
+              <div className="text-[8px] text-[#94a3b8] font-mono truncate">
+                id: {selectedEl.id}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectDomElement(null)}
+              title="Inspect Screen Properties"
+              className="rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 shrink-0"
+            >
+              <ArrowLeft size={9} />
+              Screen
+            </button>
+          </div>
+
+          <div className="grid grid-cols-[68px_1fr] items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2]">
+            <span>Tag</span>
+            <select
+              value={selectedEl.tag}
+              onChange={(e) =>
+                updateSelectedEl((el) => ({ ...el, tag: e.target.value as UiDomTag }))
+              }
+              className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+            >
+              {DOM_TAGS.map((t) => (
+                <option key={t} value={t}>
+                  &lt;{t}&gt;
+                </option>
+              ))}
+            </select>
+
+            <span>Visible</span>
+            <label className="inline-flex items-center gap-1.5 text-[#ffe9b3] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedEl.visible !== false}
+                onChange={(e) =>
+                  updateSelectedEl((el) => ({ ...el, visible: e.target.checked }))
+                }
+                className="accent-[#e6b85f]"
+              />
+              {selectedEl.visible !== false ? 'Shown' : 'Hidden'}
+            </label>
+
+            <span>Text</span>
+            <input
+              type="text"
+              placeholder="(no text)"
+              value={selectedEl.text ?? ''}
+              onChange={(e) =>
+                updateSelectedEl((el) => ({ ...el, text: e.target.value }))
+              }
+              className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+            />
+
+            <span>Label</span>
+            <input
+              type="text"
+              placeholder="Friendly name"
+              value={selectedEl.label ?? ''}
+              onChange={(e) =>
+                updateSelectedEl((el) => ({ ...el, label: e.target.value || undefined }))
+              }
+              className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+            />
+          </div>
+
+          {/* CSS / Tailwind Classes */}
+          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1">
+            <div className="text-[8.5px] uppercase tracking-wider text-[#ffe9b3]">
+              Classes (CSS &amp; Tailwind)
+            </div>
+            <textarea
+              rows={3}
+              value={selectedEl.className}
+              onChange={(e) =>
+                updateSelectedEl((el) => ({ ...el, className: e.target.value }))
+              }
+              aria-label="Element CSS classes"
+              className="rpg-well w-full p-1.5 font-mono text-[8.5px] text-[#bbf7d0] resize-y"
+            />
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {QUICK_CLASS_CHIPS.map((chip) => {
+                const active = classTokenSet.has(chip);
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => toggleClassToken(chip)}
+                    className={`px-1 py-0.5 rounded text-[7.5px] font-mono border transition-colors ${
+                      active
+                        ? 'bg-[#2a3b2e] border-[#4ade80] text-[#bbf7d0]'
+                        : 'bg-[#1a1322] border-[#4d3c2b] text-[#c7baaa] hover:text-[#ffe9b3]'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Button / Click Event Binding */}
+          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[8.5px] uppercase tracking-wider text-[#fde68a] inline-flex items-center gap-1">
+                <Zap size={10} />
+                Button / Click Event
+              </span>
+              {selectedEl.onClickSignal && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTestEmitSignal(editingScreen.id, selectedEl.onClickSignal!)
+                  }
+                  className="rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 text-[#bbf7d0]"
+                >
+                  <Play size={8} />
+                  Test
+                </button>
+              )}
+            </div>
+
+            <select
+              value={
+                !selectedEl.onClickSignal
+                  ? ''
+                  : editingScreen.signals.includes(selectedEl.onClickSignal)
+                    ? selectedEl.onClickSignal
+                    : '__custom__'
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === '__custom__') return;
+                updateSelectedEl((el) => ({
+                  ...el,
+                  onClickSignal: val || undefined,
+                }));
+              }}
+              className="rpg-well px-1.5 py-1 text-[9px] text-[#fde68a] font-mono"
+            >
+              <option value="">(No click event)</option>
+              {editingScreen.signals.map((sig) => (
+                <option key={sig} value={sig}>
+                  emit("{sig}")
+                </option>
+              ))}
+              {selectedEl.onClickSignal &&
+                !editingScreen.signals.includes(selectedEl.onClickSignal) && (
+                  <option value="__custom__">
+                    Custom: {selectedEl.onClickSignal}
+                  </option>
+                )}
+            </select>
+
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                placeholder="event signal (e.g. start_clicked)"
+                value={selectedEl.onClickSignal ?? ''}
+                onChange={(e) =>
+                  updateSelectedEl((el) => ({
+                    ...el,
+                    onClickSignal: e.target.value || undefined,
+                  }))
+                }
+                aria-label="Button onClick signal name"
+                className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+              />
+              {selectedEl.onClickSignal &&
+                !editingScreen.signals.includes(selectedEl.onClickSignal.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sig = selectedEl.onClickSignal?.trim().replace(/\s+/g, '_');
+                      if (!sig) return;
+                      onUpdateScreen(editingScreen.id, (s) => ({
+                        ...s,
+                        signals: s.signals.includes(sig) ? s.signals : [...s.signals, sig],
+                      }));
+                    }}
+                    title="Register signal on screen"
+                    className="rpg-btn px-1.5 py-0.5 text-[8px] text-[#bbf7d0] shrink-0"
+                  >
+                    + Signal
+                  </button>
+                )}
+            </div>
+
+            {selectedEl.onClickSignal && (
+              <div className="rpg-panel p-1.5 flex flex-col gap-1 text-[8px]">
+                {matchedConnections.length > 0 ? (
+                  matchedConnections.map((c) => (
+                    <div key={c.id} className="font-mono text-[#7dd3fc] truncate">
+                      → {c.targetId}.{c.method}()
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-[#94a3b8]">No target connected to this event yet.</div>
+                )}
+                {resolvedQuickTarget && (
+                  <div className="flex items-center gap-1 pt-0.5">
+                    <select
+                      value={resolvedQuickTargetId}
+                      onChange={(e) => setQuickTargetScreenId(e.target.value)}
+                      className="rpg-well flex-1 min-w-0 px-1 py-0.5 text-[8px] text-[#ffe9b3]"
+                    >
+                      {graph.screens.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sig = selectedEl.onClickSignal?.trim();
+                        if (!sig) return;
+                        onCreateConnectionQuick(
+                          editingScreen.id,
+                          sig,
+                          resolvedQuickTarget.id,
+                          resolvedQuickTarget.methods[0] ?? 'open_screen'
+                        );
+                      }}
+                      className="rpg-btn px-1.5 py-0.5 text-[8px] text-[#bbf7d0] shrink-0"
+                    >
+                      + Link
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {(selectedEl.tag === 'img' || selectedEl.tag === 'button' || selectedEl.tag === 'a') && (
+            <div className="border-t border-[#3b2d22] pt-1.5 grid grid-cols-[68px_1fr] items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2]">
+              <span>Sprite Key</span>
+              <select
+                value={selectedEl.spriteKey ?? ''}
+                onChange={(e) =>
+                  updateSelectedEl((el) => ({
+                    ...el,
+                    spriteKey: e.target.value || undefined,
+                  }))
+                }
+                className="rpg-well px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+              >
+                <option value="">(none)</option>
+                {atlasSprites.map((sp) => (
+                  <option key={sp.key} value={sp.key}>
+                    {sp.key}
+                  </option>
+                ))}
+              </select>
+
+              {selectedEl.tag === 'a' && (
+                <>
+                  <span>URL</span>
+                  <input
+                    type="text"
+                    value={selectedEl.href ?? ''}
+                    onChange={(e) =>
+                      updateSelectedEl((el) => ({
+                        ...el,
+                        href: e.target.value || undefined,
+                      }))
+                    }
+                    className="rpg-well px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+                  />
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+  }
 
   if (selectedConnection) {
     const sourceScreen = graph.screens.find((s) => s.id === selectedConnection.sourceId);
@@ -363,6 +731,15 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onEditScreen(selectedScreen.id)}
+              title="Maximize screen & edit DOM elements"
+              className="rpg-btn rpg-btn-gold px-1.5 py-0.5 text-[8.5px] inline-flex items-center gap-0.5"
+            >
+              <Pencil size={9} />
+              Edit
+            </button>
             <button
               type="button"
               onClick={() => onStartConnectFrom(selectedScreen.id)}

@@ -67,6 +67,7 @@ interface UiFlowViewportProps {
   onDeleteConnection: (connectionId: string) => void;
   onSetPendingConnectSource: (screenId: string | null) => void;
   onCreateConnection: (sourceId: string, targetId: string) => void;
+  onEditScreen: (screenId: string) => void;
 }
 
 function getScreenCenter(s: UiScreenNodeDef): { x: number; y: number } {
@@ -175,6 +176,7 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
   onDeleteConnection,
   onSetPendingConnectSource,
   onCreateConnection,
+  onEditScreen,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{
@@ -659,6 +661,10 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
               onMouseEnter={() => setHoveredScreenId(screen.id)}
               onMouseLeave={() => setHoveredScreenId((h) => (h === screen.id ? null : h))}
               onMouseDown={(e) => handleNodeMouseDown(e, screen)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onEditScreen(screen.id);
+              }}
               className={activeTool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}
             >
               {/* Subtle drop shadow */}
@@ -699,10 +705,40 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
                 strokeWidth={1}
               />
 
-              {/* Category Badge & Title */}
+              {/* Category Badge, Edit Button & Title */}
               <text x={8} y={15.5} fill="#fff5db" fontSize={10.5} fontWeight="bold">
-                {screen.label.length > 20 ? `${screen.label.slice(0, 18)}..` : screen.label}
+                {screen.label.length > 14 ? `${screen.label.slice(0, 12)}..` : screen.label}
               </text>
+              <g
+                onMouseDown={(e) => {
+                  e.stopPropagation();
+                  onEditScreen(screen.id);
+                }}
+                onClick={(e) => e.stopPropagation()}
+                className="cursor-pointer"
+              >
+                <title>Edit {screen.label} DOM</title>
+                <rect
+                  x={screen.width - 84}
+                  y={4}
+                  width={32}
+                  height={15}
+                  rx={3}
+                  fill="#292033"
+                  stroke="#e4ba67"
+                  strokeWidth={0.9}
+                />
+                <text
+                  x={screen.width - 68}
+                  y={14}
+                  textAnchor="middle"
+                  fill="#ffe9b3"
+                  fontSize={7.5}
+                  fontWeight="bold"
+                >
+                  Edit
+                </text>
+              </g>
               <rect
                 x={screen.width - 48}
                 y={4}
