@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Cable,
   Circle,
@@ -76,6 +76,18 @@ interface MidiSheetViewportProps {
   onAuditionMidi: (midi: number, instrumentId?: string, velocity?: number) => void;
   onGenerateSong: (style: ProceduralSongStyle) => void;
   onQuantizeAllNotes: () => void;
+  onStartMiddlePan?: (
+    clientX: number,
+    clientY: number,
+    targetEl?: HTMLElement | null
+  ) => void;
+  onStartTouchPan?: (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    targetEl?: HTMLElement | null,
+    onTapWithoutPan?: () => void
+  ) => void;
 }
 
 const ROW_HEIGHT_BASE = 18;
@@ -95,6 +107,42 @@ const INSTRUMENT_ACCENTS = [
 
 const TREBLE_SET = new Set<number>(TREBLE_LINE_MIDIS);
 const BASS_SET = new Set<number>(BASS_LINE_MIDIS);
+
+type SheetZone = 'corner' | 'ruler' | 'gutter' | 'sheet';
+
+interface ResolvedSheetPoint {
+  zone: SheetZone;
+  viewX: number;
+  viewY: number;
+  sheetX: number;
+  sheetY: number;
+  midi: number;
+  rawStep: number;
+  step: number;
+  inSheetBounds: boolean;
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
 
 export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
   song,
@@ -134,16 +182,42 @@ export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
   onAuditionMidi,
   onGenerateSong,
   onQuantizeAllNotes,
+  onStartMiddlePan,
+  onStartTouchPan,
 }) => {
   const sheetScrollRef = useRef<HTMLDivElement | null>(null);
+  const sheetCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const spriteImgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const localMiddlePanRef = useRef<{
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
+
+  const [canvasViewport, setCanvasViewport] = useState<{ w: number; h: number }>({
+    w: 640,
+    h: 360,
+  });
+  const [spriteLoadTick, setSpriteLoadTick] = useState(0);
   const [hoverPos, setHoverPos] = useState<{ midi: number; step: number } | null>(null);
+  const [hoveredNoteId, setHoveredNoteId] = useState<string | null>(null);
+  const [hoverZone, setHoverZone] = useState<SheetZone>('sheet');
   const [generateStyle, setGenerateStyle] = useState<ProceduralSongStyle>('overworld');
+
   const dragNoteRef = useRef<{
+    pointerId: number;
     noteId: string;
+    instrumentId: string;
+    origMidi: number;
+    origStep: number;
+    startRawStep: number;
     lastMidi: number;
     lastStep: number;
-    mode: 'move' | 'draw' | 'erase';
+    mode: 'move' | 'draw' | 'erase' | 'ruler' | 'gutter';
   } | null>(null);
+  const rafDrawIdRef = useRef<number | null>(null);
+
   const pressedSet = useMemo(() => new Set(activePressedMidis), [activePressedMidis]);
 
   const rowH = Math.max(13, Math.round(ROW_HEIGHT_BASE * Math.max(0.75, Math.min(1.6, zoom))));
@@ -157,150 +231,6 @@ export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
     song.instruments.forEach((inst, idx) => map.set(inst.id, { inst, index: idx }));
     return map;
   }, [song.instruments]);
-
-  const rowsDesc = useMemo(() => {
-    const list: number[] = [];
-    for (let m = MIDI_MAX_NOTE; m >= MIDI_MIN_NOTE; m--) {
-      list.push(m);
-    }
-    return list;
-  }, []);
-
-  // Center around middle C / treble clef on first mount
-  useEffect(() => {
-    const el = sheetScrollRef.current;
-    if (!el) return;
-    const middleY = (MIDI_MAX_NOTE - 68) * rowH - el.clientHeight * 0.45;
-    el.scrollTop = Math.max(0, middleY);
-  }, []);
-
-  // Keep playhead scrolled into view gently during playback
-  useEffect(() => {
-    if (!isPlaying) return;
-    const el = sheetScrollRef.current;
-    if (!el) return;
-    const x = playheadStep * stepW;
-    const visLeft = el.scrollLeft;
-    const visRight = visLeft + el.clientWidth - LEFT_GUTTER_PX;
-    if (x < visLeft + 24 || x > visRight - 48) {
-      el.scrollLeft = Math.max(0, x - 80);
-    }
-  }, [isPlaying, Math.floor(playheadStep / 4), stepW]);
-
-  const pointToSheetCoords = (clientX: number, clientY: number) => {
-    const el = sheetScrollRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    const relX = clientX - rect.left + el.scrollLeft - LEFT_GUTTER_PX;
-    const relY = clientY - rect.top + el.scrollTop - RULER_HEIGHT_PX;
-    if (relX < 0 || relY < 0 || relX > sheetWidth || relY > sheetHeight) return null;
-    const rowIdx = Math.max(0, Math.min(STAFF_TOTAL_SEMITONES - 1, Math.floor(relY / rowH)));
-    const midi = MIDI_MAX_NOTE - rowIdx;
-    const rawStep = Math.max(0, Math.min(totalSteps - 0.125, relX / stepW));
-    const snappedStep = quantizeStep(rawStep, song.quantize, totalSteps);
-    return { midi, step: snappedStep, rawStep };
-  };
-
-  const findNoteAt = (midi: number, rawStep: number): MapMidiNote | null => {
-    const tol = Math.max(0.45, getQuantizeStepSize(song.quantize) * 0.45);
-    // Prefer active instrument or exact step hit first
-    const hits = song.notes.filter(
-      (n) =>
-        n.midi === midi &&
-        rawStep >= n.step - 0.35 &&
-        rawStep <= n.step + Math.max(0.65, (n.durationSteps ?? 1) - 0.15 + tol * 0.15)
-    );
-    if (hits.length === 0) return null;
-    return hits.find((n) => n.instrumentId === activeInstrumentId) ?? hits[0];
-  };
-
-  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const coords = pointToSheetCoords(e.clientX, e.clientY);
-    if (!coords) return;
-
-    // Right click always erases
-    if (e.button === 2 || activeTool === 'eraser') {
-      const hit = findNoteAt(coords.midi, coords.rawStep);
-      if (hit) {
-        onDeleteNote(hit.id);
-      }
-      dragNoteRef.current = {
-        noteId: '',
-        lastMidi: coords.midi,
-        lastStep: coords.step,
-        mode: 'erase',
-      };
-      return;
-    }
-
-    if (e.button !== 0) return;
-
-    const hit = findNoteAt(coords.midi, coords.rawStep);
-    if (activeTool === 'select') {
-      if (hit) {
-        onSelectNote(hit.id);
-        onAuditionMidi(hit.midi, hit.instrumentId, hit.velocity);
-        dragNoteRef.current = {
-          noteId: hit.id,
-          lastMidi: hit.midi,
-          lastStep: hit.step,
-          mode: 'move',
-        };
-      } else {
-        onSelectNote(null);
-        onSetCursorStep(coords.step);
-      }
-      return;
-    }
-
-    // Brush / Add / Stamp tool: clicking existing note of active instrument toggles/moves, or stamps new!
-    if (hit && hit.instrumentId === activeInstrumentId) {
-      onDeleteNote(hit.id);
-      return;
-    }
-
-    const qStepSize = Math.max(1, Math.min(4, Math.round(getQuantizeStepSize(song.quantize))));
-    const newId = onAddNote(coords.midi, coords.step, qStepSize);
-    onSetCursorStep(coords.step);
-    onAuditionMidi(coords.midi, activeInstrumentId, 0.9);
-    dragNoteRef.current = {
-      noteId: newId,
-      lastMidi: coords.midi,
-      lastStep: coords.step,
-      mode: 'draw',
-    };
-  };
-
-  const handleSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const coords = pointToSheetCoords(e.clientX, e.clientY);
-    if (!coords) {
-      setHoverPos(null);
-      return;
-    }
-    setHoverPos({ midi: coords.midi, step: coords.step });
-
-    const drag = dragNoteRef.current;
-    if (!drag) return;
-    if (drag.mode === 'erase') {
-      const hit = findNoteAt(coords.midi, coords.rawStep);
-      if (hit) onDeleteNote(hit.id);
-      return;
-    }
-    if (drag.mode === 'move' || drag.mode === 'draw') {
-      if (coords.midi !== drag.lastMidi || Math.abs(coords.step - drag.lastStep) > 0.01) {
-        onMoveNote(drag.noteId, coords.midi, coords.step);
-        if (coords.midi !== drag.lastMidi) {
-          onAuditionMidi(coords.midi, activeInstrumentId, 0.85);
-        }
-        drag.lastMidi = coords.midi;
-        drag.lastStep = coords.step;
-      }
-    }
-  };
-
-  const handleSheetPointerUp = () => {
-    dragNoteRef.current = null;
-  };
 
   const activeMidiSet = useMemo(() => {
     const activeSet = new Set<number>(pressedSet);
@@ -331,6 +261,908 @@ export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
     }
     return subs;
   }, [song.quantize, totalSteps]);
+
+  // Preload instrument sprite icons into Image cache for <canvas> note rendering
+  useEffect(() => {
+    const cache = spriteImgCacheRef.current;
+    for (const inst of song.instruments) {
+      const url = getSpriteDataUrl(inst.spriteKey);
+      if (!url || cache.has(url)) continue;
+      const img = new Image();
+      img.onload = () => setSpriteLoadTick((t) => t + 1);
+      img.onerror = () => {
+        // fallback glyph will be drawn
+      };
+      img.src = url;
+      cache.set(url, img);
+    }
+  }, [song.instruments]);
+
+  // Measure sheet scroll viewport size for sticky <canvas>
+  useLayoutEffect(() => {
+    const el = sheetScrollRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const w = Math.max(1, el.clientWidth);
+      const h = Math.max(1, el.clientHeight);
+      setCanvasViewport((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    syncSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncSize);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', syncSize);
+    return () => window.removeEventListener('resize', syncSize);
+  }, []);
+
+  // Center around middle C / treble clef on first mount
+  useEffect(() => {
+    const el = sheetScrollRef.current;
+    if (!el) return;
+    const middleY = (MIDI_MAX_NOTE - 68) * rowH - el.clientHeight * 0.45;
+    el.scrollTop = Math.max(0, middleY);
+  }, []);
+
+  // Keep playhead scrolled into view gently during playback
+  useEffect(() => {
+    if (!isPlaying) return;
+    const el = sheetScrollRef.current;
+    if (!el) return;
+    const x = playheadStep * stepW;
+    const visLeft = el.scrollLeft;
+    const visRight = visLeft + el.clientWidth - LEFT_GUTTER_PX;
+    if (x < visLeft + 24 || x > visRight - 48) {
+      el.scrollLeft = Math.max(0, x - 80);
+    }
+  }, [isPlaying, Math.floor(playheadStep / 4), stepW]);
+
+  // Local middle-pan fallback when onStartMiddlePan prop isn't provided
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const pan = localMiddlePanRef.current;
+      const el = sheetScrollRef.current;
+      if (!pan || !el) return;
+      el.scrollLeft = pan.scrollLeft - (e.clientX - pan.startX);
+      el.scrollTop = pan.scrollTop - (e.clientY - pan.startY);
+    };
+    const onUp = () => {
+      localMiddlePanRef.current = null;
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, []);
+
+  const drawCanvas = useCallback(() => {
+    const canvas = sheetCanvasRef.current;
+    const scrollEl = sheetScrollRef.current;
+    if (!canvas || !scrollEl) return;
+
+    const viewW = Math.max(1, canvasViewport.w);
+    const viewH = Math.max(1, canvasViewport.h);
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const pixelW = Math.max(1, Math.round(viewW * dpr));
+    const pixelH = Math.max(1, Math.round(viewH * dpr));
+    if (canvas.width !== pixelW || canvas.height !== pixelH) {
+      canvas.width = pixelW;
+      canvas.height = pixelH;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const scrollLeft = scrollEl.scrollLeft;
+    const scrollTop = scrollEl.scrollTop;
+    const stepsPerBar = song.stepsPerBar || 16;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Outer background
+    ctx.fillStyle = '#1e1824';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // ------------------------------------------------------------------
+    // 1. Main Scrollable Musical Score Sheet Area
+    // ------------------------------------------------------------------
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(
+      LEFT_GUTTER_PX,
+      RULER_HEIGHT_PX,
+      Math.max(0, viewW - LEFT_GUTTER_PX),
+      Math.max(0, viewH - RULER_HEIGHT_PX)
+    );
+    ctx.clip();
+
+    const originX = LEFT_GUTTER_PX - scrollLeft;
+    const originY = RULER_HEIGHT_PX - scrollTop;
+
+    // Parchment sheet surface
+    ctx.fillStyle = '#f7eed7';
+    ctx.fillRect(originX, originY, sheetWidth, sheetHeight);
+
+    const visibleMinRow = Math.max(
+      0,
+      Math.floor((scrollTop - rowH) / rowH)
+    );
+    const visibleMaxRow = Math.min(
+      STAFF_TOTAL_SEMITONES - 1,
+      Math.ceil((scrollTop + (viewH - RULER_HEIGHT_PX) + rowH) / rowH)
+    );
+
+    // Pitch row bands + 5-line Treble & Bass stave lines
+    for (let rowIdx = visibleMinRow; rowIdx <= visibleMaxRow; rowIdx++) {
+      const midi = MIDI_MAX_NOTE - rowIdx;
+      const y = originY + rowIdx * rowH;
+      const isAcc = isAccidentalMidi(midi);
+      const isMiddleC = midi === MIDDLE_C_MIDI;
+      const isStaffLine = TREBLE_SET.has(midi) || BASS_SET.has(midi);
+      const isHoveredRow = hoverPos?.midi === midi;
+
+      if (isHoveredRow) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.20)';
+        ctx.fillRect(originX, y, sheetWidth, rowH);
+      } else if (isAcc) {
+        ctx.fillStyle = 'rgba(227, 212, 180, 0.55)';
+        ctx.fillRect(originX, y, sheetWidth, rowH);
+      } else if (isMiddleC) {
+        ctx.fillStyle = 'rgba(243, 222, 174, 0.45)';
+        ctx.fillRect(originX, y, sheetWidth, rowH);
+      }
+
+      if (isStaffLine) {
+        ctx.fillStyle = 'rgba(46, 34, 23, 0.75)';
+        ctx.fillRect(originX, y + rowH / 2 - 0.75, sheetWidth, 1.5);
+      }
+      if (isMiddleC) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(138, 106, 71, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(originX, y + rowH / 2);
+        ctx.lineTo(originX + sheetWidth, y + rowH / 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Vertical quantized subdivisions, beats, & bar dividers
+    const minVisibleSheetX = Math.max(0, scrollLeft - stepW);
+    const maxVisibleSheetX = Math.min(sheetWidth, scrollLeft + (viewW - LEFT_GUTTER_PX) + stepW);
+
+    for (const stepVal of gridLines) {
+      const sx = stepVal * stepW;
+      if (sx < minVisibleSheetX || sx > maxVisibleSheetX) continue;
+      const x = originX + sx;
+      const isBar = Math.abs(stepVal % stepsPerBar) < 0.01;
+      const isBeat = Math.abs(stepVal % 4) < 0.01;
+      ctx.strokeStyle = isBar
+        ? 'rgba(63, 44, 29, 0.8)'
+        : isBeat
+          ? 'rgba(107, 82, 55, 0.45)'
+          : 'rgba(163, 139, 109, 0.25)';
+      ctx.lineWidth = isBar ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x, originY);
+      ctx.lineTo(x, originY + sheetHeight);
+      ctx.stroke();
+    }
+
+    // Hover quantize ghost stamp
+    if (hoverPos && activeTool !== 'eraser' && activeTool !== 'select' && !hoveredNoteId) {
+      const gx = originX + hoverPos.step * stepW;
+      const gy = originY + (MIDI_MAX_NOTE - hoverPos.midi) * rowH;
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 2]);
+      drawRoundedRectPath(ctx, gx + 1, gy + 1, Math.max(8, stepW - 2), Math.max(10, rowH - 2), 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Placed Sprite Stamp Notes
+    const spriteCache = spriteImgCacheRef.current;
+    ctx.imageSmoothingEnabled = false;
+    for (const note of song.notes) {
+      if (note.midi < MIDI_MIN_NOTE || note.midi > MIDI_MAX_NOTE) continue;
+      const leftPx = originX + note.step * stepW;
+      const durPx = Math.max(stepW, (note.durationSteps ?? 1) * stepW);
+      if (leftPx + durPx < LEFT_GUTTER_PX - 12 || leftPx > viewW + 12) continue;
+
+      const topPx = originY + (MIDI_MAX_NOTE - note.midi) * rowH + 1;
+      const boxH = Math.max(12, rowH - 2);
+      if (topPx + boxH < RULER_HEIGHT_PX - 8 || topPx > viewH + 8) continue;
+
+      const mapped = instrumentMap.get(note.instrumentId);
+      const inst = mapped?.inst;
+      const accent = INSTRUMENT_ACCENTS[(mapped?.index ?? 0) % INSTRUMENT_ACCENTS.length];
+      const spriteUrl = inst ? getSpriteDataUrl(inst.spriteKey) : '';
+      const isSelected = note.id === selectedNoteId;
+      const isHovered = note.id === hoveredNoteId;
+      const isNoteHit =
+        isPlaying &&
+        playheadStep >= note.step &&
+        playheadStep < note.step + Math.max(0.75, note.durationSteps ?? 1);
+      const accidental = isAccidentalMidi(note.midi);
+
+      const expand = isNoteHit ? 1.5 : 0;
+      const bx = leftPx - expand;
+      const by = topPx - expand;
+      const bw = Math.max(12, durPx - 2 + expand * 2);
+      const bh = boxH + expand * 2;
+
+      ctx.save();
+      if (inst?.muted) ctx.globalAlpha = 0.35;
+
+      // Note fill & border
+      ctx.fillStyle = isNoteHit ? `${accent}7a` : `${accent}3d`;
+      drawRoundedRectPath(ctx, bx, by, bw, bh, 3);
+      ctx.fill();
+
+      ctx.strokeStyle = isSelected ? '#111827' : isHovered ? '#fde047' : accent;
+      ctx.lineWidth = isSelected ? 2.2 : isHovered ? 1.8 : 1.1;
+      ctx.stroke();
+
+      // Sprite icon or fallback note glyph
+      const iconSize = Math.max(11, rowH - 3);
+      const iconX = bx + 2;
+      const iconY = by + (bh - iconSize) / 2;
+      const cachedImg = spriteUrl ? spriteCache.get(spriteUrl) : undefined;
+      if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(cachedImg, iconX, iconY, iconSize, iconSize);
+      } else {
+        ctx.fillStyle = accent;
+        ctx.font = `bold ${Math.max(10, Math.round(rowH * 0.7))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('♪', iconX + iconSize / 2, by + bh / 2);
+      }
+
+      if (accidental) {
+        const badgeW = 7;
+        const badgeH = 8;
+        const badgeX = iconX + iconSize - badgeW + 2;
+        const badgeY = Math.max(by - 2, iconY - 1);
+        ctx.fillStyle = '#1f1624';
+        ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.fillStyle = '#fde08a';
+        ctx.font = 'bold 7px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('#', badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+      }
+
+      ctx.restore();
+    }
+
+    // Step Record Cursor Line
+    const cursorViewX = originX + cursorStep * stepW;
+    if (cursorViewX >= LEFT_GUTTER_PX - 4 && cursorViewX <= viewW + 4) {
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.72)';
+      ctx.fillRect(cursorViewX - 1, originY, 2, sheetHeight);
+    }
+
+    // Active Playback Sweep Playhead
+    const playheadViewX = originX + playheadStep * stepW;
+    if (playheadViewX >= LEFT_GUTTER_PX - 8 && playheadViewX <= viewW + 8) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(220, 38, 38, 0.65)';
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(playheadViewX - 1.25, originY, 2.5, sheetHeight);
+      ctx.restore();
+    }
+
+    ctx.restore(); // end main score clip
+
+    // ------------------------------------------------------------------
+    // 2. Sticky Top Measure / Step Ruler
+    // ------------------------------------------------------------------
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(LEFT_GUTTER_PX, 0, Math.max(0, viewW - LEFT_GUTTER_PX), RULER_HEIGHT_PX);
+    ctx.clip();
+
+    ctx.fillStyle = '#2b1f33';
+    ctx.fillRect(LEFT_GUTTER_PX, 0, Math.max(0, viewW - LEFT_GUTTER_PX), RULER_HEIGHT_PX);
+
+    for (let barIdx = 0; barIdx < song.totalBars; barIdx++) {
+      const barLeft = originX + barIdx * stepsPerBar * stepW;
+      const barW = stepsPerBar * stepW;
+      if (barLeft + barW < LEFT_GUTTER_PX || barLeft > viewW) continue;
+
+      ctx.fillStyle = '#7b6149';
+      ctx.fillRect(barLeft, 0, 2, RULER_HEIGHT_PX);
+
+      ctx.fillStyle = '#ffe9b3';
+      ctx.font = '10px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Bar ${barIdx + 1}`, barLeft + 6, RULER_HEIGHT_PX / 2);
+
+      if (barW >= 82) {
+        const beatStart = barIdx * 4 + 1;
+        const beatEnd = barIdx * 4 + (stepsPerBar === 12 ? 3 : 4);
+        ctx.fillStyle = '#b7ab9a';
+        ctx.font = '8px ui-monospace, Menlo, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${beatStart}..${beatEnd}`, barLeft + barW - 6, RULER_HEIGHT_PX / 2);
+      }
+    }
+
+    // Cursor marker on ruler
+    if (cursorViewX >= LEFT_GUTTER_PX - 6 && cursorViewX <= viewW + 6) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(cursorViewX - 1, 0, 2, RULER_HEIGHT_PX);
+      ctx.beginPath();
+      ctx.moveTo(cursorViewX - 4, RULER_HEIGHT_PX - 6);
+      ctx.lineTo(cursorViewX + 4, RULER_HEIGHT_PX - 6);
+      ctx.lineTo(cursorViewX, RULER_HEIGHT_PX);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Playhead marker on ruler
+    if (playheadViewX >= LEFT_GUTTER_PX - 6 && playheadViewX <= viewW + 6) {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(playheadViewX - 1, 0, 2, RULER_HEIGHT_PX);
+      ctx.beginPath();
+      ctx.moveTo(playheadViewX - 4, 0);
+      ctx.lineTo(playheadViewX + 4, 0);
+      ctx.lineTo(playheadViewX, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Ruler bottom border
+    ctx.fillStyle = '#5b4735';
+    ctx.fillRect(LEFT_GUTTER_PX, RULER_HEIGHT_PX - 1, Math.max(0, viewW - LEFT_GUTTER_PX), 1);
+    ctx.restore();
+
+    // ------------------------------------------------------------------
+    // 3. Sticky Left Pitch / Clef Staff Gutter
+    // ------------------------------------------------------------------
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, RULER_HEIGHT_PX, LEFT_GUTTER_PX, Math.max(0, viewH - RULER_HEIGHT_PX));
+    ctx.clip();
+
+    ctx.fillStyle = '#f0e4c6';
+    ctx.fillRect(0, RULER_HEIGHT_PX, LEFT_GUTTER_PX, Math.max(0, viewH - RULER_HEIGHT_PX));
+
+    for (let rowIdx = visibleMinRow; rowIdx <= visibleMaxRow; rowIdx++) {
+      const midi = MIDI_MAX_NOTE - rowIdx;
+      const y = originY + rowIdx * rowH;
+      const isAcc = isAccidentalMidi(midi);
+      const isC = midi % 12 === 0;
+      const isTrebleLine = TREBLE_SET.has(midi);
+      const isBassLine = BASS_SET.has(midi);
+      const isActive = activeMidiSet.has(midi);
+
+      ctx.fillStyle = isActive
+        ? '#fde08a'
+        : isAcc
+          ? '#352a33'
+          : isC
+            ? '#e7d6af'
+            : '#f4ebd3';
+      ctx.fillRect(0, y, LEFT_GUTTER_PX - 2, rowH);
+
+      ctx.fillStyle = 'rgba(217, 201, 166, 0.6)';
+      ctx.fillRect(0, y + rowH - 1, LEFT_GUTTER_PX - 2, 1);
+
+      ctx.fillStyle = isActive
+        ? '#1f1610'
+        : isAcc
+          ? '#e5d8bf'
+          : isC
+            ? '#2b1d12'
+            : '#4c3928';
+      ctx.font = `${isActive || isC ? 'bold ' : ''}9px ui-monospace, Menlo, monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(midiToNoteName(midi), 6, y + rowH / 2);
+
+      if (isTrebleLine || isBassLine) {
+        ctx.fillStyle = 'rgba(59, 45, 32, 0.7)';
+        ctx.fillRect(LEFT_GUTTER_PX - 14, y + rowH / 2 - 0.75, 8, 1.5);
+      }
+    }
+
+    // Treble & Bass clef watermarks
+    ctx.fillStyle = 'rgba(44, 31, 20, 0.65)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = `${Math.max(20, Math.round(rowH * 2.3))}px serif`;
+    ctx.fillText('𝄞', 4, originY + (MIDI_MAX_NOTE - 76) * rowH);
+    ctx.font = `${Math.max(18, Math.round(rowH * 1.9))}px serif`;
+    ctx.fillText('𝄢', 4, originY + (MIDI_MAX_NOTE - 58) * rowH);
+
+    // Gutter right border
+    ctx.fillStyle = '#6b5237';
+    ctx.fillRect(LEFT_GUTTER_PX - 2, RULER_HEIGHT_PX, 2, Math.max(0, viewH - RULER_HEIGHT_PX));
+    ctx.restore();
+
+    // ------------------------------------------------------------------
+    // 4. Sticky Top-Left Corner Box
+    // ------------------------------------------------------------------
+    ctx.fillStyle = '#23192b';
+    ctx.fillRect(0, 0, LEFT_GUTTER_PX, RULER_HEIGHT_PX);
+    ctx.fillStyle = '#5b4735';
+    ctx.fillRect(LEFT_GUTTER_PX - 2, 0, 2, RULER_HEIGHT_PX);
+    ctx.fillRect(0, RULER_HEIGHT_PX - 1, LEFT_GUTTER_PX, 1);
+
+    ctx.fillStyle = '#fde08a';
+    ctx.font = '9px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cornerText = hoverPos
+      ? midiToNoteName(hoverPos.midi)
+      : stepsPerBar === 12
+        ? '3/4'
+        : '4/4';
+    ctx.fillText(cornerText, (LEFT_GUTTER_PX - 2) / 2, RULER_HEIGHT_PX / 2);
+
+    ctx.restore();
+  }, [
+    canvasViewport,
+    song,
+    rowH,
+    stepW,
+    sheetWidth,
+    sheetHeight,
+    gridLines,
+    hoverPos,
+    hoveredNoteId,
+    activeTool,
+    instrumentMap,
+    selectedNoteId,
+    isPlaying,
+    playheadStep,
+    cursorStep,
+    activeMidiSet,
+    spriteLoadTick,
+  ]);
+
+  const scheduleDraw = useCallback(() => {
+    if (rafDrawIdRef.current !== null) return;
+    rafDrawIdRef.current = window.requestAnimationFrame(() => {
+      rafDrawIdRef.current = null;
+      drawCanvas();
+    });
+  }, [drawCanvas]);
+
+  useEffect(() => {
+    drawCanvas();
+  }, [drawCanvas]);
+
+  useEffect(() => {
+    return () => {
+      if (rafDrawIdRef.current !== null) {
+        window.cancelAnimationFrame(rafDrawIdRef.current);
+      }
+    };
+  }, []);
+
+  const resolveSheetPoint = (clientX: number, clientY: number): ResolvedSheetPoint | null => {
+    const el = sheetScrollRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const viewX = clientX - rect.left;
+    const viewY = clientY - rect.top;
+
+    const rawSheetX = viewX + el.scrollLeft - LEFT_GUTTER_PX;
+    const rawSheetY = viewY + el.scrollTop - RULER_HEIGHT_PX;
+    const sheetX = Math.max(0, Math.min(sheetWidth, rawSheetX));
+    const sheetY = Math.max(0, Math.min(sheetHeight, rawSheetY));
+    const rowIdx = Math.max(0, Math.min(STAFF_TOTAL_SEMITONES - 1, Math.floor(sheetY / rowH)));
+    const midi = MIDI_MAX_NOTE - rowIdx;
+    const rawStep = Math.max(0, Math.min(totalSteps - 0.125, sheetX / stepW));
+    const step = quantizeStep(rawStep, song.quantize, totalSteps);
+    const inSheetBounds =
+      rawSheetX >= 0 && rawSheetY >= 0 && rawSheetX <= sheetWidth && rawSheetY <= sheetHeight;
+
+    let zone: SheetZone = 'sheet';
+    if (viewX < LEFT_GUTTER_PX && viewY < RULER_HEIGHT_PX) {
+      zone = 'corner';
+    } else if (viewX >= LEFT_GUTTER_PX && viewY < RULER_HEIGHT_PX) {
+      zone = 'ruler';
+    } else if (viewX < LEFT_GUTTER_PX && viewY >= RULER_HEIGHT_PX) {
+      zone = 'gutter';
+    }
+
+    return {
+      zone,
+      viewX,
+      viewY,
+      sheetX: rawSheetX,
+      sheetY: rawSheetY,
+      midi,
+      rawStep,
+      step,
+      inSheetBounds,
+    };
+  };
+
+  const findNoteAtPoint = (
+    sheetX: number,
+    sheetY: number,
+    isTouch: boolean
+  ): MapMidiNote | null => {
+    if (sheetX < -10 || sheetY < -10 || sheetX > sheetWidth + 10 || sheetY > sheetHeight + 10) {
+      return null;
+    }
+    const padX = isTouch ? 7 : 2;
+    const padY = isTouch ? Math.max(4, Math.round(rowH * 0.28)) : 1;
+
+    let best: MapMidiNote | null = null;
+    let bestScore = Infinity;
+
+    for (const note of song.notes) {
+      if (note.midi < MIDI_MIN_NOTE || note.midi > MIDI_MAX_NOTE) continue;
+      const left = note.step * stepW;
+      const top = (MIDI_MAX_NOTE - note.midi) * rowH + 1;
+      const width = Math.max(stepW, (note.durationSteps ?? 1) * stepW) - 2;
+      const height = Math.max(12, rowH - 2);
+      if (
+        sheetX < left - padX ||
+        sheetX > left + width + padX ||
+        sheetY < top - padY ||
+        sheetY > top + height + padY
+      ) {
+        continue;
+      }
+
+      const exactRow = sheetY >= top - 1 && sheetY <= top + height + 1;
+      const cx = left + width / 2;
+      const cy = top + height / 2;
+      const distSq = (sheetX - cx) * (sheetX - cx) + (sheetY - cy) * (sheetY - cy) * 3;
+      let score = distSq;
+      if (!exactRow) score += 10000;
+      if (note.id === selectedNoteId) score -= 500;
+      if (note.instrumentId === activeInstrumentId) score -= 250;
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = note;
+      }
+    }
+
+    return best;
+  };
+
+  const beginMiddlePan = (clientX: number, clientY: number) => {
+    const el = sheetScrollRef.current;
+    if (!el) return;
+    if (onStartMiddlePan) {
+      onStartMiddlePan(clientX, clientY, el);
+      return;
+    }
+    localMiddlePanRef.current = {
+      startX: clientX,
+      startY: clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      e.stopPropagation();
+      beginMiddlePan(e.clientX, e.clientY);
+      return;
+    }
+
+    const pt = resolveSheetPoint(e.clientX, e.clientY);
+    if (!pt) return;
+    const isTouch = e.pointerType === 'touch';
+
+    const captureCanvas = () => {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic events
+      }
+    };
+
+    if (pt.zone === 'corner') {
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, sheetScrollRef.current);
+      }
+      return;
+    }
+
+    if (pt.zone === 'ruler') {
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, sheetScrollRef.current, () => {
+          if (pt.sheetX >= 0 && pt.sheetX <= sheetWidth) {
+            onSetCursorStep(pt.step);
+          }
+        });
+        return;
+      }
+      if (e.button === 0 && pt.sheetX >= 0 && pt.sheetX <= sheetWidth) {
+        onSetCursorStep(pt.step);
+        captureCanvas();
+        dragNoteRef.current = {
+          pointerId: e.pointerId,
+          noteId: '',
+          instrumentId: activeInstrumentId,
+          origMidi: pt.midi,
+          origStep: pt.step,
+          startRawStep: pt.rawStep,
+          lastMidi: pt.midi,
+          lastStep: pt.step,
+          mode: 'ruler',
+        };
+      }
+      return;
+    }
+
+    if (pt.zone === 'gutter') {
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, sheetScrollRef.current, () => {
+          if (pt.sheetY >= 0 && pt.sheetY <= sheetHeight) {
+            onAuditionMidi(pt.midi, activeInstrumentId, 0.85);
+          }
+        });
+        return;
+      }
+      if (e.button === 0 && pt.sheetY >= 0 && pt.sheetY <= sheetHeight) {
+        onAuditionMidi(pt.midi, activeInstrumentId, 0.85);
+        captureCanvas();
+        dragNoteRef.current = {
+          pointerId: e.pointerId,
+          noteId: '',
+          instrumentId: activeInstrumentId,
+          origMidi: pt.midi,
+          origStep: pt.step,
+          startRawStep: pt.rawStep,
+          lastMidi: pt.midi,
+          lastStep: pt.step,
+          mode: 'gutter',
+        };
+      }
+      return;
+    }
+
+    // Main Note Sheet
+    const hit = pt.inSheetBounds ? findNoteAtPoint(pt.sheetX, pt.sheetY, isTouch) : null;
+
+    if (isTouch) {
+      if (hit) {
+        if (activeTool === 'eraser') {
+          onDeleteNote(hit.id);
+          return;
+        }
+        onSelectNote(hit.id);
+        setHoveredNoteId(hit.id);
+        onAuditionMidi(hit.midi, hit.instrumentId, hit.velocity);
+        captureCanvas();
+        dragNoteRef.current = {
+          pointerId: e.pointerId,
+          noteId: hit.id,
+          instrumentId: hit.instrumentId,
+          origMidi: hit.midi,
+          origStep: hit.step,
+          startRawStep: pt.rawStep,
+          lastMidi: hit.midi,
+          lastStep: hit.step,
+          mode: 'move',
+        };
+        return;
+      }
+
+      if (onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, sheetScrollRef.current, () => {
+          if (!pt.inSheetBounds) return;
+          if (activeTool === 'select') {
+            onSelectNote(null);
+            onSetCursorStep(pt.step);
+          } else if (activeTool !== 'eraser') {
+            const qStepSize = Math.max(1, Math.min(4, Math.round(getQuantizeStepSize(song.quantize))));
+            onAddNote(pt.midi, pt.step, qStepSize);
+            onSetCursorStep(pt.step);
+            onAuditionMidi(pt.midi, activeInstrumentId, 0.9);
+          }
+        });
+      }
+      return;
+    }
+
+    if (!pt.inSheetBounds) return;
+
+    // Right click always erases
+    if (e.button === 2 || activeTool === 'eraser') {
+      if (hit) {
+        onDeleteNote(hit.id);
+      }
+      captureCanvas();
+      dragNoteRef.current = {
+        pointerId: e.pointerId,
+        noteId: '',
+        instrumentId: activeInstrumentId,
+        origMidi: pt.midi,
+        origStep: pt.step,
+        startRawStep: pt.rawStep,
+        lastMidi: pt.midi,
+        lastStep: pt.step,
+        mode: 'erase',
+      };
+      return;
+    }
+
+    if (e.button !== 0) return;
+
+    if (activeTool === 'select') {
+      if (hit) {
+        onSelectNote(hit.id);
+        onAuditionMidi(hit.midi, hit.instrumentId, hit.velocity);
+        captureCanvas();
+        dragNoteRef.current = {
+          pointerId: e.pointerId,
+          noteId: hit.id,
+          instrumentId: hit.instrumentId,
+          origMidi: hit.midi,
+          origStep: hit.step,
+          startRawStep: pt.rawStep,
+          lastMidi: hit.midi,
+          lastStep: hit.step,
+          mode: 'move',
+        };
+      } else {
+        onSelectNote(null);
+        onSetCursorStep(pt.step);
+      }
+      return;
+    }
+
+    // Brush / Stamp tool on mouse: clicking existing note of active instrument toggles delete; dragging another note moves? Keep active toggle delete
+    if (hit && hit.instrumentId === activeInstrumentId) {
+      onDeleteNote(hit.id);
+      return;
+    }
+
+    const qStepSize = Math.max(1, Math.min(4, Math.round(getQuantizeStepSize(song.quantize))));
+    const newId = onAddNote(pt.midi, pt.step, qStepSize);
+    onSetCursorStep(pt.step);
+    onAuditionMidi(pt.midi, activeInstrumentId, 0.9);
+    captureCanvas();
+    dragNoteRef.current = {
+      pointerId: e.pointerId,
+      noteId: newId,
+      instrumentId: activeInstrumentId,
+      origMidi: pt.midi,
+      origStep: pt.step,
+      startRawStep: pt.rawStep,
+      lastMidi: pt.midi,
+      lastStep: pt.step,
+      mode: 'draw',
+    };
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = resolveSheetPoint(e.clientX, e.clientY);
+    if (!pt) {
+      setHoverPos(null);
+      setHoveredNoteId(null);
+      return;
+    }
+
+    setHoverZone(pt.zone);
+
+    if (pt.zone === 'sheet' && pt.inSheetBounds) {
+      setHoverPos({ midi: pt.midi, step: pt.step });
+      if (!dragNoteRef.current) {
+        const hoverHit = findNoteAtPoint(pt.sheetX, pt.sheetY, e.pointerType === 'touch');
+        setHoveredNoteId(hoverHit?.id ?? null);
+      }
+    } else if (pt.zone === 'gutter' && pt.sheetY >= 0 && pt.sheetY <= sheetHeight) {
+      setHoverPos({ midi: pt.midi, step: cursorStep });
+      setHoveredNoteId(null);
+    } else {
+      setHoverPos(null);
+      setHoveredNoteId(null);
+    }
+
+    const drag = dragNoteRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+
+    if (drag.mode === 'ruler') {
+      if (pt.sheetX >= 0 && pt.sheetX <= sheetWidth) {
+        onSetCursorStep(pt.step);
+      }
+      return;
+    }
+
+    if (drag.mode === 'gutter') {
+      if (pt.sheetY >= 0 && pt.sheetY <= sheetHeight && pt.midi !== drag.lastMidi) {
+        drag.lastMidi = pt.midi;
+        onAuditionMidi(pt.midi, activeInstrumentId, 0.85);
+      }
+      return;
+    }
+
+    if (drag.mode === 'erase') {
+      if (pt.inSheetBounds) {
+        const hit = findNoteAtPoint(pt.sheetX, pt.sheetY, e.pointerType === 'touch');
+        if (hit) onDeleteNote(hit.id);
+      }
+      return;
+    }
+
+    if (drag.mode === 'move' || drag.mode === 'draw') {
+      const clampedMidi = pt.midi;
+      const targetStep =
+        drag.mode === 'move'
+          ? quantizeStep(
+              Math.max(0, Math.min(totalSteps - 0.125, drag.origStep + (pt.rawStep - drag.startRawStep))),
+              song.quantize,
+              totalSteps
+            )
+          : pt.step;
+
+      if (clampedMidi !== drag.lastMidi || Math.abs(targetStep - drag.lastStep) > 0.01) {
+        onMoveNote(drag.noteId, clampedMidi, targetStep);
+        if (clampedMidi !== drag.lastMidi) {
+          onAuditionMidi(clampedMidi, drag.instrumentId, 0.85);
+        }
+        drag.lastMidi = clampedMidi;
+        drag.lastStep = targetStep;
+      }
+    }
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragNoteRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    dragNoteRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const hoveredNoteObj = useMemo(
+    () => (hoveredNoteId ? song.notes.find((n) => n.id === hoveredNoteId) ?? null : null),
+    [hoveredNoteId, song.notes]
+  );
+
+  const hoveredNoteTitle = hoveredNoteObj
+    ? `${instrumentMap.get(hoveredNoteObj.instrumentId)?.inst.name ?? 'Note'} · ${midiToNoteName(
+        hoveredNoteObj.midi
+      )} · ${formatStepBeatLabel(hoveredNoteObj.step, song.stepsPerBar)}`
+    : undefined;
+
+  const canvasCursor =
+    dragNoteRef.current?.mode === 'move'
+      ? 'grabbing'
+      : hoverZone === 'ruler' || hoverZone === 'gutter'
+        ? 'pointer'
+        : activeTool === 'eraser'
+          ? 'not-allowed'
+          : hoveredNoteId
+            ? activeTool === 'select'
+              ? 'grab'
+              : 'pointer'
+            : activeTool === 'select'
+              ? 'default'
+              : 'crosshair';
 
   return (
     <div className="h-full w-full flex flex-col bg-[#140f19] overflow-hidden select-none">
@@ -580,281 +1412,51 @@ export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
         </div>
       </div>
 
-      {/* Main Musical Sheet Canvas (Mario Paint inspired Parchment Staff) */}
+      {/* Main Musical Sheet Canvas (Single High-DPI <canvas> Renderer) */}
       <div
         ref={sheetScrollRef}
+        onScroll={scheduleDraw}
+        onMouseDownCapture={(e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          e.stopPropagation();
+          beginMiddlePan(e.clientX, e.clientY);
+        }}
+        onAuxClick={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
         onContextMenu={(e) => e.preventDefault()}
-        className="flex-1 min-h-0 overflow-auto relative bg-[#1e1824]"
+        className="flex-1 min-h-0 overflow-auto relative bg-[#1e1824] touch-none"
       >
         <div
-          className="relative"
           style={{
             width: LEFT_GUTTER_PX + sheetWidth,
             height: RULER_HEIGHT_PX + sheetHeight,
+            minWidth: '100%',
+            minHeight: '100%',
+            position: 'relative',
           }}
         >
-          {/* Top-Left Corner Header */}
-          <div
-            className="sticky top-0 left-0 z-30 bg-[#23192b] border-r-2 border-b border-[#5b4735] flex items-center justify-center font-rpg-num text-[9px] text-[#fde08a]"
-            style={{ width: LEFT_GUTTER_PX, height: RULER_HEIGHT_PX }}
-          >
-            {hoverPos ? midiToNoteName(hoverPos.midi) : `${song.stepsPerBar === 12 ? '3/4' : '4/4'}`}
-          </div>
-
-          {/* Sticky Measure / Step Ruler */}
-          <div
-            onPointerDown={(e) => {
-              const el = sheetScrollRef.current;
-              if (!el) return;
-              const rect = el.getBoundingClientRect();
-              const relX = e.clientX - rect.left + el.scrollLeft - LEFT_GUTTER_PX;
-              if (relX >= 0 && relX <= sheetWidth) {
-                const step = quantizeStep(relX / stepW, song.quantize, totalSteps);
-                onSetCursorStep(step);
-              }
-            }}
-            className="sticky top-0 z-20 bg-[#2b1f33] border-b border-[#5b4735] cursor-pointer"
-            style={{
-              marginLeft: LEFT_GUTTER_PX,
-              marginTop: -RULER_HEIGHT_PX,
-              width: sheetWidth,
-              height: RULER_HEIGHT_PX,
-            }}
-          >
-            {Array.from({ length: song.totalBars }, (_, barIdx) => {
-              const barLeft = barIdx * song.stepsPerBar * stepW;
-              const barW = song.stepsPerBar * stepW;
-              return (
-                <div
-                  key={barIdx}
-                  className="absolute top-0 bottom-0 border-l-2 border-[#7b6149] px-1.5 flex items-center justify-between text-[10px] font-rpg-num text-[#ffe9b3]"
-                  style={{ left: barLeft, width: barW }}
-                >
-                  <span>Bar {barIdx + 1}</span>
-                  <span className="text-[8px] text-[#b7ab9a]">
-                    {barIdx * 4 + 1}..{barIdx * 4 + (song.stepsPerBar === 12 ? 3 : 4)}
-                  </span>
-                </div>
-              );
-            })}
-
-            {/* Step-Record Cursor Triangle */}
-            <div
-              className="absolute top-0 bottom-0 w-0.5 bg-[#38bdf8] pointer-events-none"
-              style={{ left: cursorStep * stepW }}
-            />
-            {/* Playhead Marker on Ruler */}
-            <div
-              className="absolute top-0 bottom-0 w-0.5 bg-[#ef4444] pointer-events-none"
-              style={{ left: playheadStep * stepW }}
-            />
-          </div>
-
-          {/* Left Sticky Pitch / Clef Staff Gutter */}
-          <div
-            className="sticky left-0 z-20 bg-[#f0e4c6] border-r-2 border-[#6b5237]"
-            style={{ width: LEFT_GUTTER_PX, height: sheetHeight }}
-          >
-            {rowsDesc.map((midi, rowIdx) => {
-              const isAcc = isAccidentalMidi(midi);
-              const isC = midi % 12 === 0;
-              const isTrebleLine = TREBLE_SET.has(midi);
-              const isBassLine = BASS_SET.has(midi);
-              const isActive = activeMidiSet.has(midi);
-              return (
-                <button
-                  key={midi}
-                  type="button"
-                  onClick={() => onAuditionMidi(midi, activeInstrumentId, 0.85)}
-                  style={{ height: rowH, top: rowIdx * rowH }}
-                  className={`absolute left-0 right-0 flex items-center justify-between px-1.5 text-[9px] font-rpg-num border-b border-[#d9c9a6]/60 cursor-pointer ${
-                    isActive
-                      ? 'bg-[#fde08a] text-[#1f1610] font-bold'
-                      : isAcc
-                        ? 'bg-[#352a33] text-[#e5d8bf]'
-                        : isC
-                          ? 'bg-[#e7d6af] text-[#2b1d12] font-bold'
-                          : 'bg-[#f4ebd3] text-[#4c3928]'
-                  }`}
-                >
-                  <span>{midiToNoteName(midi)}</span>
-                  {(isTrebleLine || isBassLine) && (
-                    <span className="w-2 h-[1.5px] bg-[#3b2d20]/70 inline-block" />
-                  )}
-                </button>
-              );
-            })}
-
-            {/* Treble & Bass Clef Watermarks */}
-            <div
-              className="pointer-events-none absolute left-1 text-[#2c1f14]/65 font-serif"
-              style={{ top: (MIDI_MAX_NOTE - 76) * rowH, fontSize: Math.max(20, rowH * 2.4) }}
-            >
-              𝄞
-            </div>
-            <div
-              className="pointer-events-none absolute left-1 text-[#2c1f14]/65 font-serif"
-              style={{ top: (MIDI_MAX_NOTE - 58) * rowH, fontSize: Math.max(18, rowH * 2) }}
-            >
-              𝄢
-            </div>
-          </div>
-
-          {/* Musical Score Sheet Area */}
-          <div
-            onPointerDown={handleSheetPointerDown}
-            onPointerMove={handleSheetPointerMove}
-            onPointerUp={handleSheetPointerUp}
+          <canvas
+            ref={sheetCanvasRef}
+            role="img"
+            aria-label="MIDI musical sheet grid canvas"
+            title={hoveredNoteTitle}
+            onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={handleCanvasPointerUp}
+            onPointerCancel={handleCanvasPointerUp}
             onPointerLeave={() => {
               setHoverPos(null);
-              handleSheetPointerUp();
+              setHoveredNoteId(null);
             }}
-            className="relative cursor-crosshair"
+            className="sticky top-0 left-0 block touch-none"
             style={{
-              marginLeft: LEFT_GUTTER_PX,
-              marginTop: -sheetHeight,
-              width: sheetWidth,
-              height: sheetHeight,
-              backgroundColor: '#f7eed7',
+              width: `${canvasViewport.w}px`,
+              height: `${canvasViewport.h}px`,
+              cursor: canvasCursor,
             }}
-          >
-            {/* Pitch Row Bands + Classic 5-Line Treble & Bass Stave Lines */}
-            {rowsDesc.map((midi, rowIdx) => {
-              const isAcc = isAccidentalMidi(midi);
-              const isMiddleC = midi === MIDDLE_C_MIDI;
-              const isStaffLine = TREBLE_SET.has(midi) || BASS_SET.has(midi);
-              const isHovered = hoverPos?.midi === midi;
-              return (
-                <div
-                  key={midi}
-                  style={{ top: rowIdx * rowH, height: rowH }}
-                  className={`absolute left-0 right-0 pointer-events-none ${
-                    isHovered
-                      ? 'bg-[#f59e0b]/20'
-                      : isAcc
-                        ? 'bg-[#e3d4b4]/55'
-                        : isMiddleC
-                          ? 'bg-[#f3deae]/45'
-                          : ''
-                  }`}
-                >
-                  {isStaffLine && (
-                    <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[1.5px] bg-[#2e2217]/75" />
-                  )}
-                  {isMiddleC && (
-                    <div
-                      className="absolute left-0 right-0 top-1/2 -translate-y-1/2 border-t border-dashed border-[#8a6a47]/65"
-                    />
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Quantized Subdivisions, Beats & Bar Dividers */}
-            {gridLines.map((stepVal, idx) => {
-              const isBar = Math.abs(stepVal % (song.stepsPerBar || 16)) < 0.01;
-              const isBeat = Math.abs(stepVal % 4) < 0.01;
-              return (
-                <div
-                  key={`${stepVal}_${idx}`}
-                  style={{ left: stepVal * stepW }}
-                  className={`absolute top-0 bottom-0 pointer-events-none ${
-                    isBar
-                      ? 'border-l-2 border-[#3f2c1d]/80'
-                      : isBeat
-                        ? 'border-l border-[#6b5237]/45'
-                        : 'border-l border-[#a38b6d]/25'
-                  }`}
-                />
-              );
-            })}
-
-            {/* Hover Quantize Preview Ghost Stamp */}
-            {hoverPos && activeTool !== 'eraser' && activeTool !== 'select' && (
-              <div
-                className="absolute pointer-events-none rounded border border-dashed border-[#b45309] bg-[#f59e0b]/25 flex items-center justify-center"
-                style={{
-                  left: hoverPos.step * stepW,
-                  top: (MIDI_MAX_NOTE - hoverPos.midi) * rowH,
-                  width: stepW,
-                  height: rowH,
-                }}
-              />
-            )}
-
-            {/* Placed Sprite Stamp Notes */}
-            {song.notes.map((note) => {
-              if (note.midi < MIDI_MIN_NOTE || note.midi > MIDI_MAX_NOTE) return null;
-              const mapped = instrumentMap.get(note.instrumentId);
-              const inst = mapped?.inst;
-              const accent = INSTRUMENT_ACCENTS[(mapped?.index ?? 0) % INSTRUMENT_ACCENTS.length];
-              const spriteUrl = inst ? getSpriteDataUrl(inst.spriteKey) : '';
-              const topPx = (MIDI_MAX_NOTE - note.midi) * rowH;
-              const leftPx = note.step * stepW;
-              const durPx = Math.max(stepW, (note.durationSteps ?? 1) * stepW);
-              const isSelected = note.id === selectedNoteId;
-              const isNoteHit =
-                isPlaying &&
-                playheadStep >= note.step &&
-                playheadStep < note.step + Math.max(0.75, note.durationSteps ?? 1);
-              const accidental = isAccidentalMidi(note.midi);
-
-              return (
-                <div
-                  key={note.id}
-                  title={`${inst?.name ?? 'Note'} · ${midiToNoteName(note.midi)} · ${formatStepBeatLabel(
-                    note.step,
-                    song.stepsPerBar
-                  )}`}
-                  style={{
-                    left: leftPx,
-                    top: topPx + 1,
-                    width: durPx - 2,
-                    height: Math.max(12, rowH - 2),
-                    backgroundColor: isNoteHit ? `${accent}66` : `${accent}2d`,
-                    borderColor: isSelected ? '#111827' : accent,
-                  }}
-                  className={`absolute rounded-sm border flex items-center pl-0.5 pointer-events-none transition-transform ${
-                    isNoteHit ? 'scale-110 z-10' : 'z-[5]'
-                  } ${isSelected ? 'ring-2 ring-[#111827]' : ''} ${inst?.muted ? 'opacity-35' : ''}`}
-                >
-                  <div
-                    className="relative flex items-center justify-center shrink-0"
-                    style={{ width: Math.max(12, rowH - 3), height: Math.max(12, rowH - 3) }}
-                  >
-                    {spriteUrl ? (
-                      <img
-                        src={spriteUrl}
-                        alt=""
-                        className="pixel-img w-full h-full object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
-                      />
-                    ) : (
-                      <span className="text-[10px] font-bold" style={{ color: accent }}>
-                        ♪
-                      </span>
-                    )}
-                    {accidental && (
-                      <span className="absolute -top-1 -right-1 text-[8px] font-bold leading-none px-0.5 bg-[#1f1624] text-[#fde08a] rounded-sm">
-                        #
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Step Record Cursor Line */}
-            <div
-              className="absolute top-0 bottom-0 w-[2px] bg-[#0284c7]/70 pointer-events-none z-10"
-              style={{ left: cursorStep * stepW }}
-            />
-
-            {/* Active Playback Sweep Playhead */}
-            <div
-              className="absolute top-0 bottom-0 w-[2.5px] bg-[#dc2626] pointer-events-none z-20 shadow-[0_0_8px_rgba(220,38,38,0.65)]"
-              style={{ left: playheadStep * stepW }}
-            />
-          </div>
+          />
         </div>
       </div>
 

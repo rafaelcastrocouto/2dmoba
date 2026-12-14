@@ -20,6 +20,7 @@ interface AtlasViewportProps {
   onSelectSprite: (key: string) => void;
   onDeleteSprite: (key: string) => void;
   onMoveSpriteToCell: (key: string, targetCol: number, targetRow: number) => void;
+  onStartTouchPan?: (clientX: number, clientY: number, pointerId: number) => void;
 }
 
 interface AtlasDragState {
@@ -49,6 +50,7 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
   onSelectSprite,
   onDeleteSprite,
   onMoveSpriteToCell,
+  onStartTouchPan,
 }) => {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [dragState, setDragState] = useState<AtlasDragState | null>(null);
@@ -340,7 +342,12 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
         ref={svgRef}
         viewBox={`0 0 ${manifest.sheetWidth} ${manifest.sheetHeight}`}
         preserveAspectRatio="xMidYMid meet"
-        className="w-full h-full block select-none"
+        className="w-full h-full block select-none touch-none"
+        onPointerDown={(e) => {
+          if (e.pointerType === 'touch' && onStartTouchPan) {
+            onStartTouchPan(e.clientX, e.clientY, e.pointerId);
+          }
+        }}
         onPointerMove={handleSvgPointerMove}
         onPointerUp={(e) => finishSpriteDrag(e, false)}
         onPointerCancel={(e) => finishSpriteDrag(e, true)}

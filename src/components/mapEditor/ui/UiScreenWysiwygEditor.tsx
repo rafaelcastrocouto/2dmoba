@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -34,6 +34,18 @@ interface UiScreenWysiwygEditorProps {
   onResetDefaultElements: () => void;
   onTestEmitSignal: (sourceId: string, signal: string) => void;
   onBackToFlowchart: () => void;
+  onStartMiddlePan?: (
+    clientX: number,
+    clientY: number,
+    targetEl?: HTMLElement | null
+  ) => void;
+  onStartTouchPan?: (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    targetEl?: HTMLElement | null,
+    onTapWithoutPan?: () => void
+  ) => void;
 }
 
 const CONTAINER_TAGS = new Set<UiDomTag>(['div', 'section', 'header']);
@@ -120,7 +132,10 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   onResetDefaultElements,
   onTestEmitSignal,
   onBackToFlowchart,
+  onStartMiddlePan,
+  onStartTouchPan,
 }) => {
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
   const [inlineDraft, setInlineDraft] = useState('');
@@ -619,8 +634,31 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
 
       {/* Maximized Rendered Screen WYSIWYG Viewport */}
       <div
+        ref={stageScrollRef}
         onClick={() => {
           if (!previewMode) onSelectElement(null);
+        }}
+        onMouseDownCapture={(e) => {
+          if (e.button !== 1 || !onStartMiddlePan) return;
+          const el = stageScrollRef.current;
+          if (!el) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onStartMiddlePan(e.clientX, e.clientY, el);
+        }}
+        onAuxClick={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'touch' || !onStartTouchPan) return;
+          if (e.target !== e.currentTarget && (e.target as HTMLElement).dataset.stageInner !== 'true') {
+            return;
+          }
+          const el = stageScrollRef.current;
+          if (!el) return;
+          onStartTouchPan(e.clientX, e.clientY, e.pointerId, el, () => {
+            if (!previewMode) onSelectElement(null);
+          });
         }}
         className="flex-1 min-h-0 relative overflow-auto p-6 flex items-center justify-center"
         style={{
@@ -633,7 +671,10 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
           backgroundColor: '#120f1a',
         }}
       >
-        <div className="w-full h-full flex items-center justify-center min-h-min">
+        <div
+          data-stage-inner="true"
+          className="w-full h-full flex items-center justify-center min-h-min"
+        >
           {elements.map((el) => renderDomElement(el))}
         </div>
 

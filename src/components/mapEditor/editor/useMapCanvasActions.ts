@@ -163,6 +163,13 @@ interface UseMapCanvasActionsParams {
   objectDragRef: React.MutableRefObject<ObjectDragState | null>;
   imageSelectionDragRef: React.MutableRefObject<{ x: number; y: number } | null>;
   saveCurrentModeScroll: () => void;
+  onStartTouchPan?: (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    targetEl?: HTMLElement | null,
+    onTapWithoutPan?: () => void
+  ) => void;
   commitImageEdit: (statusText?: string) => string | null;
   handleDeleteCollectionSprite: (key: string) => void;
   setBaseMap: React.Dispatch<React.SetStateAction<MapData>>;
@@ -281,6 +288,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     objectDragRef,
     imageSelectionDragRef,
     saveCurrentModeScroll,
+    onStartTouchPan,
     commitImageEdit,
     handleDeleteCollectionSprite,
     setBaseMap,
@@ -3392,17 +3400,24 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
 
   const handleCanvasPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic events
-    }
+    const isTouch = e.pointerType === 'touch';
+    const capturePointer = () => {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic events
+      }
+    };
     const { x, y, col, row } = toWorldCoords(e);
     strokePaintedKeysRef.current.clear();
 
     if (editorMode === 'actions') {
       if (pickTarget) {
         applyActionPick(x, y);
+      } else if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, undefined, () => {
+          setStatusMessage('Action mode: edit rules on the right, or click a Pick button first.');
+        });
       } else {
         setStatusMessage('Action mode: edit rules on the right, or click a Pick button first.');
       }
@@ -3630,8 +3645,11 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     }
 
     if (activeTool === 'select') {
+      const svgWidth = Math.max(200, e.currentTarget.getBoundingClientRect().width);
+      const touchPad = isTouch ? Math.max(16, (18 * worldWidth) / svgWidth) : 0;
+
       if (editorMode === 'paths') {
-        const hitPt = findPathPointHit(visibleMapPaths, x, y, 30);
+        const hitPt = findPathPointHit(visibleMapPaths, x, y, 30 + touchPad);
         if (hitPt) {
           const hit = buildPathPointEntity(hitPt.path, hitPt.pointIndex);
           const alreadySelected = boxSelectedEntities.some(
@@ -3644,6 +3662,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
             setSelectedPathId(hitPt.path.id);
             setSelectedEntity(hit);
           }
+          capturePointer();
           objectDragRef.current = {
             startX: x,
             startY: y,
@@ -3654,7 +3673,9 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           };
           return;
         }
-        const hitLinePath = !hidePathLines ? findPathLineHit(visibleMapPaths, x, y, 24) : null;
+        const hitLinePath = !hidePathLines
+          ? findPathLineHit(visibleMapPaths, x, y, 24 + touchPad)
+          : null;
         const hitWholePath =
           hitLinePath ?? (showPathRegions ? findClosedPathHit(visibleMapPaths, x, y) : null);
         if (hitWholePath) {
@@ -3662,6 +3683,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           setSelectedPathId(hitWholePath.id);
           setBoxSelectedEntities([]);
           setSelectedEntity(pathEntity);
+          capturePointer();
           objectDragRef.current = {
             startX: x,
             startY: y,
@@ -3685,6 +3707,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           top: y,
           bottom: y,
           isClick: true,
+          hitPadding: touchPad,
         });
         if (hitList.length > 0) {
           const hit = hitList[0];
@@ -3700,6 +3723,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
               setObjectEditorItemId(hit.itemId);
             }
           }
+          capturePointer();
           objectDragRef.current = {
             startX: x,
             startY: y,
@@ -3711,6 +3735,44 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           return;
         }
       }
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, undefined, () => {
+          if (editorMode === 'tiles') {
+            inspectTile(col, row);
+            return;
+          }
+          if (editorMode === 'paths') {
+            setSelectedPathId(null);
+            setBoxSelectedEntities([]);
+            setSelectedEntity({
+              source: 'none',
+              title: 'No Path Selected',
+              kind: 'Path Selection',
+              behavior: 'Tap a line or point to select & drag',
+              x,
+              y,
+              radius: 0,
+              spriteKey: 'ui_icon_path',
+            });
+            return;
+          }
+          if (editorMode === 'objects') {
+            setBoxSelectedEntities([]);
+            setSelectedEntity({
+              source: 'none',
+              title: 'Empty Terrain',
+              kind: 'Selection',
+              behavior: 'Tap an object to select or drag it',
+              x,
+              y,
+              radius: 0,
+              spriteKey: 'grass0',
+            });
+          }
+        });
+        return;
+      }
+      capturePointer();
       selectionDragRef.current = { x, y, col, row };
       setSelectionBox({ x1: x, y1: y, x2: x, y2: y });
       if (editorMode === 'tiles') setSelectedTileArea(null);
@@ -3719,11 +3781,25 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     }
 
     if (activeTool === 'eraser') {
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, undefined, () => {
+          eraseAtPoint(x, y, col, row);
+        });
+        return;
+      }
+      capturePointer();
       eraseAtPoint(x, y, col, row);
       return;
     }
 
     if (activeTool === 'fill') {
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, undefined, () => {
+          floodFillTileAt(col, row);
+        });
+        return;
+      }
+      capturePointer();
       floodFillTileAt(col, row);
       return;
     }
@@ -3739,14 +3815,29 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
         drawSize: 44,
         previewColor: '#ef4444',
       };
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, undefined, () => {
+          placeObjectAt(x, y, flagItem);
+        });
+        return;
+      }
+      capturePointer();
       placeObjectAt(x, y, flagItem);
       return;
     }
 
     if (activeBrush.paletteKind === 'terrain' || activeBrush.paletteKind === 'debris') {
+      capturePointer();
       isPaintingRef.current = true;
       paintTileAt(col, row, true);
     } else {
+      if (isTouch && onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId, undefined, () => {
+          placeObjectAt(x, y);
+        });
+        return;
+      }
+      capturePointer();
       placeObjectAt(x, y);
     }
   };

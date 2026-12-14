@@ -457,10 +457,23 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const latestSelectedSpriteKeyRef = useRef(selectedImageSpriteKey);
   latestSelectedSpriteKeyRef.current = selectedImageSpriteKey;
   const middlePanRef = useRef<{
+    target: HTMLElement | null;
+    isMainViewport: boolean;
     startX: number;
     startY: number;
     scrollLeft: number;
     scrollTop: number;
+  } | null>(null);
+  const touchPanRef = useRef<{
+    pointerId: number;
+    target: HTMLElement;
+    isMainViewport: boolean;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+    moved: boolean;
+    onTapWithoutPan?: () => void;
   } | null>(null);
   const isPaintingRef = useRef(false);
   const strokePaintedKeysRef = useRef<Set<string>>(new Set());
@@ -614,28 +627,110 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
+  const startMiddlePan = (
+    clientX: number,
+    clientY: number,
+    targetEl?: HTMLElement | null
+  ) => {
+    const el = targetEl ?? viewportScrollRef.current;
+    if (!el) return;
+    middlePanRef.current = {
+      target: el,
+      isMainViewport: el === viewportScrollRef.current,
+      startX: clientX,
+      startY: clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    };
+  };
+
+  const startTouchPan = (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    targetEl?: HTMLElement | null,
+    onTapWithoutPan?: () => void
+  ) => {
+    const el = targetEl ?? viewportScrollRef.current;
+    if (!el) return;
+    touchPanRef.current = {
+      pointerId,
+      target: el,
+      isMainViewport: el === viewportScrollRef.current,
+      startX: clientX,
+      startY: clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+      moved: false,
+      onTapWithoutPan,
+    };
+  };
+
   useEffect(() => {
     const onWindowMouseMove = (event: MouseEvent) => {
       const pan = middlePanRef.current;
-      const el = viewportScrollRef.current;
-      if (!pan || !el) return;
+      if (!pan) return;
+      const el = pan.target ?? viewportScrollRef.current;
+      if (!el) return;
       el.scrollLeft = pan.scrollLeft - (event.clientX - pan.startX);
       el.scrollTop = pan.scrollTop - (event.clientY - pan.startY);
-      scrollByModeRef.current[editorModeRef.current] = {
-        left: el.scrollLeft,
-        top: el.scrollTop,
-      };
+      if (pan.isMainViewport) {
+        scrollByModeRef.current[editorModeRef.current] = {
+          left: el.scrollLeft,
+          top: el.scrollTop,
+        };
+      }
     };
     const onWindowMouseUp = (event: MouseEvent) => {
       if (event.button === 1 || middlePanRef.current) {
         middlePanRef.current = null;
       }
     };
+    const onWindowPointerMove = (event: PointerEvent) => {
+      const pan = touchPanRef.current;
+      if (!pan || event.pointerId !== pan.pointerId) return;
+      const dx = event.clientX - pan.startX;
+      const dy = event.clientY - pan.startY;
+      if (!pan.moved && Math.hypot(dx, dy) >= 5) {
+        pan.moved = true;
+      }
+      if (!pan.moved) return;
+      pan.target.scrollLeft = pan.scrollLeft - dx;
+      pan.target.scrollTop = pan.scrollTop - dy;
+      if (pan.isMainViewport) {
+        scrollByModeRef.current[editorModeRef.current] = {
+          left: pan.target.scrollLeft,
+          top: pan.target.scrollTop,
+        };
+      }
+    };
+    const finishTouchPan = (event: PointerEvent, cancelled: boolean) => {
+      const pan = touchPanRef.current;
+      if (!pan || event.pointerId !== pan.pointerId) return;
+      touchPanRef.current = null;
+      if (!cancelled && !pan.moved) {
+        pan.onTapWithoutPan?.();
+      }
+    };
+    const onWindowPointerUp = (event: PointerEvent) => finishTouchPan(event, false);
+    const onWindowPointerCancel = (event: PointerEvent) => finishTouchPan(event, true);
+    const onWindowBlur = () => {
+      middlePanRef.current = null;
+      touchPanRef.current = null;
+    };
     window.addEventListener('mousemove', onWindowMouseMove);
     window.addEventListener('mouseup', onWindowMouseUp);
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('blur', onWindowBlur);
     return () => {
       window.removeEventListener('mousemove', onWindowMouseMove);
       window.removeEventListener('mouseup', onWindowMouseUp);
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      window.removeEventListener('blur', onWindowBlur);
     };
   }, []);
 
@@ -1227,6 +1322,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setImageLayerStacks,
     setAtlasManifest,
     setStatusMessage,
+    onStartTouchPan: startTouchPan,
     handleCreateCollectionSprite: atlasActions.handleCreateCollectionSprite,
     handleDeleteCollectionSprite: atlasActions.handleDeleteCollectionSprite,
   });
@@ -1305,6 +1401,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     objectDragRef,
     imageSelectionDragRef,
     saveCurrentModeScroll,
+    onStartTouchPan: startTouchPan,
     commitImageEdit: imageActions.commitImageEdit,
     handleDeleteCollectionSprite: atlasActions.handleDeleteCollectionSprite,
     setBaseMap,
@@ -3833,7 +3930,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             viewportBoundsRef={viewportBoundsRef}
             viewportScrollRef={viewportScrollRef}
             imageCanvasRef={imageCanvasRef}
-            middlePanRef={middlePanRef}
+            onStartMiddlePan={startMiddlePan}
+            onStartTouchPan={startTouchPan}
             imageSelectionDragRef={imageSelectionDragRef}
             imageStrokeDirtyRef={imageStrokeDirtyRef}
             selectionDragRef={selectionDragRef}

@@ -60,6 +60,13 @@ interface UseImageEditorActionsParams {
   setImageLayerStacks: React.Dispatch<React.SetStateAction<Record<string, ImageSpriteLayer[]>>>;
   setAtlasManifest: React.Dispatch<React.SetStateAction<SpriteCollectionManifest>>;
   setStatusMessage: React.Dispatch<React.SetStateAction<string>>;
+  onStartTouchPan?: (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    targetEl?: HTMLElement | null,
+    onTapWithoutPan?: () => void
+  ) => void;
   handleCreateCollectionSprite: (spec: {
     key: string;
     category: SpriteCategory | string;
@@ -107,6 +114,7 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
     setImageLayerStacks,
     setAtlasManifest,
     setStatusMessage,
+    onStartTouchPan,
     handleCreateCollectionSprite,
     handleDeleteCollectionSprite,
   } = params;
@@ -331,16 +339,24 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
       event.preventDefault();
       return;
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
     if (activeTool === 'select') {
-      const { x, y } = getCanvasPixelCoords(event);
+      const { canvas, x, y } = getCanvasPixelCoords(event);
       setHoverImagePixel({ x, y });
+      if (event.pointerType === 'touch' && onStartTouchPan) {
+        onStartTouchPan(event.clientX, event.clientY, event.pointerId, undefined, () => {
+          setSelectedPixelArea(null);
+          pickImageColorAt(canvas, x, y, false);
+        });
+        return;
+      }
+      event.currentTarget.setPointerCapture(event.pointerId);
       imageSelectionDragRef.current = { x, y };
       setImageSelectionBox({ x1: x, y1: y, x2: x, y2: y });
       setSelectedPixelArea(null);
       event.preventDefault();
       return;
     }
+    event.currentTarget.setPointerCapture(event.pointerId);
     applyImageToolAt(event, true);
   };
 

@@ -68,6 +68,12 @@ interface UiFlowViewportProps {
   onSetPendingConnectSource: (screenId: string | null) => void;
   onCreateConnection: (sourceId: string, targetId: string) => void;
   onEditScreen: (screenId: string) => void;
+  onStartTouchPan?: (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    onTapWithoutPan?: () => void
+  ) => void;
 }
 
 function getScreenCenter(s: UiScreenNodeDef): { x: number; y: number } {
@@ -177,9 +183,11 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
   onSetPendingConnectSource,
   onCreateConnection,
   onEditScreen,
+  onStartTouchPan,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{
+    pointerId: number;
     screenId: string;
     startPointerX: number;
     startPointerY: number;
@@ -259,11 +267,11 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
 
   const snapVal = (v: number) => (snapToGrid ? Math.round(v / 20) * 20 : Math.round(v));
 
-  const handleSvgMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const pt = toDiagramCoords(e.clientX, e.clientY);
     setPointerWorld(pt);
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.pointerId) return;
     const dx = pt.x - drag.startPointerX;
     const dy = pt.y - drag.startPointerY;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -279,9 +287,19 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
     onMoveScreen(drag.screenId, nx, ny, false);
   };
 
-  const handleSvgMouseUp = () => {
+  const handleSvgPointerUp = (e?: React.PointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
+    if (e && e.pointerId !== drag.pointerId) return;
+    if (e) {
+      try {
+        if (svgRef.current?.hasPointerCapture?.(e.pointerId)) {
+          svgRef.current.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    }
     dragRef.current = null;
     if (drag.moved) {
       const screen = screenMap.get(drag.screenId);
@@ -291,31 +309,46 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
     }
   };
 
-  const handleSvgBackgroundMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (e.button === 2) {
-      if (pendingConnectSourceId) {
-        onSetPendingConnectSource(null);
+  const handleSvgBackgroundPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse') {
+      if (e.button === 2) {
+        if (pendingConnectSourceId) {
+          onSetPendingConnectSource(null);
+        }
+        return;
       }
-      return;
+      if (e.button !== 0) return;
     }
-    if (e.button !== 0) return;
-    if (e.target === svgRef.current || (e.target as Element).getAttribute('data-bg-hit') === 'true') {
+    const isBgHit =
+      e.target === svgRef.current || (e.target as Element).getAttribute('data-bg-hit') === 'true';
+    if (!isBgHit) return;
+
+    const clearBackground = () => {
       if (pendingConnectSourceId) {
         onSetPendingConnectSource(null);
         return;
       }
       onSelectScreen(null);
       onSelectConnection(null);
-    }
-  };
+    };
 
-  const handleNodeMouseDown = (e: React.MouseEvent, screen: UiScreenNodeDef) => {
-    if (e.button === 2) {
-      e.stopPropagation();
-      if (pendingConnectSourceId) onSetPendingConnectSource(null);
+    if (e.pointerType === 'touch' && onStartTouchPan) {
+      onStartTouchPan(e.clientX, e.clientY, e.pointerId, clearBackground);
       return;
     }
-    if (e.button !== 0) return;
+
+    clearBackground();
+  };
+
+  const handleNodePointerDown = (e: React.PointerEvent<SVGGElement>, screen: UiScreenNodeDef) => {
+    if (e.pointerType === 'mouse') {
+      if (e.button === 2) {
+        e.stopPropagation();
+        if (pendingConnectSourceId) onSetPendingConnectSource(null);
+        return;
+      }
+      if (e.button !== 0) return;
+    }
     e.stopPropagation();
 
     if (activeTool === 'eraser') {
@@ -337,8 +370,15 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
     onSelectConnection(null);
     onSelectScreen(screen.id);
 
+    try {
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore synthetic events
+    }
+
     const pt = toDiagramCoords(e.clientX, e.clientY);
     dragRef.current = {
+      pointerId: e.pointerId,
       screenId: screen.id,
       startPointerX: pt.x,
       startPointerY: pt.y,
@@ -348,15 +388,25 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
     };
   };
 
-  const handleConnectionClick = (e: React.MouseEvent, conn: UiSignalConnection) => {
-    if (e.button !== 0) return;
+  const handleConnectionPointerDown = (
+    e: React.PointerEvent<SVGGElement>,
+    conn: UiSignalConnection
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
-    if (activeTool === 'eraser') {
-      onDeleteConnection(conn.id);
+    const selectOrDelete = () => {
+      if (activeTool === 'eraser') {
+        onDeleteConnection(conn.id);
+        return;
+      }
+      onSelectScreen(null);
+      onSelectConnection(conn.id);
+    };
+    if (e.pointerType === 'touch' && onStartTouchPan) {
+      onStartTouchPan(e.clientX, e.clientY, e.pointerId, selectOrDelete);
       return;
     }
-    onSelectScreen(null);
-    onSelectConnection(conn.id);
+    selectOrDelete();
   };
 
   return (
@@ -365,14 +415,14 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
       viewBox={`0 0 ${UI_FLOW_WORLD_W} ${UI_FLOW_WORLD_H}`}
       role="img"
       aria-label="Game UI screens and event signal flow diagram"
-      onMouseDown={handleSvgBackgroundMouseDown}
-      onMouseMove={handleSvgMouseMove}
-      onMouseUp={handleSvgMouseUp}
-      onMouseLeave={() => {
+      onPointerDown={handleSvgBackgroundPointerDown}
+      onPointerMove={handleSvgPointerMove}
+      onPointerUp={(e) => handleSvgPointerUp(e)}
+      onPointerCancel={(e) => handleSvgPointerUp(e)}
+      onPointerLeave={() => {
         setPointerWorld(null);
-        handleSvgMouseUp();
       }}
-      className={`w-full h-full block select-none ${
+      className={`w-full h-full block select-none touch-none ${
         activeTool === 'add'
           ? 'cursor-crosshair'
           : activeTool === 'eraser'
@@ -553,10 +603,10 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
           return (
             <g
               key={conn.id}
-              onMouseEnter={() => setHoveredConnectionId(conn.id)}
-              onMouseLeave={() => setHoveredConnectionId((c) => (c === conn.id ? null : c))}
-              onMouseDown={(e) => handleConnectionClick(e, conn)}
-              className="cursor-pointer"
+              onPointerEnter={() => setHoveredConnectionId(conn.id)}
+              onPointerLeave={() => setHoveredConnectionId((c) => (c === conn.id ? null : c))}
+              onPointerDown={(e) => handleConnectionPointerDown(e, conn)}
+              className="cursor-pointer touch-none"
             >
               {/* Wide invisible hit stroke */}
               <path d={pathD} fill="none" stroke="transparent" strokeWidth={16} />
@@ -658,14 +708,14 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
             <g
               key={screen.id}
               transform={`translate(${screen.x}, ${screen.y})`}
-              onMouseEnter={() => setHoveredScreenId(screen.id)}
-              onMouseLeave={() => setHoveredScreenId((h) => (h === screen.id ? null : h))}
-              onMouseDown={(e) => handleNodeMouseDown(e, screen)}
+              onPointerEnter={() => setHoveredScreenId(screen.id)}
+              onPointerLeave={() => setHoveredScreenId((h) => (h === screen.id ? null : h))}
+              onPointerDown={(e) => handleNodePointerDown(e, screen)}
               onDoubleClick={(e) => {
                 e.stopPropagation();
                 onEditScreen(screen.id);
               }}
-              className={activeTool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}
+              className={`touch-none ${activeTool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
             >
               {/* Subtle drop shadow */}
               <rect
@@ -710,12 +760,13 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
                 {screen.label.length > 14 ? `${screen.label.slice(0, 12)}..` : screen.label}
               </text>
               <g
-                onMouseDown={(e) => {
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'mouse' && e.button !== 0) return;
                   e.stopPropagation();
                   onEditScreen(screen.id);
                 }}
                 onClick={(e) => e.stopPropagation()}
-                className="cursor-pointer"
+                className="cursor-pointer touch-none"
               >
                 <title>Edit {screen.label} DOM</title>
                 <rect

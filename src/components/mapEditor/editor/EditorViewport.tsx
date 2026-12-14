@@ -129,12 +129,18 @@ interface EditorViewportProps {
   viewportBoundsRef: React.MutableRefObject<HTMLDivElement | null>;
   viewportScrollRef: React.MutableRefObject<HTMLDivElement | null>;
   imageCanvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
-  middlePanRef: React.MutableRefObject<{
-    startX: number;
-    startY: number;
-    scrollLeft: number;
-    scrollTop: number;
-  } | null>;
+  onStartMiddlePan: (
+    clientX: number,
+    clientY: number,
+    targetEl?: HTMLElement | null
+  ) => void;
+  onStartTouchPan: (
+    clientX: number,
+    clientY: number,
+    pointerId: number,
+    targetEl?: HTMLElement | null,
+    onTapWithoutPan?: () => void
+  ) => void;
   imageSelectionDragRef: React.MutableRefObject<{ x: number; y: number } | null>;
   imageStrokeDirtyRef: React.MutableRefObject<boolean>;
   selectionDragRef: React.MutableRefObject<SelectionDrag | null>;
@@ -354,7 +360,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   viewportBoundsRef,
   viewportScrollRef,
   imageCanvasRef,
-  middlePanRef,
+  onStartMiddlePan,
+  onStartTouchPan,
   imageSelectionDragRef,
   imageStrokeDirtyRef,
   objectDragRef,
@@ -951,6 +958,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 onAuditionMidi={onAuditionMidiNote}
                 onGenerateSong={onGenerateMidiSong}
                 onQuantizeAllNotes={onQuantizeAllMidiNotes}
+                onStartMiddlePan={onStartMiddlePan}
+                onStartTouchPan={onStartTouchPan}
               />
             </div>
           ) : editorMode === 'ui' && editingUiScreenId ? (
@@ -971,6 +980,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                       onTestUiEmitSignal(sourceId, signal)
                     }
                     onBackToFlowchart={onExitEditUiScreen}
+                    onStartMiddlePan={onStartMiddlePan}
+                    onStartTouchPan={onStartTouchPan}
                   />
                 );
               })()}
@@ -985,19 +996,21 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 if (!el) return;
                 event.preventDefault();
                 event.stopPropagation();
-                middlePanRef.current = {
-                  startX: event.clientX,
-                  startY: event.clientY,
-                  scrollLeft: el.scrollLeft,
-                  scrollTop: el.scrollTop,
-                };
+                onStartMiddlePan(event.clientX, event.clientY, el);
+              }}
+              onPointerDown={(event) => {
+                if (event.pointerType !== 'touch') return;
+                if (event.target !== event.currentTarget) return;
+                const el = viewportScrollRef.current;
+                if (!el) return;
+                onStartTouchPan(event.clientX, event.clientY, event.pointerId, el);
               }}
               onAuxClick={(event) => {
                 if (event.button === 1) {
                   event.preventDefault();
                 }
               }}
-              className="absolute inset-0 overflow-auto p-2.5 flex"
+              className="absolute inset-0 overflow-auto p-2.5 flex touch-none"
             >
               {editorMode === 'image' ? (
                 <PaintViewport
@@ -1044,6 +1057,9 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   onSelectSprite={onSelectAtlasSprite}
                   onDeleteSprite={onDeleteAtlasSprite}
                   onMoveSpriteToCell={onMoveAtlasSprite}
+                  onStartTouchPan={(clientX, clientY, pointerId) =>
+                    onStartTouchPan(clientX, clientY, pointerId, viewportScrollRef.current)
+                  }
                 />
               ) : editorMode === 'ui' ? (
                 <div
@@ -1071,6 +1087,9 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     onSetPendingConnectSource={onSetPendingConnectSource}
                     onCreateConnection={onCreateUiConnection}
                     onEditScreen={onEditUiScreen}
+                    onStartTouchPan={(clientX, clientY, pointerId, onTap) =>
+                      onStartTouchPan(clientX, clientY, pointerId, viewportScrollRef.current, onTap)
+                    }
                   />
                 </div>
               ) : (

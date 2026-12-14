@@ -17,6 +17,7 @@ export function collectObjectsInSelection(params: {
   top: number;
   bottom: number;
   isClick: boolean;
+  hitPadding?: number;
 }): SelectedMapEntity[] {
   const {
     baseMap,
@@ -29,6 +30,7 @@ export function collectObjectsInSelection(params: {
     top,
     bottom,
     isClick,
+    hitPadding = 0,
   } = params;
   const intersectsSelection = (x: number, y: number, radius = 0) =>
     x + radius >= left && x - radius <= right && y + radius >= top && y - radius <= bottom;
@@ -44,7 +46,7 @@ export function collectObjectsInSelection(params: {
       const x = Math.round(col * cellSize + cellSize / 2);
       const y = Math.round(row * cellSize + cellSize / 2);
       const hit = isClick
-        ? Math.hypot(x - end.x, y - end.y) <= Math.max(20, cellSize * 0.45)
+        ? Math.hypot(x - end.x, y - end.y) <= Math.max(20, cellSize * 0.45) + hitPadding
         : intersectsSelection(x, y, 14);
       if (!hit) return;
       const debrisDef = DEBRIS_ITEMS.find((item) => item.id === debrisKind);
@@ -71,7 +73,8 @@ export function collectObjectsInSelection(params: {
     const isVisible = isMine || isBuilding ? objectLayersVisible.buildings : objectLayersVisible.props;
     if (!isVisible) return;
     const hit = isClick
-      ? Math.hypot(obstacle.x - end.x, obstacle.y - end.y) <= Math.max(24, obstacle.radius)
+      ? Math.hypot(obstacle.x - end.x, obstacle.y - end.y) <=
+        Math.max(24, obstacle.radius) + hitPadding
       : intersectsSelection(obstacle.x, obstacle.y, obstacle.radius);
     if (!hit) return;
     const spriteKey =
@@ -99,7 +102,8 @@ export function collectObjectsInSelection(params: {
     baseMap.buildings.landmarks.forEach((building, index) => {
       if (snapshot.removedBuildingIndices.includes(index)) return;
       const hit = isClick
-        ? Math.hypot(building.x - end.x, building.y - end.y) <= Math.max(24, building.radius)
+        ? Math.hypot(building.x - end.x, building.y - end.y) <=
+          Math.max(24, building.radius) + hitPadding
         : intersectsSelection(building.x, building.y, building.radius);
       if (!hit) return;
       const isMine = building.kind === 'goldMine';
@@ -153,7 +157,7 @@ export function collectObjectsInSelection(params: {
         if (point.deleted || (snapshot.removedStructureIds ?? []).includes(id)) return;
         const r = point.radius ?? 42;
         const hit = isClick
-          ? Math.hypot(point.x - end.x, point.y - end.y) <= Math.max(32, r)
+          ? Math.hypot(point.x - end.x, point.y - end.y) <= Math.max(32, r) + hitPadding
           : intersectsSelection(point.x, point.y, r);
         if (!hit) return;
         selected.push({
@@ -177,7 +181,7 @@ export function collectObjectsInSelection(params: {
     baseMap.camps.forEach((camp) => {
       if (snapshot.removedCampIds.includes(camp.id)) return;
       const hit = isClick
-        ? Math.hypot(camp.x - end.x, camp.y - end.y) <= 44
+        ? Math.hypot(camp.x - end.x, camp.y - end.y) <= 44 + hitPadding
         : intersectsSelection(camp.x, camp.y, 44);
       if (!hit) return;
       selected.push({
@@ -209,7 +213,7 @@ export function collectObjectsInSelection(params: {
     if (!visible) return;
     const r = Math.max(placed.radius, placed.drawSize / 2);
     const hit = isClick
-      ? Math.hypot(placed.x - end.x, placed.y - end.y) <= Math.max(24, r)
+      ? Math.hypot(placed.x - end.x, placed.y - end.y) <= Math.max(24, r) + hitPadding
       : intersectsSelection(placed.x, placed.y, r);
     if (!hit) return;
     selected.push({

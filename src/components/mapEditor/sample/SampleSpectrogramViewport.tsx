@@ -430,7 +430,7 @@ export const SampleSpectrogramViewport: React.FC<SampleSpectrogramViewportProps>
     }
   };
 
-  const handleSpectrogramMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleSpectrogramMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = specCanvasRef.current;
     if (!canvas || !spectrogram) return;
     const rect = canvas.getBoundingClientRect();
@@ -612,7 +612,15 @@ export const SampleSpectrogramViewport: React.FC<SampleSpectrogramViewportProps>
               // ignore
             }
           }}
-          className="w-full h-16 sm:h-20 block border border-[#3b2d22] cursor-ew-resize"
+          onPointerCancel={(e) => {
+            trimDragRef.current = null;
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+          }}
+          className="w-full h-16 sm:h-20 block border border-[#3b2d22] cursor-ew-resize touch-none"
         />
       </div>
 
@@ -635,12 +643,13 @@ export const SampleSpectrogramViewport: React.FC<SampleSpectrogramViewportProps>
         <div className="relative flex-1 min-h-[160px] w-full">
           <canvas
             ref={specCanvasRef}
-            onMouseMove={handleSpectrogramMove}
-            onMouseLeave={() => {
+            onPointerDown={handleSpectrogramMove}
+            onPointerMove={handleSpectrogramMove}
+            onPointerLeave={() => {
               setHoverInfo(null);
               onHoverSpectrogram(null);
             }}
-            className="w-full h-full block"
+            className="w-full h-full block touch-none"
           />
           {!sample && !isRecording && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#130e17]/80 text-center p-4">
