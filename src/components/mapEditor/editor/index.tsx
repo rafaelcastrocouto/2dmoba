@@ -1867,6 +1867,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     };
   }, []);
 
+  const micPermissionRequestedRef = useRef(false);
+
   const refreshAudioDevices = async () => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
       setSampleAudioDevices([]);
@@ -1890,9 +1892,50 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   useEffect(() => {
-    if (editorMode === 'sample') {
-      void refreshAudioDevices();
-    }
+    if (editorMode !== 'sample') return;
+    let cancelled = false;
+
+    const ensureSampleMicAccess = async () => {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices) return;
+      if (!micPermissionRequestedRef.current && navigator.mediaDevices.getUserMedia) {
+        micPermissionRequestedRef.current = true;
+        let shouldPrompt = true;
+        if (navigator.permissions?.query) {
+          try {
+            const status = await navigator.permissions.query({
+              name: 'microphone' as PermissionName,
+            });
+            if (status.state === 'granted' || status.state === 'denied') {
+              shouldPrompt = false;
+            }
+          } catch {
+            // Safari/unsupported permissions API: fall through to getUserMedia prompt
+          }
+        }
+        if (shouldPrompt) {
+          try {
+            const probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            for (const track of probeStream.getTracks()) {
+              track.stop();
+            }
+          } catch {
+            if (!cancelled) {
+              setStatusMessage(
+                'Microphone permission denied or blocked; synth & custom audio file input remain available.'
+              );
+            }
+          }
+        }
+      }
+      if (!cancelled) {
+        await refreshAudioDevices();
+      }
+    };
+
+    void ensureSampleMicAccess();
+    return () => {
+      cancelled = true;
+    };
   }, [editorMode]);
 
   const computeEffectiveSampleBuffer = async (
