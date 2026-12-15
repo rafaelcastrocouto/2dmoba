@@ -78,11 +78,12 @@ Each entry below is designed to be authored as **self-contained map content** (m
     - Interactive sandbox rooms, draggable props/characters (`onGroundClick`), emote/outfit states, and playful object interactions.
 17. **Tycoon — Sim City**
     - Tile-based zoning (residential/commercial/industrial/roads), budget & tax simulation ticks, population growth, power/service coverage, and city HUD telemetry.
-18. **Survival — 99 Nights in the Forest**
+18. **Survival — Don't Starve, Terraria, 99 Nights in the Forest**
     - Day/night cycle with expanding/shrinking Fog of War (`fogOfWar`), campfire fuel/light radius, resource gathering, hunger/warmth meters, crafting, and nocturnal enemy raids.
 19. **Card — Hearthstone**
     - Deck/hand/board state in `engine.scriptState`, mana crystal ramp, drag/click card play & minion combat targeting (`onGroundClick`), taunt/battlecry effects, and hero HP win condition.
-
+20. **Rhythm — Guitar Hero, Friday Night Funkin**
+    - Players hit timed inputs on beat with scrolling notes on screen.
 
 
 ## 4. todo list
@@ -102,11 +103,6 @@ map editor particle support in screen mode, screens and screen sub elements (lik
 for our pixel art special effects, add explosions electricity and other special effects from ansimuz.itch.io sprites to collection and at game end add a small timeout before ending to show the building destruction animation.
 
 add floating Firefly Dust particle system to main menu screen.
-
-
-## 5. new mode in map editor: frame mode 
-
-after atlas mode, screen shows an animation timeline with keyframes and multiple animation tracks. easy take inspiration from the godot's animation node and their ui animation controls. support for easing tools, grid and snap. 
 
 
 ### share panel 
