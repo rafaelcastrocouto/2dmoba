@@ -35,6 +35,7 @@ import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
 import { cloneMapScripts, packScriptsZipDataUrlSync } from '../../game/mapScriptsZip';
 import { FloorDebris, HeroId, Obstacle } from '../../game/types';
 import { cloneUiFlowGraph, UiFlowGraph } from '../../game/uiFlow';
+import { exportSpriteCollectionSheetSync } from './paint/utils';
 
 export type EditorToolId =
   | 'select'
@@ -648,6 +649,7 @@ export function serializeEditedMapData(params: {
   customSprites: Record<string, string>;
   colorPalette?: string[];
   atlasManifest?: SpriteCollectionManifest;
+  atlasImageDataUrl?: string;
   layerSettings: MapEditorLayerSettings;
   objectOverrides: Record<string, ObjectOverride>;
   customUnits?: MapCustomUnitDef[];
@@ -667,6 +669,7 @@ export function serializeEditedMapData(params: {
     customSprites,
     colorPalette,
     atlasManifest,
+    atlasImageDataUrl,
     layerSettings,
     objectOverrides,
     customUnits,
@@ -736,9 +739,21 @@ export function serializeEditedMapData(params: {
   }
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
   out.colorPalette = colorPalette && colorPalette.length > 0 ? [...colorPalette] : undefined;
-  out.atlasLayout = atlasManifest
+  const resolvedAtlasManifest = atlasManifest
     ? (JSON.parse(JSON.stringify(atlasManifest)) as SpriteCollectionManifest)
     : out.atlasLayout;
+  out.atlasLayout = resolvedAtlasManifest;
+  if (atlasImageDataUrl && atlasImageDataUrl.startsWith('data:image/png;base64,')) {
+    out.atlasImageDataUrl = atlasImageDataUrl;
+  } else if (resolvedAtlasManifest) {
+    const bundled = exportSpriteCollectionSheetSync({
+      manifest: resolvedAtlasManifest,
+      drawGuides: false,
+    });
+    if (bundled.ok) {
+      out.atlasImageDataUrl = bundled.dataUrl;
+    }
+  }
   out.customUnits =
     customUnits && customUnits.length > 0 ? customUnits.map((unit) => ({ ...unit })) : undefined;
   out.removedPaletteUnitIds =

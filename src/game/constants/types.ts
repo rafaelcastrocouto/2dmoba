@@ -419,6 +419,7 @@ export interface MapData {
   proceduralObjects?: ProceduralMapObject[];
   customSprites?: Record<string, string>;
   atlasLayout?: SpriteCollectionManifest;
+  atlasImageDataUrl?: string;
   colorPalette?: string[];
   unitOverrides?: Record<string, MapUnitOverride>;
   customUnits?: MapCustomUnitDef[];

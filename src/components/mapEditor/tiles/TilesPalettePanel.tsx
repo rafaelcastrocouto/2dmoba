@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { AutotileSetDef } from '../../../game/atlas';
+import { AutotileSetDef, SpriteSheetEntry } from '../../../game/atlas';
 import { MapPattern } from '../../../game/constants';
+import { SpritePickerControl } from '../shared/SpritePickerControl';
 import { PaletteItem } from '../types';
 
 interface TilesPalettePanelProps {
@@ -11,10 +12,13 @@ interface TilesPalettePanelProps {
   activeAutotileSetId?: string;
   enabledSprites: string[];
   tileItems: PaletteItem[];
+  allSprites?: SpriteSheetEntry[];
+  customSprites?: Record<string, string>;
   autotileSets: AutotileSetDef[];
   autotileSpriteKeys: Array<{ key: string; label: string }>;
   tileSpriteUrls: Record<string, string>;
   onAddLayerSprite: (layerId: string, spriteId: string) => void;
+  onAddLayerSpritesBatch?: (layerId: string, spriteIds: string[]) => void;
   onRemoveLayerSprite: (layerId: string, spriteId: string) => void;
   onSelectAutotileSet: (layerId: string, setId: string) => void;
 }
@@ -26,19 +30,34 @@ export const TilesPalettePanel: React.FC<TilesPalettePanelProps> = ({
   activeAutotileSetId,
   enabledSprites,
   tileItems,
+  allSprites,
+  customSprites,
   autotileSets,
   autotileSpriteKeys,
   tileSpriteUrls,
   onAddLayerSprite,
+  onAddLayerSpritesBatch,
   onRemoveLayerSprite,
   onSelectAutotileSet,
 }) => {
   const [addingSprite, setAddingSprite] = useState(false);
+  const [addMode, setAddMode] = useState<'tiles' | 'collection'>('tiles');
+  const [selectedBatchKeys, setSelectedBatchKeys] = useState<string[]>([]);
 
   const labelFor = (id: string) =>
     tileItems.find((i) => i.id === id)?.label ?? id;
 
   const availableToAdd = tileItems.filter((item) => !enabledSprites.includes(item.id));
+  const commitBatchAdd = (keys: string[]) => {
+    const clean = keys.filter((k) => !enabledSprites.includes(k));
+    if (clean.length === 0) return;
+    if (onAddLayerSpritesBatch) {
+      onAddLayerSpritesBatch(activeTileLayerId, clean);
+    } else {
+      for (const k of clean) onAddLayerSprite(activeTileLayerId, k);
+    }
+    setSelectedBatchKeys([]);
+  };
   const showAutoTiles = activePattern === 'autotile';
 
   return (
@@ -102,10 +121,49 @@ export const TilesPalettePanel: React.FC<TilesPalettePanelProps> = ({
         )}
 
         {addingSprite && (
-          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1">
-            <div className="text-[8px] text-[#ffe9b3]">Add Tile Sprite (category: tiles)</div>
-            {availableToAdd.length === 0 ? (
-              <div className="text-[8px] text-[#c7baaa]">All tile sprites are already added.</div>
+          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[8px] text-[#ffe9b3]">Add Sprites</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAddMode('tiles')}
+                  className={`rpg-btn px-1.5 py-0.5 text-[7.5px] ${
+                    addMode === 'tiles' ? 'rpg-btn-active' : ''
+                  }`}
+                >
+                  Tiles
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddMode('collection')}
+                  className={`rpg-btn px-1.5 py-0.5 text-[7.5px] ${
+                    addMode === 'collection' ? 'rpg-btn-active' : ''
+                  }`}
+                >
+                  All / Map / Game
+                </button>
+              </div>
+            </div>
+
+            {addMode === 'collection' ? (
+              <SpritePickerControl
+                sprites={allSprites}
+                customSprites={customSprites}
+                tileSpriteUrls={tileSpriteUrls}
+                excludeKeys={enabledSprites}
+                multiSelect
+                selectedKeys={selectedBatchKeys}
+                onChangeSelectedKeys={setSelectedBatchKeys}
+                onCommitMulti={commitBatchAdd}
+                commitLabel={(n) => `Add (${n})`}
+                columns={4}
+                maxHeightClass="max-h-36"
+              />
+            ) : availableToAdd.length === 0 ? (
+              <div className="text-[8px] text-[#c7baaa]">
+                All tile sprites are already added. Switch to All / Map / Game to pick more.
+              </div>
             ) : (
               <div className="grid grid-cols-3 gap-1 max-h-36 overflow-y-auto pr-0.5">
                 {availableToAdd.map((item) => (

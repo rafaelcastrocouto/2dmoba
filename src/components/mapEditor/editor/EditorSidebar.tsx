@@ -144,12 +144,19 @@ interface EditorSidebarProps {
   selectedIconUrl: string;
   selectedEntity: SelectedMapEntity;
   boxSelectedEntities: SelectedMapEntity[];
+  activeSpriteCollection: 'map' | 'game';
+  mapSpriteCount: number;
+  gameSpriteCount: number;
   selectedImageSprite: SpriteSheetEntry | undefined;
   selectedImageSpriteKey: string;
+  selectedImageSpriteKeys: string[];
+  selectedImageSprites: SpriteSheetEntry[];
+  combinedSprites: SpriteSheetEntry[];
   atlasManifest: SpriteCollectionManifest;
   autotileSets: AutotileSetDef[];
   customSprites: Record<string, string>;
   imageReady: boolean;
+  canRevertSelectedSprites: boolean;
   imageColor: string;
   imageColorInput: string;
   imagePaletteColors: string[];
@@ -199,16 +206,25 @@ interface EditorSidebarProps {
   hasRemovedBuiltInUnits: boolean;
   onDeleteSelected: () => void;
   onSelectEditorMode: (mode: EditorMode) => void;
-  onSelectCollectionSprite: (key: string) => void;
+  onSelectSpriteCollection: (collection: 'map' | 'game') => void;
+  onFocusImageSpriteKey: (key: string) => void;
+  onSelectCollectionSprite: (
+    key: string,
+    opts?: { toggle?: boolean; range?: boolean; orderedKeys?: string[] }
+  ) => void;
+  onSetSelectedSpriteKeys: (keys: string[], activeKey?: string) => void;
   onCreateCollectionSprite: (spec: {
     key: string;
     category: SpriteCategory | string;
     w: number;
     h: number;
   }) => { ok: boolean; error?: string };
-  onDeleteCollectionSprite: (key: string) => void;
+  onDeleteCollectionSprites: (keys: string[]) => void;
+  onCopyGameSpritesToMap: (keys: string[]) => void;
   onRenameAtlasSprite: (oldKey: string, rawNewKey: string) => { ok: boolean; error?: string };
-  onChangeAtlasSpriteCategory: (key: string, category: SpriteCategory) => void;
+  onChangeAtlasSpritesCategory: (keys: string[], category: SpriteCategory) => void;
+  onFlipBatchHorizontal: () => void;
+  onExportSelectedSheet: () => void;
   onUpdateAtlasGrid: (nextGrid: SpriteGridConfig) => void;
   onOptimizeAtlasGrid: (draftGrid: SpriteGridConfig) => void;
   onAssignAutotileSlot: (setId: string, slot: AutotileSlot, spriteKey: string) => void;
@@ -285,6 +301,7 @@ interface EditorSidebarProps {
   onImageSpriteSearchChange: (search: string) => void;
   onStartPick: (target: NonNullable<ActionPickTarget>) => void;
   onAddLayerSprite: (layerId: string, spriteId: string) => void;
+  onAddLayerSpritesBatch: (layerId: string, spriteIds: string[]) => void;
   onRemoveLayerSprite: (layerId: string, spriteId: string) => void;
   onSelectAutotileSet: (layerId: string, setId: string) => void;
   onUpdatePathSettings: (
@@ -430,6 +447,11 @@ interface EditorSidebarProps {
     keyframeId: string,
     patch: Partial<Pick<FrameKeyframe, 'time' | 'value' | 'transition'>>
   ) => void;
+  onInsertFrameSpriteSequence: (
+    trackId: string,
+    startTimeSec: number,
+    spriteKeys: string[]
+  ) => void;
   onDuplicateFrameKeyframe: (trackId: string, keyframeId: string) => void;
   onDeleteFrameKeyframe: (trackId: string, keyframeId: string) => void;
   onAuditionFrameAudioEvent: (audioKey: string) => void;
@@ -448,12 +470,19 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   selectedIconUrl,
   selectedEntity,
   boxSelectedEntities,
+  activeSpriteCollection,
+  mapSpriteCount,
+  gameSpriteCount,
   selectedImageSprite,
   selectedImageSpriteKey,
+  selectedImageSpriteKeys,
+  selectedImageSprites,
+  combinedSprites,
   atlasManifest,
   autotileSets,
   customSprites,
   imageReady,
+  canRevertSelectedSprites,
   imageColor,
   imageColorInput,
   imagePaletteColors,
@@ -503,11 +532,17 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   hasRemovedBuiltInUnits,
   onDeleteSelected,
   onSelectEditorMode,
+  onSelectSpriteCollection,
+  onFocusImageSpriteKey,
   onSelectCollectionSprite,
+  onSetSelectedSpriteKeys,
   onCreateCollectionSprite,
-  onDeleteCollectionSprite,
+  onDeleteCollectionSprites,
+  onCopyGameSpritesToMap,
   onRenameAtlasSprite,
-  onChangeAtlasSpriteCategory,
+  onChangeAtlasSpritesCategory,
+  onFlipBatchHorizontal,
+  onExportSelectedSheet,
   onUpdateAtlasGrid,
   onOptimizeAtlasGrid,
   onAssignAutotileSlot,
@@ -573,6 +608,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onImageSpriteSearchChange,
   onStartPick,
   onAddLayerSprite,
+  onAddLayerSpritesBatch,
   onRemoveLayerSprite,
   onSelectAutotileSet,
   onUpdatePathSettings,
@@ -696,6 +732,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onUpdateFrameKeyframeTransition,
   onApplyEasingToFrameTrack,
   onUpdateFrameKeyframe,
+  onInsertFrameSpriteSequence,
   onDuplicateFrameKeyframe,
   onDeleteFrameKeyframe,
   onAuditionFrameAudioEvent,
@@ -773,7 +810,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             selectedConnection={selectedUiConnection}
             editingScreen={editingUiScreen}
             selectedDomElementId={selectedUiDomElementId}
-            atlasSprites={atlasManifest.sprites}
+            atlasSprites={combinedSprites}
             onUpdateScreen={onUpdateUiScreen}
             onEditScreen={onEditUiScreen}
             onSelectDomElement={onSelectUiDomElement}
@@ -790,25 +827,35 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         ) : editorMode === 'image' ? (
           <PaintPropertiesSection
             selectedImageSprite={selectedImageSprite}
+            selectedSprites={selectedImageSprites}
             customSprites={customSprites}
             imageColor={imageColor}
             hoverImagePixel={hoverImagePixel}
             inspectedPixel={inspectedPixel}
             selectedPixelArea={selectedPixelArea}
+            onFocusSprite={onFocusImageSpriteKey}
           />
         ) : editorMode === 'atlas' ? (
           <AtlasPropertiesSection
+            activeCollection={activeSpriteCollection}
             selectedSprite={selectedImageSprite}
+            selectedSprites={selectedImageSprites}
             customSprites={customSprites}
             autotileSets={autotileSets}
             canDelete={atlasManifest.sprites.length > 1}
+            onFocusSprite={onFocusImageSpriteKey}
             onRenameSprite={onRenameAtlasSprite}
-            onChangeCategory={onChangeAtlasSpriteCategory}
-            onEditPixels={(key) => {
-              onSelectCollectionSprite(key);
+            onChangeCategoriesBatch={onChangeAtlasSpritesCategory}
+            onEditPixels={(keys) => {
+              if (keys.length > 0) {
+                onSetSelectedSpriteKeys(keys, keys[0]);
+              }
               onSelectEditorMode('image');
             }}
-            onDeleteSprite={onDeleteCollectionSprite}
+            onDeleteSprites={onDeleteCollectionSprites}
+            onCopyGameSpritesToMap={
+              activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
+            }
           />
         ) : editorMode === 'frame' ? (
           <FramePropertiesSection
@@ -955,7 +1002,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                 propItems={PROP_ITEMS}
                 debrisItems={DEBRIS_ITEMS}
                 unitItems={activeUnitItems}
-                spriteEntries={atlasManifest.sprites}
+                spriteEntries={combinedSprites}
                 objectOverrides={objectOverrides}
                 tileSpriteUrls={tileSpriteUrls}
                 onSelectItemId={onSelectObjectEditorItemId}
@@ -1189,13 +1236,14 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         {editorMode === 'image' && (
           <PaintLayerOptions
             imageReady={imageReady}
-            canRevert={Boolean(
-              imageReady && selectedImageSprite && customSprites[selectedImageSprite.key]
-            )}
+            canRevert={canRevertSelectedSprites}
+            selectedCount={selectedImageSprites.length}
             onClearSprite={onClearSprite}
             onRevertSprite={onRevertSprite}
             onExportPng={onExportPng}
             onExportSheet={onExportSheet}
+            onFlipBatchHorizontal={onFlipBatchHorizontal}
+            onExportSelectedSheet={onExportSelectedSheet}
           />
         )}
 
@@ -1348,7 +1396,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         <MidiInstrumentsPanel
           song={midiSong}
           audioSamples={audioSamples}
-          atlasSprites={atlasManifest.sprites}
+          atlasSprites={combinedSprites}
           activeInstrumentId={midiActiveInstrumentId}
           onSelectInstrument={onSelectMidiInstrument}
           onAddInstrument={onAddMidiInstrument}
@@ -1379,25 +1427,43 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         </div>
       ) : editorMode === 'image' ? (
         <PaintSpriteCollection
+          activeCollection={activeSpriteCollection}
+          mapSpriteCount={mapSpriteCount}
+          gameSpriteCount={gameSpriteCount}
+          onSelectCollection={onSelectSpriteCollection}
           sprites={atlasManifest.sprites}
           search={imageSpriteSearch}
           onSearchChange={onImageSpriteSearchChange}
           selectedSpriteKey={selectedImageSpriteKey}
+          selectedSpriteKeys={selectedImageSpriteKeys}
           customSprites={customSprites}
           onSelectSprite={onSelectCollectionSprite}
+          onSetSelectedSpriteKeys={onSetSelectedSpriteKeys}
           onCreateSprite={onCreateCollectionSprite}
-          onDeleteSprite={onDeleteCollectionSprite}
+          onDeleteSprites={onDeleteCollectionSprites}
+          onCopyGameSpritesToMap={
+            activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
+          }
         />
       ) : editorMode === 'atlas' ? (
         <AtlasSpriteCollection
+          activeCollection={activeSpriteCollection}
+          mapSpriteCount={mapSpriteCount}
+          gameSpriteCount={gameSpriteCount}
+          onSelectCollection={onSelectSpriteCollection}
           sprites={atlasManifest.sprites}
           search={imageSpriteSearch}
           onSearchChange={onImageSpriteSearchChange}
           selectedSpriteKey={selectedImageSpriteKey}
+          selectedSpriteKeys={selectedImageSpriteKeys}
           customSprites={customSprites}
           onSelectSprite={onSelectCollectionSprite}
+          onSetSelectedSpriteKeys={onSetSelectedSpriteKeys}
           onCreateSprite={onCreateCollectionSprite}
-          onDeleteSprite={onDeleteCollectionSprite}
+          onDeleteSprites={onDeleteCollectionSprites}
+          onCopyGameSpritesToMap={
+            activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
+          }
         />
       ) : editorMode === 'frame' ? (
         <section className="flex flex-col gap-1.5">
@@ -1409,9 +1475,11 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             selectedTrack={selectedFrameTrack}
             selectedKeyframe={selectedFrameKeyframe}
             atlasManifest={atlasManifest}
+            combinedSprites={combinedSprites}
             customSprites={customSprites}
             audioSamples={audioSamples}
             onUpdateKeyframe={onUpdateFrameKeyframe}
+            onInsertSpriteSequence={onInsertFrameSpriteSequence}
             onDuplicateKeyframe={onDuplicateFrameKeyframe}
             onDeleteKeyframe={onDeleteFrameKeyframe}
             onAuditionAudioEvent={onAuditionFrameAudioEvent}
@@ -1452,10 +1520,13 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                     activeAutotileSetId={activeTileLayerSettings.autotileSetId}
                     enabledSprites={activeTileLayerSettings.sprites}
                     tileItems={allTileItems}
+                    allSprites={combinedSprites}
+                    customSprites={customSprites}
                     autotileSets={autotileSets}
                     autotileSpriteKeys={autotileSpriteKeys}
                     tileSpriteUrls={tileSpriteUrls}
                     onAddLayerSprite={onAddLayerSprite}
+                    onAddLayerSpritesBatch={onAddLayerSpritesBatch}
                     onRemoveLayerSprite={onRemoveLayerSprite}
                     onSelectAutotileSet={onSelectAutotileSet}
                   />

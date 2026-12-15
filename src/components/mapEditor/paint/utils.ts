@@ -1,6 +1,6 @@
 import React from 'react';
 import { getGridSlotMetrics, SpriteCollectionManifest, SpriteSheetEntry } from '../../../game/atlas';
-import { ASSET_CACHE } from '../../../game/sprites';
+import { getSpriteCanvas } from '../../../game/sprites';
 
 export type SpriteCollectionEntry = SpriteSheetEntry;
 
@@ -156,7 +156,65 @@ export async function exportSpriteCollectionSheet(params: {
   }
 
   for (const sprite of manifest.sprites) {
-    const source = customImages.get(sprite.key) ?? ASSET_CACHE[sprite.key];
+    const source = customImages.get(sprite.key) ?? getSpriteCanvas(sprite.key);
+    if (!source) {
+      return { ok: false, reason: `missing "${sprite.key}".` };
+    }
+    context.drawImage(
+      source,
+      0,
+      0,
+      source.width,
+      source.height,
+      sprite.x,
+      sprite.y,
+      sprite.w,
+      sprite.h
+    );
+  }
+  try {
+    return { ok: true, dataUrl: canvas.toDataURL('image/png') };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { ok: false, reason };
+  }
+}
+
+export function exportSpriteCollectionSheetSync(params: {
+  manifest: SpriteCollectionManifest;
+  drawGuides?: boolean;
+}): { ok: true; dataUrl: string } | { ok: false; reason: string } {
+  if (typeof document === 'undefined') {
+    return { ok: false, reason: 'document is unavailable.' };
+  }
+  const { manifest, drawGuides = false } = params;
+  const canvas = document.createElement('canvas');
+  canvas.width = manifest.sheetWidth;
+  canvas.height = manifest.sheetHeight;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return { ok: false, reason: 'canvas rendering is unavailable.' };
+  }
+  context.imageSmoothingEnabled = false;
+
+  if (drawGuides && manifest.grid) {
+    const grid = manifest.grid;
+    const totalRows = Math.max(
+      1,
+      ...manifest.sprites.map((s) => (s.row ?? 0) + (s.spanRows ?? 1))
+    );
+    context.strokeStyle = 'rgba(120, 96, 72, 0.25)';
+    context.lineWidth = 1;
+    for (let r = 0; r < totalRows; r++) {
+      for (let c = 0; c < grid.cols; c++) {
+        const m = getGridSlotMetrics(c, r, 1, 1, grid);
+        context.strokeRect(m.slotX - 0.5, m.contentY - 0.5, m.slotW + 1, m.contentH + 1);
+      }
+    }
+  }
+
+  for (const sprite of manifest.sprites) {
+    const source = getSpriteCanvas(sprite.key);
     if (!source) {
       return { ok: false, reason: `missing "${sprite.key}".` };
     }

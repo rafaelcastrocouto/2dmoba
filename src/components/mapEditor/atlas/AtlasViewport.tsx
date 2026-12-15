@@ -13,29 +13,47 @@ interface AtlasViewportProps {
   manifest: SpriteCollectionManifest;
   customSprites: Record<string, string>;
   selectedSpriteKey: string;
+  selectedSpriteKeys?: string[];
   showGrid: boolean;
   activeTool: EditorToolId;
   zoom: number;
   viewportSize: { w: number; h: number };
-  onSelectSprite: (key: string) => void;
-  onDeleteSprite: (key: string) => void;
-  onMoveSpriteToCell: (key: string, targetCol: number, targetRow: number) => void;
+  onSelectSprite: (key: string, opts?: { toggle?: boolean; range?: boolean; orderedKeys?: string[] }) => void;
+  onSetSelectedSpriteKeys?: (keys: string[], activeKey?: string) => void;
+  onDeleteSprites: (keys: string[]) => void;
+  onMoveSpritesBatch: (moves: Array<{ key: string; col: number; row: number }>) => void;
   onStartTouchPan?: (clientX: number, clientY: number, pointerId: number) => void;
 }
 
-interface AtlasDragState {
+interface AtlasDragItem {
   key: string;
-  pointerId: number;
   origCol: number;
   origRow: number;
   spanCols: number;
   spanRows: number;
+}
+
+interface AtlasDragState {
+  primaryKey: string;
+  items: AtlasDragItem[];
+  pointerId: number;
   startSvgX: number;
   startSvgY: number;
   dx: number;
   dy: number;
-  targetCol: number;
-  targetRow: number;
+  dCols: number;
+  dRows: number;
+  moved: boolean;
+}
+
+interface AtlasMarqueeState {
+  pointerId: number;
+  startSvgX: number;
+  startSvgY: number;
+  curSvgX: number;
+  curSvgY: number;
+  additive: boolean;
+  initialKeys: string[];
   moved: boolean;
 }
 
@@ -43,18 +61,29 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
   manifest,
   customSprites,
   selectedSpriteKey,
+  selectedSpriteKeys = [],
   showGrid,
   activeTool,
   zoom,
   viewportSize,
   onSelectSprite,
-  onDeleteSprite,
-  onMoveSpriteToCell,
+  onSetSelectedSpriteKeys,
+  onDeleteSprites,
+  onMoveSpritesBatch,
   onStartTouchPan,
 }) => {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [dragState, setDragState] = useState<AtlasDragState | null>(null);
+  const [marqueeState, setMarqueeState] = useState<AtlasMarqueeState | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const selectedSet = useMemo(() => {
+    const s = new Set(selectedSpriteKeys);
+    if (selectedSpriteKey) s.add(selectedSpriteKey);
+    return s;
+  }, [selectedSpriteKeys, selectedSpriteKey]);
+
+  const orderedSpriteKeys = useMemo(() => manifest.sprites.map((s) => s.key), [manifest.sprites]);
 
   const { displayW, displayH } = useMemo(() => {
     const pad = 32;
@@ -78,13 +107,14 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
     () =>
       Math.max(
         1,
-        dragState?.moved ? dragState.targetRow + dragState.spanRows : 1,
+        dragState?.moved
+          ? Math.max(...dragState.items.map((it) => Math.max(0, it.origRow + dragState.dRows) + it.spanRows))
+          : 1,
         ...manifest.sprites.map((s) => (s.row ?? 0) + (s.spanRows ?? 1))
       ),
     [manifest.sprites, dragState]
   );
 
-  // Compute bounding rectangles for each 3x3 autotile group visible on the sheet
   const autotileBlocks = useMemo(() => {
     const groups = new Map<string, SpriteSheetEntry[]>();
     for (const s of manifest.sprites) {
@@ -140,68 +170,176 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
     e.stopPropagation();
 
     if (activeTool === 'eraser') {
-      if (manifest.sprites.length > 1) {
-        onDeleteSprite(sprite.key);
+      const targetKeys =
+        selectedSet.has(sprite.key) && selectedSet.size > 1
+          ? Array.from(selectedSet)
+          : [sprite.key];
+      if (manifest.sprites.length > targetKeys.length) {
+        onDeleteSprites(targetKeys);
       }
       return;
     }
 
-    onSelectSprite(sprite.key);
-    const { x, y } = toSvgCoords(e.clientX, e.clientY);
-    const spanCols = sprite.spanCols ?? computeGridSpanCols(sprite.w, grid);
-    const spanRows = sprite.spanRows ?? computeGridSpanRows(sprite.h, grid);
-    const origCol = Math.max(0, Math.min(grid.cols - spanCols, sprite.col ?? 0));
-    const origRow = Math.max(0, sprite.row ?? 0);
+    const isToggle = e.ctrlKey || e.metaKey;
+    const isRange = e.shiftKey;
+    const alreadyInGroup = selectedSet.has(sprite.key);
 
+    if (isToggle || isRange || !alreadyInGroup) {
+      onSelectSprite(sprite.key, {
+        toggle: isToggle,
+        range: isRange,
+        orderedKeys: orderedSpriteKeys,
+      });
+    } else {
+      // Clicking an already-selected sprite keeps multi-selection intact while focusing it or preparing batch drag
+      onSelectSprite(sprite.key, {
+        toggle: false,
+        range: false,
+        orderedKeys: orderedSpriteKeys,
+      });
+    }
+
+    // Wait: if clicking a sprite inside multi-selection without modifiers, start dragging the whole group,
+    // and only collapse selection on mouseup if it didn't move!
+    const dragGroupKeys =
+      alreadyInGroup && !isToggle && !isRange && selectedSet.size > 1
+        ? Array.from(selectedSet)
+        : [sprite.key];
+
+    const dragItems: AtlasDragItem[] = dragGroupKeys
+      .map((key) => manifest.sprites.find((s) => s.key === key))
+      .filter((s): s is SpriteSheetEntry => Boolean(s))
+      .map((s) => {
+        const spanCols = s.spanCols ?? computeGridSpanCols(s.w, grid);
+        const spanRows = s.spanRows ?? computeGridSpanRows(s.h, grid);
+        const origCol = Math.max(0, Math.min(grid.cols - spanCols, s.col ?? 0));
+        const origRow = Math.max(0, s.row ?? 0);
+        return { key: s.key, origCol, origRow, spanCols, spanRows };
+      });
+
+    if (alreadyInGroup && !isToggle && !isRange && selectedSet.size > 1 && onSetSelectedSpriteKeys) {
+      onSetSelectedSpriteKeys(dragGroupKeys, sprite.key);
+    }
+
+    const { x, y } = toSvgCoords(e.clientX, e.clientY);
     try {
       svgRef.current?.setPointerCapture?.(e.pointerId);
     } catch {
-      // Ignore synthetic pointer events without active pointer capture
+      // Ignore synthetic pointer events
     }
 
     setDragState({
-      key: sprite.key,
+      primaryKey: sprite.key,
+      items: dragItems,
       pointerId: e.pointerId,
-      origCol,
-      origRow,
-      spanCols,
-      spanRows,
       startSvgX: x,
       startSvgY: y,
       dx: 0,
       dy: 0,
-      targetCol: origCol,
-      targetRow: origRow,
+      dCols: 0,
+      dRows: 0,
+      moved: false,
+    });
+  };
+
+  const handleBackgroundPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'touch') {
+      if (onStartTouchPan) {
+        onStartTouchPan(e.clientX, e.clientY, e.pointerId);
+      }
+      return;
+    }
+    if (e.button !== 0) return;
+    const { x, y } = toSvgCoords(e.clientX, e.clientY);
+    try {
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore
+    }
+    setMarqueeState({
+      pointerId: e.pointerId,
+      startSvgX: x,
+      startSvgY: y,
+      curSvgX: x,
+      curSvgY: y,
+      additive: e.shiftKey || e.ctrlKey || e.metaKey,
+      initialKeys: Array.from(selectedSet),
       moved: false,
     });
   };
 
   const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (marqueeState && e.pointerId === marqueeState.pointerId) {
+      const { x, y } = toSvgCoords(e.clientX, e.clientY);
+      const moved =
+        marqueeState.moved || Math.hypot(x - marqueeState.startSvgX, y - marqueeState.startSvgY) >= 4;
+      setMarqueeState((prev) =>
+        prev ? { ...prev, curSvgX: x, curSvgY: y, moved } : null
+      );
+      return;
+    }
+
     if (!dragState || e.pointerId !== dragState.pointerId) return;
     const { x, y } = toSvgCoords(e.clientX, e.clientY);
     const dx = x - dragState.startSvgX;
     const dy = y - dragState.startSvgY;
     const moved = dragState.moved || Math.hypot(dx, dy) >= 4;
-    const targetCol = Math.max(
-      0,
-      Math.min(grid.cols - dragState.spanCols, dragState.origCol + Math.round(dx / stepX))
-    );
-    const targetRow = Math.max(0, dragState.origRow + Math.round(dy / stepY));
+    const rawDCols = Math.round(dx / stepX);
+    const rawDRows = Math.round(dy / stepY);
+    const minDCols = Math.max(...dragState.items.map((it) => -it.origCol));
+    const maxDCols = Math.min(...dragState.items.map((it) => grid.cols - it.spanCols - it.origCol));
+    const minDRows = Math.max(...dragState.items.map((it) => -it.origRow));
+    const dCols = Math.max(minDCols, Math.min(maxDCols, rawDCols));
+    const dRows = Math.max(minDRows, rawDRows);
+
     setDragState((prev) =>
-      prev
-        ? {
-            ...prev,
-            dx,
-            dy,
-            targetCol,
-            targetRow,
-            moved,
-          }
-        : null
+      prev ? { ...prev, dx, dy, dCols, dRows, moved } : null
     );
   };
 
-  const finishSpriteDrag = (e: React.PointerEvent<SVGSVGElement>, cancelled = false) => {
+  const finishPointerInteraction = (e: React.PointerEvent<SVGSVGElement>, cancelled = false) => {
+    if (marqueeState && e.pointerId === marqueeState.pointerId) {
+      try {
+        if (svgRef.current?.hasPointerCapture?.(e.pointerId)) {
+          svgRef.current.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+      const box = marqueeState;
+      setMarqueeState(null);
+      if (!cancelled && box.moved && onSetSelectedSpriteKeys) {
+        const minX = Math.min(box.startSvgX, box.curSvgX);
+        const maxX = Math.max(box.startSvgX, box.curSvgX);
+        const minY = Math.min(box.startSvgY, box.curSvgY);
+        const maxY = Math.max(box.startSvgY, box.curSvgY);
+        const hitKeys: string[] = [];
+        for (const sprite of manifest.sprites) {
+          const metrics = getGridSlotMetrics(
+            sprite.col ?? 0,
+            sprite.row ?? 0,
+            sprite.spanCols ?? 1,
+            sprite.spanRows ?? 1,
+            grid
+          );
+          const rx1 = metrics.slotX;
+          const ry1 = metrics.contentY;
+          const rx2 = metrics.slotX + metrics.slotW;
+          const ry2 = metrics.contentY + metrics.contentH;
+          if (rx1 <= maxX && rx2 >= minX && ry1 <= maxY && ry2 >= minY) {
+            hitKeys.push(sprite.key);
+          }
+        }
+        const merged = box.additive
+          ? Array.from(new Set([...box.initialKeys, ...hitKeys]))
+          : hitKeys;
+        if (merged.length > 0) {
+          onSetSelectedSpriteKeys(merged, hitKeys[0] ?? merged[0]);
+        }
+      }
+      return;
+    }
+
     if (!dragState || e.pointerId !== dragState.pointerId) return;
     try {
       if (svgRef.current?.hasPointerCapture?.(e.pointerId)) {
@@ -212,14 +350,27 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
     }
     const finalDrag = dragState;
     setDragState(null);
-    if (
-      !cancelled &&
-      finalDrag.moved &&
-      (finalDrag.targetCol !== finalDrag.origCol || finalDrag.targetRow !== finalDrag.origRow)
-    ) {
-      onMoveSpriteToCell(finalDrag.key, finalDrag.targetCol, finalDrag.targetRow);
+    if (cancelled) return;
+
+    if (finalDrag.moved && (finalDrag.dCols !== 0 || finalDrag.dRows !== 0)) {
+      onMoveSpritesBatch(
+        finalDrag.items.map((it) => ({
+          key: it.key,
+          col: it.origCol + finalDrag.dCols,
+          row: it.origRow + finalDrag.dRows,
+        }))
+      );
+    } else if (!finalDrag.moved && !e.shiftKey && !e.ctrlKey && !e.metaKey && onSetSelectedSpriteKeys) {
+      if (finalDrag.items.length > 1) {
+        onSetSelectedSpriteKeys([finalDrag.primaryKey], finalDrag.primaryKey);
+      }
     }
   };
+
+  const draggingKeysSet = useMemo(
+    () => new Set(dragState?.moved ? dragState.items.map((i) => i.key) : []),
+    [dragState]
+  );
 
   const renderSpriteEntry = (sprite: SpriteSheetEntry, isDraggingOverlay: boolean) => {
     const metrics = getGridSlotMetrics(
@@ -229,7 +380,8 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
       sprite.spanRows ?? 1,
       grid
     );
-    const isSelected = sprite.key === selectedSpriteKey;
+    const isPrimary = sprite.key === selectedSpriteKey;
+    const isSelected = selectedSet.has(sprite.key) || isPrimary;
     const isHovered = sprite.key === hoveredKey;
     const url = customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key);
     const maxChars = Math.max(4, Math.floor(metrics.slotW / 5));
@@ -246,7 +398,7 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
       <g
         key={isDraggingOverlay ? `drag-${sprite.key}` : sprite.key}
         transform={dragTransform}
-        opacity={isDraggingOverlay ? 0.92 : dragState?.moved && dragState.key === sprite.key ? 0.28 : 1}
+        opacity={isDraggingOverlay ? 0.92 : draggingKeysSet.has(sprite.key) ? 0.28 : 1}
         className={
           activeTool === 'eraser'
             ? 'cursor-pointer touch-none'
@@ -264,13 +416,15 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
           width={metrics.slotW}
           height={metrics.contentH}
           fill={
-            isSelected
-              ? 'rgba(56, 189, 248, 0.16)'
-              : isHovered
-                ? activeTool === 'eraser'
-                  ? 'rgba(248, 113, 113, 0.18)'
-                  : 'rgba(253, 224, 71, 0.12)'
-                : 'transparent'
+            isPrimary
+              ? 'rgba(56, 189, 248, 0.20)'
+              : isSelected
+                ? 'rgba(56, 189, 248, 0.12)'
+                : isHovered
+                  ? activeTool === 'eraser'
+                    ? 'rgba(248, 113, 113, 0.18)'
+                    : 'rgba(253, 224, 71, 0.12)'
+                  : 'transparent'
           }
         />
         {grid.showLabels && grid.labelHeight > 0 && (
@@ -306,13 +460,16 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
             stroke={
               isDraggingOverlay
                 ? '#fde047'
-                : isSelected
+                : isPrimary
                   ? '#38bdf8'
-                  : activeTool === 'eraser'
-                    ? '#f87171'
-                    : '#fde047'
+                  : isSelected
+                    ? '#7dd3fc'
+                    : activeTool === 'eraser'
+                      ? '#f87171'
+                      : '#fde047'
             }
-            strokeWidth={isSelected || isDraggingOverlay ? 2 : 1.4}
+            strokeWidth={isPrimary || isDraggingOverlay ? 2 : isSelected ? 1.5 : 1.4}
+            strokeDasharray={isSelected && !isPrimary && !isDraggingOverlay ? '4 2' : undefined}
             pointerEvents="none"
           />
         )}
@@ -320,18 +477,11 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
     );
   };
 
-  const draggedSprite = dragState?.moved
-    ? manifest.sprites.find((s) => s.key === dragState.key) ?? null
-    : null;
-  const targetPreviewMetrics = dragState?.moved
-    ? getGridSlotMetrics(
-        dragState.targetCol,
-        dragState.targetRow,
-        dragState.spanCols,
-        dragState.spanRows,
-        grid
-      )
-    : null;
+  const draggedSprites = dragState?.moved
+    ? dragState.items
+        .map((it) => manifest.sprites.find((s) => s.key === it.key))
+        .filter((s): s is SpriteSheetEntry => Boolean(s))
+    : [];
 
   return (
     <div
@@ -343,14 +493,10 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
         viewBox={`0 0 ${manifest.sheetWidth} ${manifest.sheetHeight}`}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-full block select-none touch-none"
-        onPointerDown={(e) => {
-          if (e.pointerType === 'touch' && onStartTouchPan) {
-            onStartTouchPan(e.clientX, e.clientY, e.pointerId);
-          }
-        }}
+        onPointerDown={handleBackgroundPointerDown}
         onPointerMove={handleSvgPointerMove}
-        onPointerUp={(e) => finishSpriteDrag(e, false)}
-        onPointerCancel={(e) => finishSpriteDrag(e, true)}
+        onPointerUp={(e) => finishPointerInteraction(e, false)}
+        onPointerCancel={(e) => finishPointerInteraction(e, true)}
         onPointerLeave={() => setHoveredKey(null)}
       >
         <defs>
@@ -384,23 +530,48 @@ export const AtlasViewport: React.FC<AtlasViewportProps> = ({
         {manifest.sprites.map((sprite) => renderSpriteEntry(sprite, false))}
 
         {/* Target grid slot preview while dragging */}
-        {targetPreviewMetrics && (
-          <g pointerEvents="none">
-            <rect
-              x={targetPreviewMetrics.slotX - 1}
-              y={targetPreviewMetrics.contentY - 1}
-              width={targetPreviewMetrics.slotW + 2}
-              height={targetPreviewMetrics.contentH + 2}
-              fill="rgba(56, 189, 248, 0.18)"
-              stroke="#38bdf8"
-              strokeWidth={2}
-              strokeDasharray="4 2"
-            />
-          </g>
-        )}
+        {dragState?.moved &&
+          dragState.items.map((it) => {
+            const targetPreviewMetrics = getGridSlotMetrics(
+              it.origCol + dragState.dCols,
+              it.origRow + dragState.dRows,
+              it.spanCols,
+              it.spanRows,
+              grid
+            );
+            return (
+              <rect
+                key={`target-${it.key}`}
+                x={targetPreviewMetrics.slotX - 1}
+                y={targetPreviewMetrics.contentY - 1}
+                width={targetPreviewMetrics.slotW + 2}
+                height={targetPreviewMetrics.contentH + 2}
+                fill="rgba(56, 189, 248, 0.18)"
+                stroke="#38bdf8"
+                strokeWidth={2}
+                strokeDasharray="4 2"
+                pointerEvents="none"
+              />
+            );
+          })}
 
-        {/* Floating dragged sprite preview */}
-        {draggedSprite && renderSpriteEntry(draggedSprite, true)}
+        {/* Floating dragged sprites preview */}
+        {draggedSprites.map((sprite) => renderSpriteEntry(sprite, true))}
+
+        {/* Marquee drag selection box */}
+        {marqueeState?.moved && (
+          <rect
+            x={Math.min(marqueeState.startSvgX, marqueeState.curSvgX)}
+            y={Math.min(marqueeState.startSvgY, marqueeState.curSvgY)}
+            width={Math.abs(marqueeState.curSvgX - marqueeState.startSvgX)}
+            height={Math.abs(marqueeState.curSvgY - marqueeState.startSvgY)}
+            fill="rgba(56, 189, 248, 0.16)"
+            stroke="#38bdf8"
+            strokeWidth={1.6}
+            strokeDasharray="5 3"
+            pointerEvents="none"
+          />
+        )}
 
         {/* Fixed grid cells & spacing gutters overlay */}
         {showGrid && (

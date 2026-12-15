@@ -1,5 +1,12 @@
+import GAME_SPRITE_COLLECTION from '../../assets/game-sprite-collection.json';
 import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
-import { normalizeSpriteCategory, SpriteCategory, SpriteSheetEntry } from './atlas';
+import {
+  normalizeSpriteCategory,
+  normalizeSpriteCollectionManifest,
+  SpriteCategory,
+  SpriteCollectionManifest,
+  SpriteSheetEntry,
+} from './atlas';
 
 export type { SpriteCategory };
 
@@ -34,17 +41,60 @@ export interface RegisteredSpriteMeta {
 
 export interface PopulateSpritesOptions {
   sheetUrl?: string;
+  gameSheetUrl?: string;
   sourceImage?: CanvasImageSource | null;
+  gameSourceImage?: CanvasImageSource | null;
   onLoaded?: () => void;
 }
 
 export const ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
+export const GAME_ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
+export const MAP_ATLAS_ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
 const DATA_URL_CACHE: Record<string, string> = {};
 const MAP_CUSTOM_ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
 const UPDATE_LISTENERS = new Set<() => void>();
 let mapCustomSpriteGeneration = 0;
+let mapAtlasSheetGeneration = 0;
 let defaultSpriteCollectionUrl = './assets/sprite-collection.png';
+let defaultGameSpriteCollectionUrl = './assets/game-sprite-collection.png';
 let spritesSheetLoaded = false;
+let gameSpritesSheetLoaded = false;
+
+export const NORMALIZED_MAP_SPRITE_COLLECTION: SpriteCollectionManifest =
+  normalizeSpriteCollectionManifest(SPRITE_COLLECTION as Partial<SpriteCollectionManifest>);
+
+export const NORMALIZED_GAME_SPRITE_COLLECTION: SpriteCollectionManifest =
+  normalizeSpriteCollectionManifest(GAME_SPRITE_COLLECTION as Partial<SpriteCollectionManifest>);
+
+export function getGameSpriteManifest(): SpriteCollectionManifest {
+  return NORMALIZED_GAME_SPRITE_COLLECTION;
+}
+
+export function getGameSpriteEntries(): SpriteSheetEntry[] {
+  return NORMALIZED_GAME_SPRITE_COLLECTION.sprites;
+}
+
+export function getMapDefaultSpriteEntries(): SpriteSheetEntry[] {
+  return NORMALIZED_MAP_SPRITE_COLLECTION.sprites;
+}
+
+export function getAllCombinedSpriteEntries(
+  mapEntries: SpriteSheetEntry[] = NORMALIZED_MAP_SPRITE_COLLECTION.sprites
+): Array<SpriteSheetEntry & { collection: 'map' | 'game' }> {
+  const seen = new Set<string>();
+  const out: Array<SpriteSheetEntry & { collection: 'map' | 'game' }> = [];
+  for (const entry of mapEntries) {
+    if (seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    out.push({ ...entry, collection: 'map' });
+  }
+  for (const entry of NORMALIZED_GAME_SPRITE_COLLECTION.sprites) {
+    if (seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    out.push({ ...entry, collection: 'game' });
+  }
+  return out;
+}
 
 export function setDefaultSpriteCollectionUrl(url: string): void {
   if (url) {
@@ -52,18 +102,90 @@ export function setDefaultSpriteCollectionUrl(url: string): void {
   }
 }
 
+export function setDefaultGameSpriteCollectionUrl(url: string): void {
+  if (url) {
+    defaultGameSpriteCollectionUrl = url;
+  }
+}
+
 export function isSpriteCollectionLoaded(): boolean {
-  return spritesSheetLoaded;
+  return spritesSheetLoaded && gameSpritesSheetLoaded;
 }
 
 export function getSpriteCanvas(key: string): HTMLCanvasElement | undefined {
-  return MAP_CUSTOM_ASSET_CACHE[key] ?? ASSET_CACHE[key];
+  return (
+    MAP_CUSTOM_ASSET_CACHE[key] ??
+    MAP_ATLAS_ASSET_CACHE[key] ??
+    ASSET_CACHE[key] ??
+    GAME_ASSET_CACHE[key]
+  );
+}
+
+export function clearSpriteDataUrlCacheKey(key?: string): void {
+  if (key) {
+    delete DATA_URL_CACHE[key];
+    return;
+  }
+  for (const existing of Object.keys(DATA_URL_CACHE)) {
+    delete DATA_URL_CACHE[existing];
+  }
+}
+
+export function setMapAtlasSheet(
+  atlasImageDataUrl?: string,
+  atlasLayout?: SpriteCollectionManifest
+): void {
+  const generation = ++mapAtlasSheetGeneration;
+  for (const key of Object.keys(MAP_ATLAS_ASSET_CACHE)) {
+    delete MAP_ATLAS_ASSET_CACHE[key];
+    delete DATA_URL_CACHE[key];
+  }
+  if (
+    !atlasImageDataUrl ||
+    typeof atlasImageDataUrl !== 'string' ||
+    !atlasImageDataUrl.startsWith('data:image/png;base64,') ||
+    typeof Image === 'undefined' ||
+    typeof document === 'undefined'
+  ) {
+    notifySpritesUpdated();
+    return;
+  }
+
+  const entries = (atlasLayout?.sprites ??
+    NORMALIZED_MAP_SPRITE_COLLECTION.sprites) as SpriteSheetEntry[];
+  const image = new Image();
+  image.onload = () => {
+    if (generation !== mapAtlasSheetGeneration) return;
+    sliceSpritesFromImage(
+      entries,
+      image,
+      (w, h) => {
+        const cv = document.createElement('canvas');
+        cv.width = w;
+        cv.height = h;
+        return cv as unknown as SpriteCanvasLike;
+      },
+      (key, _category, cv) => {
+        MAP_ATLAS_ASSET_CACHE[key] = cv as unknown as HTMLCanvasElement;
+        delete DATA_URL_CACHE[key];
+      }
+    );
+    syncCssUiSprites();
+    notifySpritesUpdated();
+  };
+  image.onerror = () => {
+    if (generation === mapAtlasSheetGeneration) {
+      console.error('Could not load map bundled atlasImageDataUrl.');
+    }
+  };
+  image.src = atlasImageDataUrl;
 }
 
 export function setMapCustomSprites(sprites?: Record<string, string>): void {
   const generation = ++mapCustomSpriteGeneration;
   for (const key of Object.keys(MAP_CUSTOM_ASSET_CACHE)) {
     delete MAP_CUSTOM_ASSET_CACHE[key];
+    delete DATA_URL_CACHE[key];
   }
   syncCssUiSprites();
   if (!sprites || typeof Image === 'undefined' || typeof document === 'undefined') return;
@@ -88,6 +210,7 @@ export function setMapCustomSprites(sprites?: Record<string, string>): void {
       context.imageSmoothingEnabled = false;
       context.drawImage(image, 0, 0);
       MAP_CUSTOM_ASSET_CACHE[key] = canvas;
+      delete DATA_URL_CACHE[key];
       syncCssUiSprites();
       notifySpritesUpdated();
     };
@@ -140,63 +263,107 @@ function sliceSpritesFromImage<TCanvas extends SpriteCanvasLike>(
 }
 
 /**
- * Registers all sprites declared in `assets/sprite-collection.json` and slices
- * their pixels directly from the `assets/sprite-collection.png` image URL.
+ * Registers sprites declared in `assets/sprite-collection.json` (map sprites)
+ * and `assets/game-sprite-collection.json` (game UI/icons), slicing them from
+ * their respective PNG sheets.
  */
 export function populateAllSprites<TCanvas extends SpriteCanvasLike>(
   createCanvas: (w: number, h: number) => TCanvas,
-  onRegister?: (key: string, category: SpriteCategory, canvas: TCanvas) => void,
+  onRegister?: (
+    key: string,
+    category: SpriteCategory,
+    canvas: TCanvas,
+    collection: 'map' | 'game'
+  ) => void,
   options?: PopulateSpritesOptions
 ): RegisteredSpriteMeta[] {
-  const entries = (SPRITE_COLLECTION.sprites ?? []) as SpriteSheetEntry[];
+  const mapEntries = NORMALIZED_MAP_SPRITE_COLLECTION.sprites;
+  const gameEntries = NORMALIZED_GAME_SPRITE_COLLECTION.sprites;
   const metas: RegisteredSpriteMeta[] = [];
 
-  for (const entry of entries) {
-    const category = normalizeSpriteCategory(
-      typeof entry.category === 'string' ? entry.category : undefined,
-      entry.key,
-      entry.autotileSlot
-    );
-    metas.push({ key: entry.key, category, w: entry.w, h: entry.h });
-
-    if (!options?.sourceImage) {
-      const cv = createCanvas(entry.w, entry.h);
-      cv.width = entry.w;
-      cv.height = entry.h;
-      const cx = cv.getContext('2d');
-      if (cx) {
-        cx.imageSmoothingEnabled = false;
+  const registerPlaceholders = (
+    entries: SpriteSheetEntry[],
+    hasImmediateSource: boolean,
+    collection: 'map' | 'game'
+  ) => {
+    for (const entry of entries) {
+      const category = normalizeSpriteCategory(
+        typeof entry.category === 'string' ? entry.category : undefined,
+        entry.key,
+        entry.autotileSlot
+      );
+      metas.push({ key: entry.key, category, w: entry.w, h: entry.h });
+      if (!hasImmediateSource) {
+        const cv = createCanvas(entry.w, entry.h);
+        cv.width = entry.w;
+        cv.height = entry.h;
+        const cx = cv.getContext('2d');
+        if (cx) {
+          cx.imageSmoothingEnabled = false;
+        }
+        onRegister?.(entry.key, category, cv, collection);
       }
-      onRegister?.(entry.key, category, cv);
+    }
+  };
+
+  registerPlaceholders(mapEntries, Boolean(options?.sourceImage), 'map');
+  registerPlaceholders(gameEntries, Boolean(options?.gameSourceImage), 'game');
+
+  if (options?.sourceImage) {
+    sliceSpritesFromImage(mapEntries, options.sourceImage, createCanvas, (k, cat, cv) =>
+      onRegister?.(k, cat, cv, 'map')
+    );
+    spritesSheetLoaded = true;
+  } else {
+    const sheetUrl = options?.sheetUrl ?? defaultSpriteCollectionUrl;
+    if (typeof Image !== 'undefined' && sheetUrl) {
+      const sheetImg = new Image();
+      sheetImg.onload = () => {
+        sliceSpritesFromImage(mapEntries, sheetImg, createCanvas, (k, cat, cv) =>
+          onRegister?.(k, cat, cv, 'map')
+        );
+        spritesSheetLoaded = true;
+        options?.onLoaded?.();
+      };
+      sheetImg.onerror = () => {
+        console.error(`Failed to load map sprite collection image from "${sheetUrl}".`);
+      };
+      sheetImg.src = sheetUrl;
     }
   }
 
-  if (options?.sourceImage) {
-    sliceSpritesFromImage(entries, options.sourceImage, createCanvas, onRegister);
-    spritesSheetLoaded = true;
-    options.onLoaded?.();
-    return metas;
+  if (options?.gameSourceImage) {
+    sliceSpritesFromImage(gameEntries, options.gameSourceImage, createCanvas, (k, cat, cv) =>
+      onRegister?.(k, cat, cv, 'game')
+    );
+    gameSpritesSheetLoaded = true;
+  } else {
+    const gameSheetUrl = options?.gameSheetUrl ?? defaultGameSpriteCollectionUrl;
+    if (typeof Image !== 'undefined' && gameSheetUrl) {
+      const gameImg = new Image();
+      gameImg.onload = () => {
+        sliceSpritesFromImage(gameEntries, gameImg, createCanvas, (k, cat, cv) =>
+          onRegister?.(k, cat, cv, 'game')
+        );
+        gameSpritesSheetLoaded = true;
+        options?.onLoaded?.();
+      };
+      gameImg.onerror = () => {
+        console.error(`Failed to load game sprite collection image from "${gameSheetUrl}".`);
+      };
+      gameImg.src = gameSheetUrl;
+    }
   }
 
-  const sheetUrl = options?.sheetUrl ?? defaultSpriteCollectionUrl;
-  if (typeof Image !== 'undefined' && sheetUrl) {
-    const sheetImg = new Image();
-    sheetImg.onload = () => {
-      sliceSpritesFromImage(entries, sheetImg, createCanvas, onRegister);
-      spritesSheetLoaded = true;
-      options?.onLoaded?.();
-    };
-    sheetImg.onerror = () => {
-      console.error(`Failed to load sprite collection image from "${sheetUrl}".`);
-    };
-    sheetImg.src = sheetUrl;
+  if (options?.sourceImage && options?.gameSourceImage) {
+    options.onLoaded?.();
   }
 
   return metas;
 }
 
 // Inject 9-slice RPG borders and bar textures into CSS custom properties
-// so HTML menus/HUD share the exact sprite-collection textures.
+// so HTML menus/HUD share the exact game-sprite-collection textures.
 export function syncCssUiSprites(): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
@@ -223,23 +390,36 @@ export function syncCssUiSprites(): void {
 function getSpriteDataUrlRaw(key: string): string {
   const mapCustomSprite = MAP_CUSTOM_ASSET_CACHE[key];
   if (mapCustomSprite) return mapCustomSprite.toDataURL();
+  const mapAtlasSprite = MAP_ATLAS_ASSET_CACHE[key];
+  if (mapAtlasSprite) return mapAtlasSprite.toDataURL();
   if (DATA_URL_CACHE[key]) return DATA_URL_CACHE[key];
+  if (GAME_ASSET_CACHE[key] && gameSpritesSheetLoaded) {
+    DATA_URL_CACHE[key] = GAME_ASSET_CACHE[key].toDataURL();
+    return DATA_URL_CACHE[key];
+  }
   const sp = ASSET_CACHE[key];
-  if (!sp) return '';
-  if (!spritesSheetLoaded) return '';
-  DATA_URL_CACHE[key] = sp.toDataURL();
-  return DATA_URL_CACHE[key];
+  if (sp && spritesSheetLoaded) {
+    DATA_URL_CACHE[key] = sp.toDataURL();
+    return DATA_URL_CACHE[key];
+  }
+  return '';
 }
 
 let initialized = false;
 
 /**
- * Initializes ASSET_CACHE and slices all sprites from `assets/sprite-collection.png`
- * using the manifest in `assets/sprite-collection.json`.
+ * Initializes ASSET_CACHE and GAME_ASSET_CACHE from the separate map & game
+ * sprite collection sheets.
  */
-export function ensureSpritesInitialized(sheetUrl?: string): void {
-  if (sheetUrl) {
-    setDefaultSpriteCollectionUrl(sheetUrl);
+export function ensureSpritesInitialized(
+  mapSheetUrl?: string,
+  gameSheetUrl?: string
+): void {
+  if (mapSheetUrl) {
+    setDefaultSpriteCollectionUrl(mapSheetUrl);
+  }
+  if (gameSheetUrl) {
+    setDefaultGameSpriteCollectionUrl(gameSheetUrl);
   }
   if (initialized) return;
   initialized = true;
@@ -251,11 +431,16 @@ export function ensureSpritesInitialized(sheetUrl?: string): void {
       cv.height = h;
       return cv as unknown as SpriteCanvasLike;
     },
-    (key, _category, cv) => {
-      ASSET_CACHE[key] = cv as unknown as HTMLCanvasElement;
+    (key, _category, cv, collection) => {
+      if (collection === 'game') {
+        GAME_ASSET_CACHE[key] = cv as unknown as HTMLCanvasElement;
+      } else {
+        ASSET_CACHE[key] = cv as unknown as HTMLCanvasElement;
+      }
     },
     {
       sheetUrl: defaultSpriteCollectionUrl,
+      gameSheetUrl: defaultGameSpriteCollectionUrl,
       onLoaded: () => {
         syncCssUiSprites();
         notifySpritesUpdated();

@@ -76,7 +76,12 @@ import {
 } from '../../../game/mapStorage';
 import { buildNavigationGrid, VectorFlowField } from '../../../game/pathfinding';
 import { sfx } from '../../../game/sound';
-import { getSpriteDataUrl, subscribeSpritesUpdated } from '../../../game/sprites';
+import {
+  getGameSpriteManifest,
+  getSpriteDataUrl,
+  setMapAtlasSheet,
+  subscribeSpritesUpdated,
+} from '../../../game/sprites';
 import {
   autoLayoutUiFlowGraph,
   cloneUiFlowGraph,
@@ -102,6 +107,7 @@ import { normalizeSpriteCollectionManifest } from '../atlas';
 import { EditorClipboardData } from '../clipboard';
 import { collectObjectsInSelection } from '../object';
 import {
+  exportSpriteCollectionSheet,
   ImageBox,
   InspectedPixel,
   PAINT_PALETTE_COLORS,
@@ -259,17 +265,37 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     ])
   );
   const [objectEditorItemId, setObjectEditorItemId] = useState('roTree');
-  const [atlasManifest, setAtlasManifest] = useState<SpriteCollectionManifest>(() =>
+  const [activeSpriteCollection, setActiveSpriteCollection] = useState<'map' | 'game'>('map');
+  const activeSpriteCollectionRef = useRef<'map' | 'game'>('map');
+  activeSpriteCollectionRef.current = activeSpriteCollection;
+  const [mapAtlasManifest, setMapAtlasManifest] = useState<SpriteCollectionManifest>(() =>
     normalizeSpriteCollectionManifest(
       (initialMap?.atlasLayout ?? SPRITE_COLLECTION) as Partial<SpriteCollectionManifest>
     )
   );
+  const [gameAtlasManifest, setGameAtlasManifest] = useState<SpriteCollectionManifest>(() =>
+    normalizeSpriteCollectionManifest(getGameSpriteManifest())
+  );
+  const atlasManifest =
+    activeSpriteCollection === 'game' ? gameAtlasManifest : mapAtlasManifest;
+  const setAtlasManifest: React.Dispatch<React.SetStateAction<SpriteCollectionManifest>> = (
+    updater
+  ) => {
+    if (activeSpriteCollectionRef.current === 'game') {
+      setGameAtlasManifest(updater);
+    } else {
+      setMapAtlasManifest(updater);
+    }
+  };
   const [customSprites, setCustomSprites] = useState<Record<string, string>>(() => ({
     ...initialMap?.customSprites,
   }));
   const initialSpriteKey =
-    atlasManifest.sprites[0]?.key ?? SPRITE_COLLECTION.sprites[0]?.key ?? 'roTree';
+    mapAtlasManifest.sprites[0]?.key ?? SPRITE_COLLECTION.sprites[0]?.key ?? 'roTree';
   const [selectedImageSpriteKey, setSelectedImageSpriteKey] = useState(initialSpriteKey);
+  const [selectedImageSpriteKeys, setSelectedImageSpriteKeys] = useState<string[]>(() =>
+    initialSpriteKey ? [initialSpriteKey] : []
+  );
   const [imageWorkspaceKey, setImageWorkspaceKey] = useState(initialSpriteKey);
   const [imageLayerStacks, setImageLayerStacks] = useState<Record<string, ImageSpriteLayer[]>>({});
   const [activeImageLayerIds, setActiveImageLayerIds] = useState<Record<string, string>>({});
@@ -507,8 +533,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const latestAtlasManifestRef = useRef(atlasManifest);
   latestAtlasManifestRef.current = atlasManifest;
+  const latestAtlasImageDataUrlRef = useRef<string | undefined>(initialMap?.atlasImageDataUrl);
   const latestSelectedSpriteKeyRef = useRef(selectedImageSpriteKey);
   latestSelectedSpriteKeyRef.current = selectedImageSpriteKey;
+  const latestSelectedSpriteKeysRef = useRef(selectedImageSpriteKeys);
+  latestSelectedSpriteKeysRef.current = selectedImageSpriteKeys;
   const middlePanRef = useRef<{
     target: HTMLElement | null;
     isMainViewport: boolean;
@@ -599,8 +628,56 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     onMapNameChange?.(baseMap.name);
   }, [baseMap.name, onMapNameChange]);
 
-  const selectedImageSprite = atlasManifest.sprites.find(
-    (sprite) => sprite.key === selectedImageSpriteKey
+  useEffect(() => {
+    if (initialMap?.atlasImageDataUrl) {
+      setMapAtlasSheet(initialMap.atlasImageDataUrl, mapAtlasManifest);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void exportSpriteCollectionSheet({
+        manifest: mapAtlasManifest,
+        overrides: customSprites,
+        drawGuides: false,
+      }).then((res) => {
+        if (!cancelled && res.ok) {
+          latestAtlasImageDataUrlRef.current = res.dataUrl;
+        }
+      });
+    }, 80);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [mapAtlasManifest, customSprites, spriteRevision]);
+
+  const selectedImageSprite =
+    atlasManifest.sprites.find((sprite) => sprite.key === selectedImageSpriteKey) ??
+    atlasManifest.sprites[0];
+  const selectedImageSprites = useMemo(() => {
+    const selectedSet = new Set(selectedImageSpriteKeys);
+    const matched = atlasManifest.sprites.filter((sprite) => selectedSet.has(sprite.key));
+    if (matched.length > 0) return matched;
+    return selectedImageSprite ? [selectedImageSprite] : [];
+  }, [atlasManifest.sprites, selectedImageSpriteKeys, selectedImageSprite]);
+  const canRevertSelectedSprites = useMemo(
+    () =>
+      Boolean(
+        imageReady && selectedImageSprites.some((sprite) => Boolean(customSprites[sprite.key]))
+      ),
+    [imageReady, selectedImageSprites, customSprites]
+  );
+  const combinedAtlasSprites = useMemo(
+    () => [
+      ...mapAtlasManifest.sprites,
+      ...gameAtlasManifest.sprites.filter(
+        (gs) => !mapAtlasManifest.sprites.some((ms) => ms.key === gs.key)
+      ),
+    ],
+    [mapAtlasManifest.sprites, gameAtlasManifest.sprites]
   );
   const currentImageLayers = useMemo<ImageSpriteLayer[]>(() => {
     const existing = imageLayerStacks[imageWorkspaceKey];
@@ -902,7 +979,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const grassTerrainItems = useMemo(() => TERRAIN_ITEMS.filter((i) => i.group === 'grass'), []);
   const stoneTerrainItems = useMemo(() => TERRAIN_ITEMS.filter((i) => i.group === 'stone'), []);
   const extraTerrainItems = useMemo<PaletteItem[]>(() => {
-    return atlasManifest.sprites
+    return mapAtlasManifest.sprites
       .filter((s) => s.category === 'tiles' && !TERRAIN_SPRITE_IDS.has(s.key) && !s.autotileSlot)
       .map((s) => ({
         id: s.key,
@@ -915,17 +992,17 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         drawSize: worldCellSize,
         previewColor: '#618b33',
       }));
-  }, [atlasManifest.sprites, worldCellSize]);
+  }, [mapAtlasManifest.sprites, worldCellSize]);
   const allTileItems = useMemo<PaletteItem[]>(
     () => [...grassTerrainItems, ...stoneTerrainItems, ...extraTerrainItems],
     [grassTerrainItems, stoneTerrainItems, extraTerrainItems]
   );
   const autotileSpriteKeys = useMemo(
     () =>
-      atlasManifest.sprites
+      mapAtlasManifest.sprites
         .filter((s) => s.category === 'auto-tiles')
         .map((s) => ({ key: s.key, label: s.key })),
-    [atlasManifest.sprites]
+    [mapAtlasManifest.sprites]
   );
   const availableTileIds = useMemo(() => allTileItems.map((item) => item.id), [allTileItems]);
   const selectedRule = useMemo(
@@ -1023,7 +1100,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const tileSpriteUrls = useMemo(() => {
     const urls: Record<string, string> = {};
-    for (const sprite of atlasManifest.sprites) {
+    for (const sprite of combinedAtlasSprites) {
       urls[sprite.key] = customSprites[sprite.key] ?? getSpriteDataUrl(sprite.key);
     }
     for (const item of [...ALL_PALETTE_ITEMS, ...activeUnitItems]) {
@@ -1034,7 +1111,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     }
     Object.assign(urls, customSprites);
     return urls;
-  }, [atlasManifest.sprites, activeUnitItems, customSprites, objectOverrides, spriteRevision]);
+  }, [combinedAtlasSprites, activeUnitItems, customSprites, objectOverrides, spriteRevision]);
 
   const customTileLayers = useMemo(
     () => layerSettings.tiles.customLayers ?? [],
@@ -1108,7 +1185,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const editedMap = serializeEditedMapData({
       baseMap,
       customSprites,
-      atlasManifest,
+      atlasManifest: mapAtlasManifest,
       layerSettings,
       objectOverrides,
       customUnits,
@@ -1126,7 +1203,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     showFlowArrows,
     baseMap,
     customSprites,
-    atlasManifest,
+    mapAtlasManifest,
     layerSettings,
     objectOverrides,
     customUnits,
@@ -1220,7 +1297,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const persistence = useMapPersistence({
     baseMap,
     customSprites,
-    atlasManifest,
+    atlasManifest: mapAtlasManifest,
     layerSettings,
     objectOverrides,
     customUnits,
@@ -1240,6 +1317,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     saveMapName,
     fileInputRef,
     latestCustomSpritesRef,
+    latestAtlasImageDataUrlRef,
     imageSelectionDragRef,
     selectionDragRef,
     objectDragRef,
@@ -1248,9 +1326,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setCustomUnits,
     setRemovedPaletteUnitIds,
     setObjectOverrides,
-    setAtlasManifest,
+    setAtlasManifest: setMapAtlasManifest,
     setCustomSprites,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageWorkspaceKey,
     setImageLayerStacks,
     setActiveImageLayerIds,
@@ -1327,18 +1406,25 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   });
 
   const atlasActions = useAtlasEditorActions({
+    activeCollection: activeSpriteCollection,
     atlasManifest,
+    mapAtlasManifest,
     autotileSets,
     selectedImageSpriteKey,
+    selectedImageSpriteKeys,
     imageWorkspaceKey,
     latestCustomSpritesRef,
     latestAtlasManifestRef,
     latestSelectedSpriteKeyRef,
+    latestSelectedSpriteKeysRef,
+    setActiveSpriteCollection,
     setAtlasUndoStack,
     setAtlasRedoStack,
     setAtlasManifest,
+    setMapAtlasManifest,
     setCustomSprites,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageWorkspaceKey,
     setImageReloadNonce,
     setObjectOverrides,
@@ -1347,12 +1433,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   });
 
   const imageActions = useImageEditorActions({
+    activeCollection: activeSpriteCollection,
     activeTool,
     imageColor,
     mirrorSymmetry,
     mirrorAxis,
     imageReady,
     selectedImageSprite,
+    selectedImageSpriteKeys,
     imageWorkspaceKey,
     currentImageLayers,
     imageLayerStacks,
@@ -1364,6 +1452,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     imageCanvasRef,
     imageStrokeDirtyRef,
     latestCustomSpritesRef,
+    latestSelectedSpriteKeysRef,
     imageSelectionDragRef,
     setActiveTool,
     setImageColor,
@@ -1380,6 +1469,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setImageWorkspaceKey,
     setActiveImageLayerIds,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageLayerStacks,
     setAtlasManifest,
     setStatusMessage,
@@ -1456,6 +1546,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     latestCustomSpritesRef,
     latestAtlasManifestRef,
     latestSelectedSpriteKeyRef,
+    latestSelectedSpriteKeysRef,
     isPaintingRef,
     strokePaintedKeysRef,
     selectionDragRef,
@@ -1475,6 +1566,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setAtlasRedoStack,
     setCustomSprites,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageReloadNonce,
     setAtlasManifest,
     setSelectedPixelArea,
@@ -3710,6 +3802,58 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     return newKf.id;
   };
 
+  const handleInsertFrameSpriteSequence = (
+    trackId: string,
+    startTimeSec: number,
+    spriteKeys: string[]
+  ) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim || spriteKeys.length === 0) return;
+    const track = anim.tracks.find((t) => t.id === trackId);
+    if (!track || track.property !== 'sprite') return;
+    const step = Math.max(0.02, anim.step || 0.08);
+    const neededDuration = Math.max(
+      anim.duration,
+      Number((startTimeSec + (spriteKeys.length - 1) * step + 0.02).toFixed(2))
+    );
+    const inserted: FrameKeyframe[] = spriteKeys.map((spriteKey, index) => ({
+      id: createFrameId('kf'),
+      time: normalizeFrameTime(startTimeSec + index * step, neededDuration),
+      value: spriteKey,
+      transition: 0,
+    }));
+    const insertedTimes = new Set(inserted.map((k) => k.time));
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              duration: neededDuration,
+              tracks: a.tracks.map((t) =>
+                t.id === trackId
+                  ? {
+                      ...t,
+                      keyframes: sortTrackKeyframes([
+                        ...t.keyframes.filter(
+                          (k) => !insertedTimes.has(normalizeFrameTime(k.time, neededDuration))
+                        ),
+                        ...inserted,
+                      ]),
+                    }
+                  : t
+              ),
+            }
+          : a
+      ),
+    }));
+    setSelectedFrameTrackId(trackId);
+    setSelectedFrameKeyframeId(inserted[0].id);
+    setStatusMessage(
+      `Inserted ${inserted.length}-frame sprite sequence on "${track.name}" starting at ${startTimeSec.toFixed(2)}s.`
+    );
+  };
+
   const handleMoveFrameKeyframe = (
     trackId: string,
     keyframeId: string,
@@ -4373,11 +4517,45 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setStatusMessage('Restored all script archive files to baseline.');
   };
 
+  const handleSelectSpriteCollection = (collection: 'map' | 'game') => {
+    if (collection === activeSpriteCollection) return;
+    if (imageStrokeDirtyRef.current) {
+      void imageActions.commitImageEdit();
+    }
+    const targetManifest = collection === 'game' ? gameAtlasManifest : mapAtlasManifest;
+    const firstKey = targetManifest.sprites[0]?.key ?? '';
+    activeSpriteCollectionRef.current = collection;
+    setActiveSpriteCollection(collection);
+    setSelectedImageSpriteKey(firstKey);
+    setSelectedImageSpriteKeys(firstKey ? [firstKey] : []);
+    setImageWorkspaceKey(firstKey);
+    setSelectedPixelArea(null);
+    setImageSelectionBox(null);
+    setStatusMessage(
+      collection === 'game'
+        ? `Viewing Game Sprite Collection (${targetManifest.sprites.length} UI/HUD/icon sprites).`
+        : `Viewing Map Sprite Collection (${targetManifest.sprites.length} map sprites).`
+    );
+  };
+
+  const handleFocusImageSpriteKey = (key: string) => {
+    if (!key) return;
+    if (imageStrokeDirtyRef.current) {
+      void imageActions.commitImageEdit();
+    }
+    setSelectedImageSpriteKey(key);
+    setImageWorkspaceKey(key);
+    setSelectedPixelArea(null);
+    setImageSelectionBox(null);
+    setStatusMessage(`Focused "${key}" for editing.`);
+  };
+
   const handleSyncActiveMapJson = () => {
     const serialized = serializeEditedMapData({
       baseMap,
       customSprites,
-      atlasManifest,
+      atlasManifest: mapAtlasManifest,
+      atlasImageDataUrl: latestAtlasImageDataUrlRef.current,
       layerSettings,
       objectOverrides,
       customUnits,
@@ -4385,6 +4563,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       actions: mapActions,
       audioSamples,
       soundtrack,
+      frameAnimations,
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip(mapScripts),
       uiFlow,
@@ -4439,7 +4618,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       const serialized = serializeEditedMapData({
         baseMap,
         customSprites,
-        atlasManifest,
+        atlasManifest: mapAtlasManifest,
+        atlasImageDataUrl: latestAtlasImageDataUrlRef.current,
         layerSettings,
         objectOverrides,
         customUnits,
@@ -4447,6 +4627,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         actions: mapActions,
         audioSamples,
         soundtrack,
+        frameAnimations,
         scripts: mapScripts,
         scriptsZip: packedZip,
         uiFlow,
@@ -4613,6 +4794,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             activeBrush={activeBrush}
             selectedImageSprite={selectedImageSprite}
             selectedImageSpriteKey={selectedImageSpriteKey}
+            selectedImageSpriteKeys={selectedImageSpriteKeys}
+            selectedImageSprites={selectedImageSprites}
             currentImageLayers={currentImageLayers}
             activeImageLayerId={activeImageLayerId}
             customSprites={customSprites}
@@ -4721,12 +4904,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onCommitImageEdit={() => void imageActions.commitImageEdit()}
             onSetHoverImagePixel={setHoverImagePixel}
             onSetImageSelectionBox={setImageSelectionBox}
-            onSelectAtlasSprite={(key) => {
-              setSelectedImageSpriteKey(key);
+            onFocusImageSpriteKey={handleFocusImageSpriteKey}
+            onSelectAtlasSprite={(key, opts) => {
+              imageActions.handleSelectCollectionSprite(key, opts);
               setStatusMessage(`Selected atlas sprite "${key}".`);
             }}
-            onDeleteAtlasSprite={atlasActions.handleDeleteCollectionSprite}
-            onMoveAtlasSprite={atlasActions.handleMoveAtlasSprite}
+            onSetSelectedSpriteKeys={imageActions.handleSetSelectedSpriteKeys}
+            onDeleteAtlasSprites={atlasActions.handleDeleteCollectionSprites}
+            onMoveAtlasSpritesBatch={atlasActions.handleMoveAtlasSpritesBatch}
             onCanvasPointerDown={canvasActions.handleCanvasPointerDown}
             onCanvasPointerMove={canvasActions.handleCanvasPointerMove}
             onCanvasPointerUp={canvasActions.handleCanvasPointerUp}
@@ -4932,12 +5117,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             selectedIconUrl={selectedIconUrl}
             selectedEntity={selectedEntity}
             boxSelectedEntities={boxSelectedEntities}
+            activeSpriteCollection={activeSpriteCollection}
+            mapSpriteCount={mapAtlasManifest.sprites.length}
+            gameSpriteCount={gameAtlasManifest.sprites.length}
             selectedImageSprite={selectedImageSprite}
             selectedImageSpriteKey={selectedImageSpriteKey}
+            selectedImageSpriteKeys={selectedImageSpriteKeys}
+            selectedImageSprites={selectedImageSprites}
+            combinedSprites={combinedAtlasSprites}
             atlasManifest={atlasManifest}
             autotileSets={autotileSets}
             customSprites={customSprites}
             imageReady={imageReady}
+            canRevertSelectedSprites={canRevertSelectedSprites}
             imageColor={imageColor}
             imageColorInput={imageColorInput}
             imagePaletteColors={imagePaletteColors}
@@ -4987,17 +5179,24 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             hasRemovedBuiltInUnits={hasRemovedBuiltInUnits}
             onDeleteSelected={canvasActions.handleDeleteSelected}
             onSelectEditorMode={canvasActions.selectEditorMode}
+            onSelectSpriteCollection={handleSelectSpriteCollection}
+            onFocusImageSpriteKey={handleFocusImageSpriteKey}
             onSelectCollectionSprite={imageActions.handleSelectCollectionSprite}
+            onSetSelectedSpriteKeys={imageActions.handleSetSelectedSpriteKeys}
             onCreateCollectionSprite={atlasActions.handleCreateCollectionSprite}
-            onDeleteCollectionSprite={atlasActions.handleDeleteCollectionSprite}
+            onDeleteCollectionSprites={atlasActions.handleDeleteCollectionSprites}
+            onCopyGameSpritesToMap={atlasActions.handleCopyGameSpritesToMap}
             onRenameAtlasSprite={atlasActions.handleRenameAtlasSprite}
-            onChangeAtlasSpriteCategory={atlasActions.handleChangeAtlasSpriteCategory}
+            onChangeAtlasSpritesCategory={atlasActions.handleChangeAtlasSpritesCategory}
+            onFlipBatchHorizontal={imageActions.handleFlipBatchHorizontal}
+            onExportSelectedSheet={() => void imageActions.handleExportSelectedSheet()}
             onUpdateAtlasGrid={atlasActions.handleUpdateAtlasGrid}
             onOptimizeAtlasGrid={atlasActions.handleOptimizeAtlasGrid}
             onAssignAutotileSlot={atlasActions.handleAssignAutotileSlot}
             onCreateAutotileSet={atlasActions.handleCreateAutotileSet}
             onSelectImageSpriteKey={(key, msg) => {
               setSelectedImageSpriteKey(key);
+              setSelectedImageSpriteKeys((curr) => (curr.includes(key) ? curr : [key]));
               if (msg) setStatusMessage(msg);
             }}
             onUpdateActionRule={canvasActions.handleUpdateActionRule}
@@ -5123,6 +5322,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               );
             }}
             onAddLayerSprite={canvasActions.handleAddLayerSprite}
+            onAddLayerSpritesBatch={canvasActions.handleAddLayerSpritesBatch}
             onRemoveLayerSprite={canvasActions.handleRemoveLayerSprite}
             onSelectAutotileSet={canvasActions.handleSelectAutotileSet}
             onUpdatePathSettings={(updater) =>
@@ -5355,6 +5555,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             }
             onApplyEasingToFrameTrack={handleApplyEasingToFrameTrack}
             onUpdateFrameKeyframe={handleUpdateFrameKeyframe}
+            onInsertFrameSpriteSequence={handleInsertFrameSpriteSequence}
             onDuplicateFrameKeyframe={handleDuplicateFrameKeyframe}
             onDeleteFrameKeyframe={handleDeleteFrameKeyframe}
             onAuditionFrameAudioEvent={triggerFrameAudioKey}
@@ -5394,7 +5595,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           <MapSettingsModal
             open
             baseMap={baseMap}
-            sprites={atlasManifest.sprites}
+            sprites={combinedAtlasSprites}
             customSprites={customSprites}
             onClose={() => setEditorPanel(null)}
             onApplySettings={(updated) => {

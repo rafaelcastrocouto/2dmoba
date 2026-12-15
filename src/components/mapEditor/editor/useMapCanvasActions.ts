@@ -157,6 +157,7 @@ interface UseMapCanvasActionsParams {
   latestCustomSpritesRef: React.MutableRefObject<Record<string, string>>;
   latestAtlasManifestRef: React.MutableRefObject<SpriteCollectionManifest>;
   latestSelectedSpriteKeyRef: React.MutableRefObject<string>;
+  latestSelectedSpriteKeysRef: React.MutableRefObject<string[]>;
   isPaintingRef: React.MutableRefObject<boolean>;
   strokePaintedKeysRef: React.MutableRefObject<Set<string>>;
   selectionDragRef: React.MutableRefObject<SelectionDrag | null>;
@@ -182,6 +183,7 @@ interface UseMapCanvasActionsParams {
   setAtlasRedoStack: React.Dispatch<React.SetStateAction<AtlasUndoEntry[]>>;
   setCustomSprites: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   setSelectedImageSpriteKey: React.Dispatch<React.SetStateAction<string>>;
+  setSelectedImageSpriteKeys: React.Dispatch<React.SetStateAction<string[]>>;
   setImageReloadNonce: React.Dispatch<React.SetStateAction<number>>;
   setAtlasManifest: React.Dispatch<React.SetStateAction<SpriteCollectionManifest>>;
   setSelectedPixelArea: React.Dispatch<React.SetStateAction<ImageBox | null>>;
@@ -282,6 +284,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     latestCustomSpritesRef,
     latestAtlasManifestRef,
     latestSelectedSpriteKeyRef,
+    latestSelectedSpriteKeysRef,
     isPaintingRef,
     strokePaintedKeysRef,
     selectionDragRef,
@@ -301,6 +304,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     setAtlasRedoStack,
     setCustomSprites,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageReloadNonce,
     setAtlasManifest,
     setSelectedPixelArea,
@@ -530,12 +534,19 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       const currentCustomSprites = { ...latestCustomSpritesRef.current };
       setImageRedoStack((prev) => [
         ...prev,
-        { spriteKey: previous.spriteKey, customSprites: currentCustomSprites },
+        {
+          spriteKey: previous.spriteKey,
+          selectedSpriteKeys: [...latestSelectedSpriteKeysRef.current],
+          customSprites: currentCustomSprites,
+        },
       ]);
       setImageUndoStack((prev) => prev.slice(0, -1));
       latestCustomSpritesRef.current = previous.customSprites;
       setCustomSprites(previous.customSprites);
       setSelectedImageSpriteKey(previous.spriteKey);
+      if (previous.selectedSpriteKeys?.length) {
+        setSelectedImageSpriteKeys(previous.selectedSpriteKeys);
+      }
       setImageReloadNonce((n) => n + 1);
       setStatusMessage(`Undid image edit on "${previous.spriteKey}".`);
       return;
@@ -552,17 +563,23 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           manifest: normalizeSpriteCollectionManifest(latestAtlasManifestRef.current),
           customSprites: { ...latestCustomSpritesRef.current },
           selectedSpriteKey: latestSelectedSpriteKeyRef.current,
+          selectedSpriteKeys: [...latestSelectedSpriteKeysRef.current],
         },
       ]);
       setAtlasUndoStack((prev) => prev.slice(0, -1));
       latestCustomSpritesRef.current = previous.customSprites;
       setCustomSprites(previous.customSprites);
       setAtlasManifest(previous.manifest);
-      setSelectedImageSpriteKey(
-        previous.manifest.sprites.some((s) => s.key === previous.selectedSpriteKey)
-          ? previous.selectedSpriteKey
-          : previous.manifest.sprites[0]?.key ?? ''
-      );
+      const nextPrimary = previous.manifest.sprites.some((s) => s.key === previous.selectedSpriteKey)
+        ? previous.selectedSpriteKey
+        : previous.manifest.sprites[0]?.key ?? '';
+      setSelectedImageSpriteKey(nextPrimary);
+      if (previous.selectedSpriteKeys?.length) {
+        const valid = previous.selectedSpriteKeys.filter((k) =>
+          previous.manifest.sprites.some((s) => s.key === k)
+        );
+        setSelectedImageSpriteKeys(valid.length > 0 ? valid : nextPrimary ? [nextPrimary] : []);
+      }
       setImageReloadNonce((n) => n + 1);
       setStatusMessage('Undid atlas edit.');
       return;
@@ -588,12 +605,19 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       const currentCustomSprites = { ...latestCustomSpritesRef.current };
       setImageUndoStack((prev) => [
         ...prev,
-        { spriteKey: restored.spriteKey, customSprites: currentCustomSprites },
+        {
+          spriteKey: restored.spriteKey,
+          selectedSpriteKeys: [...latestSelectedSpriteKeysRef.current],
+          customSprites: currentCustomSprites,
+        },
       ]);
       setImageRedoStack((prev) => prev.slice(0, -1));
       latestCustomSpritesRef.current = restored.customSprites;
       setCustomSprites(restored.customSprites);
       setSelectedImageSpriteKey(restored.spriteKey);
+      if (restored.selectedSpriteKeys?.length) {
+        setSelectedImageSpriteKeys(restored.selectedSpriteKeys);
+      }
       setImageReloadNonce((n) => n + 1);
       setStatusMessage(`Redid image edit on "${restored.spriteKey}".`);
       return;
@@ -610,17 +634,23 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
           manifest: normalizeSpriteCollectionManifest(latestAtlasManifestRef.current),
           customSprites: { ...latestCustomSpritesRef.current },
           selectedSpriteKey: latestSelectedSpriteKeyRef.current,
+          selectedSpriteKeys: [...latestSelectedSpriteKeysRef.current],
         },
       ]);
       setAtlasRedoStack((prev) => prev.slice(0, -1));
       latestCustomSpritesRef.current = restored.customSprites;
       setCustomSprites(restored.customSprites);
       setAtlasManifest(restored.manifest);
-      setSelectedImageSpriteKey(
-        restored.manifest.sprites.some((s) => s.key === restored.selectedSpriteKey)
-          ? restored.selectedSpriteKey
-          : restored.manifest.sprites[0]?.key ?? ''
-      );
+      const nextPrimary = restored.manifest.sprites.some((s) => s.key === restored.selectedSpriteKey)
+        ? restored.selectedSpriteKey
+        : restored.manifest.sprites[0]?.key ?? '';
+      setSelectedImageSpriteKey(nextPrimary);
+      if (restored.selectedSpriteKeys?.length) {
+        const valid = restored.selectedSpriteKeys.filter((k) =>
+          restored.manifest.sprites.some((s) => s.key === k)
+        );
+        setSelectedImageSpriteKeys(valid.length > 0 ? valid : nextPrimary ? [nextPrimary] : []);
+      }
       setImageReloadNonce((n) => n + 1);
       setStatusMessage('Redid atlas edit.');
       return;
@@ -1386,6 +1416,42 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       };
     });
     setStatusMessage(`Added "${spriteId}" to ${activeTileLayerName}.`);
+  };
+
+  const handleAddLayerSpritesBatch = (layerId: string, spriteIds: string[]) => {
+    const unique = Array.from(new Set(spriteIds.filter(Boolean)));
+    if (unique.length === 0) return;
+    setLayerSettings((current) => {
+      if (layerId === 'grass' || layerId === 'lane') {
+        const existing = new Set(current.tiles[layerId].sprites);
+        const toAdd = unique.filter((id) => !existing.has(id));
+        if (toAdd.length === 0) return current;
+        return {
+          ...current,
+          tiles: {
+            ...current.tiles,
+            [layerId]: {
+              ...current.tiles[layerId],
+              sprites: [...current.tiles[layerId].sprites, ...toAdd],
+            },
+          },
+        };
+      }
+      return {
+        ...current,
+        tiles: {
+          ...current.tiles,
+          customLayers: (current.tiles.customLayers ?? []).map((layer) => {
+            if (layer.id !== layerId) return layer;
+            const existing = new Set(layer.sprites);
+            const toAdd = unique.filter((id) => !existing.has(id));
+            if (toAdd.length === 0) return layer;
+            return { ...layer, sprites: [...layer.sprites, ...toAdd] };
+          }),
+        },
+      };
+    });
+    setStatusMessage(`Added ${unique.length} sprites to ${activeTileLayerName}.`);
   };
 
   const handleRemoveLayerSprite = (layerId: string, spriteId: string) => {
@@ -4120,6 +4186,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     handleDeleteCustomTileLayer,
     handleRenameTileLayer,
     handleAddLayerSprite,
+    handleAddLayerSpritesBatch,
     handleRemoveLayerSprite,
     handleSelectAutotileSet,
     handleRenamePathLayer,

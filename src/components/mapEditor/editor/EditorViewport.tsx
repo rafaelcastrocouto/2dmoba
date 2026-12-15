@@ -72,6 +72,8 @@ interface EditorViewportProps {
   activeBrush: PaletteItem;
   selectedImageSprite: SpriteSheetEntry | undefined;
   selectedImageSpriteKey: string;
+  selectedImageSpriteKeys: string[];
+  selectedImageSprites: SpriteSheetEntry[];
   currentImageLayers: ImageSpriteLayer[];
   activeImageLayerId: string;
   customSprites: Record<string, string>;
@@ -163,9 +165,14 @@ interface EditorViewportProps {
   onCommitImageEdit: () => void;
   onSetHoverImagePixel: (px: { x: number; y: number } | null) => void;
   onSetImageSelectionBox: (box: ImageBox | null) => void;
-  onSelectAtlasSprite: (key: string) => void;
-  onDeleteAtlasSprite: (key: string) => void;
-  onMoveAtlasSprite: (key: string, targetCol: number, targetRow: number) => void;
+  onFocusImageSpriteKey: (key: string) => void;
+  onSelectAtlasSprite: (
+    key: string,
+    opts?: { toggle?: boolean; range?: boolean; orderedKeys?: string[] }
+  ) => void;
+  onSetSelectedSpriteKeys: (keys: string[], activeKey?: string) => void;
+  onDeleteAtlasSprites: (keys: string[]) => void;
+  onMoveAtlasSpritesBatch: (moves: Array<{ key: string; col: number; row: number }>) => void;
   onCanvasPointerDown: (e: React.PointerEvent<SVGSVGElement>) => void;
   onCanvasPointerMove: (e: React.PointerEvent<SVGSVGElement>) => void;
   onCanvasPointerUp: (e: React.PointerEvent<SVGSVGElement>) => void;
@@ -340,6 +347,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   activeBrush,
   selectedImageSprite,
   selectedImageSpriteKey,
+  selectedImageSpriteKeys,
+  selectedImageSprites,
   currentImageLayers,
   activeImageLayerId,
   customSprites,
@@ -420,9 +429,11 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onCommitImageEdit,
   onSetHoverImagePixel,
   onSetImageSelectionBox,
+  onFocusImageSpriteKey,
   onSelectAtlasSprite,
-  onDeleteAtlasSprite,
-  onMoveAtlasSprite,
+  onSetSelectedSpriteKeys,
+  onDeleteAtlasSprites,
+  onMoveAtlasSpritesBatch,
   onCanvasPointerDown,
   onCanvasPointerMove,
   onCanvasPointerUp,
@@ -922,12 +933,18 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     : `${uiFlow.screens.length} screens · ${uiFlow.connections.length} links`
                 : editorMode === 'image'
                   ? selectedImageSprite
-                    ? hoverImagePixel
-                      ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
-                      : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
+                    ? selectedImageSprites.length > 1
+                      ? `${selectedImageSprites.length} sprites · ${selectedImageSprite.key} (${selectedImageSprite.w} × ${selectedImageSprite.h})`
+                      : hoverImagePixel
+                        ? `Pixel (${hoverImagePixel.x}, ${hoverImagePixel.y}) · ${selectedImageSprite.w} × ${selectedImageSprite.h}`
+                        : `${selectedImageSprite.w} × ${selectedImageSprite.h} px`
                     : 'No sprite'
                   : editorMode === 'atlas'
-                    ? `${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
+                    ? `${
+                        selectedImageSprites.length > 1
+                          ? `${selectedImageSprites.length} selected · `
+                          : ''
+                      }${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
                     : editorMode === 'frame'
                       ? activeFrameAnimation
                         ? `${activeFrameAnimation.name} · ${framePlayheadSec.toFixed(2)}s / ${activeFrameAnimation.duration.toFixed(2)}s · ${activeFrameAnimation.tracks.length} tracks`
@@ -1189,6 +1206,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   imageDisplayW={imageDisplayW}
                   imageDisplayH={imageDisplayH}
                   selectedImageSprite={selectedImageSprite}
+                  selectedSprites={selectedImageSprites}
+                  onFocusSpriteKey={onFocusImageSpriteKey}
                   layers={currentImageLayers}
                   activeLayerId={activeImageLayerId}
                   customSprites={customSprites}
@@ -1222,13 +1241,15 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   manifest={atlasManifest}
                   customSprites={customSprites}
                   selectedSpriteKey={selectedImageSpriteKey}
+                  selectedSpriteKeys={selectedImageSpriteKeys}
                   showGrid={showGrid}
                   activeTool={activeTool}
                   zoom={zoom}
                   viewportSize={viewportSize}
                   onSelectSprite={onSelectAtlasSprite}
-                  onDeleteSprite={onDeleteAtlasSprite}
-                  onMoveSpriteToCell={onMoveAtlasSprite}
+                  onSetSelectedSpriteKeys={onSetSelectedSpriteKeys}
+                  onDeleteSprites={onDeleteAtlasSprites}
+                  onMoveSpritesBatch={onMoveAtlasSpritesBatch}
                   onStartTouchPan={(clientX, clientY, pointerId) =>
                     onStartTouchPan(clientX, clientY, pointerId, viewportScrollRef.current)
                   }

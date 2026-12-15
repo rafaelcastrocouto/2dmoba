@@ -12,6 +12,8 @@ import {
   UiSignalConnection,
   updateDomElementById,
 } from '../../../game/uiFlow';
+import { getSpriteDataUrl } from '../../../game/sprites';
+import { SpritePickerControl } from '../shared/SpritePickerControl';
 import { getEffectiveScreenDomElements } from './uiDefaultDom';
 
 interface UiPropertiesSectionProps {
@@ -95,6 +97,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   const [newParamKey, setNewParamKey] = useState('');
   const [newParamVal, setNewParamVal] = useState('');
   const [quickTargetScreenId, setQuickTargetScreenId] = useState('');
+  const [showSpritePicker, setShowSpritePicker] = useState(false);
 
   if (editingScreen && selectedDomElementId) {
     const domElements = getEffectiveScreenDomElements(editingScreen);
@@ -369,28 +372,67 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
           </div>
 
           {(selectedEl.tag === 'img' || selectedEl.tag === 'button' || selectedEl.tag === 'a') && (
-            <div className="border-t border-[#3b2d22] pt-1.5 grid grid-cols-[68px_1fr] items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2]">
-              <span>Sprite Key</span>
-              <select
-                value={selectedEl.spriteKey ?? ''}
-                onChange={(e) =>
-                  updateSelectedEl((el) => ({
-                    ...el,
-                    spriteKey: e.target.value || undefined,
-                  }))
-                }
-                className="rpg-well px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
-              >
-                <option value="">(none)</option>
-                {atlasSprites.map((sp) => (
-                  <option key={sp.key} value={sp.key}>
-                    {sp.key}
-                  </option>
-                ))}
-              </select>
+            <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5 text-[9px] text-[#d4c3a2]">
+              <div className="grid grid-cols-[68px_1fr] items-center gap-x-2 gap-y-1">
+                <span>Sprite Key</span>
+                <div className="flex items-center gap-1 min-w-0">
+                  <select
+                    value={selectedEl.spriteKey ?? ''}
+                    onChange={(e) =>
+                      updateSelectedEl((el) => ({
+                        ...el,
+                        spriteKey: e.target.value || undefined,
+                      }))
+                    }
+                    className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+                  >
+                    <option value="">(none)</option>
+                    {atlasSprites.map((sp) => (
+                      <option key={sp.key} value={sp.key}>
+                        {sp.key}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowSpritePicker((v) => !v)}
+                    title="Browse Map & Game sprite collections"
+                    className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-1 shrink-0 ${
+                      showSpritePicker ? 'rpg-btn-active' : ''
+                    }`}
+                  >
+                    {selectedEl.spriteKey && getSpriteDataUrl(selectedEl.spriteKey) && (
+                      <img
+                        src={getSpriteDataUrl(selectedEl.spriteKey)}
+                        alt=""
+                        className="pixel-img w-3 h-3 object-contain"
+                      />
+                    )}
+                    <span>{showSpritePicker ? 'Hide' : 'Pick'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showSpritePicker && (
+                <SpritePickerControl
+                  sprites={atlasSprites}
+                  selectedKey={selectedEl.spriteKey ?? ''}
+                  allowEmpty
+                  emptyLabel="None"
+                  onSelectSingle={(key) => {
+                    updateSelectedEl((el) => ({
+                      ...el,
+                      spriteKey: key || undefined,
+                    }));
+                    setShowSpritePicker(false);
+                  }}
+                  columns={5}
+                  maxHeightClass="max-h-36"
+                />
+              )}
 
               {selectedEl.tag === 'a' && (
-                <>
+                <div className="grid grid-cols-[68px_1fr] items-center gap-x-2">
                   <span>URL</span>
                   <input
                     type="text"
@@ -403,7 +445,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                     }
                     className="rpg-well px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
                   />
-                </>
+                </div>
               )}
             </div>
           )}

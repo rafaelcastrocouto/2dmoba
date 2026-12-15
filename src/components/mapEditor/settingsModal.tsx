@@ -21,7 +21,9 @@ import {
   MapGameSettings,
   MapMirrorAxis,
 } from '../../game/constants';
+import { getSpriteDataUrl } from '../../game/sprites';
 import { MapPreviewSvg } from '../MapPreviewSvg';
+import { SpritePickerControl } from './shared/SpritePickerControl';
 
 interface MapSettingsModalProps {
   open: boolean;
@@ -83,6 +85,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   const [heroClearance, setHeroClearance] = useState(baseMap.pathfinding.heroClearance);
   const [settings, setSettings] = useState<MapGameSettings>(() => getMapSettings(baseMap));
   const [activeTab, setActiveTab] = useState<'general' | 'gameplay' | 'economy'>('general');
+  const [showThumbPicker, setShowThumbPicker] = useState(false);
 
   if (!open) return null;
 
@@ -366,10 +369,41 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                               Auto
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setShowThumbPicker((v) => !v)}
+                            className={`rpg-btn px-2 py-1 text-[9px] inline-flex items-center gap-1 shrink-0 ${
+                              showThumbPicker ? 'rpg-btn-active' : ''
+                            }`}
+                          >
+                            {trimmedThumb && getSpriteDataUrl(trimmedThumb) && (
+                              <img
+                                src={getSpriteDataUrl(trimmedThumb)}
+                                alt=""
+                                className="pixel-img w-3.5 h-3.5 object-contain"
+                              />
+                            )}
+                            <span>{showThumbPicker ? 'Hide' : 'Pick'}</span>
+                          </button>
                         </div>
                       </label>
+                      {showThumbPicker && (
+                        <SpritePickerControl
+                          sprites={availableSprites}
+                          customSprites={mergedCustomSprites}
+                          selectedKey={thumbSprite}
+                          allowEmpty
+                          emptyLabel="Auto"
+                          onSelectSingle={(key) => {
+                            setThumbSprite(key);
+                            setShowThumbPicker(false);
+                          }}
+                          columns={6}
+                          maxHeightClass="max-h-36"
+                        />
+                      )}
                       <p className="text-[8px] text-[#b7ab9a] m-0">
-                        Shown on Map Select and Hero Select cards. Pick any collection or custom sprite, or Auto for live geometry.
+                        Shown on Map Select and Hero Select cards. Pick any map or game sprite, or Auto for live geometry.
                       </p>
                     </div>
                   </div>

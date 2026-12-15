@@ -18,6 +18,7 @@ import type {
   MidiQuantizeGrid,
 } from '../../../game/constants';
 import { getSpriteDataUrl } from '../../../game/sprites';
+import { SpritePickerControl } from '../shared/SpritePickerControl';
 import { midiToNoteName, QUANTIZE_OPTIONS } from './midiUtils';
 import type { ProceduralSongStyle } from './snesPresets';
 
@@ -348,22 +349,10 @@ export const MidiInstrumentsPanel: React.FC<MidiInstrumentsPanelProps> = ({
   onUpdateInstrument,
   onAuditionInstrument,
 }) => {
-  const [spriteSearch, setSpriteSearch] = useState('');
   const [showSpritePicker, setShowSpritePicker] = useState(false);
 
   const activeInst =
     song.instruments.find((i) => i.id === activeInstrumentId) ?? song.instruments[0] ?? null;
-
-  const filteredSprites = useMemo(() => {
-    const q = spriteSearch.trim().toLowerCase();
-    const list = q
-      ? atlasSprites.filter(
-          (s) =>
-            s.key.toLowerCase().includes(q) || s.category.toLowerCase().includes(q)
-        )
-      : atlasSprites;
-    return list.slice(0, 60);
-  }, [atlasSprites, spriteSearch]);
 
   return (
     <section className="flex flex-col gap-2">
@@ -499,43 +488,17 @@ export const MidiInstrumentsPanel: React.FC<MidiInstrumentsPanelProps> = ({
           </div>
 
           {showSpritePicker && (
-            <div className="bg-[#140e19] border border-[#4d3c2b] p-1.5 flex flex-col gap-1.5">
-              <input
-                type="text"
-                value={spriteSearch}
-                onChange={(e) => setSpriteSearch(e.target.value)}
-                placeholder="Search sprite icon..."
-                className="rpg-well px-1.5 py-1 text-[9px] text-[#fff5db]"
-              />
-              <div className="grid grid-cols-6 gap-1 max-h-32 overflow-y-auto">
-                {filteredSprites.map((sp) => {
-                  const url = getSpriteDataUrl(sp.key);
-                  const chosen = sp.key === activeInst.spriteKey;
-                  return (
-                    <button
-                      key={sp.key}
-                      type="button"
-                      onClick={() => {
-                        onUpdateInstrument(activeInst.id, { spriteKey: sp.key });
-                        setShowSpritePicker(false);
-                      }}
-                      title={sp.key}
-                      className={`rpg-btn h-7 p-0.5 flex items-center justify-center ${
-                        chosen ? 'rpg-btn-active' : ''
-                      }`}
-                    >
-                      {url && (
-                        <img
-                          src={url}
-                          alt={sp.key}
-                          className="pixel-img w-5 h-5 object-contain"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <SpritePickerControl
+              sprites={atlasSprites}
+              selectedKey={activeInst.spriteKey}
+              onSelectSingle={(key) => {
+                onUpdateInstrument(activeInst.id, { spriteKey: key });
+                setShowSpritePicker(false);
+              }}
+              columns={6}
+              compact
+              maxHeightClass="max-h-36"
+            />
           )}
 
           <div className="grid grid-cols-2 gap-1.5">

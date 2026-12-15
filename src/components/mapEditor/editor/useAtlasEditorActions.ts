@@ -4,14 +4,14 @@ import {
   AutotileSetDef,
   AutotileSlot,
   computeGridSpanCols,
-  moveAtlasSpriteToCell,
+  moveAtlasSpritesBatch,
   optimizeSpriteGridLayout,
   packSpritesFixedGrid,
   realignSpritesToGrid,
   SpriteCategory,
   SpriteCollectionManifest,
-  SpriteSheetEntry,
   SpriteGridConfig,
+  SpriteSheetEntry,
 } from '../../../game/atlas';
 import { MapCustomUnitDef } from '../../../game/constants';
 import { getSpriteDataUrl } from '../../../game/sprites';
@@ -21,18 +21,25 @@ import { ObjectOverride } from '../types';
 import { AtlasUndoEntry } from './types';
 
 interface UseAtlasEditorActionsParams {
+  activeCollection: 'map' | 'game';
   atlasManifest: SpriteCollectionManifest;
+  mapAtlasManifest: SpriteCollectionManifest;
   autotileSets: AutotileSetDef[];
   selectedImageSpriteKey: string;
+  selectedImageSpriteKeys: string[];
   imageWorkspaceKey: string;
   latestCustomSpritesRef: React.MutableRefObject<Record<string, string>>;
   latestAtlasManifestRef: React.MutableRefObject<SpriteCollectionManifest>;
   latestSelectedSpriteKeyRef: React.MutableRefObject<string>;
+  latestSelectedSpriteKeysRef: React.MutableRefObject<string[]>;
+  setActiveSpriteCollection: React.Dispatch<React.SetStateAction<'map' | 'game'>>;
   setAtlasUndoStack: React.Dispatch<React.SetStateAction<AtlasUndoEntry[]>>;
   setAtlasRedoStack: React.Dispatch<React.SetStateAction<AtlasUndoEntry[]>>;
   setAtlasManifest: React.Dispatch<React.SetStateAction<SpriteCollectionManifest>>;
+  setMapAtlasManifest: React.Dispatch<React.SetStateAction<SpriteCollectionManifest>>;
   setCustomSprites: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   setSelectedImageSpriteKey: React.Dispatch<React.SetStateAction<string>>;
+  setSelectedImageSpriteKeys: React.Dispatch<React.SetStateAction<string[]>>;
   setImageWorkspaceKey: React.Dispatch<React.SetStateAction<string>>;
   setImageReloadNonce: React.Dispatch<React.SetStateAction<number>>;
   setObjectOverrides: React.Dispatch<React.SetStateAction<Record<string, ObjectOverride>>>;
@@ -42,18 +49,25 @@ interface UseAtlasEditorActionsParams {
 
 export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
   const {
+    activeCollection,
     atlasManifest,
+    mapAtlasManifest,
     autotileSets,
     selectedImageSpriteKey,
+    selectedImageSpriteKeys,
     imageWorkspaceKey,
     latestCustomSpritesRef,
     latestAtlasManifestRef,
     latestSelectedSpriteKeyRef,
+    latestSelectedSpriteKeysRef,
+    setActiveSpriteCollection,
     setAtlasUndoStack,
     setAtlasRedoStack,
     setAtlasManifest,
+    setMapAtlasManifest,
     setCustomSprites,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageWorkspaceKey,
     setImageReloadNonce,
     setObjectOverrides,
@@ -68,23 +82,26 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
         manifest: normalizeSpriteCollectionManifest(latestAtlasManifestRef.current),
         customSprites: { ...latestCustomSpritesRef.current },
         selectedSpriteKey: latestSelectedSpriteKeyRef.current,
+        selectedSpriteKeys: [...latestSelectedSpriteKeysRef.current],
       },
     ]);
     setAtlasRedoStack([]);
   };
 
   const handleExportAtlasJson = () => {
+    const fileName =
+      activeCollection === 'game' ? 'game-sprite-collection.json' : 'sprite-collection.json';
     const json = JSON.stringify(atlasManifest, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'sprite-collection.json';
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setStatusMessage('Exported sprite-collection.json fixed-grid manifest.');
+    setStatusMessage(`Exported ${fileName} fixed-grid manifest.`);
   };
 
   const handleCreateCollectionSprite = (spec: {
@@ -125,22 +142,29 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
     );
     setAtlasManifest(nextManifest);
     setSelectedImageSpriteKey(cleanKey);
+    setSelectedImageSpriteKeys([cleanKey]);
+    setImageWorkspaceKey(cleanKey);
     setImageReloadNonce((n) => n + 1);
-    setStatusMessage(`Created sprite "${cleanKey}" (${spec.w}×${spec.h}px) in collection.`);
+    setStatusMessage(`Created sprite "${cleanKey}" (${spec.w}×${spec.h}px) in ${activeCollection} collection.`);
     return { ok: true };
   };
 
-  const handleDeleteCollectionSprite = (key: string) => {
-    if (atlasManifest.sprites.length <= 1) {
+  const handleDeleteCollectionSprites = (keys: string[]) => {
+    const uniqueKeys = Array.from(new Set(keys)).filter((k) =>
+      atlasManifest.sprites.some((s) => s.key === k)
+    );
+    if (uniqueKeys.length === 0) return;
+    if (atlasManifest.sprites.length - uniqueKeys.length < 1) {
       setStatusMessage('At least one sprite must remain in the collection.');
       return;
     }
     pushAtlasUndo();
-    const remainingSprites = atlasManifest.sprites.filter((s) => s.key !== key);
+    const deleteSet = new Set(uniqueKeys);
+    const remainingSprites = atlasManifest.sprites.filter((s) => !deleteSet.has(s.key));
     const nextSets: AutotileSetDef[] = autotileSets.map((set) => {
       const updatedSlots = { ...set.slots };
       for (const slot of AUTOTILE_SLOT_ORDER) {
-        if (updatedSlots[slot] === key) {
+        if (deleteSet.has(updatedSlots[slot])) {
           updatedSlots[slot] = '';
         }
       }
@@ -159,21 +183,39 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
       nextSets
     );
     setAtlasManifest(nextManifest);
-    if (latestCustomSpritesRef.current[key]) {
-      const nextCustom = { ...latestCustomSpritesRef.current };
-      delete nextCustom[key];
+    const nextCustom = { ...latestCustomSpritesRef.current };
+    let customChanged = false;
+    for (const k of uniqueKeys) {
+      if (nextCustom[k]) {
+        delete nextCustom[k];
+        customChanged = true;
+      }
+    }
+    if (customChanged) {
       latestCustomSpritesRef.current = nextCustom;
       setCustomSprites(nextCustom);
     }
-    if (selectedImageSpriteKey === key) {
-      setSelectedImageSpriteKey(nextManifest.sprites[0]?.key ?? '');
+    const fallbackKey = nextManifest.sprites[0]?.key ?? '';
+    const survivingSelected = selectedImageSpriteKeys.filter((k) => !deleteSet.has(k));
+    setSelectedImageSpriteKeys(
+      survivingSelected.length > 0 ? survivingSelected : fallbackKey ? [fallbackKey] : []
+    );
+    if (deleteSet.has(selectedImageSpriteKey)) {
+      const nextPrimary = survivingSelected[0] ?? fallbackKey;
+      setSelectedImageSpriteKey(nextPrimary);
       setImageReloadNonce((n) => n + 1);
     }
-    if (imageWorkspaceKey === key) {
-      setImageWorkspaceKey(nextManifest.sprites[0]?.key ?? '');
+    if (deleteSet.has(imageWorkspaceKey)) {
+      setImageWorkspaceKey(survivingSelected[0] ?? fallbackKey);
     }
-    setStatusMessage(`Deleted sprite "${key}" from collection.`);
+    setStatusMessage(
+      uniqueKeys.length === 1
+        ? `Deleted sprite "${uniqueKeys[0]}" from ${activeCollection} collection.`
+        : `Deleted ${uniqueKeys.length} sprites from ${activeCollection} collection.`
+    );
   };
+
+  const handleDeleteCollectionSprite = (key: string) => handleDeleteCollectionSprites([key]);
 
   const handleRenameAtlasSprite = (
     oldKey: string,
@@ -231,58 +273,171 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
     setCustomUnits((curr) =>
       curr.map((u) => (u.spriteKey === oldKey ? { ...u, spriteKey: newKey } : u))
     );
+    setSelectedImageSpriteKeys((curr) => curr.map((k) => (k === oldKey ? newKey : k)));
     if (selectedImageSpriteKey === oldKey) {
       setSelectedImageSpriteKey(newKey);
+    }
+    if (imageWorkspaceKey === oldKey) {
+      setImageWorkspaceKey(newKey);
     }
     setStatusMessage(`Renamed sprite "${oldKey}" → "${newKey}".`);
     return { ok: true };
   };
 
-  const handleChangeAtlasSpriteCategory = (key: string, category: SpriteCategory) => {
+  const handleChangeAtlasSpritesCategory = (keys: string[], category: SpriteCategory) => {
+    const keySet = new Set(keys);
+    if (keySet.size === 0) return;
     pushAtlasUndo();
     setAtlasManifest((curr) => ({
       ...curr,
-      sprites: curr.sprites.map((s) => (s.key === key ? { ...s, category } : s)),
+      sprites: curr.sprites.map((s) => (keySet.has(s.key) ? { ...s, category } : s)),
     }));
-    setStatusMessage(`Moved "${key}" to ${category}.`);
+    setStatusMessage(
+      keySet.size === 1
+        ? `Moved "${keys[0]}" to ${category}.`
+        : `Moved ${keySet.size} sprites to ${category}.`
+    );
   };
 
-  const handleMoveAtlasSprite = (spriteKey: string, targetCol: number, targetRow: number) => {
-    const target = atlasManifest.sprites.find((s) => s.key === spriteKey);
-    if (!target) return false;
-    const spanCols = computeGridSpanCols(target.w, atlasManifest.grid);
-    const clampedCol = Math.max(
-      0,
-      Math.min(atlasManifest.grid.cols - spanCols, Math.round(targetCol))
-    );
-    const clampedRow = Math.max(0, Math.round(targetRow));
-    if (clampedCol === (target.col ?? 0) && clampedRow === (target.row ?? 0)) {
-      return false;
-    }
+  const handleMoveAtlasSpritesBatch = (
+    moves: Array<{ key: string; col: number; row: number }>
+  ): boolean => {
+    if (moves.length === 0) return false;
+    const validMoves = moves
+      .map((m) => {
+        const target = atlasManifest.sprites.find((s) => s.key === m.key);
+        if (!target) return null;
+        const spanCols = target.spanCols ?? computeGridSpanCols(target.w, atlasManifest.grid);
+        const col = Math.max(0, Math.min(atlasManifest.grid.cols - spanCols, Math.round(m.col)));
+        const row = Math.max(0, Math.round(m.row));
+        return { key: m.key, col, row, origCol: target.col ?? 0, origRow: target.row ?? 0 };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (validMoves.length === 0) return false;
+    if (validMoves.every((m) => m.col === m.origCol && m.row === m.origRow)) return false;
+
     pushAtlasUndo();
-    const nextManifest = moveAtlasSpriteToCell(
+    const nextManifest = moveAtlasSpritesBatch(
       atlasManifest,
-      spriteKey,
-      clampedCol,
-      clampedRow,
+      validMoves.map(({ key, col, row }) => ({ key, col, row })),
       autotileSets
     );
     setAtlasManifest(nextManifest);
-    const moved = nextManifest.sprites.find((s) => s.key === spriteKey);
-    setStatusMessage(
-      `Moved "${spriteKey}" to grid (${moved?.col ?? clampedCol}, ${moved?.row ?? clampedRow}).`
-    );
+    if (validMoves.length === 1) {
+      const moved = nextManifest.sprites.find((s) => s.key === validMoves[0].key);
+      setStatusMessage(
+        `Moved "${validMoves[0].key}" to grid (${moved?.col ?? validMoves[0].col}, ${
+          moved?.row ?? validMoves[0].row
+        }).`
+      );
+    } else {
+      setStatusMessage(`Moved ${validMoves.length} sprites on atlas grid.`);
+    }
     return true;
   };
 
   const handleNudgeAtlasSprite = (dxCols: number, dyRows: number): boolean => {
-    if (!selectedImageSpriteKey) return false;
-    const current = atlasManifest.sprites.find((s) => s.key === selectedImageSpriteKey);
-    if (!current) return false;
-    return handleMoveAtlasSprite(
-      current.key,
-      (current.col ?? 0) + dxCols,
-      (current.row ?? 0) + dyRows
+    const targetKeys =
+      selectedImageSpriteKeys.length > 0
+        ? selectedImageSpriteKeys
+        : selectedImageSpriteKey
+          ? [selectedImageSpriteKey]
+          : [];
+    if (targetKeys.length === 0) return false;
+    const entries = targetKeys
+      .map((k) => atlasManifest.sprites.find((s) => s.key === k))
+      .filter((s): s is SpriteSheetEntry => Boolean(s));
+    if (entries.length === 0) return false;
+
+    const minDx = Math.max(...entries.map((s) => -(s.col ?? 0)));
+    const maxDx = Math.min(
+      ...entries.map(
+        (s) => atlasManifest.grid.cols - (s.spanCols ?? computeGridSpanCols(s.w, atlasManifest.grid)) - (s.col ?? 0)
+      )
+    );
+    const minDy = Math.max(...entries.map((s) => -(s.row ?? 0)));
+    const clampedDx = Math.max(minDx, Math.min(maxDx, dxCols));
+    const clampedDy = Math.max(minDy, dyRows);
+    if (clampedDx === 0 && clampedDy === 0) return false;
+
+    return handleMoveAtlasSpritesBatch(
+      entries.map((s) => ({
+        key: s.key,
+        col: (s.col ?? 0) + clampedDx,
+        row: (s.row ?? 0) + clampedDy,
+      }))
+    );
+  };
+
+  const handleCopyGameSpritesToMap = (keys: string[]) => {
+    const uniqueKeys = Array.from(new Set(keys));
+    if (uniqueKeys.length === 0) return;
+
+    const nextCustomSprites = { ...latestCustomSpritesRef.current };
+    const existingMapKeys = new Set(mapAtlasManifest.sprites.map((s) => s.key));
+    const additions: Array<{
+      key: string;
+      category: SpriteCategory | string;
+      w: number;
+      h: number;
+      autotileGroup?: string;
+      autotileSlot?: AutotileSlot;
+    }> = [];
+    const copiedKeys: string[] = [];
+
+    for (const key of uniqueKeys) {
+      const source = atlasManifest.sprites.find((s) => s.key === key);
+      if (!source) continue;
+      const dataUrl = latestCustomSpritesRef.current[key] ?? getSpriteDataUrl(key);
+      if (dataUrl) {
+        nextCustomSprites[key] = dataUrl;
+      }
+      if (!existingMapKeys.has(key)) {
+        existingMapKeys.add(key);
+        additions.push({
+          key: source.key,
+          category: source.category,
+          w: source.w,
+          h: source.h,
+          autotileGroup: source.autotileGroup,
+          autotileSlot: source.autotileSlot,
+        });
+      }
+      copiedKeys.push(key);
+    }
+
+    if (copiedKeys.length === 0) return;
+
+    latestCustomSpritesRef.current = nextCustomSprites;
+    setCustomSprites(nextCustomSprites);
+
+    if (additions.length > 0) {
+      const nextMapManifest = packSpritesFixedGrid(
+        [
+          ...mapAtlasManifest.sprites.map((s) => ({
+            key: s.key,
+            category: s.category,
+            w: s.w,
+            h: s.h,
+            autotileGroup: s.autotileGroup,
+            autotileSlot: s.autotileSlot,
+          })),
+          ...additions,
+        ],
+        mapAtlasManifest.grid,
+        mapAtlasManifest.autotileSets ?? autotileSets
+      );
+      setMapAtlasManifest(nextMapManifest);
+    }
+
+    setActiveSpriteCollection('map');
+    setSelectedImageSpriteKeys(copiedKeys);
+    setSelectedImageSpriteKey(copiedKeys[0]);
+    setImageWorkspaceKey(copiedKeys[0]);
+    setImageReloadNonce((n) => n + 1);
+    setStatusMessage(
+      `Copied ${copiedKeys.length} game sprite${copiedKeys.length === 1 ? '' : 's'} into Map Collection.`
     );
   };
 
@@ -426,6 +581,8 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
     );
     setAtlasManifest(nextManifest);
     setSelectedImageSpriteKey(slots.c);
+    setSelectedImageSpriteKeys(Object.values(slots));
+    setImageWorkspaceKey(slots.c);
     setStatusMessage(`Created 3×3 autotile set "${rawName}" with 9 linked tiles.`);
     return { ok: true, setId: id };
   };
@@ -434,11 +591,13 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
     pushAtlasUndo,
     handleExportAtlasJson,
     handleCreateCollectionSprite,
+    handleDeleteCollectionSprites,
     handleDeleteCollectionSprite,
     handleRenameAtlasSprite,
-    handleChangeAtlasSpriteCategory,
-    handleMoveAtlasSprite,
+    handleChangeAtlasSpritesCategory,
+    handleMoveAtlasSpritesBatch,
     handleNudgeAtlasSprite,
+    handleCopyGameSpritesToMap,
     handleUpdateAtlasGrid,
     handleOptimizeAtlasGrid,
     handleAssignAutotileSlot,

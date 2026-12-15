@@ -32,6 +32,7 @@ import {
   saveCustomInGameMap,
 } from '../../../game/mapStorage';
 import { normalizeSpriteCollectionManifest } from '../atlas';
+import { setMapAtlasSheet } from '../../../game/sprites';
 import { ImageBox, PAINT_PALETTE_COLORS } from '../paint';
 import { getProceduralMapObjects } from '../path';
 import { TileArea } from '../tiles';
@@ -79,6 +80,7 @@ interface UseMapPersistenceParams {
   saveMapName: string;
   fileInputRef: React.MutableRefObject<HTMLInputElement | null>;
   latestCustomSpritesRef: React.MutableRefObject<Record<string, string>>;
+  latestAtlasImageDataUrlRef?: React.MutableRefObject<string | undefined>;
   imageSelectionDragRef: React.MutableRefObject<{ x: number; y: number } | null>;
   selectionDragRef: React.MutableRefObject<SelectionDrag | null>;
   objectDragRef: React.MutableRefObject<ObjectDragState | null>;
@@ -90,6 +92,7 @@ interface UseMapPersistenceParams {
   setAtlasManifest: React.Dispatch<React.SetStateAction<SpriteCollectionManifest>>;
   setCustomSprites: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   setSelectedImageSpriteKey: React.Dispatch<React.SetStateAction<string>>;
+  setSelectedImageSpriteKeys?: React.Dispatch<React.SetStateAction<string[]>>;
   setImageWorkspaceKey: React.Dispatch<React.SetStateAction<string>>;
   setImageLayerStacks: React.Dispatch<React.SetStateAction<Record<string, ImageSpriteLayer[]>>>;
   setActiveImageLayerIds: React.Dispatch<React.SetStateAction<Record<string, string>>>;
@@ -173,6 +176,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     saveMapName,
     fileInputRef,
     latestCustomSpritesRef,
+    latestAtlasImageDataUrlRef,
     imageSelectionDragRef,
     selectionDragRef,
     objectDragRef,
@@ -184,6 +188,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setAtlasManifest,
     setCustomSprites,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageWorkspaceKey,
     setImageLayerStacks,
     setActiveImageLayerIds,
@@ -244,6 +249,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       baseMap,
       customSprites,
       atlasManifest,
+      atlasImageDataUrl: latestAtlasImageDataUrlRef?.current,
       layerSettings,
       objectOverrides,
       customUnits,
@@ -279,6 +285,10 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     const loadedManifest = normalizeSpriteCollectionManifest(
       (hydrated.atlasLayout ?? SPRITE_COLLECTION) as Partial<SpriteCollectionManifest>
     );
+    setMapAtlasSheet(hydrated.atlasImageDataUrl, loadedManifest);
+    if (latestAtlasImageDataUrlRef) {
+      latestAtlasImageDataUrlRef.current = hydrated.atlasImageDataUrl;
+    }
     setAtlasManifest(loadedManifest);
     latestCustomSpritesRef.current = { ...hydrated.customSprites };
     setCustomSprites({ ...hydrated.customSprites });
@@ -286,6 +296,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       ? selectedImageSpriteKey
       : loadedManifest.sprites[0]?.key ?? 'roTree';
     setSelectedImageSpriteKey(nextSpriteKey);
+    setSelectedImageSpriteKeys?.(nextSpriteKey ? [nextSpriteKey] : []);
     setImageWorkspaceKey(nextSpriteKey);
     setImageLayerStacks({});
     setActiveImageLayerIds({});

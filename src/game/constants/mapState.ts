@@ -4,7 +4,7 @@ import type { SpriteCollectionManifest } from '../atlas';
 import { cloneMapActionRules } from '../mapActions';
 import { cloneMapScripts } from '../mapScriptsZip';
 import { sfx } from '../sound';
-import { setMapCustomSprites } from '../sprites';
+import { setMapAtlasSheet, setMapCustomSprites } from '../sprites';
 import { cloneUiFlowGraph } from '../uiFlow';
 import { getMapPaths } from './gridEncoding';
 import { syncHeroConfigsFromMapData } from './heroConfigs';
@@ -257,11 +257,17 @@ export function applyMapData(next: MapData): void {
   GOLD_MINE_BONUS_GOLD = nextSettings.goldMineBonusGold;
   GOLD_MINE_BONUS_XP = nextSettings.goldMineBonusXp;
 
-  MAP_DATA.customSprites = next.customSprites ? { ...next.customSprites } : undefined;
-  setMapCustomSprites(MAP_DATA.customSprites);
   MAP_DATA.atlasLayout = next.atlasLayout
     ? (JSON.parse(JSON.stringify(next.atlasLayout)) as SpriteCollectionManifest)
     : undefined;
+  MAP_DATA.atlasImageDataUrl =
+    typeof next.atlasImageDataUrl === 'string' &&
+    next.atlasImageDataUrl.startsWith('data:image/png;base64,')
+      ? next.atlasImageDataUrl
+      : undefined;
+  setMapAtlasSheet(MAP_DATA.atlasImageDataUrl, MAP_DATA.atlasLayout);
+  MAP_DATA.customSprites = next.customSprites ? { ...next.customSprites } : undefined;
+  setMapCustomSprites(MAP_DATA.customSprites);
   MAP_DATA.colorPalette = next.colorPalette ? [...next.colorPalette] : undefined;
   MAP_DATA.terrain = [...next.terrain];
   MAP_DATA.fog = next.fog ? [...next.fog] : undefined;

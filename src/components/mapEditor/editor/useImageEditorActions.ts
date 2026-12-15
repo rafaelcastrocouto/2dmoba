@@ -24,12 +24,14 @@ import {
 import { ImageUndoEntry } from './types';
 
 interface UseImageEditorActionsParams {
+  activeCollection: 'map' | 'game';
   activeTool: EditorToolId;
   imageColor: string;
   mirrorSymmetry: boolean;
   mirrorAxis: MapMirrorAxis;
   imageReady: boolean;
   selectedImageSprite: SpriteSheetEntry | undefined;
+  selectedImageSpriteKeys: string[];
   imageWorkspaceKey: string;
   currentImageLayers: ImageSpriteLayer[];
   imageLayerStacks: Record<string, ImageSpriteLayer[]>;
@@ -41,6 +43,7 @@ interface UseImageEditorActionsParams {
   imageCanvasRef: React.MutableRefObject<HTMLCanvasElement | null>;
   imageStrokeDirtyRef: React.MutableRefObject<boolean>;
   latestCustomSpritesRef: React.MutableRefObject<Record<string, string>>;
+  latestSelectedSpriteKeysRef: React.MutableRefObject<string[]>;
   imageSelectionDragRef: React.MutableRefObject<{ x: number; y: number } | null>;
   setActiveTool: React.Dispatch<React.SetStateAction<EditorToolId>>;
   setImageColor: React.Dispatch<React.SetStateAction<string>>;
@@ -57,6 +60,7 @@ interface UseImageEditorActionsParams {
   setImageWorkspaceKey: React.Dispatch<React.SetStateAction<string>>;
   setActiveImageLayerIds: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   setSelectedImageSpriteKey: React.Dispatch<React.SetStateAction<string>>;
+  setSelectedImageSpriteKeys: React.Dispatch<React.SetStateAction<string[]>>;
   setImageLayerStacks: React.Dispatch<React.SetStateAction<Record<string, ImageSpriteLayer[]>>>;
   setAtlasManifest: React.Dispatch<React.SetStateAction<SpriteCollectionManifest>>;
   setStatusMessage: React.Dispatch<React.SetStateAction<string>>;
@@ -78,12 +82,14 @@ interface UseImageEditorActionsParams {
 
 export function useImageEditorActions(params: UseImageEditorActionsParams) {
   const {
+    activeCollection,
     activeTool,
     imageColor,
     mirrorSymmetry,
     mirrorAxis,
     imageReady,
     selectedImageSprite,
+    selectedImageSpriteKeys,
     imageWorkspaceKey,
     currentImageLayers,
     imageLayerStacks,
@@ -95,6 +101,7 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
     imageCanvasRef,
     imageStrokeDirtyRef,
     latestCustomSpritesRef,
+    latestSelectedSpriteKeysRef,
     imageSelectionDragRef,
     setActiveTool,
     setImageColor,
@@ -111,6 +118,7 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
     setImageWorkspaceKey,
     setActiveImageLayerIds,
     setSelectedImageSpriteKey,
+    setSelectedImageSpriteKeys,
     setImageLayerStacks,
     setAtlasManifest,
     setStatusMessage,
@@ -172,7 +180,11 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
       if (prevCustomSprites[selectedImageSprite.key] !== dataUrl) {
         setImageUndoStack((prev) => [
           ...prev.slice(-29),
-          { spriteKey: selectedImageSprite.key, customSprites: prevCustomSprites },
+          {
+            spriteKey: selectedImageSprite.key,
+            selectedSpriteKeys: [...latestSelectedSpriteKeysRef.current],
+            customSprites: prevCustomSprites,
+          },
         ]);
         setImageRedoStack([]);
       }
@@ -451,31 +463,145 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
   };
 
   const handleClearImageSprite = () => {
-    const canvas = imageCanvasRef.current;
-    if (!canvas || !selectedImageSprite || !imageReady) return;
-    const context = canvas.getContext('2d');
-    if (!context) {
-      setStatusMessage('Could not clear sprite: canvas rendering is unavailable.');
+    const targetKeys =
+      selectedImageSpriteKeys.length > 0
+        ? selectedImageSpriteKeys
+        : selectedImageSprite
+          ? [selectedImageSprite.key]
+          : [];
+    if (targetKeys.length === 0) return;
+
+    if (targetKeys.length === 1 && selectedImageSprite?.key === targetKeys[0]) {
+      const canvas = imageCanvasRef.current;
+      if (!canvas || !imageReady) return;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        setStatusMessage('Could not clear sprite: canvas rendering is unavailable.');
+        return;
+      }
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      commitImageEdit(`Cleared "${selectedImageSprite.key}" and saved to map.`);
       return;
     }
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    commitImageEdit(`Cleared "${selectedImageSprite.key}" and saved to map.`);
-  };
 
-  const handleRevertImageSprite = () => {
-    if (!selectedImageSprite || !latestCustomSpritesRef.current[selectedImageSprite.key]) return;
     const prevCustomSprites = { ...latestCustomSpritesRef.current };
     const nextCustomSprites = { ...prevCustomSprites };
-    delete nextCustomSprites[selectedImageSprite.key];
+    let clearedCount = 0;
+    for (const key of targetKeys) {
+      const sp = atlasManifest.sprites.find((s) => s.key === key);
+      if (!sp) continue;
+      const off = document.createElement('canvas');
+      off.width = sp.w;
+      off.height = sp.h;
+      nextCustomSprites[key] = off.toDataURL('image/png');
+      clearedCount++;
+    }
+    if (clearedCount === 0) return;
     setImageUndoStack((prev) => [
       ...prev.slice(-29),
-      { spriteKey: selectedImageSprite.key, customSprites: prevCustomSprites },
+      {
+        spriteKey: selectedImageSprite?.key ?? targetKeys[0],
+        selectedSpriteKeys: [...targetKeys],
+        customSprites: prevCustomSprites,
+      },
     ]);
     setImageRedoStack([]);
     latestCustomSpritesRef.current = nextCustomSprites;
     setCustomSprites(nextCustomSprites);
     setImageReloadNonce((n) => n + 1);
-    setStatusMessage(`Reverted "${selectedImageSprite.key}" to default sprite.`);
+    setStatusMessage(`Cleared ${clearedCount} selected sprites.`);
+  };
+
+  const handleRevertImageSprite = () => {
+    const targetKeys =
+      selectedImageSpriteKeys.length > 0
+        ? selectedImageSpriteKeys
+        : selectedImageSprite
+          ? [selectedImageSprite.key]
+          : [];
+    const editableKeys = targetKeys.filter((k) => Boolean(latestCustomSpritesRef.current[k]));
+    if (editableKeys.length === 0) return;
+    const prevCustomSprites = { ...latestCustomSpritesRef.current };
+    const nextCustomSprites = { ...prevCustomSprites };
+    for (const key of editableKeys) {
+      delete nextCustomSprites[key];
+    }
+    setImageUndoStack((prev) => [
+      ...prev.slice(-29),
+      {
+        spriteKey: selectedImageSprite?.key ?? editableKeys[0],
+        selectedSpriteKeys: [...targetKeys],
+        customSprites: prevCustomSprites,
+      },
+    ]);
+    setImageRedoStack([]);
+    latestCustomSpritesRef.current = nextCustomSprites;
+    setCustomSprites(nextCustomSprites);
+    setImageReloadNonce((n) => n + 1);
+    setStatusMessage(
+      editableKeys.length === 1
+        ? `Reverted "${editableKeys[0]}" to default sprite.`
+        : `Reverted ${editableKeys.length} selected sprites to defaults.`
+    );
+  };
+
+  const handleFlipBatchHorizontal = async () => {
+    const targetKeys =
+      selectedImageSpriteKeys.length > 0
+        ? selectedImageSpriteKeys
+        : selectedImageSprite
+          ? [selectedImageSprite.key]
+          : [];
+    if (targetKeys.length === 0) return;
+    if (imageStrokeDirtyRef.current) commitImageEdit();
+
+    const prevCustomSprites = { ...latestCustomSpritesRef.current };
+    const nextCustomSprites = { ...prevCustomSprites };
+    let flippedCount = 0;
+
+    for (const key of targetKeys) {
+      const sp = atlasManifest.sprites.find((s) => s.key === key);
+      if (!sp) continue;
+      const src = prevCustomSprites[key] ?? getSpriteDataUrl(key);
+      if (!src) continue;
+      const img = await new Promise<HTMLImageElement | null>((resolve) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => resolve(null);
+        el.src = src;
+      });
+      if (!img) continue;
+      const cv = document.createElement('canvas');
+      cv.width = sp.w;
+      cv.height = sp.h;
+      const ctx = cv.getContext('2d');
+      if (!ctx) continue;
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(sp.w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, sp.w, sp.h);
+      nextCustomSprites[key] = cv.toDataURL('image/png');
+      flippedCount++;
+    }
+
+    if (flippedCount === 0) return;
+    setImageUndoStack((prev) => [
+      ...prev.slice(-29),
+      {
+        spriteKey: selectedImageSprite?.key ?? targetKeys[0],
+        selectedSpriteKeys: [...targetKeys],
+        customSprites: prevCustomSprites,
+      },
+    ]);
+    setImageRedoStack([]);
+    latestCustomSpritesRef.current = nextCustomSprites;
+    setCustomSprites(nextCustomSprites);
+    setImageReloadNonce((n) => n + 1);
+    setStatusMessage(
+      flippedCount === 1
+        ? `Flipped "${targetKeys[0]}" horizontally.`
+        : `Flipped ${flippedCount} selected sprites horizontally.`
+    );
   };
 
   const handleExportImage = () => {
@@ -508,14 +634,62 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
       setStatusMessage(`Could not export the sprite collection: ${result.reason}`);
       return;
     }
+    const fileName =
+      activeCollection === 'game' ? 'game-sprite-collection.png' : 'sprite-collection.png';
     const link = document.createElement('a');
     link.href = result.dataUrl;
-    link.download = 'sprite-collection.png';
+    link.download = fileName;
     link.click();
-    setStatusMessage('Exported sprite-collection.png with fixed-grid layout.');
+    setStatusMessage(`Exported ${fileName} with fixed-grid layout.`);
   };
 
-  const handleSelectCollectionSprite = (key: string) => {
+  const handleExportSelectedSheet = async () => {
+    const targetKeys = new Set(
+      selectedImageSpriteKeys.length > 0
+        ? selectedImageSpriteKeys
+        : selectedImageSprite
+          ? [selectedImageSprite.key]
+          : []
+    );
+    const chosen = atlasManifest.sprites.filter((s) => targetKeys.has(s.key));
+    if (chosen.length === 0) return;
+    const currentSprite = imageStrokeDirtyRef.current ? commitImageEdit() : null;
+    const overrides =
+      currentSprite && selectedImageSprite
+        ? { ...customSprites, [selectedImageSprite.key]: currentSprite }
+        : { ...customSprites };
+    const packed = packSpritesFixedGrid(
+      chosen.map((s) => ({
+        key: s.key,
+        category: s.category,
+        w: s.w,
+        h: s.h,
+        autotileGroup: s.autotileGroup,
+        autotileSlot: s.autotileSlot,
+      })),
+      {
+        ...atlasManifest.grid,
+        cols: Math.min(atlasManifest.grid.cols, Math.max(1, chosen.length)),
+      },
+      autotileSets
+    );
+    const result = await exportSpriteCollectionSheet({
+      manifest: packed,
+      overrides,
+      drawGuides: true,
+    });
+    if (result.ok === false) {
+      setStatusMessage(`Could not export selected sprites sheet: ${result.reason}`);
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = result.dataUrl;
+    link.download = `selected-sprites-${chosen.length}.png`;
+    link.click();
+    setStatusMessage(`Exported selected ${chosen.length} sprites to PNG sheet.`);
+  };
+
+  const focusSingleCollectionSprite = (key: string) => {
     const ownerEntry = Object.entries(imageLayerStacks).find(([, stack]) =>
       stack.some((layer) => layer.spriteKey === key)
     );
@@ -530,6 +704,72 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
       setImageWorkspaceKey(key);
     }
     setSelectedImageSpriteKey(key);
+  };
+
+  const handleSetSelectedSpriteKeys = (keys: string[], activeKey?: string) => {
+    const valid = Array.from(new Set(keys)).filter((k) =>
+      atlasManifest.sprites.some((s) => s.key === k)
+    );
+    if (valid.length === 0) return;
+    const primary = activeKey && valid.includes(activeKey) ? activeKey : valid[0];
+    setSelectedImageSpriteKeys(valid);
+    focusSingleCollectionSprite(primary);
+    setStatusMessage(
+      valid.length > 1
+        ? `Selected ${valid.length} sprites (active: "${primary}").`
+        : `Selected sprite "${primary}".`
+    );
+  };
+
+  const handleSelectCollectionSprite = (
+    key: string,
+    opts?: { toggle?: boolean; range?: boolean; orderedKeys?: string[] }
+  ) => {
+    const allOrder =
+      opts?.orderedKeys && opts.orderedKeys.length > 0
+        ? opts.orderedKeys
+        : atlasManifest.sprites.map((s) => s.key);
+
+    if (opts?.range && selectedImageSprite && allOrder.includes(key)) {
+      const anchorIdx = allOrder.indexOf(selectedImageSprite.key);
+      const targetIdx = allOrder.indexOf(key);
+      if (anchorIdx !== -1 && targetIdx !== -1) {
+        const start = Math.min(anchorIdx, targetIdx);
+        const end = Math.max(anchorIdx, targetIdx);
+        const rangeKeys = allOrder.slice(start, end + 1);
+        const merged = Array.from(new Set([...selectedImageSpriteKeys, ...rangeKeys]));
+        setSelectedImageSpriteKeys(merged);
+        focusSingleCollectionSprite(key);
+        setStatusMessage(`Selected ${merged.length} sprites (active: "${key}").`);
+        return;
+      }
+    }
+
+    if (opts?.toggle) {
+      const current = new Set(selectedImageSpriteKeys);
+      if (selectedImageSprite?.key) current.add(selectedImageSprite.key);
+      if (current.has(key)) {
+        if (current.size > 1) {
+          current.delete(key);
+          const nextArr = Array.from(current);
+          setSelectedImageSpriteKeys(nextArr);
+          if (selectedImageSprite?.key === key) {
+            focusSingleCollectionSprite(nextArr[0]);
+          }
+          setStatusMessage(`${nextArr.length} sprite${nextArr.length === 1 ? '' : 's'} selected.`);
+        }
+      } else {
+        current.add(key);
+        const nextArr = Array.from(current);
+        setSelectedImageSpriteKeys(nextArr);
+        focusSingleCollectionSprite(key);
+        setStatusMessage(`Selected ${nextArr.length} sprites (active: "${key}").`);
+      }
+      return;
+    }
+
+    setSelectedImageSpriteKeys([key]);
+    focusSingleCollectionSprite(key);
   };
 
   const handleSelectImageLayer = (layerId: string) => {
@@ -705,9 +945,12 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
     applyPixelArea,
     handleClearImageSprite,
     handleRevertImageSprite,
+    handleFlipBatchHorizontal,
     handleExportImage,
     handleExportSpriteCollection,
+    handleExportSelectedSheet,
     handleSelectCollectionSprite,
+    handleSetSelectedSpriteKeys,
     handleSelectImageLayer,
     handleAddImageLayer,
     handleToggleImageLayerVisibility,

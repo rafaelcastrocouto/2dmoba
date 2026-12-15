@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Grid, Maximize2 } from 'lucide-react';
 import { MapMirrorAxis } from '../../../game/constants';
 import { getSpriteDataUrl } from '../../../game/sprites';
 import {
@@ -13,6 +14,8 @@ interface PaintViewportProps {
   imageDisplayW: number;
   imageDisplayH: number;
   selectedImageSprite: SpriteCollectionEntry | undefined;
+  selectedSprites?: SpriteCollectionEntry[];
+  onFocusSpriteKey?: (key: string) => void;
   layers?: ImageSpriteLayer[];
   activeLayerId?: string;
   customSprites?: Record<string, string>;
@@ -35,6 +38,8 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
   imageDisplayW,
   imageDisplayH,
   selectedImageSprite,
+  selectedSprites = [],
+  onFocusSpriteKey,
   layers,
   activeLayerId,
   customSprites = {},
@@ -52,6 +57,7 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
   onPointerCancel,
   onPointerLeave,
 }) => {
+  const [multiViewMode, setMultiViewMode] = useState<'canvas' | 'grid'>('canvas');
   const effectiveLayers: ImageSpriteLayer[] =
     layers && layers.length > 0
       ? layers
@@ -59,15 +65,113 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
         ? [{ id: 'base', spriteKey: selectedImageSprite.key, visible: true, opacity: 1 }]
         : [];
   const resolvedActiveId = activeLayerId ?? effectiveLayers[effectiveLayers.length - 1]?.id ?? 'base';
+  const isMulti = selectedSprites.length > 1;
 
   return (
-    <div
-      style={{
-        width: `${imageDisplayW}px`,
-        height: `${imageDisplayH}px`,
-      }}
-      className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38] bg-[var(--ui-stage-bg)]"
-    >
+    <div className="flex-none m-auto flex flex-col items-center gap-2 max-w-full">
+      {isMulti && (
+        <div className="rpg-panel px-2 py-1.5 flex flex-col gap-1.5 max-w-[min(92vw,720px)]">
+          <div className="flex items-center justify-between gap-2 text-[8px] text-[#ffe9b3]">
+            <span>
+              MULTI-SPRITE ({selectedSprites.length} selected · active:{' '}
+              <span className="text-[#7dd3fc]">{selectedImageSprite?.key}</span>)
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMultiViewMode('canvas')}
+                className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-1 ${
+                  multiViewMode === 'canvas' ? 'rpg-btn-active' : ''
+                }`}
+              >
+                <Maximize2 size={10} />
+                Canvas + Strip
+              </button>
+              <button
+                type="button"
+                onClick={() => setMultiViewMode('grid')}
+                className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-1 ${
+                  multiViewMode === 'grid' ? 'rpg-btn-active' : ''
+                }`}
+              >
+                <Grid size={10} />
+                Grid ({selectedSprites.length})
+              </button>
+            </div>
+          </div>
+
+          {multiViewMode === 'canvas' ? (
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+              {selectedSprites.map((sp) => {
+                const thumbUrl = customSprites[sp.key] ?? getSpriteDataUrl(sp.key);
+                const isFocused = selectedImageSprite?.key === sp.key;
+                return (
+                  <button
+                    key={sp.key}
+                    type="button"
+                    onClick={() => onFocusSpriteKey?.(sp.key)}
+                    title={`Edit ${sp.key} (${sp.w}×${sp.h})`}
+                    className={`rpg-btn px-1.5 py-1 flex items-center gap-1 shrink-0 ${
+                      isFocused ? 'rpg-btn-active' : ''
+                    }`}
+                  >
+                    {thumbUrl && (
+                      <img
+                        src={thumbUrl}
+                        alt=""
+                        className="pixel-img w-6 h-6 object-contain shrink-0"
+                      />
+                    )}
+                    <span className="text-[8px] max-w-20 truncate">{sp.key}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1.5 max-h-56 overflow-y-auto p-1">
+              {selectedSprites.map((sp) => {
+                const thumbUrl = customSprites[sp.key] ?? getSpriteDataUrl(sp.key);
+                const isFocused = selectedImageSprite?.key === sp.key;
+                return (
+                  <button
+                    key={sp.key}
+                    type="button"
+                    onClick={() => {
+                      onFocusSpriteKey?.(sp.key);
+                      setMultiViewMode('canvas');
+                    }}
+                    className={`rpg-well p-1.5 flex flex-col items-center gap-1 text-center ${
+                      isFocused ? 'ring-2 ring-[#38bdf8]' : 'hover:ring-1 hover:ring-[#e6b85f]'
+                    }`}
+                  >
+                    <div className="w-14 h-14 flex items-center justify-center bg-[var(--ui-stage-bg)] border border-[#4d3c2b]">
+                      {thumbUrl && (
+                        <img
+                          src={thumbUrl}
+                          alt={sp.key}
+                          className="pixel-img max-w-12 max-h-12 object-contain"
+                        />
+                      )}
+                    </div>
+                    <span className="text-[8px] text-[#ffe9b3] truncate w-full">{sp.key}</span>
+                    <span className="text-[7px] text-[#c7baaa] font-rpg-num">
+                      {sp.w}×{sp.h}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div
+        style={{
+          width: `${imageDisplayW}px`,
+          height: `${imageDisplayH}px`,
+        }}
+        className="flex-none shrink-0 relative shadow-[0_0_0_2px_#6d4d38] bg-[var(--ui-stage-bg)]"
+      >
       {selectedImageSprite && (
         <>
           <svg
@@ -251,6 +355,7 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
           </svg>
         </>
       )}
+      </div>
     </div>
   );
 };

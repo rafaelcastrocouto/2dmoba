@@ -26,9 +26,34 @@ export const DEFAULT_COLLECTION_JSON = path.resolve(
   process.cwd(),
   'assets/sprite-collection.json'
 );
+export const DEFAULT_GAME_COLLECTION_PNG = path.resolve(
+  process.cwd(),
+  'assets/game-sprite-collection.png'
+);
+export const DEFAULT_GAME_COLLECTION_JSON = path.resolve(
+  process.cwd(),
+  'assets/game-sprite-collection.json'
+);
 export const DEFAULT_FAVICON_ICO = path.resolve(process.cwd(), 'assets/favicon.ico');
 
 export type { SpriteCollectionManifest, SpriteSheetEntry };
+
+const MAP_ICON_KEYS = new Set([
+  'arrowSilver',
+  'arrowMoonshot',
+  'orbBlue',
+  'orbRed',
+  'orbPurple',
+  'trapGrove',
+]);
+
+export function isGameCollectionSprite(entry: Pick<SpriteSheetEntry, 'key' | 'category'>): boolean {
+  if (entry.category === 'ui' || entry.category === 'portraits') return true;
+  if (entry.key.startsWith('ui_') || entry.key.startsWith('portrait_')) return true;
+  if (entry.category === 'icons' && !MAP_ICON_KEYS.has(entry.key)) return true;
+  if (entry.key === 'goldCoin' || entry.key.startsWith('icon_')) return true;
+  return false;
+}
 
 function clampInt(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -429,30 +454,200 @@ export function updateAssetsFromSpriteCollection(
   return manifest.sprites.length;
 }
 
+function loadSpritesFromCollectionFiles(
+  imagePath: string,
+  manifestPath: string
+): {
+  manifest: SpriteCollectionManifest;
+  spritesMap: Map<string, { key: string; category: SpriteCategory; w: number; h: number; rgba: Uint8Array }>;
+} {
+  const prev = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as SpriteCollectionManifest;
+  const decoded = decodePng(fs.readFileSync(imagePath));
+  const scaled = decoded.width !== prev.sheetWidth || decoded.height !== prev.sheetHeight;
+  const sx = decoded.width / Math.max(1, prev.sheetWidth);
+  const sy = decoded.height / Math.max(1, prev.sheetHeight);
+  const spritesMap = new Map<
+    string,
+    { key: string; category: SpriteCategory; w: number; h: number; rgba: Uint8Array }
+  >();
+  for (const entry of prev.sprites) {
+    const category = normalizeSpriteCategory(
+      typeof entry.category === 'string' ? entry.category : undefined,
+      entry.key,
+      entry.autotileSlot
+    );
+    const rgba = scaled
+      ? extractResampledSprite(decoded, entry, sx, sy)
+      : extractExactSprite(decoded, entry);
+    spritesMap.set(entry.key, { key: entry.key, category, w: entry.w, h: entry.h, rgba });
+  }
+  return { manifest: prev, spritesMap };
+}
+
+export function splitGameAndMapCollections(
+  mapImagePath = DEFAULT_COLLECTION_PNG,
+  mapManifestPath = DEFAULT_COLLECTION_JSON,
+  gameImagePath = DEFAULT_GAME_COLLECTION_PNG,
+  gameManifestPath = DEFAULT_GAME_COLLECTION_JSON,
+  faviconPath = DEFAULT_FAVICON_ICO
+): { mapManifest: SpriteCollectionManifest; gameManifest: SpriteCollectionManifest } {
+  const combinedSprites = new Map<
+    string,
+    {
+      entry: SpriteSheetEntry;
+      category: SpriteCategory;
+      w: number;
+      h: number;
+      rgba: Uint8Array;
+    }
+  >();
+
+  let baseGrid: SpriteGridConfig = { ...DEFAULT_SPRITE_GRID_CONFIG };
+  let baseAutotiles: AutotileSetDef[] = [...DEFAULT_AUTOTILE_SETS];
+
+  if (fs.existsSync(gameImagePath) && fs.existsSync(gameManifestPath)) {
+    const loadedGame = loadSpritesFromCollectionFiles(gameImagePath, gameManifestPath);
+    for (const entry of loadedGame.manifest.sprites) {
+      const sp = loadedGame.spritesMap.get(entry.key);
+      if (sp) combinedSprites.set(entry.key, { entry, ...sp });
+    }
+  }
+
+  if (fs.existsSync(mapImagePath) && fs.existsSync(mapManifestPath)) {
+    const loadedMap = loadSpritesFromCollectionFiles(mapImagePath, mapManifestPath);
+    baseGrid = { ...DEFAULT_SPRITE_GRID_CONFIG, ...loadedMap.manifest.grid };
+    if (Array.isArray(loadedMap.manifest.autotileSets) && loadedMap.manifest.autotileSets.length > 0) {
+      const existingIds = new Set(loadedMap.manifest.autotileSets.map((s) => s.id));
+      baseAutotiles = [
+        ...loadedMap.manifest.autotileSets,
+        ...DEFAULT_AUTOTILE_SETS.filter((s) => !existingIds.has(s.id)),
+      ];
+    }
+    for (const entry of loadedMap.manifest.sprites) {
+      const sp = loadedMap.spritesMap.get(entry.key);
+      if (sp) combinedSprites.set(entry.key, { entry, ...sp });
+    }
+  }
+
+  const mapItems: SpriteAtlasInputItem[] = [];
+  const mapPixels = new Map<string, { w: number; h: number; rgba: Uint8Array }>();
+  const gameItems: SpriteAtlasInputItem[] = [];
+  const gamePixels = new Map<string, { w: number; h: number; rgba: Uint8Array }>();
+
+  for (const item of combinedSprites.values()) {
+    const atlasItem: SpriteAtlasInputItem = {
+      key: item.entry.key,
+      category: item.category,
+      w: item.w,
+      h: item.h,
+      autotileGroup: item.entry.autotileGroup,
+      autotileSlot: item.entry.autotileSlot,
+    };
+    if (isGameCollectionSprite({ key: item.entry.key, category: item.category })) {
+      gameItems.push(atlasItem);
+      gamePixels.set(item.entry.key, { w: item.w, h: item.h, rgba: item.rgba });
+    } else {
+      mapItems.push(atlasItem);
+      mapPixels.set(item.entry.key, { w: item.w, h: item.h, rgba: item.rgba });
+    }
+  }
+
+  const mapManifest = packSpritesFixedGrid(mapItems, baseGrid, baseAutotiles);
+  const mapSheet = renderPackedSpriteSheet(mapManifest, mapPixels);
+  fs.mkdirSync(path.dirname(mapImagePath), { recursive: true });
+  fs.writeFileSync(mapImagePath, encodePng(mapManifest.sheetWidth, mapManifest.sheetHeight, mapSheet.rgba));
+  fs.writeFileSync(mapManifestPath, JSON.stringify(mapManifest, null, 2) + '\n', 'utf8');
+
+  const gameGrid: SpriteGridConfig = {
+    ...baseGrid,
+    cols: Math.min(baseGrid.cols, 12),
+  };
+  const gameManifest = packSpritesFixedGrid(gameItems, gameGrid, []);
+  const gameSheet = renderPackedSpriteSheet(gameManifest, gamePixels);
+  fs.mkdirSync(path.dirname(gameImagePath), { recursive: true });
+  fs.writeFileSync(gameImagePath, encodePng(gameManifest.sheetWidth, gameManifest.sheetHeight, gameSheet.rgba));
+  fs.writeFileSync(gameManifestPath, JSON.stringify(gameManifest, null, 2) + '\n', 'utf8');
+
+  const faviconSprite = gamePixels.get('ui_favicon');
+  if (faviconSprite) {
+    writeFaviconIcoFromRgba(faviconSprite.w, faviconSprite.h, faviconSprite.rgba, faviconPath);
+    console.log(`Exported favicon -> ${path.relative(process.cwd(), faviconPath)}`);
+  }
+
+  console.log(
+    `Split collections: ${mapManifest.sprites.length} map sprites (${mapManifest.sheetWidth}x${mapManifest.sheetHeight}) + ${gameManifest.sprites.length} game sprites (${gameManifest.sheetWidth}x${gameManifest.sheetHeight})`
+  );
+  return { mapManifest, gameManifest };
+}
+
+export function bundleMapJsonSpriteCollections(
+  mapImagePath = DEFAULT_COLLECTION_PNG,
+  mapManifestPath = DEFAULT_COLLECTION_JSON
+): void {
+  const manifest = JSON.parse(fs.readFileSync(mapManifestPath, 'utf8')) as SpriteCollectionManifest;
+  const pngBytes = fs.readFileSync(mapImagePath);
+  const dataUrl = `data:image/png;base64,${pngBytes.toString('base64')}`;
+
+  for (const relPath of ['maps/emptyMap.json', 'maps/map.json']) {
+    const absPath = path.resolve(process.cwd(), relPath);
+    if (!fs.existsSync(absPath)) continue;
+    const rawMap = JSON.parse(fs.readFileSync(absPath, 'utf8')) as Record<string, unknown>;
+    rawMap.atlasLayout = manifest;
+    rawMap.atlasImageDataUrl = dataUrl;
+    fs.writeFileSync(absPath, JSON.stringify(rawMap, null, 2) + '\n', 'utf8');
+    console.log(`Bundled map sprite collection (${manifest.sprites.length} sprites, ${Math.round(dataUrl.length / 1024)}KB base64) -> ${relPath}`);
+  }
+}
+
 const isMain =
   process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
   const cmd = (process.argv[2] || 'export').toLowerCase();
   const fresh = process.argv.includes('--fresh');
+  const targetIdx = process.argv.indexOf('--target');
+  const target = targetIdx >= 0 && process.argv[targetIdx + 1] ? process.argv[targetIdx + 1].toLowerCase() : 'all';
   const inputFlagIdx = process.argv.indexOf('--input');
   const positionalArg = process.argv.slice(3).find((a) => !a.startsWith('--'));
-  const inputArg =
-    inputFlagIdx >= 0 && process.argv[inputFlagIdx + 1]
-      ? path.resolve(process.argv[inputFlagIdx + 1])
-      : positionalArg
-        ? path.resolve(positionalArg)
-        : DEFAULT_COLLECTION_PNG;
 
-  if (cmd === 'export') {
-    exportSpriteCollection(DEFAULT_COLLECTION_PNG, DEFAULT_COLLECTION_JSON, fresh);
-  } else if (cmd === 'update' || cmd === 'import') {
-    updateAssetsFromSpriteCollection(inputArg, DEFAULT_COLLECTION_JSON, DEFAULT_COLLECTION_PNG);
-  } else if (cmd === 'sync') {
-    updateAssetsFromSpriteCollection(inputArg, DEFAULT_COLLECTION_JSON, DEFAULT_COLLECTION_PNG);
-    exportSpriteCollection(DEFAULT_COLLECTION_PNG, DEFAULT_COLLECTION_JSON, fresh);
+  const runTarget = (which: 'map' | 'game') => {
+    const pngPath = which === 'game' ? DEFAULT_GAME_COLLECTION_PNG : DEFAULT_COLLECTION_PNG;
+    const jsonPath = which === 'game' ? DEFAULT_GAME_COLLECTION_JSON : DEFAULT_COLLECTION_JSON;
+    const inputArg =
+      inputFlagIdx >= 0 && process.argv[inputFlagIdx + 1]
+        ? path.resolve(process.argv[inputFlagIdx + 1])
+        : positionalArg
+          ? path.resolve(positionalArg)
+          : pngPath;
+
+    if (cmd === 'export') {
+      exportSpriteCollection(pngPath, jsonPath, fresh);
+    } else if (cmd === 'update' || cmd === 'import') {
+      updateAssetsFromSpriteCollection(inputArg, jsonPath, pngPath);
+    } else if (cmd === 'sync') {
+      updateAssetsFromSpriteCollection(inputArg, jsonPath, pngPath);
+      exportSpriteCollection(pngPath, jsonPath, fresh);
+    }
+  };
+
+  if (cmd === 'split') {
+    splitGameAndMapCollections();
+    bundleMapJsonSpriteCollections();
+  } else if (cmd === 'bundle-maps') {
+    bundleMapJsonSpriteCollections();
+  } else if (cmd === 'export' || cmd === 'update' || cmd === 'import' || cmd === 'sync') {
+    if (target === 'game') {
+      runTarget('game');
+    } else if (target === 'map') {
+      runTarget('map');
+    } else {
+      if (fs.existsSync(DEFAULT_COLLECTION_JSON)) runTarget('map');
+      if (fs.existsSync(DEFAULT_GAME_COLLECTION_JSON)) runTarget('game');
+    }
   } else {
-    console.error('Usage: tsx src/scripts/sprite-collection/index.ts <export|update|sync> [imagePath] [--fresh]');
+    console.error(
+      'Usage: tsx src/scripts/sprite-collection/index.ts <export|update|sync|split|bundle-maps> [imagePath] [--fresh] [--target map|game|all]'
+    );
     process.exit(1);
   }
 }

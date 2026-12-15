@@ -1,45 +1,9 @@
 import {
   AutotileSlot,
-  clampGridConfig,
-  DEFAULT_AUTOTILE_SETS,
-  packSpritesFixedGrid,
-  realignSpritesToGrid,
-  SpriteCollectionManifest,
+  normalizeSpriteCollectionManifest,
 } from '../../../game/atlas';
 
-export function normalizeSpriteCollectionManifest(
-  raw: Partial<SpriteCollectionManifest> | null | undefined
-): SpriteCollectionManifest {
-  const grid = clampGridConfig(raw?.grid);
-  const autotileSets = (() => {
-    if (Array.isArray(raw?.autotileSets) && raw.autotileSets.length > 0) {
-      const existingIds = new Set(raw.autotileSets.map((s) => s.id));
-      const missingDefaults = DEFAULT_AUTOTILE_SETS.filter((s) => !existingIds.has(s.id));
-      return [...raw.autotileSets, ...missingDefaults].map((set) => ({
-        ...set,
-        slots: { ...set.slots },
-      }));
-    }
-    return DEFAULT_AUTOTILE_SETS.map((set) => ({ ...set, slots: { ...set.slots } }));
-  })();
-
-  const sprites = Array.isArray(raw?.sprites) ? raw.sprites : [];
-  if (raw?.version === 2 && raw.grid && sprites.every((s) => Number.isFinite(s.col))) {
-    return realignSpritesToGrid(sprites, grid, autotileSets);
-  }
-  return packSpritesFixedGrid(
-    sprites.map((s) => ({
-      key: s.key,
-      category: s.category,
-      w: s.w,
-      h: s.h,
-      autotileGroup: s.autotileGroup,
-      autotileSlot: s.autotileSlot,
-    })),
-    grid,
-    autotileSets
-  );
-}
+export { normalizeSpriteCollectionManifest };
 
 export function createStarterAutotileSlotDataUrl(
   slot: AutotileSlot,

@@ -6,6 +6,7 @@ const RAW_PROJECT_FILES = import.meta.glob<string>(
     '/maps/*.json',
     '/ui.JSON',
     '/assets/sprite-collection.json',
+    '/assets/game-sprite-collection.json',
     '/package.json',
     '/tsconfig.json',
     '/vite.config.ts',

@@ -4,22 +4,54 @@ import { ImageBox, InspectedPixel, SpriteCollectionEntry } from './utils';
 
 interface PaintPropertiesSectionProps {
   selectedImageSprite: SpriteCollectionEntry | undefined;
+  selectedSprites?: SpriteCollectionEntry[];
   customSprites: Record<string, string>;
   imageColor: string;
   hoverImagePixel: { x: number; y: number } | null;
   inspectedPixel: InspectedPixel | null;
   selectedPixelArea: ImageBox | null;
+  onFocusSprite?: (key: string) => void;
 }
 
 export const PaintPropertiesSection: React.FC<PaintPropertiesSectionProps> = ({
   selectedImageSprite,
+  selectedSprites = [],
   customSprites,
   imageColor,
   hoverImagePixel,
   inspectedPixel,
   selectedPixelArea,
+  onFocusSprite,
 }) => (
   <div className="rpg-well p-2 flex flex-col gap-1.5 text-[10px]">
+    {selectedSprites.length > 1 && (
+      <div className="border-b border-[#3b2d22] pb-1.5 flex flex-col gap-1">
+        <div className="text-[9px] text-[#7dd3fc]">
+          {selectedSprites.length} sprites selected
+        </div>
+        <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+          {selectedSprites.map((sp) => {
+            const url = customSprites[sp.key] ?? getSpriteDataUrl(sp.key);
+            const active = selectedImageSprite?.key === sp.key;
+            return (
+              <button
+                key={sp.key}
+                type="button"
+                onClick={() => onFocusSprite?.(sp.key)}
+                title={`${sp.key} (${sp.w}×${sp.h})`}
+                className={`rpg-btn p-0.5 ${active ? 'rpg-btn-active' : ''}`}
+              >
+                {url ? (
+                  <img src={url} alt={sp.key} className="pixel-img w-5 h-5 object-contain" />
+                ) : (
+                  <span className="w-5 h-5 block" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    )}
     {selectedImageSprite ? (
       <>
         <div className="flex items-center gap-2">

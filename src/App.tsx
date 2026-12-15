@@ -54,6 +54,7 @@ import {
   resolveImportConflict,
 } from './game/saveStorage';
 import backgroundUrl from '../assets/background.jpg';
+import gameSpriteCollectionUrl from '../assets/game-sprite-collection.png';
 import spriteCollectionUrl from '../assets/sprite-collection.png';
 import { sfx } from './game/sound';
 import {
@@ -81,7 +82,7 @@ import {
 
 const AUTO_FULLSCREEN_MEDIA_QUERY = '(max-width: 560px), (max-height: 500px)';
 
-ensureSpritesInitialized(spriteCollectionUrl);
+ensureSpritesInitialized(spriteCollectionUrl, gameSpriteCollectionUrl);
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

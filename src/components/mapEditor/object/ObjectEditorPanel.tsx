@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { RotateCcw, Trees } from 'lucide-react';
 import type { SpriteSheetEntry } from '../../../game/atlas';
 import { MapUnitStats } from '../../../game/constants';
+import { SpritePickerControl } from '../shared/SpritePickerControl';
 import {
   getDefaultUnitStats,
   ObjectOverride,
@@ -62,6 +63,7 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
   onUpdateOverrides,
   onResetItemOverride,
 }) => {
+  const [showSpritePicker, setShowSpritePicker] = useState(false);
   const currentOverride = objectOverrides[objectEditorItem.id];
   const defaultStats = getDefaultUnitStats(objectEditorItem);
   const effectiveStats: MapUnitStats = {
@@ -182,9 +184,21 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
           />
         </label>
 
-        <label className="text-[9px] text-[#d4c3a2] flex flex-col gap-0.5">
-          <span>Sprite</span>
+        <div className="text-[9px] text-[#d4c3a2] flex flex-col gap-0.5">
+          <div className="flex items-center justify-between gap-1">
+            <span>Sprite</span>
+            <button
+              type="button"
+              onClick={() => setShowSpritePicker((v) => !v)}
+              className={`rpg-btn px-1.5 py-0.5 text-[7.5px] ${
+                showSpritePicker ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {showSpritePicker ? 'Close' : 'Pick'}
+            </button>
+          </div>
           <select
+            aria-label="Object sprite key"
             value={effectiveSpriteKey}
             onChange={(event) =>
               updateOverride((prev) => ({
@@ -200,7 +214,7 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
               </option>
             ))}
           </select>
-        </label>
+        </div>
 
         <label className="text-[9px] text-[#d4c3a2] flex flex-col gap-0.5">
           <span>Sprite size</span>
@@ -218,6 +232,22 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
             className="rpg-well px-1.5 py-0.5 text-right text-[9px] font-rpg-num text-[#ffe9b3]"
           />
         </label>
+
+        {showSpritePicker && (
+          <div className="col-span-2">
+            <SpritePickerControl
+              sprites={spriteEntries}
+              tileSpriteUrls={tileSpriteUrls}
+              selectedKey={effectiveSpriteKey}
+              onSelectSingle={(key) => {
+                updateOverride((prev) => ({ ...prev, spriteKey: key }));
+                setShowSpritePicker(false);
+              }}
+              columns={5}
+              maxHeightClass="max-h-36"
+            />
+          </div>
+        )}
       </div>
 
       {(visibleNumericFields.length > 0 ||

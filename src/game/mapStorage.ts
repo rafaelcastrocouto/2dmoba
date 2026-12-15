@@ -143,6 +143,11 @@ export function isValidMapJson(raw: unknown): raw is MapData {
       typeof candidate.atlasLayout.sheetHeight === 'number' &&
       isRecord(candidate.atlasLayout.grid));
 
+  const validAtlasImageDataUrl =
+    candidate.atlasImageDataUrl === undefined ||
+    (typeof candidate.atlasImageDataUrl === 'string' &&
+      candidate.atlasImageDataUrl.startsWith('data:image/png;base64,'));
+
   const hasProps =
     (Array.isArray(candidate.props) &&
       candidate.props.every((row) => typeof row === 'string') &&
@@ -257,6 +262,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validProceduralObjects &&
     validCustomSprites &&
     validAtlasLayout &&
+    validAtlasImageDataUrl &&
     validColorPalette &&
     validPaths &&
     validActions &&
@@ -354,6 +360,10 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
         ? source.description
         : 'Custom arena.',
     ...(normalizedAtlasLayout ? { atlasLayout: normalizedAtlasLayout } : {}),
+    ...(typeof rest.atlasImageDataUrl === 'string' &&
+    rest.atlasImageDataUrl.startsWith('data:image/png;base64,')
+      ? { atlasImageDataUrl: rest.atlasImageDataUrl }
+      : {}),
     scripts: undefined,
     scriptsZip: normalizedScriptsZip,
     obstacles,

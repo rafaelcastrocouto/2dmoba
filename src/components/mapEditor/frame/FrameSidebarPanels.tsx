@@ -10,7 +10,7 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
-import type { SpriteCollectionManifest } from '../../../game/atlas';
+import type { SpriteCollectionManifest, SpriteSheetEntry } from '../../../game/atlas';
 import type {
   FrameAnimationTrack,
   FrameKeyframe,
@@ -25,6 +25,7 @@ import {
   godotEase,
 } from '../../../game/frameAnimations';
 import { getSpriteDataUrl } from '../../../game/sprites';
+import { SpritePickerControl } from '../shared/SpritePickerControl';
 
 const LINKED_UNIT_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'hero_heracles_blue_1', label: 'Heracles (Hero)' },
@@ -459,12 +460,18 @@ export interface FrameKeyframeInspectorProps {
   selectedTrack: FrameAnimationTrack | null;
   selectedKeyframe: FrameKeyframe | null;
   atlasManifest: SpriteCollectionManifest;
+  combinedSprites?: SpriteSheetEntry[];
   customSprites: Record<string, string>;
   audioSamples: MapAudioSample[];
   onUpdateKeyframe: (
     trackId: string,
     keyframeId: string,
     patch: Partial<Pick<FrameKeyframe, 'time' | 'value' | 'transition'>>
+  ) => void;
+  onInsertSpriteSequence?: (
+    trackId: string,
+    startTimeSec: number,
+    spriteKeys: string[]
   ) => void;
   onDuplicateKeyframe: (trackId: string, keyframeId: string) => void;
   onDeleteKeyframe: (trackId: string, keyframeId: string) => void;
@@ -476,23 +483,18 @@ export const FrameKeyframeInspector: React.FC<FrameKeyframeInspectorProps> = ({
   selectedTrack,
   selectedKeyframe,
   atlasManifest,
+  combinedSprites,
   customSprites,
   audioSamples,
   onUpdateKeyframe,
+  onInsertSpriteSequence,
   onDuplicateKeyframe,
   onDeleteKeyframe,
   onAuditionAudioEvent,
 }) => {
-  const [spriteSearch, setSpriteSearch] = useState('');
-
-  const filteredSprites = useMemo(() => {
-    const q = spriteSearch.trim().toLowerCase();
-    const all = atlasManifest.sprites ?? [];
-    if (!q) return all.slice(0, 40);
-    return all
-      .filter((s) => s.key.toLowerCase().includes(q) || s.category?.toLowerCase().includes(q))
-      .slice(0, 40);
-  }, [atlasManifest.sprites, spriteSearch]);
+  const [sequenceMode, setSequenceMode] = useState(false);
+  const [sequenceKeys, setSequenceKeys] = useState<string[]>([]);
+  const availableSpriteEntries = combinedSprites ?? atlasManifest.sprites;
 
   if (!animation || !selectedTrack || !selectedKeyframe) {
     return (
@@ -536,7 +538,24 @@ export const FrameKeyframeInspector: React.FC<FrameKeyframeInspectorProps> = ({
       {/* Value Editor by Property Type */}
       {isSprite ? (
         <div className="space-y-1.5">
-          <label className="block text-[9px] text-[#c5b593]">Sprite Frame Key</label>
+          <div className="flex items-center justify-between gap-1">
+            <label className="text-[9px] text-[#c5b593]">Sprite Frame Key</label>
+            {onInsertSpriteSequence && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSequenceMode((v) => !v);
+                  setSequenceKeys([]);
+                }}
+                className={`rpg-btn px-1.5 py-0.5 text-[7.5px] ${
+                  sequenceMode ? 'rpg-btn-active' : ''
+                }`}
+                title="Select multiple sprites to insert an animation sequence from this timestamp"
+              >
+                {sequenceMode ? 'Single Pick' : 'Multi-Frame Seq'}
+              </button>
+            )}
+          </div>
           <input
             type="text"
             value={String(selectedKeyframe.value)}
@@ -545,37 +564,25 @@ export const FrameKeyframeInspector: React.FC<FrameKeyframeInspectorProps> = ({
             }
             className="w-full rounded border border-[#1a1218] bg-[#18111d] px-2 py-1 text-[10px] text-[#f5ebd1]"
           />
-          <input
-            type="text"
-            value={spriteSearch}
-            onChange={(e) => setSpriteSearch(e.target.value)}
-            placeholder="Filter atlas sprites (e.g. heracles, wolf)..."
-            className="w-full rounded border border-[#1a1218] bg-[#18111d] px-2 py-1 text-[9px] text-[#f5ebd1]"
+          <SpritePickerControl
+            sprites={availableSpriteEntries}
+            customSprites={customSprites}
+            selectedKey={String(selectedKeyframe.value)}
+            multiSelect={sequenceMode}
+            selectedKeys={sequenceKeys}
+            onChangeSelectedKeys={setSequenceKeys}
+            onSelectSingle={(key) =>
+              onUpdateKeyframe(selectedTrack.id, selectedKeyframe.id, { value: key })
+            }
+            onCommitMulti={(keys) => {
+              onInsertSpriteSequence?.(selectedTrack.id, selectedKeyframe.time, keys);
+              setSequenceKeys([]);
+              setSequenceMode(false);
+            }}
+            commitLabel={(count) => `Insert Seq (${count})`}
+            columns={4}
+            maxHeightClass="max-h-36"
           />
-          <div className="grid max-h-[132px] grid-cols-4 gap-1 overflow-y-auto rounded border border-[#1a1218] bg-[#120f1a] p-1">
-            {filteredSprites.map((sp) => {
-              const url = customSprites[sp.key] || getSpriteDataUrl(sp.key);
-              const active = selectedKeyframe.value === sp.key;
-              return (
-                <button
-                  key={sp.key}
-                  type="button"
-                  onClick={() =>
-                    onUpdateKeyframe(selectedTrack.id, selectedKeyframe.id, { value: sp.key })
-                  }
-                  title={sp.key}
-                  className={`flex flex-col items-center rounded border p-0.5 ${
-                    active ? 'border-[#fde047] bg-[#34263a]' : 'border-transparent hover:bg-[#241926]'
-                  }`}
-                >
-                  {url && <img src={url} alt={sp.key} className="pixel-img h-7 w-7 object-contain" />}
-                  <span className="w-full truncate text-center text-[7px] text-[#c5b593]">
-                    {sp.key.replace(/^hero_/, '').replace(/_blue/, '')}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       ) : isAudio ? (
         <div className="space-y-1.5">

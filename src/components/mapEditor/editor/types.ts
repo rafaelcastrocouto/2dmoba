@@ -16,6 +16,7 @@ export interface MapEditorMenuProps {
 
 export interface ImageUndoEntry {
   spriteKey: string;
+  selectedSpriteKeys?: string[];
   customSprites: Record<string, string>;
 }
 
@@ -23,6 +24,7 @@ export interface AtlasUndoEntry {
   manifest: SpriteCollectionManifest;
   customSprites: Record<string, string>;
   selectedSpriteKey: string;
+  selectedSpriteKeys?: string[];
 }
 
 export interface ObjectDragState {
