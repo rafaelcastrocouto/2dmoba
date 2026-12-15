@@ -73,7 +73,11 @@ export const GAMEPAD_BINDING_LIST: GamepadBindingMeta[] = [
   { action: 'pause', label: 'Pause Match', group: 'Interface & Utility' },
 ];
 
+export type UiThemeMode = 'system' | 'light' | 'dark';
+export type ResolvedUiTheme = 'light' | 'dark';
+
 export interface UserOptionsPrefs {
+  uiTheme: UiThemeMode;
   topSwapped: boolean; // false => Time/Bars Left, Minimap Right
   bottomSwapped: boolean; // false => Skills Left, Mobile Controls Right
   autoCastE: boolean; // true => automatically cast 3rd skill (trap/buff/summon)
@@ -93,6 +97,7 @@ export interface UserOptionsPrefs {
 }
 
 export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
+  uiTheme: 'system',
   topSwapped: false,
   bottomSwapped: false,
   autoCastE: true,
@@ -112,12 +117,41 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
   musicVolume: 0.65,
 };
 
+export function resolveUiTheme(mode: UiThemeMode): ResolvedUiTheme {
+  if (mode === 'light' || mode === 'dark') return mode;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'dark';
+}
+
+export function applyUiThemeToDocument(mode: UiThemeMode): ResolvedUiTheme {
+  const resolved = resolveUiTheme(mode);
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.dataset.uiTheme = resolved;
+    root.dataset.uiThemeMode = mode;
+    root.classList.toggle('dark', resolved === 'dark');
+    root.style.colorScheme = resolved;
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', resolved === 'dark' ? '#1a1218' : '#e9dcc3');
+    }
+  }
+  return resolved;
+}
+
 export function loadOptionsPrefs(): UserOptionsPrefs {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_OPTIONS_PREFS };
     const parsed = JSON.parse(raw) as Partial<UserOptionsPrefs>;
+    const uiTheme: UiThemeMode =
+      parsed.uiTheme === 'light' || parsed.uiTheme === 'dark' || parsed.uiTheme === 'system'
+        ? parsed.uiTheme
+        : DEFAULT_OPTIONS_PREFS.uiTheme;
     return {
+      uiTheme,
       topSwapped: Boolean(parsed.topSwapped),
       bottomSwapped: Boolean(parsed.bottomSwapped),
       autoCastE:

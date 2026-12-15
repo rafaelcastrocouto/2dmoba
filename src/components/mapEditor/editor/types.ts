@@ -1,9 +1,12 @@
 import { SpriteCollectionManifest } from '../../../game/atlas';
 import { MapData } from '../../../game/constants';
+import { ResolvedUiTheme } from '../../../game/keybindings';
 import { SelectedMapEntity } from '../types';
 import { EditorSnapshot } from '../types';
 
 export interface MapEditorMenuProps {
+  uiTheme?: ResolvedUiTheme;
+  onToggleUiTheme?: () => void;
   onBack: () => void;
   onTestMap: (mapData: MapData) => void;
   onSavedMap?: (savedMap: MapData) => void;

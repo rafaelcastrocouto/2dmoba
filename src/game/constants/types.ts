@@ -330,6 +330,55 @@ export interface MapSoundtrack {
   songs: MapMidiSong[];
 }
 
+export type FrameTrackProperty =
+  | 'sprite'
+  | 'offsetX'
+  | 'offsetY'
+  | 'scaleX'
+  | 'scaleY'
+  | 'rotation'
+  | 'opacity'
+  | 'audio';
+
+export type FrameUpdateMode = 'continuous' | 'discrete' | 'capture';
+export type FrameLoopMode = 'none' | 'linear' | 'pingpong';
+
+export interface FrameKeyframe {
+  id: string;
+  time: number;
+  value: number | string;
+  /** Godot-compatible transition exponent: 1=linear, >1=ease in, 0..1=ease out, <0=in-out/out-in, 0=step */
+  transition: number;
+}
+
+export interface FrameAnimationTrack {
+  id: string;
+  name: string;
+  property: FrameTrackProperty;
+  updateMode: FrameUpdateMode;
+  enabled: boolean;
+  muted?: boolean;
+  locked?: boolean;
+  keyframes: FrameKeyframe[];
+}
+
+export interface MapFrameAnimation {
+  id: string;
+  name: string;
+  unitId?: string;
+  duration: number;
+  step: number;
+  fps: number;
+  loopMode: FrameLoopMode;
+  autoplay?: boolean;
+  tracks: FrameAnimationTrack[];
+}
+
+export interface MapFrameAnimationLibrary {
+  activeAnimationId?: string;
+  animations: MapFrameAnimation[];
+}
+
 export interface MapData {
   version: number;
   id: string;
@@ -377,6 +426,7 @@ export interface MapData {
   actions?: MapActionRule[];
   audioSamples?: MapAudioSample[];
   soundtrack?: MapSoundtrack;
+  frameAnimations?: MapFrameAnimationLibrary;
   scriptsZip?: string;
   scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;

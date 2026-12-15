@@ -1576,6 +1576,13 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       setStatusMessage('Atlas mode selected. Edit fixed grid, spacing, sprite names, and 3×3 autotiles.');
       return;
     }
+    if (mode === 'frame') {
+      setActiveTool('select');
+      setStatusMessage(
+        'Frame mode selected. Edit unit Idle & Attack animations, timeline keyframes, tracks, and easing curves.'
+      );
+      return;
+    }
     setActiveTool('select');
     if (mode === 'actions') {
       setSelectedRuleId((cur) =>
@@ -3872,6 +3879,7 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
     if (
       editorMode === 'image' ||
       editorMode === 'atlas' ||
+      editorMode === 'frame' ||
       editorMode === 'tiles' ||
       editorMode === 'actions' ||
       editorMode === 'sample' ||

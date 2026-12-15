@@ -12,10 +12,34 @@
     <meta property="og:description" content="90s pixel-art 2D MOBA and map editor." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#1a1218" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script>
+      (() => {
+        try {
+          const raw = localStorage.getItem('2dmoba_options_v4');
+          const parsed = raw ? JSON.parse(raw) : null;
+          const mode = parsed && (parsed.uiTheme === 'light' || parsed.uiTheme === 'dark' || parsed.uiTheme === 'system')
+            ? parsed.uiTheme
+            : 'system';
+          const resolved = mode === 'system'
+            ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : mode;
+          const root = document.documentElement;
+          root.dataset.uiTheme = resolved;
+          root.dataset.uiThemeMode = mode;
+          if (resolved === 'dark') root.classList.add('dark');
+          root.style.colorScheme = resolved;
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', resolved === 'dark' ? '#1a1218' : '#e9dcc3');
+        } catch {
+          document.documentElement.dataset.uiTheme = 'dark';
+        }
+      })();
+    </script>
     <script>
       (() => {
         const scope = new URL('./', window.location.href).href;

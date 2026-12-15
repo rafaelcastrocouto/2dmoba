@@ -324,6 +324,9 @@ export function applyMapData(next: MapData): void {
     ? (JSON.parse(JSON.stringify(next.soundtrack)) as MapData['soundtrack'])
     : undefined;
   sfx.setSoundtrack(MAP_DATA.soundtrack);
+  MAP_DATA.frameAnimations = next.frameAnimations
+    ? (JSON.parse(JSON.stringify(next.frameAnimations)) as MapData['frameAnimations'])
+    : undefined;
   MAP_DATA.scriptsZip =
     typeof next.scriptsZip === 'string' && next.scriptsZip.length > 0
       ? next.scriptsZip

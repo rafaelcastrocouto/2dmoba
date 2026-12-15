@@ -563,10 +563,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               {shopTitleCtrl.visible && (
                 <div className={shopTitleCtrl.className}>{shopTitleCtrl.text}</div>
               )}
-              <div
-                className="text-[10px]"
-                style={{ color: hud.canShop ? '#86efac' : '#fca5a5' }}
-              >
+              <div className={`text-[10px] ${hud.canShop ? 'text-[#86efac]' : 'text-[#fca5a5]'}`}>
                 {hud.respawnTimer > 0
                   ? 'Fallen · Shop Ready'
                   : hud.nearShop
@@ -638,8 +635,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                   )}
                   <div className="flex-1 min-w-0">
                     <div
-                      className="text-[11px] font-bold truncate"
-                      style={{ color: owned ? '#7a7060' : '#ffe9b3' }}
+                      className={`text-[11px] font-bold truncate ${
+                        owned ? 'text-[#8d7d6a]' : 'text-[#ffe9b3]'
+                      }`}
                     >
                       {item.name}
                       {owned ? ' ✓' : ''}
@@ -738,7 +736,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                         <img src={iconSrc} alt={st.label} className="pixel-img w-4 h-4" />
                       )}
                       {st.badgeText && (
-                        <span className="font-rpg-num absolute -bottom-0.5 -right-0.5 px-0.5 bg-[#120c16]/90 text-[7px] leading-none text-[#fff6dc]">
+                        <span
+                          data-dark-surface="true"
+                          className="font-rpg-num absolute -bottom-0.5 -right-0.5 px-0.5 bg-[#120c16]/90 text-[7px] leading-none text-[#fff6dc]"
+                        >
                           {st.badgeText}
                         </span>
                       )}
@@ -949,7 +950,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                     {ab.manaCost}
                   </span>
                   {cd > 0 && (
-                    <div className="absolute inset-0 z-20 bg-[#08060c]/80 flex items-center justify-center text-[11px] text-[#fff6dc] font-bold font-rpg-num">
+                    <div
+                      data-dark-surface="true"
+                      className="absolute inset-0 z-20 bg-[#08060c]/80 flex items-center justify-center text-[11px] text-[#fff6dc] font-bold font-rpg-num"
+                    >
                       {cd.toFixed(1)}
                     </div>
                   )}

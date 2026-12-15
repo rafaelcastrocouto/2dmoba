@@ -264,6 +264,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
       isSelected && !isInlineEditing ? (
         <span
           contentEditable={false}
+          data-dark-surface="true"
           onClick={(e) => e.stopPropagation()}
           className="absolute -top-6 left-0 z-30 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/95 border border-[#38bdf8] px-1 py-0.5 text-[8.5px] font-mono text-[#e0f2fe] shadow-md whitespace-nowrap pointer-events-auto"
         >
@@ -405,7 +406,10 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
         {spriteUrl && <img src={spriteUrl} alt="" className="pixel-img w-5 h-5 shrink-0" />}
         {el.text !== undefined && <span>{el.text}</span>}
         {isInteractiveButton && !previewMode && el.onClickSignal && (
-          <span className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/75 px-1 py-0.2 text-[8px] font-mono text-[#fde68a] border border-[#6d4d38]/60 align-middle">
+          <span
+            data-dark-surface="true"
+            className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/75 px-1 py-0.2 text-[8px] font-mono text-[#fde68a] border border-[#6d4d38]/60 align-middle"
+          >
             <Zap size={8} />
             {el.onClickSignal}
           </span>
@@ -668,7 +672,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
               : undefined,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
-          backgroundColor: '#120f1a',
+          backgroundColor: 'var(--ui-stage-bg)',
         }}
       >
         <div
@@ -680,7 +684,10 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
 
         {/* Subtle bottom-left WYSIWYG hint */}
         <div className="absolute pointer-events-none bottom-2.5 left-3 z-10 hidden sm:block">
-          <div className="rounded bg-[#140e1c]/85 border border-[#4d3c2b] px-2 py-0.5 text-[9px] text-[#c7baaa]">
+          <div
+            data-dark-surface="true"
+            className="rounded bg-[#140e1c]/85 border border-[#4d3c2b] px-2 py-0.5 text-[9px] text-[#c7baaa]"
+          >
             {previewMode
               ? 'Live Event Preview — click any button to emit its bound UI signal.'
               : 'Click an element to inspect CSS classes & events · Double-click text to edit inline.'}

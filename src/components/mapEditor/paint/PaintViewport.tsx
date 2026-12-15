@@ -66,21 +66,21 @@ export const PaintViewport: React.FC<PaintViewportProps> = ({
         width: `${imageDisplayW}px`,
         height: `${imageDisplayH}px`,
       }}
-      className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38] bg-[#1e1722]"
+      className="flex-none shrink-0 m-auto relative shadow-[0_0_0_2px_#6d4d38] bg-[var(--ui-stage-bg)]"
     >
       {selectedImageSprite && (
         <>
           <svg
             viewBox={`0 0 ${selectedImageSprite.w} ${selectedImageSprite.h}`}
             preserveAspectRatio="none"
-            className="absolute inset-0 w-full h-full pointer-events-none"
+            className="sprite-preserve absolute inset-0 w-full h-full pointer-events-none"
           >
             <defs>
               <pattern id="image-checker" width="2" height="2" patternUnits="userSpaceOnUse">
-                <rect x="0" y="0" width="1" height="1" fill="#2a2230" />
-                <rect x="1" y="0" width="1" height="1" fill="#1e1824" />
-                <rect x="0" y="1" width="1" height="1" fill="#1e1824" />
-                <rect x="1" y="1" width="1" height="1" fill="#2a2230" />
+                <rect x="0" y="0" width="1" height="1" fill="var(--ui-checker-a)" />
+                <rect x="1" y="0" width="1" height="1" fill="var(--ui-checker-b)" />
+                <rect x="0" y="1" width="1" height="1" fill="var(--ui-checker-b)" />
+                <rect x="1" y="1" width="1" height="1" fill="var(--ui-checker-a)" />
               </pattern>
             </defs>
             <rect

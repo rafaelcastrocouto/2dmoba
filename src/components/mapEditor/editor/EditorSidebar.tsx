@@ -9,10 +9,13 @@ import {
 } from '../../../game/atlas';
 import {
   CustomTileLayerDef,
+  FrameKeyframe,
   MapAudioSample,
   MapAudioSampleSynthParams,
   MapData,
   MapEditorLayerSettings,
+  MapFrameAnimation,
+  MapFrameAnimationLibrary,
   MapMidiInstrument,
   MapMidiSong,
   MapPath,
@@ -22,6 +25,12 @@ import {
   MidiQuantizeGrid,
   ProceduralMapObject,
 } from '../../../game/constants';
+import {
+  FrameAnimationsBox,
+  FrameEasingPanel,
+  FrameKeyframeInspector,
+  FramePropertiesSection,
+} from '../frame';
 import { MapActionRule } from '../../../game/mapActions';
 import {
   UiDomElementDef,
@@ -397,6 +406,33 @@ interface EditorSidebarProps {
     patch: Partial<MapMidiInstrument>
   ) => void;
   onAuditionMidiInstrument: (instrumentId: string) => void;
+  frameAnimationsLibrary: MapFrameAnimationLibrary;
+  activeFrameAnimation: MapFrameAnimation | null;
+  selectedFrameTrackId: string | null;
+  selectedFrameKeyframeId: string | null;
+  frameShowGrid: boolean;
+  frameSnapEnabled: boolean;
+  onSelectFrameAnimation: (animId: string) => void;
+  onCreateFrameAnimation: () => void;
+  onDuplicateFrameAnimation: (animId: string) => void;
+  onDeleteFrameAnimation: (animId: string) => void;
+  onRestoreBuiltinIdleAttack: () => void;
+  onUpdateFrameAnimationMeta: (
+    animId: string,
+    patch: Partial<Pick<MapFrameAnimation, 'name' | 'unitId' | 'duration' | 'step' | 'fps' | 'loopMode' | 'autoplay'>>
+  ) => void;
+  onToggleFrameGrid: () => void;
+  onToggleFrameSnap: () => void;
+  onUpdateFrameKeyframeTransition: (trackId: string, keyframeId: string, transition: number) => void;
+  onApplyEasingToFrameTrack: (trackId: string, transition: number) => void;
+  onUpdateFrameKeyframe: (
+    trackId: string,
+    keyframeId: string,
+    patch: Partial<Pick<FrameKeyframe, 'time' | 'value' | 'transition'>>
+  ) => void;
+  onDuplicateFrameKeyframe: (trackId: string, keyframeId: string) => void;
+  onDeleteFrameKeyframe: (trackId: string, keyframeId: string) => void;
+  onAuditionFrameAudioEvent: (audioKey: string) => void;
 }
 
 export const EditorSidebar: React.FC<EditorSidebarProps> = ({
@@ -643,6 +679,26 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onDeleteMidiInstrument,
   onUpdateMidiInstrument,
   onAuditionMidiInstrument,
+  frameAnimationsLibrary,
+  activeFrameAnimation,
+  selectedFrameTrackId,
+  selectedFrameKeyframeId,
+  frameShowGrid,
+  frameSnapEnabled,
+  onSelectFrameAnimation,
+  onCreateFrameAnimation,
+  onDuplicateFrameAnimation,
+  onDeleteFrameAnimation,
+  onRestoreBuiltinIdleAttack,
+  onUpdateFrameAnimationMeta,
+  onToggleFrameGrid,
+  onToggleFrameSnap,
+  onUpdateFrameKeyframeTransition,
+  onApplyEasingToFrameTrack,
+  onUpdateFrameKeyframe,
+  onDuplicateFrameKeyframe,
+  onDeleteFrameKeyframe,
+  onAuditionFrameAudioEvent,
 }) => {
   const selectedUiScreen =
     uiFlow.screens.find((s) => s.id === selectedUiScreenId) ?? null;
@@ -652,6 +708,10 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
       : null;
   const selectedUiConnection =
     uiFlow.connections.find((c) => c.id === selectedUiConnectionId) ?? null;
+  const selectedFrameTrack =
+    activeFrameAnimation?.tracks.find((t) => t.id === selectedFrameTrackId) ?? null;
+  const selectedFrameKeyframe =
+    selectedFrameTrack?.keyframes.find((k) => k.id === selectedFrameKeyframeId) ?? null;
 
   return (
   <aside className="rpg-panel p-2.5 col-span-2 lg:col-span-1 flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-col gap-3 min-h-[540px] lg:min-h-0 lg:h-full overflow-y-auto overflow-x-hidden">
@@ -664,6 +724,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           </div>
           {editorMode !== 'image' &&
             editorMode !== 'atlas' &&
+            editorMode !== 'frame' &&
             editorMode !== 'actions' &&
             editorMode !== 'sample' &&
             editorMode !== 'midi' &&
@@ -748,6 +809,11 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
               onSelectEditorMode('image');
             }}
             onDeleteSprite={onDeleteCollectionSprite}
+          />
+        ) : editorMode === 'frame' ? (
+          <FramePropertiesSection
+            animation={activeFrameAnimation}
+            onUpdateAnimationMeta={onUpdateFrameAnimationMeta}
           />
         ) : editorMode === 'actions' ? (
           <ActionPropertiesSection
@@ -1060,6 +1126,30 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         />
       )}
 
+      {editorMode === 'frame' && (
+        <section className="border-t border-[#4d3c2b] pt-2.5 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider">
+              {icons.layers && <img src={icons.layers} alt="" className="pixel-img w-3.5 h-3.5" />}
+              <span>ANIMATIONS</span>
+            </div>
+            <span className="text-[8px] text-[#7dd3fc]">
+              {frameAnimationsLibrary.animations.length}
+            </span>
+          </div>
+          <FrameAnimationsBox
+            animations={frameAnimationsLibrary.animations}
+            activeAnimationId={activeFrameAnimation?.id ?? ''}
+            customSprites={customSprites}
+            onSelectAnimation={onSelectFrameAnimation}
+            onCreateAnimation={onCreateFrameAnimation}
+            onDuplicateAnimation={onDuplicateFrameAnimation}
+            onDeleteAnimation={onDeleteFrameAnimation}
+            onRestoreBuiltinIdleAttack={onRestoreBuiltinIdleAttack}
+          />
+        </section>
+      )}
+
       {editorMode === 'script' && (
         <ScriptFileTreeBox
           store={scriptStore}
@@ -1086,9 +1176,11 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                   ? 'SAMPLE OPTIONS'
                   : editorMode === 'midi'
                     ? 'QUANTIZE & GENERATOR'
-                    : editorMode === 'ui'
-                      ? 'UI FLOW OPTIONS'
-                      : 'LAYER OPTIONS'}
+                    : editorMode === 'frame'
+                      ? 'EASING & SNAP TOOLS'
+                      : editorMode === 'ui'
+                        ? 'UI FLOW OPTIONS'
+                        : 'LAYER OPTIONS'}
             </span>
           </div>
           <span className="text-[8px] uppercase text-[#7dd3fc]">{editorMode}</span>
@@ -1114,6 +1206,19 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             onOptimizeGrid={onOptimizeAtlasGrid}
             onExportPng={onExportSheet}
             onExportJson={onExportAtlasJson}
+          />
+        )}
+
+        {editorMode === 'frame' && (
+          <FrameEasingPanel
+            selectedTrack={selectedFrameTrack}
+            selectedKeyframe={selectedFrameKeyframe}
+            showGrid={frameShowGrid}
+            snapEnabled={frameSnapEnabled}
+            onToggleGrid={onToggleFrameGrid}
+            onToggleSnap={onToggleFrameSnap}
+            onUpdateKeyframeTransition={onUpdateFrameKeyframeTransition}
+            onApplyEasingToTrack={onApplyEasingToFrameTrack}
           />
         )}
 
@@ -1294,6 +1399,24 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           onCreateSprite={onCreateCollectionSprite}
           onDeleteSprite={onDeleteCollectionSprite}
         />
+      ) : editorMode === 'frame' ? (
+        <section className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2 text-[10px] text-[#ffe9b3] tracking-wider">
+            <span>KEYFRAME INSPECTOR</span>
+          </div>
+          <FrameKeyframeInspector
+            animation={activeFrameAnimation}
+            selectedTrack={selectedFrameTrack}
+            selectedKeyframe={selectedFrameKeyframe}
+            atlasManifest={atlasManifest}
+            customSprites={customSprites}
+            audioSamples={audioSamples}
+            onUpdateKeyframe={onUpdateFrameKeyframe}
+            onDuplicateKeyframe={onDuplicateFrameKeyframe}
+            onDeleteKeyframe={onDeleteFrameKeyframe}
+            onAuditionAudioEvent={onAuditionFrameAudioEvent}
+          />
+        </section>
       ) : editorMode === 'actions' ? (
         <ActionRuleEditorBox
           rule={selectedRule}

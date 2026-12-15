@@ -652,7 +652,10 @@ export const SampleSpectrogramViewport: React.FC<SampleSpectrogramViewportProps>
             className="w-full h-full block touch-none"
           />
           {!sample && !isRecording && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#130e17]/80 text-center p-4">
+            <div
+              data-dark-surface="true"
+              className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#130e17]/80 text-center p-4"
+            >
               <p className="text-[11px] text-[#ffe9b3] m-0">
                 Create a Synth patch or record Microphone / Custom Audio to inspect its spectrogram.
               </p>

@@ -18,6 +18,8 @@ import {
   WORLD_TILES_Y,
 } from '../constants';
 import type { MobaEngine } from '../engine';
+import type { MapFrameAnimation } from '../constants';
+import { evaluateFrameAnimationPose } from '../frameAnimations';
 import { dist, pointToSegmentDist } from '../pathfinding';
 import { getSpriteCanvas } from '../sprites';
 import { renderFogOfWarLayer } from './fogLayer';
@@ -30,6 +32,25 @@ import {
   terrainHash,
   worldToScreen,
 } from './helpers';
+
+function findMapUnitFrameAnimation(
+  unitIds: string[],
+  kind: 'idle' | 'attack'
+): MapFrameAnimation | null {
+  const anims = MAP_DATA.frameAnimations?.animations;
+  if (!anims || anims.length === 0) return null;
+  for (const uid of unitIds) {
+    const match = anims.find((a) => {
+      if (a.unitId !== uid) return false;
+      const lower = a.name.toLowerCase();
+      return kind === 'attack'
+        ? lower.includes('attack') || lower.includes('atk')
+        : lower.includes('idle');
+    });
+    if (match) return match;
+  }
+  return null;
+}
 
 export function renderGame(
   ctx: CanvasRenderingContext2D,
@@ -574,7 +595,32 @@ export function renderGame(
         let lunge = 0;
         let bob = 0;
 
-        if (c.attackAnimTimer > 0) {
+        let scaleX = 1;
+        let scaleY = 1;
+        let rotRad = 0;
+        let opacity = 1;
+        let extraOffsetY = 0;
+        const customCreepAnim =
+          c.attackAnimTimer > 0
+            ? findMapUnitFrameAnimation([`creep_${c.kind}`], 'attack')
+            : !c.aggroTargetId && dist(c.x, c.y, c.homeX, c.homeY) <= 10
+              ? findMapUnitFrameAnimation([`creep_${c.kind}`], 'idle')
+              : null;
+
+        if (customCreepAnim) {
+          const t =
+            c.attackAnimTimer > 0
+              ? Math.max(0, 1 - c.attackAnimTimer / 0.3) * customCreepAnim.duration
+              : c.idleAnimTimer;
+          const pose = evaluateFrameAnimationPose(customCreepAnim, t, `creep_${c.kind}`);
+          if (pose.spriteKey) creepKey = pose.spriteKey;
+          lunge = pose.offsetX;
+          extraOffsetY = pose.offsetY;
+          scaleX = pose.scaleX;
+          scaleY = pose.scaleY;
+          rotRad = (pose.rotation * Math.PI) / 180;
+          opacity = pose.opacity;
+        } else if (c.attackAnimTimer > 0) {
           const progress = 1 - c.attackAnimTimer / 0.3;
           if (progress < 0.36) {
             creepKey += '_atk1';
@@ -640,20 +686,12 @@ export function renderGame(
         );
 
         ctx.save();
-        if (c.facing < 0) {
-          ctx.translate(sp.x + lx, sp.y + ly - bob);
-          ctx.scale(-1, 1);
-          drawSprite(ctx, getSpriteCanvas(creepKey) ? creepKey : `creep_${c.kind}`, 0, 0, w, h);
-        } else {
-          drawSprite(
-            ctx,
-            getSpriteCanvas(creepKey) ? creepKey : `creep_${c.kind}`,
-            sp.x + lx,
-            sp.y + ly - bob,
-            w,
-            h
-          );
-        }
+        ctx.globalAlpha = opacity;
+        ctx.translate(sp.x + lx, sp.y + ly - bob + extraOffsetY);
+        if (c.facing < 0) ctx.scale(-1, 1);
+        if (rotRad !== 0) ctx.rotate(rotRad);
+        if (scaleX !== 1 || scaleY !== 1) ctx.scale(scaleX, scaleY);
+        drawSprite(ctx, getSpriteCanvas(creepKey) ? creepKey : `creep_${c.kind}`, 0, 0, w, h);
         ctx.restore();
 
         if (c.hitFlash > 0) {
@@ -707,7 +745,34 @@ export function renderGame(
         let lunge = 0;
         let bob = 0;
 
-        if (m.attackAnimTimer > 0) {
+        let mScaleX = 1;
+        let mScaleY = 1;
+        let mRotRad = 0;
+        let mOpacity = 1;
+        let mExtraY = 0;
+        const customMinionAnim =
+          m.attackAnimTimer > 0
+            ? findMapUnitFrameAnimation([baseMinionKey, `minion_${m.kind}_blue`], 'attack')
+            : m.path.length === 0
+              ? findMapUnitFrameAnimation([baseMinionKey, `minion_${m.kind}_blue`], 'idle')
+              : null;
+
+        if (customMinionAnim) {
+          const t =
+            m.attackAnimTimer > 0
+              ? Math.max(0, 1 - m.attackAnimTimer / 0.28) * customMinionAnim.duration
+              : m.idleAnimTimer;
+          const pose = evaluateFrameAnimationPose(customMinionAnim, t, baseMinionKey);
+          if (pose.spriteKey) {
+            minionKey = m.team === 'red' ? pose.spriteKey.replace('_blue', '_red') : pose.spriteKey;
+          }
+          lunge = pose.offsetX;
+          mExtraY = pose.offsetY;
+          mScaleX = pose.scaleX;
+          mScaleY = pose.scaleY;
+          mRotRad = (pose.rotation * Math.PI) / 180;
+          mOpacity = pose.opacity;
+        } else if (m.attackAnimTimer > 0) {
           const progress = 1 - m.attackAnimTimer / 0.28;
           if (progress < 0.36) {
             minionKey += '_atk1';
@@ -755,15 +820,15 @@ export function renderGame(
           ctx.beginPath();
           ctx.ellipse(sp.x, sp.y + 12, 14, 5, 0, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.globalAlpha = 0.86;
-        }
-        if (m.facing < 0) {
-          ctx.translate(sp.x + lx, sp.y + ly - bob);
-          ctx.scale(-1, 1);
-          drawSprite(ctx, resolvedMinionKey, 0, 0, 26, 30);
+          ctx.globalAlpha = 0.86 * mOpacity;
         } else {
-          drawSprite(ctx, resolvedMinionKey, sp.x + lx, sp.y + ly - bob, 26, 30);
+          ctx.globalAlpha = mOpacity;
         }
+        ctx.translate(sp.x + lx, sp.y + ly - bob + mExtraY);
+        if (m.facing < 0) ctx.scale(-1, 1);
+        if (mRotRad !== 0) ctx.rotate(mRotRad);
+        if (mScaleX !== 1 || mScaleY !== 1) ctx.scale(mScaleX, mScaleY);
+        drawSprite(ctx, resolvedMinionKey, 0, 0, 26, 30);
         ctx.restore();
         if (m.hitFlash > 0) {
           ctx.globalAlpha = 0.5;
@@ -798,10 +863,49 @@ export function renderGame(
             Boolean(gm && Math.hypot(gm.dx, gm.dy) > 0.08));
 
         let frameSuffix = '_1';
+        let customHeroSpriteKey: string | null = null;
         let lunge = 0;
         let walkBob = 0;
+        let hScaleX = 1;
+        let hScaleY = 1;
+        let hRotRad = 0;
+        let hOpacity = 1;
+        let hExtraY = 0;
 
-        if (h.attackAnimTimer > 0) {
+        const customHeroAnim =
+          h.attackAnimTimer > 0
+            ? findMapUnitFrameAnimation(
+                [`hero_${h.heroId}_${h.team}_1`, `hero_${h.heroId}_blue_1`],
+                'attack'
+              )
+            : !isMoving
+              ? findMapUnitFrameAnimation(
+                  [`hero_${h.heroId}_${h.team}_1`, `hero_${h.heroId}_blue_1`],
+                  'idle'
+                )
+              : null;
+
+        if (customHeroAnim) {
+          const t =
+            h.attackAnimTimer > 0
+              ? Math.max(0, 1 - h.attackAnimTimer / 0.3) * customHeroAnim.duration
+              : h.idleAnimTimer;
+          const pose = evaluateFrameAnimationPose(
+            customHeroAnim,
+            t,
+            `hero_${h.heroId}_${h.team}_1`
+          );
+          if (pose.spriteKey) {
+            customHeroSpriteKey =
+              h.team === 'red' ? pose.spriteKey.replace('_blue_', '_red_') : pose.spriteKey;
+          }
+          lunge = pose.offsetX;
+          hExtraY = pose.offsetY;
+          hScaleX = pose.scaleX;
+          hScaleY = pose.scaleY;
+          hRotRad = (pose.rotation * Math.PI) / 180;
+          hOpacity = pose.opacity;
+        } else if (h.attackAnimTimer > 0) {
           const progress = 1 - h.attackAnimTimer / 0.3;
           if (progress < 0.36) {
             frameSuffix = '_atk1';
@@ -876,17 +980,16 @@ export function renderGame(
         );
 
         const baseHeroKey = `hero_${h.heroId}_${h.team}_1`;
-        const spriteKey = `hero_${h.heroId}_${h.team}${frameSuffix}`;
+        const spriteKey = customHeroSpriteKey || `hero_${h.heroId}_${h.team}${frameSuffix}`;
         const sprite = getSpriteCanvas(spriteKey) || getSpriteCanvas(baseHeroKey);
         if (sprite) {
           ctx.save();
-          if (h.facing < 0) {
-            ctx.translate(sp.x + lx, sp.y + ly - walkBob);
-            ctx.scale(-1, 1);
-            ctx.drawImage(sprite, -32, -40, 64, 72);
-          } else {
-            ctx.drawImage(sprite, sp.x + lx - 32, sp.y + ly - walkBob - 40, 64, 72);
-          }
+          ctx.globalAlpha = hOpacity;
+          ctx.translate(sp.x + lx, sp.y + ly - walkBob + hExtraY);
+          if (h.facing < 0) ctx.scale(-1, 1);
+          if (hRotRad !== 0) ctx.rotate(hRotRad);
+          if (hScaleX !== 1 || hScaleY !== 1) ctx.scale(hScaleX, hScaleY);
+          ctx.drawImage(sprite, -32, -40, 64, 72);
           ctx.restore();
         }
 

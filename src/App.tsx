@@ -30,12 +30,16 @@ import { getConnectedGamepadNames, pollGamepads } from './game/gamepadInput';
 import { gamepadSimulator } from './game/gamepadSimulator';
 import { gamepadUiNav } from './game/gamepadUiNav';
 import {
+  applyUiThemeToDocument,
   loadGamepadBindings,
   loadKeyBindings,
   loadOptionsPrefs,
+  ResolvedUiTheme,
+  resolveUiTheme,
   saveGamepadBindings,
   saveKeyBindings,
   saveOptionsPrefs,
+  UiThemeMode,
   UserOptionsPrefs,
 } from './game/keybindings';
 import { renderGame, renderMinimap } from './game/renderer';
@@ -166,14 +170,31 @@ export default function App() {
   const [optionsPrefs, setOptionsPrefs] = useState<UserOptionsPrefs>(() => {
     const initial = loadOptionsPrefs();
     syncAudioPrefs(initial);
+    applyUiThemeToDocument(initial.uiTheme);
     const eng = engineRef.current!;
     eng.autoCastThirdSkill = initial.autoCastE;
     eng.cameraPanEnabled = initial.cameraPanEnabled;
     eng.cameraPanAmount = initial.cameraPanAmount;
     return initial;
   });
+  const [resolvedUiTheme, setResolvedUiTheme] = useState<ResolvedUiTheme>(() =>
+    resolveUiTheme(optionsPrefs.uiTheme)
+  );
   const [, setSpriteRevision] = useState(0);
   const [hud, setHud] = useState<HudSnapshot>(() => buildHudSnapshot(engineRef.current!));
+
+  useEffect(() => {
+    setResolvedUiTheme(applyUiThemeToDocument(optionsPrefs.uiTheme));
+    if (optionsPrefs.uiTheme !== 'system' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSchemeChange = () => {
+      setResolvedUiTheme(applyUiThemeToDocument('system'));
+    };
+    mq.addEventListener('change', onSchemeChange);
+    return () => mq.removeEventListener('change', onSchemeChange);
+  }, [optionsPrefs.uiTheme]);
 
   useEffect(() => {
     return subscribeUiFlowUpdated((next) => {
@@ -261,6 +282,7 @@ export default function App() {
     setOptionsPrefs(next);
     saveOptionsPrefs(next);
     syncAudioPrefs(next);
+    setResolvedUiTheme(applyUiThemeToDocument(next.uiTheme));
     if (engineRef.current) {
       engineRef.current.autoCastThirdSkill = next.autoCastE;
       engineRef.current.cameraPanEnabled = next.cameraPanEnabled;
@@ -294,6 +316,13 @@ export default function App() {
       void updateFullscreen();
     }
   }, []);
+
+  const handleCycleUiTheme = useCallback(() => {
+    const currentResolved = resolveUiTheme(optionsPrefsRef.current.uiTheme);
+    const nextTheme: UiThemeMode = currentResolved === 'dark' ? 'light' : 'dark';
+    handleUpdateOptions({ ...optionsPrefsRef.current, uiTheme: nextTheme });
+    sfx.uiConfirm();
+  }, [handleUpdateOptions]);
 
   const syncUiFromEngine = useCallback(() => {
     const engine = engineRef.current!;
@@ -1431,6 +1460,8 @@ export default function App() {
         <StartMenu
           screenNode={startMenuNode}
           showTitleBanner={startMenuNode?.params?.titleBanner !== false}
+          uiTheme={resolvedUiTheme}
+          onToggleUiTheme={handleCycleUiTheme}
           onNewGame={() => {
             uiSignalBus.emit('start_menu', 'new_game_pressed');
           }}
@@ -1494,6 +1525,8 @@ export default function App() {
 
       {phase === 'MAP_EDITOR' && (
         <MapEditorMenu
+          uiTheme={resolvedUiTheme}
+          onToggleUiTheme={handleCycleUiTheme}
           onBack={() => {
             uiSignalBus.emit('map_editor', 'back_pressed');
           }}

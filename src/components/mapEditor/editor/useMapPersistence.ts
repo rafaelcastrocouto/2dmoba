@@ -8,11 +8,16 @@ import {
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
+  MapFrameAnimationLibrary,
   MapMirrorAxis,
   MapSoundtrack,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../../game/constants';
+import {
+  cloneFrameAnimationLibrary,
+  createStarterFrameAnimationLibrary,
+} from '../../../game/frameAnimations';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
 import { resolveMapScripts } from '../../../game/mapScriptsZip';
 import { cloneSoundtrack, createStarterSoundtrack } from '../midi';
@@ -62,6 +67,7 @@ interface UseMapPersistenceParams {
   mapActions: MapActionRule[];
   audioSamples: MapAudioSample[];
   soundtrack: MapSoundtrack;
+  frameAnimations: MapFrameAnimationLibrary;
   mapScripts: Record<string, string>;
   getPackedScriptsZip?: (scripts: Record<string, string>) => string | undefined;
   uiFlow: UiFlowGraph;
@@ -112,6 +118,12 @@ interface UseMapPersistenceParams {
   setSoundtrack: React.Dispatch<React.SetStateAction<MapSoundtrack>>;
   setActiveMidiSongId: React.Dispatch<React.SetStateAction<string>>;
   setActiveMidiInstrumentId: React.Dispatch<React.SetStateAction<string>>;
+  setFrameAnimations: React.Dispatch<React.SetStateAction<MapFrameAnimationLibrary>>;
+  setFrameUndoStack: React.Dispatch<React.SetStateAction<MapFrameAnimationLibrary[]>>;
+  setFrameRedoStack: React.Dispatch<React.SetStateAction<MapFrameAnimationLibrary[]>>;
+  setSelectedFrameAnimationId: React.Dispatch<React.SetStateAction<string>>;
+  setSelectedFrameTrackId: React.Dispatch<React.SetStateAction<string | null>>;
+  setSelectedFrameKeyframeId: React.Dispatch<React.SetStateAction<string | null>>;
   setMapScripts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   onSyncMapScriptsToIde?: (scripts?: Record<string, string>) => void;
   setSelectedRuleId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -149,6 +161,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     mapActions,
     audioSamples,
     soundtrack,
+    frameAnimations,
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
@@ -197,6 +210,12 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setSoundtrack,
     setActiveMidiSongId,
     setActiveMidiInstrumentId,
+    setFrameAnimations,
+    setFrameUndoStack,
+    setFrameRedoStack,
+    setSelectedFrameAnimationId,
+    setSelectedFrameTrackId,
+    setSelectedFrameKeyframeId,
     setMapScripts,
     onSyncMapScriptsToIde,
     setSelectedRuleId,
@@ -232,6 +251,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       actions: mapActions,
       audioSamples,
       soundtrack,
+      frameAnimations,
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip?.(mapScripts),
       uiFlow,
@@ -311,6 +331,19 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       loadedSoundtrack.songs[0];
     setActiveMidiSongId(initialSong?.id ?? '');
     setActiveMidiInstrumentId(initialSong?.instruments[0]?.id ?? '');
+    const loadedFrameAnimations =
+      cloneFrameAnimationLibrary(hydrated.frameAnimations) ??
+      createStarterFrameAnimationLibrary();
+    setFrameAnimations(loadedFrameAnimations);
+    setFrameUndoStack([]);
+    setFrameRedoStack([]);
+    const initialFrameAnim =
+      loadedFrameAnimations.animations.find(
+        (a) => a.id === loadedFrameAnimations.activeAnimationId
+      ) ?? loadedFrameAnimations.animations[0];
+    setSelectedFrameAnimationId(initialFrameAnim?.id ?? '');
+    setSelectedFrameTrackId(initialFrameAnim?.tracks[0]?.id ?? null);
+    setSelectedFrameKeyframeId(initialFrameAnim?.tracks[0]?.keyframes[0]?.id ?? null);
     const loadedScripts = resolveMapScripts(hydrated) ?? {};
     setMapScripts(loadedScripts);
     onSyncMapScriptsToIde?.(loadedScripts);

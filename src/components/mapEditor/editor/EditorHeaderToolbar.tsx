@@ -6,21 +6,25 @@ import {
   Code2,
   Copy,
   Download,
+  Film,
   FolderOpen,
   Grid3X3,
   Image as ImageIcon,
   LayoutDashboard,
   Minus,
+  Moon,
   Music,
   Plus,
   Route,
   Save,
   Scissors,
   Sliders,
+  Sun,
   Trees,
   Workflow,
 } from 'lucide-react';
 import { MapData } from '../../../game/constants';
+import { ResolvedUiTheme } from '../../../game/keybindings';
 import { EditorClipboardData, isClipboardCompatibleWithMode } from '../clipboard';
 import { EditorMode, ZOOM_LEVELS } from '../types';
 
@@ -59,6 +63,8 @@ interface EditorHeaderToolbarProps {
   onRedo: () => void;
   onReset: () => void;
   onTriggerLoad: () => void;
+  uiTheme?: ResolvedUiTheme;
+  onToggleUiTheme?: () => void;
   onExportMap: () => void;
   onTest: () => void;
   onBack: () => void;
@@ -91,6 +97,8 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
   onRedo,
   onReset,
   onTriggerLoad,
+  uiTheme = 'dark',
+  onToggleUiTheme,
   onExportMap,
   onTest,
   onBack,
@@ -114,6 +122,18 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
     </div>
 
     <div className="col-start-2 row-start-1 self-start flex items-center gap-1.5 shrink-0">
+      {onToggleUiTheme && (
+        <button
+          type="button"
+          onClick={onToggleUiTheme}
+          data-gamepad-focusable="true"
+          aria-label={uiTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={uiTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          className="rpg-btn px-2 py-1.5 text-[10px] inline-flex items-center justify-center"
+        >
+          {uiTheme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+        </button>
+      )}
       <button
         type="button"
         onClick={onTest}
@@ -249,6 +269,7 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
           [
             ['image', 'Image', <ImageIcon size={15} />],
             ['atlas', 'Atlas', <Grid3X3 size={15} />],
+            ['frame', 'Frame', <Film size={15} />],
             ['tiles', 'Tiles', <Box size={15} />],
             ['paths', 'Path', <Route size={15} />],
             ['objects', 'Object', <Trees size={15} />],

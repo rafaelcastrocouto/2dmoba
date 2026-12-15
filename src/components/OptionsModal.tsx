@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { pollGamepads } from '../game/gamepadInput';
 import {
   DEFAULT_GAMEPAD_BINDINGS,
@@ -10,6 +11,7 @@ import {
   GamepadBindingMeta,
   KEYBINDING_LIST,
   KeyBindingMeta,
+  UiThemeMode,
   UserOptionsPrefs,
 } from '../game/keybindings';
 import { sfx } from '../game/sound';
@@ -222,7 +224,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
           <div>
             <p className="text-[10px] tracking-widest text-[#c7a76b] m-0">
-              AUDIO · LAYOUT · KEYBOARD · JOYSTICK
+              THEME · AUDIO · LAYOUT · KEYBOARD · JOYSTICK
             </p>
             {titleCtrl.visible && <h2 className={titleCtrl.className}>{titleCtrl.text}</h2>}
           </div>
@@ -351,8 +353,50 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             <div className="rpg-well p-3 flex flex-col justify-between gap-2">
               <div className="border-b border-[#4d3c2b] pb-1.5">
                 <span className="text-[11px] font-bold text-[#e4ba67]">
-                  HUD &amp; Gameplay
+                  Interface &amp; Gameplay
                 </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
+                <div className="text-[11px] min-w-0">
+                  <div className="text-[#c7a76b] text-[10px]">Interface Theme</div>
+                  <div className="text-[#fde08a] font-bold truncate">
+                    {optionsPrefs.uiTheme === 'light'
+                      ? 'Light Mode'
+                      : optionsPrefs.uiTheme === 'dark'
+                        ? 'Dark Mode'
+                        : 'Match System'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Interface Theme">
+                  {(
+                    [
+                      { mode: 'system', label: 'Auto', Icon: Monitor },
+                      { mode: 'light', label: 'Light', Icon: Sun },
+                      { mode: 'dark', label: 'Dark', Icon: Moon },
+                    ] as const
+                  ).map(({ mode, label, Icon }) => {
+                    const active = (optionsPrefs.uiTheme ?? 'system') === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={active}
+                        data-gamepad-focusable="true"
+                        onClick={() => {
+                          onUpdateOptions({ ...optionsPrefs, uiTheme: mode as UiThemeMode });
+                          sfx.uiConfirm();
+                        }}
+                        className={`rpg-btn px-2 py-1 text-[10px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                          active ? 'rpg-btn-gold' : ''
+                        }`}
+                      >
+                        <Icon size={11} />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">

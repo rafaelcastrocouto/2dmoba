@@ -1495,11 +1495,9 @@ export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
                 title={`${midiToNoteName(midi)}`}
                 className={`relative flex items-end justify-center pb-0.5 text-[7px] font-rpg-num border-r border-[#33273a] transition-colors cursor-pointer ${
                   acc
-                    ? active
-                      ? 'w-3.5 bg-[#f59e0b] text-[#140e19]'
-                      : 'w-3.5 bg-[#22192b] text-[#b7ab9a] hover:bg-[#372947]'
+                    ? `midi-piano-black-key ${active ? 'midi-piano-key-active w-3.5 bg-[#f59e0b] text-[#140e19]' : 'w-3.5 bg-[#22192b] text-[#b7ab9a] hover:bg-[#372947]'}`
                     : active
-                      ? 'w-5 bg-[#fde08a] text-[#140e19] font-bold'
+                      ? 'midi-piano-key-active w-5 bg-[#fde08a] text-[#140e19] font-bold'
                       : 'w-5 bg-[#f4ebd3] text-[#3a2a1d] hover:bg-[#fff6dc]'
                 }`}
               >

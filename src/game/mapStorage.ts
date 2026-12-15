@@ -18,6 +18,7 @@ import {
   resolveMapScripts,
 } from './mapScriptsZip';
 import type { HeroId } from './types';
+import { isValidFrameAnimationLibrary } from './frameAnimations';
 import { isValidUiFlowGraph } from './uiFlow';
 
 export const CUSTOM_MAPS_STORAGE_KEY = '2dmoba_custom_maps_v1';
@@ -237,6 +238,9 @@ export function isValidMapJson(raw: unknown): raw is MapData {
           Array.isArray(song.notes)
       ));
 
+  const validFrameAnimations =
+    candidate.frameAnimations === undefined || isValidFrameAnimationLibrary(candidate.frameAnimations);
+
   return (
     typeof candidate.name === 'string' &&
     candidate.name.trim().length > 0 &&
@@ -257,6 +261,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validPaths &&
     validActions &&
     validSoundtrack &&
+    validFrameAnimations &&
     validScripts &&
     validScriptsZip &&
     validUiFlow &&

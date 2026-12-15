@@ -3,6 +3,7 @@ import { basicSetup } from 'codemirror';
 import { Compartment, EditorState, Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { indentWithTab, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
+import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { css } from '@codemirror/lang-css';
 import { html } from '@codemirror/lang-html';
 import { javascript } from '@codemirror/lang-javascript';
@@ -55,33 +56,58 @@ function getLanguageExtension(path: string): Extension {
   }
 }
 
-function createZoomTheme(zoom: number): Extension {
+function getDocumentUiTheme(): 'light' | 'dark' {
+  if (typeof document === 'undefined') return 'dark';
+  return document.documentElement.dataset.uiTheme === 'light' ? 'light' : 'dark';
+}
+
+function createSyntaxExtension(uiTheme: 'light' | 'dark'): Extension {
+  return uiTheme === 'light'
+    ? syntaxHighlighting(defaultHighlightStyle)
+    : oneDark;
+}
+
+function createZoomTheme(zoom: number, uiTheme: 'light' | 'dark'): Extension {
   const fontSizePx = Math.max(10, Math.min(24, Math.round(12.5 * zoom)));
-  return EditorView.theme({
-    '&': {
-      height: '100%',
-      fontSize: `${fontSizePx}px`,
-      backgroundColor: '#130e17',
+  const isLight = uiTheme === 'light';
+  return EditorView.theme(
+    {
+      '&': {
+        height: '100%',
+        fontSize: `${fontSizePx}px`,
+        backgroundColor: isLight ? '#fcf7eb' : '#130e17',
+        color: isLight ? '#2b1d12' : '#abb2bf',
+      },
+      '.cm-scroller': {
+        overflow: 'auto',
+        fontFamily:
+          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+        lineHeight: '1.5',
+      },
+      '.cm-content': {
+        caretColor: isLight ? '#7a4208' : '#ffe9b3',
+      },
+      '.cm-cursor, .cm-dropCursor': {
+        borderLeftColor: isLight ? '#7a4208' : '#ffe9b3',
+      },
+      '.cm-gutters': {
+        backgroundColor: isLight ? '#efe3c8' : '#19121f',
+        color: isLight ? '#6b533b' : '#8f7d68',
+        borderRight: isLight ? '1px solid #b49368' : '1px solid #3b2d22',
+      },
+      '.cm-activeLineGutter': {
+        backgroundColor: isLight ? '#e4d0a6' : '#261c2f',
+        color: isLight ? '#24160c' : '#ffe9b3',
+      },
+      '.cm-activeLine': {
+        backgroundColor: isLight ? 'rgba(180, 105, 20, 0.09)' : 'rgba(230, 184, 95, 0.06)',
+      },
+      '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
+        backgroundColor: isLight ? 'rgba(217, 119, 6, 0.22)' : 'rgba(230, 184, 95, 0.22)',
+      },
     },
-    '.cm-scroller': {
-      overflow: 'auto',
-      fontFamily:
-        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-      lineHeight: '1.5',
-    },
-    '.cm-gutters': {
-      backgroundColor: '#19121f',
-      color: '#8f7d68',
-      borderRight: '1px solid #3b2d22',
-    },
-    '.cm-activeLineGutter': {
-      backgroundColor: '#261c2f',
-      color: '#ffe9b3',
-    },
-    '.cm-activeLine': {
-      backgroundColor: 'rgba(230, 184, 95, 0.06)',
-    },
-  });
+    { dark: !isLight }
+  );
 }
 
 export const CodeMirrorPanel = forwardRef<CodeMirrorHandle, CodeMirrorPanelProps>(
@@ -105,6 +131,7 @@ export const CodeMirrorPanel = forwardRef<CodeMirrorHandle, CodeMirrorPanelProps
     const lastContentRef = useRef<string>(content);
 
     const languageCompartment = useRef(new Compartment());
+    const syntaxCompartment = useRef(new Compartment());
     const themeCompartment = useRef(new Compartment());
     const wrapCompartment = useRef(new Compartment());
 
@@ -133,14 +160,15 @@ export const CodeMirrorPanel = forwardRef<CodeMirrorHandle, CodeMirrorPanelProps
     };
 
     const buildEditorState = (targetPath: string, docText: string): EditorState => {
+      const uiTheme = getDocumentUiTheme();
       return EditorState.create({
         doc: docText,
         extensions: [
           basicSetup,
-          oneDark,
           keymap.of([indentWithTab]),
           languageCompartment.current.of(getLanguageExtension(targetPath)),
-          themeCompartment.current.of(createZoomTheme(zoom)),
+          syntaxCompartment.current.of(createSyntaxExtension(uiTheme)),
+          themeCompartment.current.of(createZoomTheme(zoom, uiTheme)),
           wrapCompartment.current.of(wordWrap ? EditorView.lineWrapping : []),
           EditorView.updateListener.of((update) => {
             const currentPath = activePathRef.current;
@@ -232,10 +260,12 @@ export const CodeMirrorPanel = forwardRef<CodeMirrorHandle, CodeMirrorPanelProps
         stateCacheRef.current.set(filePath, nextState);
         lastContentRef.current = content;
         view.setState(nextState);
+        const uiTheme = getDocumentUiTheme();
         view.dispatch({
           effects: [
             languageCompartment.current.reconfigure(getLanguageExtension(filePath)),
-            themeCompartment.current.reconfigure(createZoomTheme(zoom)),
+            syntaxCompartment.current.reconfigure(createSyntaxExtension(uiTheme)),
+            themeCompartment.current.reconfigure(createZoomTheme(zoom, uiTheme)),
             wrapCompartment.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
           ],
         });
@@ -259,19 +289,42 @@ export const CodeMirrorPanel = forwardRef<CodeMirrorHandle, CodeMirrorPanelProps
     useEffect(() => {
       const view = viewRef.current;
       if (!view) return;
+      const uiTheme = getDocumentUiTheme();
       view.dispatch({
         effects: [
-          themeCompartment.current.reconfigure(createZoomTheme(zoom)),
+          syntaxCompartment.current.reconfigure(createSyntaxExtension(uiTheme)),
+          themeCompartment.current.reconfigure(createZoomTheme(zoom, uiTheme)),
           wrapCompartment.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
         ],
       });
     }, [zoom, wordWrap]);
 
+    // Sync CodeMirror theme immediately when the app switches between Light and Dark Mode
+    useEffect(() => {
+      if (typeof MutationObserver === 'undefined') return;
+      const observer = new MutationObserver(() => {
+        const view = viewRef.current;
+        if (!view) return;
+        const uiTheme = getDocumentUiTheme();
+        view.dispatch({
+          effects: [
+            syntaxCompartment.current.reconfigure(createSyntaxExtension(uiTheme)),
+            themeCompartment.current.reconfigure(createZoomTheme(zoom, uiTheme)),
+          ],
+        });
+      });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-ui-theme'],
+      });
+      return () => observer.disconnect();
+    }, [zoom]);
+
     return (
       <div
         ref={containerRef}
         data-testid="codemirror-editor"
-        className="w-full h-full min-h-0 overflow-hidden bg-[#130e17]"
+        className="w-full h-full min-h-0 overflow-hidden bg-[var(--ui-stage-bg)]"
       />
     );
   }

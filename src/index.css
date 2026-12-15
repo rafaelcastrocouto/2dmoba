@@ -1,5 +1,66 @@
 @import "tailwindcss";
 
+:root,
+:root[data-ui-theme="dark"] {
+  color-scheme: dark;
+  --ui-root-bg: #1a1218;
+  --ui-root-text: #f5ebd1;
+  --ui-window-bg: #2b1f2e;
+  --ui-window-border: #1a1218;
+  --ui-panel-bg: #211723;
+  --ui-panel-selected-bg: #34263a;
+  --ui-well-bg: #18111d;
+  --ui-sticky-bg: #241926;
+  --ui-btn-bg: #403044;
+  --ui-btn-text: #f5ebd1;
+  --ui-btn-gold-bg: #d29d3f;
+  --ui-btn-gold-text: #1a1218;
+  --ui-focus-outline: #fae39c;
+  --ui-gamepad-focus: #fde047;
+  --ui-checkbox-bg: #403044;
+  --ui-checkbox-checked-bg: #e4ba67;
+  --ui-checkbox-border: #1a1218;
+  --ui-slider-track: #6b5238;
+  --ui-slider-thumb: #d5b268;
+  --ui-joystick-bg: #18111d;
+  --ui-joystick-border: #1a1218;
+  --ui-stage-bg: #120f1a;
+  --ui-editor-canvas-bg: #151c10;
+  --ui-checker-a: #2a2230;
+  --ui-checker-b: #1e1824;
+  --ui-modal-scrim: rgba(12, 9, 16, 0.78);
+}
+
+:root[data-ui-theme="light"] {
+  color-scheme: light;
+  --ui-root-bg: #e9dcc3;
+  --ui-root-text: #2a1b10;
+  --ui-window-bg: #f6ebd4;
+  --ui-window-border: #6d4c2c;
+  --ui-panel-bg: #efe0c2;
+  --ui-panel-selected-bg: #f9e3ad;
+  --ui-well-bg: #e4d2ae;
+  --ui-sticky-bg: #f2e4c7;
+  --ui-btn-bg: #ead6b1;
+  --ui-btn-text: #2a1b10;
+  --ui-btn-gold-bg: #dba33c;
+  --ui-btn-gold-text: #1a1218;
+  --ui-focus-outline: #9a5b13;
+  --ui-gamepad-focus: #d97706;
+  --ui-checkbox-bg: #e4d2ae;
+  --ui-checkbox-checked-bg: #d29d3f;
+  --ui-checkbox-border: #6d4c2c;
+  --ui-slider-track: #c4aa80;
+  --ui-slider-thumb: #d29d3f;
+  --ui-joystick-bg: #dfcca8;
+  --ui-joystick-border: #785634;
+  --ui-stage-bg: #dfd0b2;
+  --ui-editor-canvas-bg: #ddd0b3;
+  --ui-checker-a: #e7decb;
+  --ui-checker-b: #d6cbb3;
+  --ui-modal-scrim: rgba(34, 22, 12, 0.56);
+}
+
 * {
   box-sizing: border-box;
   user-select: none;
@@ -13,8 +74,8 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #1a1218;
-  color: #f5ebd1;
+  background: var(--ui-root-bg);
+  color: var(--ui-root-text);
   font-family: 'Silkscreen', 'Courier New', monospace;
 }
 
@@ -28,6 +89,25 @@ html {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
+}
+
+/* Prevent browsers (Auto Dark / Force Dark / Forced Colors) from inverting pixel-art sprites and canvases */
+img,
+canvas,
+video,
+.pixel-img,
+.sprite-preserve,
+.map-preview-svg,
+.map-editor-svg,
+svg image,
+.rpg-bar-track,
+.hud-bar-hp,
+.hud-bar-mp,
+.skill-btn,
+.rpg-btn-gold,
+.rpg-btn-active {
+  color-scheme: only light;
+  forced-color-adjust: none;
 }
 
 .pixel-img {
@@ -46,14 +126,25 @@ html {
 
 /* Fantasy Wood, Bronze & Parchment-Accented Windows matching Artist Assets */
 .rpg-window {
-  background: #2b1f2e;
+  background: var(--ui-window-bg);
+  color: var(--ui-root-text);
   border-style: solid;
   border-width: 8px;
-  border-color: #1a1218;
+  border-color: var(--ui-window-border);
   border-image-source: var(--ui-window-frame);
   border-image-slice: 10 fill;
   border-image-repeat: stretch;
   zoom: var(--ui-scale, 1);
+}
+
+:root[data-ui-theme="light"] .rpg-window {
+  border-width: 4px;
+  border-image-source: none;
+  border-color: #6d4c2c;
+  box-shadow:
+    0 0 0 2px #362212,
+    inset 0 0 0 2px #d7bd8e,
+    0 12px 28px rgba(42, 27, 15, 0.24);
 }
 
 .rpg-window .rpg-window {
@@ -108,28 +199,52 @@ html {
   border-image-source: none;
 }
 
+:root[data-ui-theme="light"] .match-log-entry {
+  background: rgba(246, 235, 212, 0.92);
+  border: 2px solid #6d4c2c;
+  box-shadow: 0 3px 10px rgba(36, 22, 12, 0.28);
+}
+
 .rpg-panel {
-  background: #211723;
+  background: var(--ui-panel-bg);
+  color: var(--ui-root-text);
   border-style: solid;
   border-width: 4px;
-  border-color: #1a1218;
+  border-color: var(--ui-window-border);
   border-image-source: var(--ui-panel-frame);
   border-image-slice: 8 fill;
   border-image-repeat: stretch;
 }
 
+:root[data-ui-theme="light"] .rpg-panel {
+  border-width: 3px;
+  border-image-source: none;
+  border-color: #8c6943;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 236, 0.85),
+    0 2px 6px rgba(42, 27, 15, 0.12);
+}
+
 .rpg-well {
-  background: #18111d;
+  background: var(--ui-well-bg);
+  color: var(--ui-root-text);
   border-style: solid;
   border-width: 2px;
-  border-color: #1a1218;
+  border-color: var(--ui-window-border);
   border-image-source: var(--ui-well-frame);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
 }
 
+:root[data-ui-theme="light"] .rpg-well {
+  border-width: 2px;
+  border-image-source: none;
+  border-color: #9c7a52;
+  box-shadow: inset 0 1px 3px rgba(62, 41, 20, 0.14);
+}
+
 .menu-sticky-header {
-  background: #241926;
+  background: var(--ui-sticky-bg);
 }
 
 .hero-select-fullscreen-toggle {
@@ -247,11 +362,11 @@ html {
 
 .rpg-btn {
   font-family: 'Silkscreen', 'Courier New', monospace;
-  background: #403044;
-  color: #f5ebd1;
+  background: var(--ui-btn-bg);
+  color: var(--ui-btn-text);
   border-style: solid;
   border-width: 3px;
-  border-color: #1a1218;
+  border-color: var(--ui-window-border);
   border-image-source: var(--ui-btn-normal);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
@@ -259,8 +374,21 @@ html {
   transition: transform 0.08s ease, filter 0.12s ease;
 }
 
+:root[data-ui-theme="light"] .rpg-btn {
+  border-width: 2px;
+  border-image-source: none;
+  border-color: #785634;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 240, 0.85),
+    inset 0 -2px 0 rgba(120, 86, 52, 0.22);
+}
+
 .rpg-btn:hover:not(:disabled) {
-  filter: brightness(1.16);
+  filter: brightness(1.12);
+}
+
+:root[data-ui-theme="light"] .rpg-btn:hover:not(:disabled) {
+  filter: brightness(1.04);
 }
 
 .rpg-btn:active:not(:disabled) {
@@ -274,33 +402,49 @@ html {
 }
 
 .rpg-btn-gold {
-  background: #d29d3f;
-  color: #1a1218;
+  background: var(--ui-btn-gold-bg);
+  color: var(--ui-btn-gold-text);
   font-weight: 700;
   border-image-source: var(--ui-btn-gold);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
 }
 
-.rpg-btn-active {
-  background: #d29d3f;
+:root[data-ui-theme="light"] .rpg-btn-gold {
+  border-image-source: var(--ui-btn-gold);
+  border-image-slice: 4 fill;
+  border-image-repeat: stretch;
   color: #1a1218;
+  box-shadow: none;
+}
+
+.rpg-btn-active {
+  background: var(--ui-btn-gold-bg);
+  color: var(--ui-btn-gold-text);
   font-weight: 700;
   border-image-source: var(--ui-btn-gold);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;
+}
+
+:root[data-ui-theme="light"] .rpg-btn-active {
+  border-image-source: var(--ui-btn-gold);
+  border-image-slice: 4 fill;
+  border-image-repeat: stretch;
+  color: #1a1218;
+  box-shadow: none;
 }
 
 .rpg-btn:focus-visible,
 .hero-card:focus-visible {
-  outline: 2px solid #fae39c;
+  outline: 2px solid var(--ui-focus-outline);
   outline-offset: 2px;
 }
 
 .gamepad-focus {
-  outline: 3px solid #fde047 !important;
+  outline: 3px solid var(--ui-gamepad-focus) !important;
   outline-offset: 2px;
-  filter: brightness(1.18);
+  filter: brightness(1.12);
   position: relative;
   z-index: 2;
 }
@@ -309,27 +453,45 @@ html {
   text-align: left;
   padding: 12px;
   cursor: pointer;
-  background: #211723;
+  background: var(--ui-panel-bg);
   border-style: solid;
   border-width: 5px;
-  border-color: #1a1218;
+  border-color: var(--ui-window-border);
   border-image-source: var(--ui-panel-frame);
   border-image-slice: 8 fill;
   border-image-repeat: stretch;
-  color: #f5ebd1;
+  color: var(--ui-root-text);
   transition: transform 0.1s ease, filter 0.12s ease;
 }
 
+:root[data-ui-theme="light"] .hero-card {
+  border-width: 3px;
+  border-image-source: none;
+  border-color: #8c6943;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 236, 0.85),
+    0 2px 6px rgba(42, 27, 15, 0.14);
+}
+
 .hero-card:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.05);
   transform: translateY(-2px);
 }
 
 .hero-card.selected {
-  background: #34263a;
+  background: var(--ui-panel-selected-bg);
   border-image-source: var(--ui-panel-selected);
   border-image-slice: 8 fill;
   border-image-repeat: stretch;
+}
+
+:root[data-ui-theme="light"] .hero-card.selected {
+  border-width: 3px;
+  border-image-source: none;
+  border-color: #b46914;
+  box-shadow:
+    0 0 0 2px rgba(217, 119, 6, 0.35),
+    inset 0 1px 0 rgba(255, 252, 236, 0.9);
 }
 
 .hero-skill-container {
@@ -442,8 +604,8 @@ html {
 .rpg-joystick-pad {
   position: relative;
   border-radius: 9999px;
-  background: #18111d;
-  border: 3px solid #1a1218;
+  background: var(--ui-joystick-bg);
+  border: 3px solid var(--ui-joystick-border);
 }
 
 /* Custom Pixel Checkbox matching Lumina Pixel artist reference */
@@ -452,8 +614,8 @@ html {
   appearance: none;
   width: 18px;
   height: 18px;
-  background: #403044;
-  border: 2px solid #1a1218;
+  background: var(--ui-checkbox-bg);
+  border: 2px solid var(--ui-checkbox-border);
   cursor: pointer;
   position: relative;
   display: inline-flex;
@@ -462,7 +624,7 @@ html {
 }
 
 .rpg-checkbox:checked {
-  background: #e4ba67;
+  background: var(--ui-checkbox-checked-bg);
 }
 
 .rpg-checkbox:checked::after {
@@ -480,8 +642,8 @@ html {
   appearance: none;
   width: 100%;
   height: 10px;
-  background: #6b5238;
-  border: 2px solid #1a1218;
+  background: var(--ui-slider-track);
+  border: 2px solid var(--ui-checkbox-border);
   cursor: pointer;
 }
 
@@ -490,8 +652,8 @@ html {
   appearance: none;
   width: 14px;
   height: 20px;
-  background: #d5b268;
-  border: 2px solid #1a1218;
+  background: var(--ui-slider-thumb);
+  border: 2px solid var(--ui-checkbox-border);
   cursor: pointer;
 }
 
@@ -499,8 +661,8 @@ html {
   width: 14px;
   height: 20px;
   border-radius: 0;
-  background: #d5b268;
-  border: 2px solid #1a1218;
+  background: var(--ui-slider-thumb);
+  border: 2px solid var(--ui-checkbox-border);
   cursor: pointer;
 }
 
@@ -515,6 +677,118 @@ html {
 
 .rpg-slider:disabled::-moz-range-thumb {
   cursor: not-allowed;
+}
+
+/* Light-mode semantic contrast adaptation for legacy Tailwind arbitrary colors */
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#fff5db\], .text-\[\#ffe9b3\], .text-\[\#fff6dc\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#fff5db\], .text-\[\#ffe9b3\], .text-\[\#fff6dc\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#fff5db\], .text-\[\#ffe9b3\], .text-\[\#fff6dc\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-btn :is(.text-\[\#fff5db\], .text-\[\#ffe9b3\], .text-\[\#fff6dc\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #24160c;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#fde08a\], .text-\[\#fae39c\], .text-\[\#e4ba67\], .text-\[\#e6b85f\], .text-\[\#c7a76b\], .text-\[\#d5b268\], .text-\[\#fbbf24\], .text-\[\#fde68a\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#fde08a\], .text-\[\#fae39c\], .text-\[\#e4ba67\], .text-\[\#e6b85f\], .text-\[\#c7a76b\], .text-\[\#d5b268\], .text-\[\#fbbf24\], .text-\[\#fde68a\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#fde08a\], .text-\[\#fae39c\], .text-\[\#e4ba67\], .text-\[\#e6b85f\], .text-\[\#c7a76b\], .text-\[\#d5b268\], .text-\[\#fbbf24\], .text-\[\#fde68a\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-btn :is(.text-\[\#fde08a\], .text-\[\#fae39c\], .text-\[\#e4ba67\], .text-\[\#e6b85f\], .text-\[\#c7a76b\], .text-\[\#d5b268\], .text-\[\#fbbf24\], .text-\[\#fde68a\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #7a4208;
+}
+
+:root[data-ui-theme="light"] .rpg-btn-gold :is(.text-\[\#fde08a\], .text-\[\#ffe9b3\], .text-\[\#fff5db\]),
+:root[data-ui-theme="light"] .rpg-btn-active :is(.text-\[\#fde08a\], .text-\[\#ffe9b3\], .text-\[\#fff5db\]) {
+  color: #1a1218;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#f5ebd1\], .text-\[\#f3ead3\], .text-\[\#efe2c6\], .text-\[\#e6dccb\], .text-\[\#d6cab7\], .text-\[\#d4c3a2\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#f5ebd1\], .text-\[\#f3ead3\], .text-\[\#efe2c6\], .text-\[\#e6dccb\], .text-\[\#d6cab7\], .text-\[\#d4c3a2\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#f5ebd1\], .text-\[\#f3ead3\], .text-\[\#efe2c6\], .text-\[\#e6dccb\], .text-\[\#d6cab7\], .text-\[\#d4c3a2\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-btn :is(.text-\[\#f5ebd1\], .text-\[\#f3ead3\], .text-\[\#efe2c6\], .text-\[\#e6dccb\], .text-\[\#d6cab7\], .text-\[\#d4c3a2\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #382515;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#c7baaa\], .text-\[\#c6b99c\], .text-\[\#beb2a2\], .text-\[\#bdb1a0\], .text-\[\#b7ab9a\], .text-\[\#9b8b77\], .text-\[\#8d7d6a\], .text-\[\#94a3b8\], .text-\[\#8f7d68\], .text-\[\#9b8b78\], .text-\[\#6f6153\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#c7baaa\], .text-\[\#c6b99c\], .text-\[\#beb2a2\], .text-\[\#bdb1a0\], .text-\[\#b7ab9a\], .text-\[\#9b8b77\], .text-\[\#8d7d6a\], .text-\[\#94a3b8\], .text-\[\#8f7d68\], .text-\[\#9b8b78\], .text-\[\#6f6153\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#c7baaa\], .text-\[\#c6b99c\], .text-\[\#beb2a2\], .text-\[\#bdb1a0\], .text-\[\#b7ab9a\], .text-\[\#9b8b77\], .text-\[\#8d7d6a\], .text-\[\#94a3b8\], .text-\[\#8f7d68\], .text-\[\#9b8b78\], .text-\[\#6f6153\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-btn :is(.text-\[\#c7baaa\], .text-\[\#c6b99c\], .text-\[\#beb2a2\], .text-\[\#bdb1a0\], .text-\[\#b7ab9a\], .text-\[\#9b8b77\], .text-\[\#8d7d6a\], .text-\[\#94a3b8\], .text-\[\#8f7d68\], .text-\[\#9b8b78\], .text-\[\#6f6153\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #5c4632;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#fca5a5\], .text-\[\#ef9a9a\], .text-\[\#f87171\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#fca5a5\], .text-\[\#ef9a9a\], .text-\[\#f87171\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#fca5a5\], .text-\[\#ef9a9a\], .text-\[\#f87171\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #b91c1c;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#86efac\], .text-\[\#bbf7d0\], .text-\[\#4ade80\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#86efac\], .text-\[\#bbf7d0\], .text-\[\#4ade80\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#86efac\], .text-\[\#bbf7d0\], .text-\[\#4ade80\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #15803d;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#7dd3fc\], .text-\[\#93c5fd\], .text-\[\#60a5fa\], .text-\[\#bfdbfe\], .text-\[\#e0f2fe\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#7dd3fc\], .text-\[\#93c5fd\], .text-\[\#60a5fa\], .text-\[\#bfdbfe\], .text-\[\#e0f2fe\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#7dd3fc\], .text-\[\#93c5fd\], .text-\[\#60a5fa\], .text-\[\#bfdbfe\], .text-\[\#e0f2fe\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #0369a1;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.text-\[\#fde047\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-panel :is(.text-\[\#fde047\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *),
+:root[data-ui-theme="light"] .rpg-well :is(.text-\[\#fde047\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  color: #a16207;
+}
+
+/* Preserve light text inside intentionally dark HUD badges, skill buttons, bars, and dark overlays */
+:root[data-ui-theme="light"] .rpg-bar-track .hud-bar-text {
+  color: #f5ebd1;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+}
+
+:root[data-ui-theme="light"] .skill-btn .text-\[\#fff6dc\] {
+  color: #fff6dc;
+}
+
+:root[data-ui-theme="light"] .skill-btn .text-\[\#7dd3fc\] {
+  color: #7dd3fc;
+}
+
+:root[data-ui-theme="light"] .hud-fps {
+  color: #fde08a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* Light-mode surfaces for inner editor & modal cards */
+:root[data-ui-theme="light"] .rpg-window :is(.bg-\[\#140e19\], .bg-\[\#140f19\], .bg-\[\#130e17\], .bg-\[\#120d17\], .bg-\[\#16101b\], .bg-\[\#16101c\], .bg-\[\#17111a\], .bg-\[\#17111c\], .bg-\[\#17121b\], .bg-\[\#17121d\], .bg-\[\#18111d\], .bg-\[\#18121c\], .bg-\[\#18121e\], .bg-\[\#18121f\], .bg-\[\#1a1218\], .bg-\[\#1a1320\], .bg-\[\#1a1322\], .bg-\[\#1b1321\], .bg-\[\#1b1421\], .bg-\[\#1b1420\]\/90, .bg-\[\#1c1524\], .bg-\[\#1e1625\], .bg-\[\#1e1824\], .bg-\[\#23192e\], .bg-\[\#241926\], .bg-\[\#120f1a\], .bg-\[\#0e0a15\], .bg-\[\#0e0b12\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  background-color: #ead8b5;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.bg-\[\#2e2038\], .bg-\[\#2c1f36\], .bg-\[\#2a1f31\], .bg-\[\#271d30\], .bg-\[\#251b2b\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  background-color: #e2c58a;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.bg-\[\#2a3b2e\], .bg-\[\#142923\], .bg-\[\#2a3b1a\]):not([data-dark-surface="true"]):not([data-dark-surface="true"] *) {
+  background-color: #d7e4c5;
+}
+
+:root[data-ui-theme="light"] .rpg-window .bg-\[\#151c10\] {
+  background-color: var(--ui-editor-canvas-bg);
+}
+
+:root[data-ui-theme="light"] .rpg-window .midi-piano-black-key {
+  background-color: #2b211a;
+  color: #f5ebd1;
+}
+
+:root[data-ui-theme="light"] .rpg-window .midi-piano-black-key:hover {
+  background-color: #423328;
+}
+
+:root[data-ui-theme="light"] .rpg-window .midi-piano-black-key.midi-piano-key-active {
+  background-color: #f59e0b;
+  color: #140e19;
+}
+
+:root[data-ui-theme="light"] .rpg-window :is(.border-\[\#4d3c2b\], .border-\[\#4c3d32\], .border-\[\#6d4d38\], .border-\[\#5e3f2b\], .border-\[\#3b2d22\], .border-\[\#33273a\], .border-\[\#2e231c\], .border-\[\#4d3c2b\]\/60) {
+  border-color: #b49368;
 }
 
 /* Compact the status box and use a two-row skill layout on narrow screens. */

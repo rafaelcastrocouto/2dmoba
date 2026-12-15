@@ -20,6 +20,7 @@ import {
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
+  MapFrameAnimationLibrary,
   MapMirrorAxis,
   MapPath,
   MapSoundtrack,
@@ -29,6 +30,7 @@ import {
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../game/constants';
+import { cloneFrameAnimationLibrary } from '../../game/frameAnimations';
 import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
 import { cloneMapScripts, packScriptsZipDataUrlSync } from '../../game/mapScriptsZip';
 import { FloorDebris, HeroId, Obstacle } from '../../game/types';
@@ -53,6 +55,7 @@ export type EditorLayerMode = 'tiles' | 'path' | 'objects';
 export type EditorMode =
   | 'image'
   | 'atlas'
+  | 'frame'
   | 'tiles'
   | 'paths'
   | 'objects'
@@ -652,6 +655,7 @@ export function serializeEditedMapData(params: {
   actions?: MapActionRule[];
   audioSamples?: MapAudioSample[];
   soundtrack?: MapSoundtrack;
+  frameAnimations?: MapFrameAnimationLibrary;
   scripts?: Record<string, string>;
   scriptsZip?: string;
   uiFlow?: UiFlowGraph;
@@ -670,6 +674,7 @@ export function serializeEditedMapData(params: {
     actions,
     audioSamples,
     soundtrack,
+    frameAnimations,
     scripts,
     scriptsZip,
     uiFlow,
@@ -697,6 +702,14 @@ export function serializeEditedMapData(params: {
         : undefined;
   } else if (baseMap.soundtrack?.songs?.length) {
     out.soundtrack = JSON.parse(JSON.stringify(baseMap.soundtrack)) as MapSoundtrack;
+  }
+  if (frameAnimations !== undefined) {
+    out.frameAnimations =
+      frameAnimations.animations.length > 0
+        ? cloneFrameAnimationLibrary(frameAnimations)
+        : undefined;
+  } else if (baseMap.frameAnimations?.animations?.length) {
+    out.frameAnimations = cloneFrameAnimationLibrary(baseMap.frameAnimations);
   }
   if (scripts !== undefined) {
     const clonedScripts = cloneMapScripts(scripts);

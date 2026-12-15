@@ -3,6 +3,7 @@ import {
   AudioLines,
   Code2,
   Eraser,
+  Film,
   Link2,
   MousePointer2,
   Music,
@@ -21,6 +22,9 @@ import {
   CELL_SIZE,
   decodeCustomLayerTiles,
   DEFAULT_MAP_DATA,
+  FrameAnimationTrack,
+  FrameKeyframe,
+  FrameTrackProperty,
   getMapPaths,
   getMapSettings,
   MapAudioSample,
@@ -28,6 +32,8 @@ import {
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
+  MapFrameAnimation,
+  MapFrameAnimationLibrary,
   MapMidiInstrument,
   MapMidiSong,
   MapPath,
@@ -38,6 +44,20 @@ import {
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../../game/constants';
+import {
+  cloneFrameAnimation,
+  cloneFrameAnimationLibrary,
+  collectTriggeredAudioEvents,
+  createBuiltinIdleAndAttackAnimations,
+  createFrameId,
+  createStarterFrameAnimationLibrary,
+  evaluateTrackValue,
+  FRAME_TRACK_PROPERTY_META,
+  normalizeFrameTime,
+  resolveLoopTime,
+  snapFrameTime,
+  sortTrackKeyframes,
+} from '../../../game/frameAnimations';
 import {
   cloneMapActionRules,
   createDefaultMapActionRules,
@@ -183,6 +203,8 @@ import { useMapPersistence } from './useMapPersistence';
 export type { MapEditorMenuProps } from './types';
 
 export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
+  uiTheme,
+  onToggleUiTheme,
   onBack,
   onTestMap,
   onSavedMap,
@@ -287,6 +309,36 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       initial?.songs?.find((s) => s.id === initial.activeSongId) ?? initial?.songs?.[0];
     return firstSong?.instruments?.[0]?.id ?? 'inst_lead';
   });
+  const [frameAnimations, setFrameAnimations] = useState<MapFrameAnimationLibrary>(
+    () =>
+      cloneFrameAnimationLibrary(initialMap?.frameAnimations) ??
+      createStarterFrameAnimationLibrary()
+  );
+  const [frameUndoStack, setFrameUndoStack] = useState<MapFrameAnimationLibrary[]>([]);
+  const [frameRedoStack, setFrameRedoStack] = useState<MapFrameAnimationLibrary[]>([]);
+  const [selectedFrameAnimationId, setSelectedFrameAnimationId] = useState<string>(() => {
+    const lib = initialMap?.frameAnimations;
+    return lib?.activeAnimationId ?? lib?.animations?.[0]?.id ?? 'anim_heracles_idle';
+  });
+  const [selectedFrameTrackId, setSelectedFrameTrackId] = useState<string | null>(() => {
+    const lib = initialMap?.frameAnimations ?? createStarterFrameAnimationLibrary();
+    const anim =
+      lib.animations.find((a) => a.id === lib.activeAnimationId) ?? lib.animations[0];
+    return anim?.tracks[0]?.id ?? null;
+  });
+  const [selectedFrameKeyframeId, setSelectedFrameKeyframeId] = useState<string | null>(() => {
+    const lib = initialMap?.frameAnimations ?? createStarterFrameAnimationLibrary();
+    const anim =
+      lib.animations.find((a) => a.id === lib.activeAnimationId) ?? lib.animations[0];
+    return anim?.tracks[0]?.keyframes[0]?.id ?? null;
+  });
+  const [isFramePlaying, setIsFramePlaying] = useState(false);
+  const [framePlayDirection, setFramePlayDirection] = useState<1 | -1>(1);
+  const [framePlayheadSec, setFramePlayheadSec] = useState(0);
+  const [framePlaybackSpeed, setFramePlaybackSpeed] = useState(1);
+  const [frameShowGrid, setFrameShowGrid] = useState(true);
+  const [frameSnapEnabled, setFrameSnapEnabled] = useState(true);
+  const [frameOnionSkinEnabled, setFrameOnionSkinEnabled] = useState(false);
   const [mapScripts, setMapScripts] = useState<Record<string, string>>(
     () => resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {}
   );
@@ -365,6 +417,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [zoomIndexByMode, setZoomIndexByMode] = useState<Record<EditorMode, number>>({
     image: 2,
     atlas: 2,
+    frame: 2,
     tiles: 2,
     paths: 2,
     objects: 2,
@@ -521,6 +574,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const scrollByModeRef = useRef<Record<EditorMode, { left: number; top: number }>>({
     image: { left: 0, top: 0 },
     atlas: { left: 0, top: 0 },
+    frame: { left: 0, top: 0 },
     tiles: { left: 0, top: 0 },
     paths: { left: 0, top: 0 },
     objects: { left: 0, top: 0 },
@@ -1174,6 +1228,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     mapActions,
     audioSamples,
     soundtrack,
+    frameAnimations,
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
@@ -1222,6 +1277,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setSoundtrack,
     setActiveMidiSongId,
     setActiveMidiInstrumentId,
+    setFrameAnimations,
+    setFrameUndoStack,
+    setFrameRedoStack,
+    setSelectedFrameAnimationId,
+    setSelectedFrameTrackId,
+    setSelectedFrameKeyframeId,
     setMapScripts,
     onSyncMapScriptsToIde: (nextScripts) => {
       scriptStore.syncMapScripts(nextScripts);
@@ -1796,18 +1857,22 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const undoHandlerRef = useRef(() => {
     if (editorModeRef.current === 'ui') handleUndoUi();
+    else if (editorModeRef.current === 'frame') handleUndoFrame();
     else canvasActions.handleUndo();
   });
   undoHandlerRef.current = () => {
     if (editorModeRef.current === 'ui') handleUndoUi();
+    else if (editorModeRef.current === 'frame') handleUndoFrame();
     else canvasActions.handleUndo();
   };
   const redoHandlerRef = useRef(() => {
     if (editorModeRef.current === 'ui') handleRedoUi();
+    else if (editorModeRef.current === 'frame') handleRedoFrame();
     else canvasActions.handleRedo();
   });
   redoHandlerRef.current = () => {
     if (editorModeRef.current === 'ui') handleRedoUi();
+    else if (editorModeRef.current === 'frame') handleRedoFrame();
     else canvasActions.handleRedo();
   };
   const copyHandlerRef = useRef(() => canvasActions.handleCopyOrCutSelection(false));
@@ -3219,6 +3284,665 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     };
   }, [editorMode]);
 
+  // ── Frame Mode (Godot AnimationPlayer Timeline) ───────────────────────────
+  const activeFrameAnimation = useMemo<MapFrameAnimation | null>(() => {
+    if (frameAnimations.animations.length === 0) return null;
+    return (
+      frameAnimations.animations.find((a) => a.id === selectedFrameAnimationId) ??
+      frameAnimations.animations[0] ??
+      null
+    );
+  }, [frameAnimations, selectedFrameAnimationId]);
+
+  const frameAnimationsRef = useRef(frameAnimations);
+  frameAnimationsRef.current = frameAnimations;
+  const activeFrameAnimationRef = useRef(activeFrameAnimation);
+  activeFrameAnimationRef.current = activeFrameAnimation;
+  const isFramePlayingRef = useRef(isFramePlaying);
+  isFramePlayingRef.current = isFramePlaying;
+  const framePlayDirectionRef = useRef(framePlayDirection);
+  framePlayDirectionRef.current = framePlayDirection;
+  const framePlayheadSecRef = useRef(framePlayheadSec);
+  framePlayheadSecRef.current = framePlayheadSec;
+  const framePlaybackSpeedRef = useRef(framePlaybackSpeed);
+  framePlaybackSpeedRef.current = framePlaybackSpeed;
+
+  const pushFrameUndoSnapshot = () => {
+    const snap = cloneFrameAnimationLibrary(frameAnimationsRef.current);
+    if (!snap) return;
+    setFrameUndoStack((u) => [...u.slice(-29), snap]);
+    setFrameRedoStack([]);
+  };
+
+  const commitFrameChange = (
+    updater: (cur: MapFrameAnimationLibrary) => MapFrameAnimationLibrary,
+    pushUndo = true
+  ) => {
+    setFrameAnimations((prev) => {
+      const next = updater(prev);
+      if (pushUndo && next !== prev) {
+        const snap = cloneFrameAnimationLibrary(prev);
+        if (snap) {
+          setFrameUndoStack((u) => [...u.slice(-29), snap]);
+          setFrameRedoStack([]);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleUndoFrame = () => {
+    setFrameUndoStack((u) => {
+      if (u.length === 0) return u;
+      const prevLib = u[u.length - 1];
+      const curSnap = cloneFrameAnimationLibrary(frameAnimationsRef.current);
+      if (curSnap) setFrameRedoStack((r) => [...r, curSnap]);
+      setFrameAnimations(prevLib);
+      setStatusMessage('Undid Frame timeline edit.');
+      return u.slice(0, -1);
+    });
+  };
+
+  const handleRedoFrame = () => {
+    setFrameRedoStack((r) => {
+      if (r.length === 0) return r;
+      const nextLib = r[r.length - 1];
+      const curSnap = cloneFrameAnimationLibrary(frameAnimationsRef.current);
+      if (curSnap) setFrameUndoStack((u) => [...u, curSnap]);
+      setFrameAnimations(nextLib);
+      setStatusMessage('Redid Frame timeline edit.');
+      return r.slice(0, -1);
+    });
+  };
+
+  const triggerFrameAudioKey = (audioKey: string) => {
+    if (!audioKey) return;
+    if (audioKey.startsWith('sample:')) {
+      const sampleId = audioKey.slice('sample:'.length);
+      const sample = audioSamplesRef.current.find((s) => s.id === sampleId);
+      if (sample) {
+        void sfx.playSample(sample.id, 0.9);
+      }
+      return;
+    }
+    if (audioKey === 'melee') sfx.melee();
+    else if (audioKey === 'bow') sfx.bow();
+    else if (audioKey === 'spellBolt') sfx.spellBolt();
+    else if (audioKey === 'impact') sfx.impact();
+    else if (audioKey === 'tower') sfx.tower();
+    else if (audioKey === 'gold') sfx.gold();
+    else if (audioKey === 'levelUp') sfx.levelUp();
+    else if (audioKey.startsWith('skill:')) {
+      const slot = audioKey.slice('skill:'.length) as 'Q' | 'W' | 'E' | 'R';
+      sfx.skill(slot);
+    }
+  };
+
+  useEffect(() => {
+    if (editorMode !== 'frame' && isFramePlayingRef.current) {
+      setIsFramePlaying(false);
+    }
+  }, [editorMode]);
+
+  useEffect(() => {
+    if (!isFramePlaying || editorMode !== 'frame') return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    let pingPongDir: 1 | -1 = framePlayDirectionRef.current;
+
+    const tick = (now: number) => {
+      const anim = activeFrameAnimationRef.current;
+      if (!anim) {
+        setIsFramePlaying(false);
+        return;
+      }
+      const dt = Math.min(0.08, Math.max(0.001, (now - lastTs) / 1000)) * framePlaybackSpeedRef.current;
+      lastTs = now;
+      const dur = Math.max(0.05, anim.duration);
+      const prevT = framePlayheadSecRef.current;
+      let nextT = prevT + dt * pingPongDir;
+
+      if (anim.loopMode === 'none') {
+        if (nextT >= dur) {
+          nextT = dur;
+          setFramePlayheadSec(nextT);
+          framePlayheadSecRef.current = nextT;
+          setIsFramePlaying(false);
+          return;
+        }
+        if (nextT <= 0) {
+          nextT = 0;
+          setFramePlayheadSec(nextT);
+          framePlayheadSecRef.current = nextT;
+          setIsFramePlaying(false);
+          return;
+        }
+      } else if (anim.loopMode === 'pingpong') {
+        if (nextT >= dur) {
+          nextT = dur - (nextT - dur);
+          pingPongDir = -1;
+        } else if (nextT <= 0) {
+          nextT = -nextT;
+          pingPongDir = 1;
+        }
+        nextT = Math.max(0, Math.min(dur, nextT));
+      } else {
+        nextT = resolveLoopTime(nextT, dur, 'linear');
+      }
+
+      const events = collectTriggeredAudioEvents(anim, prevT, nextT);
+      for (const ev of events) {
+        triggerFrameAudioKey(ev);
+      }
+
+      framePlayheadSecRef.current = nextT;
+      setFramePlayheadSec(nextT);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isFramePlaying, editorMode]);
+
+  const handleSelectFrameAnimation = (animId: string) => {
+    setIsFramePlaying(false);
+    setSelectedFrameAnimationId(animId);
+    setFrameAnimations((prev) => ({ ...prev, activeAnimationId: animId }));
+    const found = frameAnimationsRef.current.animations.find((a) => a.id === animId);
+    setFramePlayheadSec(0);
+    framePlayheadSecRef.current = 0;
+    setSelectedFrameTrackId(found?.tracks[0]?.id ?? null);
+    setSelectedFrameKeyframeId(found?.tracks[0]?.keyframes[0]?.id ?? null);
+  };
+
+  const handleCreateFrameAnimation = () => {
+    const newId = createFrameId('anim');
+    const spriteKey = activeFrameAnimation?.unitId || selectedImageSpriteKey || 'hero_heracles_blue_1';
+    const created: MapFrameAnimation = {
+      id: newId,
+      name: `Animation ${frameAnimations.animations.length + 1}`,
+      unitId: spriteKey,
+      duration: 1.0,
+      step: 0.05,
+      fps: 20,
+      loopMode: 'linear',
+      autoplay: false,
+      tracks: [
+        {
+          id: createFrameId('tr'),
+          name: 'Body:sprite',
+          property: 'sprite',
+          updateMode: 'discrete',
+          enabled: true,
+          keyframes: [{ id: createFrameId('kf'), time: 0, value: spriteKey, transition: 0 }],
+        },
+        {
+          id: createFrameId('tr'),
+          name: 'Transform:offset_y',
+          property: 'offsetY',
+          updateMode: 'continuous',
+          enabled: true,
+          keyframes: [
+            { id: createFrameId('kf'), time: 0, value: 0, transition: -2 },
+            { id: createFrameId('kf'), time: 0.5, value: -2, transition: -2 },
+            { id: createFrameId('kf'), time: 1.0, value: 0, transition: 1 },
+          ],
+        },
+      ],
+    };
+    commitFrameChange((lib) => ({
+      activeAnimationId: created.id,
+      animations: [...lib.animations, created],
+    }));
+    setSelectedFrameAnimationId(created.id);
+    setSelectedFrameTrackId(created.tracks[0].id);
+    setSelectedFrameKeyframeId(created.tracks[0].keyframes[0].id);
+    setFramePlayheadSec(0);
+    setStatusMessage(`Created animation "${created.name}".`);
+  };
+
+  const handleDuplicateFrameAnimation = (animId: string) => {
+    const src = frameAnimationsRef.current.animations.find((a) => a.id === animId);
+    if (!src) return;
+    const copy = cloneFrameAnimation(src);
+    copy.id = createFrameId('anim');
+    copy.name = `${src.name} Copy`;
+    copy.tracks = copy.tracks.map((tr) => ({
+      ...tr,
+      id: createFrameId('tr'),
+      keyframes: tr.keyframes.map((kf) => ({ ...kf, id: createFrameId('kf') })),
+    }));
+    commitFrameChange((lib) => ({
+      activeAnimationId: copy.id,
+      animations: [...lib.animations, copy],
+    }));
+    setSelectedFrameAnimationId(copy.id);
+    setSelectedFrameTrackId(copy.tracks[0]?.id ?? null);
+    setSelectedFrameKeyframeId(copy.tracks[0]?.keyframes[0]?.id ?? null);
+    setStatusMessage(`Duplicated "${src.name}".`);
+  };
+
+  const handleDeleteFrameAnimation = (animId: string) => {
+    if (frameAnimationsRef.current.animations.length <= 1) return;
+    const target = frameAnimationsRef.current.animations.find((a) => a.id === animId);
+    commitFrameChange((lib) => {
+      const nextAnims = lib.animations.filter((a) => a.id !== animId);
+      const nextActive = lib.activeAnimationId === animId ? nextAnims[0]?.id : lib.activeAnimationId;
+      return { activeAnimationId: nextActive, animations: nextAnims };
+    });
+    if (selectedFrameAnimationId === animId) {
+      const fallback = frameAnimationsRef.current.animations.find((a) => a.id !== animId);
+      setSelectedFrameAnimationId(fallback?.id ?? '');
+      setSelectedFrameTrackId(fallback?.tracks[0]?.id ?? null);
+      setSelectedFrameKeyframeId(fallback?.tracks[0]?.keyframes[0]?.id ?? null);
+    }
+    if (target) setStatusMessage(`Deleted animation "${target.name}".`);
+  };
+
+  const handleRestoreBuiltinIdleAttack = () => {
+    const builtins = createBuiltinIdleAndAttackAnimations();
+    commitFrameChange((lib) => {
+      const existingIds = new Set(lib.animations.map((a) => a.id));
+      const merged = [...lib.animations];
+      for (const b of builtins) {
+        if (!existingIds.has(b.id)) merged.push(b);
+      }
+      return { ...lib, animations: merged };
+    });
+    setStatusMessage('Loaded built-in game Idle & Attack animations.');
+  };
+
+  const handleUpdateFrameAnimationMeta = (
+    animId: string,
+    patch: Partial<Pick<MapFrameAnimation, 'name' | 'unitId' | 'duration' | 'step' | 'fps' | 'loopMode' | 'autoplay'>>
+  ) => {
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((anim) => {
+        if (anim.id !== animId) return anim;
+        const nextDur = patch.duration !== undefined ? Math.max(0.1, patch.duration) : anim.duration;
+        return {
+          ...anim,
+          ...patch,
+          duration: nextDur,
+          tracks: anim.tracks.map((tr) => ({
+            ...tr,
+            keyframes: tr.keyframes.map((kf) => ({
+              ...kf,
+              time: Math.min(nextDur, kf.time),
+            })),
+          })),
+        };
+      }),
+    }));
+    if (patch.duration !== undefined && framePlayheadSec > patch.duration) {
+      setFramePlayheadSec(patch.duration);
+    }
+  };
+
+  const handleAddFrameTrack = (property: FrameTrackProperty) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    const meta = FRAME_TRACK_PROPERTY_META[property];
+    const defaultVal =
+      property === 'sprite' ? anim.unitId || meta.defaultValue : meta.defaultValue;
+    const newTrack: FrameAnimationTrack = {
+      id: createFrameId('tr'),
+      name: meta.defaultTrackName,
+      property,
+      updateMode: meta.defaultUpdateMode,
+      enabled: true,
+      keyframes: [
+        {
+          id: createFrameId('kf'),
+          time: snapFrameTime(framePlayheadSecRef.current, anim.step, frameSnapEnabled, anim.duration),
+          value: defaultVal,
+          transition: meta.defaultUpdateMode === 'discrete' ? 0 : 1,
+        },
+      ],
+    };
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id ? { ...a, tracks: [...a.tracks, newTrack] } : a
+      ),
+    }));
+    setSelectedFrameTrackId(newTrack.id);
+    setSelectedFrameKeyframeId(newTrack.keyframes[0].id);
+    setStatusMessage(`Added track "${newTrack.name}".`);
+  };
+
+  const handleDeleteFrameTrack = (trackId: string) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    const removed = anim.tracks.find((t) => t.id === trackId);
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id ? { ...a, tracks: a.tracks.filter((t) => t.id !== trackId) } : a
+      ),
+    }));
+    if (selectedFrameTrackId === trackId) {
+      const nextTrack = anim.tracks.find((t) => t.id !== trackId) ?? null;
+      setSelectedFrameTrackId(nextTrack?.id ?? null);
+      setSelectedFrameKeyframeId(nextTrack?.keyframes[0]?.id ?? null);
+    }
+    if (removed) setStatusMessage(`Removed track "${removed.name}".`);
+  };
+
+  const handleToggleFrameTrackMute = (trackId: string) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              tracks: a.tracks.map((t) => (t.id === trackId ? { ...t, muted: !t.muted } : t)),
+            }
+          : a
+      ),
+    }));
+  };
+
+  const handleToggleFrameTrackUpdateMode = (trackId: string) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              tracks: a.tracks.map((t) =>
+                t.id === trackId
+                  ? { ...t, updateMode: t.updateMode === 'discrete' ? 'continuous' : 'discrete' }
+                  : t
+              ),
+            }
+          : a
+      ),
+    }));
+  };
+
+  const handleInsertFrameKeyframeAt = (
+    trackId: string,
+    timeSec: number,
+    explicitValue?: number | string
+  ): string | null => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return null;
+    const track = anim.tracks.find((t) => t.id === trackId);
+    if (!track) return null;
+    const snapped = normalizeFrameTime(timeSec, anim.duration);
+    const meta = FRAME_TRACK_PROPERTY_META[track.property];
+    const evalVal =
+      explicitValue !== undefined
+        ? explicitValue
+        : evaluateTrackValue(track, snapped, anim.duration, anim.loopMode) ??
+          (track.property === 'sprite' ? anim.unitId || meta.defaultValue : meta.defaultValue);
+    const roundedVal =
+      typeof evalVal === 'number' ? Math.round(evalVal * 1000) / 1000 : evalVal;
+    const newKf: FrameKeyframe = {
+      id: createFrameId('kf'),
+      time: snapped,
+      value: roundedVal,
+      transition: track.updateMode === 'discrete' ? 0 : 1,
+    };
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              tracks: a.tracks.map((t) =>
+                t.id === trackId
+                  ? { ...t, keyframes: sortTrackKeyframes([...t.keyframes, newKf]) }
+                  : t
+              ),
+            }
+          : a
+      ),
+    }));
+    setSelectedFrameTrackId(trackId);
+    setSelectedFrameKeyframeId(newKf.id);
+    return newKf.id;
+  };
+
+  const handleMoveFrameKeyframe = (
+    trackId: string,
+    keyframeId: string,
+    nextTimeSec: number,
+    commitUndo = false
+  ) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    const clamped = normalizeFrameTime(nextTimeSec, anim.duration);
+    commitFrameChange(
+      (lib) => ({
+        ...lib,
+        animations: lib.animations.map((a) =>
+          a.id === anim.id
+            ? {
+                ...a,
+                tracks: a.tracks.map((t) =>
+                  t.id === trackId
+                    ? {
+                        ...t,
+                        keyframes: sortTrackKeyframes(
+                          t.keyframes.map((k) => (k.id === keyframeId ? { ...k, time: clamped } : k))
+                        ),
+                      }
+                    : t
+                ),
+              }
+            : a
+        ),
+      }),
+      commitUndo
+    );
+  };
+
+  const handleUpdateFrameKeyframe = (
+    trackId: string,
+    keyframeId: string,
+    patch: Partial<Pick<FrameKeyframe, 'time' | 'value' | 'transition'>>
+  ) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              tracks: a.tracks.map((t) =>
+                t.id === trackId
+                  ? {
+                      ...t,
+                      keyframes: sortTrackKeyframes(
+                        t.keyframes.map((k) =>
+                          k.id === keyframeId
+                            ? {
+                                ...k,
+                                ...patch,
+                                time:
+                                  patch.time !== undefined
+                                    ? normalizeFrameTime(patch.time, anim.duration)
+                                    : k.time,
+                              }
+                            : k
+                        )
+                      ),
+                    }
+                  : t
+              ),
+            }
+          : a
+      ),
+    }));
+  };
+
+  const handleDuplicateFrameKeyframe = (trackId: string, keyframeId: string) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    const track = anim.tracks.find((t) => t.id === trackId);
+    const kf = track?.keyframes.find((k) => k.id === keyframeId);
+    if (!kf) return;
+    const nextTime = normalizeFrameTime(
+      kf.time + Math.max(0.02, anim.step || 0.05),
+      anim.duration
+    );
+    const copy: FrameKeyframe = {
+      ...kf,
+      id: createFrameId('kf'),
+      time: nextTime,
+    };
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              tracks: a.tracks.map((t) =>
+                t.id === trackId
+                  ? { ...t, keyframes: sortTrackKeyframes([...t.keyframes, copy]) }
+                  : t
+              ),
+            }
+          : a
+      ),
+    }));
+    setSelectedFrameKeyframeId(copy.id);
+  };
+
+  const handleDeleteFrameKeyframe = (trackId: string, keyframeId: string) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              tracks: a.tracks.map((t) =>
+                t.id === trackId
+                  ? { ...t, keyframes: t.keyframes.filter((k) => k.id !== keyframeId) }
+                  : t
+              ),
+            }
+          : a
+      ),
+    }));
+    if (selectedFrameKeyframeId === keyframeId) {
+      setSelectedFrameKeyframeId(null);
+    }
+  };
+
+  const handleApplyEasingToFrameTrack = (trackId: string, transition: number) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    commitFrameChange((lib) => ({
+      ...lib,
+      animations: lib.animations.map((a) =>
+        a.id === anim.id
+          ? {
+              ...a,
+              tracks: a.tracks.map((t) =>
+                t.id === trackId
+                  ? {
+                      ...t,
+                      keyframes: t.keyframes.map((k) => ({ ...k, transition })),
+                    }
+                  : t
+              ),
+            }
+          : a
+      ),
+    }));
+    setStatusMessage(`Applied easing c=${transition.toFixed(2)} across track.`);
+  };
+
+  const handleCommitFrameStageOffset = (
+    offsetX: number,
+    offsetY: number,
+    commitUndo = false
+  ) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    const t = snapFrameTime(
+      framePlayheadSecRef.current,
+      anim.step,
+      frameSnapEnabled,
+      anim.duration
+    );
+    commitFrameChange(
+      (lib) => ({
+        ...lib,
+        animations: lib.animations.map((a) => {
+          if (a.id !== anim.id) return a;
+          const nextTracks = [...a.tracks];
+          const upsertOffset = (prop: 'offsetX' | 'offsetY', name: string, val: number) => {
+            let idx = nextTracks.findIndex((tr) => tr.property === prop);
+            if (idx === -1) {
+              const created: FrameAnimationTrack = {
+                id: createFrameId('tr'),
+                name,
+                property: prop,
+                updateMode: 'continuous',
+                enabled: true,
+                keyframes: [{ id: createFrameId('kf'), time: t, value: val, transition: 1 }],
+              };
+              nextTracks.push(created);
+              return;
+            }
+            const tr = nextTracks[idx];
+            const nearIdx = tr.keyframes.findIndex((k) => Math.abs(k.time - t) < 0.015);
+            const nextKfs =
+              nearIdx >= 0
+                ? tr.keyframes.map((k, i) => (i === nearIdx ? { ...k, value: val } : k))
+                : sortTrackKeyframes([
+                    ...tr.keyframes,
+                    { id: createFrameId('kf'), time: t, value: val, transition: 1 },
+                  ]);
+            nextTracks[idx] = { ...tr, keyframes: nextKfs };
+          };
+          upsertOffset('offsetX', 'Transform:offset_x', offsetX);
+          upsertOffset('offsetY', 'Transform:offset_y', offsetY);
+          return { ...a, tracks: nextTracks };
+        }),
+      }),
+      commitUndo
+    );
+  };
+
+  const handleToggleFramePlay = (direction: 1 | -1 = 1) => {
+    const anim = activeFrameAnimationRef.current;
+    if (!anim) return;
+    if (isFramePlayingRef.current && framePlayDirectionRef.current === direction) {
+      setIsFramePlaying(false);
+      return;
+    }
+    if (anim.loopMode === 'none') {
+      if (direction === 1 && framePlayheadSecRef.current >= anim.duration - 0.005) {
+        setFramePlayheadSec(0);
+        framePlayheadSecRef.current = 0;
+      } else if (direction === -1 && framePlayheadSecRef.current <= 0.005) {
+        setFramePlayheadSec(anim.duration);
+        framePlayheadSecRef.current = anim.duration;
+      }
+    }
+    setFramePlayDirection(direction);
+    setIsFramePlaying(true);
+  };
+
+  const handleStopFrame = () => {
+    setIsFramePlaying(false);
+    setFramePlayheadSec(0);
+    framePlayheadSecRef.current = 0;
+  };
+
   const handleQuantizeAllMidiNotes = () => {
     handleUpdateActiveMidiSong((cur) => {
       const totalSteps = Math.max(16, (cur.totalBars || 8) * (cur.stepsPerBar || 16));
@@ -3317,6 +4041,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
             { id: 'eraser' as const, label: 'Remove', icon: <Eraser size={16} /> },
           ]
+        : editorMode === 'frame'
+          ? [
+              { id: 'select' as const, label: 'Select / Scrub', icon: <MousePointer2 size={16} /> },
+              { id: 'add' as const, label: 'Insert Keyframe', icon: <Plus size={16} /> },
+              { id: 'eraser' as const, label: 'Erase Keyframe', icon: <Eraser size={16} /> },
+            ]
         : editorMode === 'tiles'
           ? [
               { id: 'select' as const, label: 'Select', icon: <MousePointer2 size={16} /> },
@@ -3434,11 +4164,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         ? uiUndoStack.length > 0
         : editorMode === 'midi'
           ? midiUndoStack.length > 0
-          : editorMode === 'image'
-            ? imageUndoStack.length > 0
-            : editorMode === 'atlas'
-              ? atlasUndoStack.length > 0
-              : undoStack.length > 0;
+          : editorMode === 'frame'
+            ? frameUndoStack.length > 0
+            : editorMode === 'image'
+              ? imageUndoStack.length > 0
+              : editorMode === 'atlas'
+                ? atlasUndoStack.length > 0
+                : undoStack.length > 0;
   const canRedo =
     editorMode === 'script'
       ? scriptHistoryStatus.canRedo
@@ -3446,11 +4178,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         ? uiRedoStack.length > 0
         : editorMode === 'midi'
           ? midiRedoStack.length > 0
-          : editorMode === 'image'
-            ? imageRedoStack.length > 0
-            : editorMode === 'atlas'
-              ? atlasRedoStack.length > 0
-              : redoStack.length > 0;
+          : editorMode === 'frame'
+            ? frameRedoStack.length > 0
+            : editorMode === 'image'
+              ? imageRedoStack.length > 0
+              : editorMode === 'atlas'
+                ? atlasRedoStack.length > 0
+                : redoStack.length > 0;
 
   const downloadBlobFile = (blob: Blob, fileName: string) => {
     const url = URL.createObjectURL(blob);
@@ -3808,6 +4542,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           editorClipboard={editorClipboard}
           canUndo={canUndo}
           canRedo={canRedo}
+          uiTheme={uiTheme}
+          onToggleUiTheme={onToggleUiTheme}
           onOpenSettings={() => setEditorPanel('mapSettings')}
           onSelectMode={canvasActions.selectEditorMode}
           onZoomOut={() => setZoomIndexForCurrentMode((z) => z - 1)}
@@ -3831,6 +4567,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               handleUndoMidi();
               return;
             }
+            if (editorMode === 'frame') {
+              handleUndoFrame();
+              return;
+            }
             canvasActions.handleUndo();
           }}
           onRedo={() => {
@@ -3844,6 +4584,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             }
             if (editorMode === 'midi') {
               handleRedoMidi();
+              return;
+            }
+            if (editorMode === 'frame') {
+              handleRedoFrame();
               return;
             }
             canvasActions.handleRedo();
@@ -4131,6 +4875,48 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onAuditionMidiNote={handleAuditionMidiNote}
             onGenerateMidiSong={handleGenerateMidiSong}
             onQuantizeAllMidiNotes={handleQuantizeAllMidiNotes}
+            frameAnimationsList={frameAnimations.animations}
+            activeFrameAnimation={activeFrameAnimation}
+            selectedFrameTrackId={selectedFrameTrackId}
+            selectedFrameKeyframeId={selectedFrameKeyframeId}
+            isFramePlaying={isFramePlaying}
+            framePlayDirection={framePlayDirection}
+            framePlayheadSec={framePlayheadSec}
+            framePlaybackSpeed={framePlaybackSpeed}
+            frameShowGrid={frameShowGrid}
+            frameSnapEnabled={frameSnapEnabled}
+            frameOnionSkinEnabled={frameOnionSkinEnabled}
+            onSelectFrameAnimation={handleSelectFrameAnimation}
+            onCreateFrameAnimation={handleCreateFrameAnimation}
+            onDuplicateFrameAnimation={handleDuplicateFrameAnimation}
+            onDeleteFrameAnimation={handleDeleteFrameAnimation}
+            onUpdateFrameAnimationMeta={handleUpdateFrameAnimationMeta}
+            onToggleFramePlay={handleToggleFramePlay}
+            onStopFrame={handleStopFrame}
+            onScrubFrameTime={(t) => {
+              setIsFramePlaying(false);
+              const clamped = normalizeFrameTime(t, activeFrameAnimation?.duration ?? 1);
+              framePlayheadSecRef.current = clamped;
+              setFramePlayheadSec(clamped);
+            }}
+            onChangeFramePlaybackSpeed={setFramePlaybackSpeed}
+            onToggleFrameGrid={() => setFrameShowGrid((v) => !v)}
+            onToggleFrameSnap={() => setFrameSnapEnabled((v) => !v)}
+            onToggleFrameOnionSkin={() => setFrameOnionSkinEnabled((v) => !v)}
+            onSelectFrameTrack={(trackId) => setSelectedFrameTrackId(trackId)}
+            onAddFrameTrack={handleAddFrameTrack}
+            onDeleteFrameTrack={handleDeleteFrameTrack}
+            onToggleFrameTrackMute={handleToggleFrameTrackMute}
+            onToggleFrameTrackUpdateMode={handleToggleFrameTrackUpdateMode}
+            onSelectFrameKeyframe={(trackId, kfId) => {
+              setSelectedFrameTrackId(trackId);
+              setSelectedFrameKeyframeId(kfId);
+            }}
+            onInsertFrameKeyframeAt={handleInsertFrameKeyframeAt}
+            onMoveFrameKeyframe={handleMoveFrameKeyframe}
+            onDeleteFrameKeyframe={handleDeleteFrameKeyframe}
+            onCommitFrameStageOffset={handleCommitFrameStageOffset}
+            onPushFrameUndoSnapshot={pushFrameUndoSnapshot}
           />
 
           <EditorSidebar
@@ -4550,6 +5336,28 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onAuditionMidiInstrument={(instrumentId) =>
               handleAuditionMidiNote(60, instrumentId, 0.88)
             }
+            frameAnimationsLibrary={frameAnimations}
+            activeFrameAnimation={activeFrameAnimation}
+            selectedFrameTrackId={selectedFrameTrackId}
+            selectedFrameKeyframeId={selectedFrameKeyframeId}
+            frameShowGrid={frameShowGrid}
+            frameSnapEnabled={frameSnapEnabled}
+            onSelectFrameAnimation={handleSelectFrameAnimation}
+            onCreateFrameAnimation={handleCreateFrameAnimation}
+            onDuplicateFrameAnimation={handleDuplicateFrameAnimation}
+            onDeleteFrameAnimation={handleDeleteFrameAnimation}
+            onRestoreBuiltinIdleAttack={handleRestoreBuiltinIdleAttack}
+            onUpdateFrameAnimationMeta={handleUpdateFrameAnimationMeta}
+            onToggleFrameGrid={() => setFrameShowGrid((v) => !v)}
+            onToggleFrameSnap={() => setFrameSnapEnabled((v) => !v)}
+            onUpdateFrameKeyframeTransition={(trackId, kfId, transition) =>
+              handleUpdateFrameKeyframe(trackId, kfId, { transition })
+            }
+            onApplyEasingToFrameTrack={handleApplyEasingToFrameTrack}
+            onUpdateFrameKeyframe={handleUpdateFrameKeyframe}
+            onDuplicateFrameKeyframe={handleDuplicateFrameKeyframe}
+            onDeleteFrameKeyframe={handleDeleteFrameKeyframe}
+            onAuditionFrameAudioEvent={triggerFrameAudioKey}
           />
         </div>
 
@@ -4645,6 +5453,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                 }`
               : editorMode === 'atlas'
                 ? `ATLAS · SPRITES: ${atlasManifest.sprites.length} · GRID: ${atlasManifest.grid.cols} COLS (${atlasManifest.grid.cellW}×${atlasManifest.grid.cellH})`
+                : editorMode === 'frame'
+                  ? `FRAME · ANIMS: ${frameAnimations.animations.length} · ACTIVE: ${
+                      activeFrameAnimation?.name?.toUpperCase() ?? 'NONE'
+                    } · ${(activeFrameAnimation?.duration ?? 0).toFixed(2)}S`
                 : editorMode === 'actions'
                   ? `ACTIONS · RULES: ${mapActions.length} (${
                       mapActions.filter((r) => r.enabled).length

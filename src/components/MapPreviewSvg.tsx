@@ -78,7 +78,7 @@ export const MapPreviewSvg: React.FC<MapPreviewSvgProps> = ({ mapData, className
       viewBox={`0 0 ${worldWidth} ${worldHeight}`}
       role="img"
       aria-label={`${mapData.name} map preview`}
-      className={className}
+      className={`map-preview-svg ${className}`.trim()}
       preserveAspectRatio="xMidYMid meet"
     >
       <rect width={worldWidth} height={worldHeight} fill="#4f7328" />

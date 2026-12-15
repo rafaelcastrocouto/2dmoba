@@ -1,4 +1,6 @@
 import React from 'react';
+import { Moon, Sun } from 'lucide-react';
+import { ResolvedUiTheme } from '../game/keybindings';
 import { getSpriteDataUrl } from '../game/sprites';
 import { resolveUiElementOverride } from '../game/uiDomRuntime';
 import { findDomElementById, UiScreenNodeDef } from '../game/uiFlow';
@@ -7,6 +9,8 @@ import { CustomUiElements } from './CustomUiElements';
 interface StartMenuProps {
   screenNode?: UiScreenNodeDef;
   showTitleBanner?: boolean;
+  uiTheme?: ResolvedUiTheme;
+  onToggleUiTheme?: () => void;
   onNewGame: () => void;
   onLoadGame: () => void;
   onOpenMapEditor: () => void;
@@ -20,6 +24,8 @@ const DEFAULT_WYSIWYG_TITLE_CLASS =
 export const StartMenu: React.FC<StartMenuProps> = ({
   screenNode,
   showTitleBanner = true,
+  uiTheme = 'dark',
+  onToggleUiTheme,
   onNewGame,
   onLoadGame,
   onOpenMapEditor,
@@ -95,6 +101,22 @@ export const StartMenu: React.FC<StartMenuProps> = ({
         className={windowEl.className}
       >
         <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10 flex items-center gap-2">
+          {onToggleUiTheme && (
+            <button
+              type="button"
+              onClick={onToggleUiTheme}
+              data-gamepad-focusable="true"
+              aria-label={uiTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={uiTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="rpg-btn p-1.5 inline-flex items-center justify-center"
+            >
+              {uiTheme === 'dark' ? (
+                <Sun className="w-4 h-4 sm:w-5 sm:h-5" />
+              ) : (
+                <Moon className="w-4 h-4 sm:w-5 sm:h-5" />
+              )}
+            </button>
+          )}
           {githubEl.visible && (
             <a
               href="https://github.com/rafaelcastrocouto/2dmoba"

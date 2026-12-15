@@ -3,10 +3,13 @@ import { Archive, Disc3, FileCode2, FilePlus2, FlipHorizontal2, Grid3X3, Mic, Pl
 import { AutotileSetDef, SpriteCollectionManifest, SpriteSheetEntry } from '../../../game/atlas';
 import {
   CustomTileLayerDef,
+  FrameKeyframe,
+  FrameTrackProperty,
   MapAudioSample,
   MapAudioSampleSynthParams,
   MapData,
   MapEditorLayerSettings,
+  MapFrameAnimation,
   MapMidiSong,
   MapMirrorAxis,
   MapPath,
@@ -17,6 +20,7 @@ import { MapActionRule } from '../../../game/mapActions';
 import { UiDomElementDef, UiFlowGraph } from '../../../game/uiFlow';
 import { ActionsSvgLayer } from '../actions';
 import { AtlasViewport } from '../atlas';
+import { FrameTimelineViewport } from '../frame';
 import {
   MidiInputDeviceInfo,
   MidiSheetViewport,
@@ -287,6 +291,43 @@ interface EditorViewportProps {
   onAuditionMidiNote: (midi: number, instrumentId?: string, velocity?: number) => void;
   onGenerateMidiSong: (style: ProceduralSongStyle) => void;
   onQuantizeAllMidiNotes: () => void;
+  frameAnimationsList: MapFrameAnimation[];
+  activeFrameAnimation: MapFrameAnimation | null;
+  selectedFrameTrackId: string | null;
+  selectedFrameKeyframeId: string | null;
+  isFramePlaying: boolean;
+  framePlayDirection: 1 | -1;
+  framePlayheadSec: number;
+  framePlaybackSpeed: number;
+  frameShowGrid: boolean;
+  frameSnapEnabled: boolean;
+  frameOnionSkinEnabled: boolean;
+  onSelectFrameAnimation: (animId: string) => void;
+  onCreateFrameAnimation: () => void;
+  onDuplicateFrameAnimation: (animId: string) => void;
+  onDeleteFrameAnimation: (animId: string) => void;
+  onUpdateFrameAnimationMeta: (
+    animId: string,
+    patch: Partial<Pick<MapFrameAnimation, 'name' | 'unitId' | 'duration' | 'step' | 'fps' | 'loopMode' | 'autoplay'>>
+  ) => void;
+  onToggleFramePlay: (direction?: 1 | -1) => void;
+  onStopFrame: () => void;
+  onScrubFrameTime: (timeSec: number) => void;
+  onChangeFramePlaybackSpeed: (speed: number) => void;
+  onToggleFrameGrid: () => void;
+  onToggleFrameSnap: () => void;
+  onToggleFrameOnionSkin: () => void;
+  onSelectFrameTrack: (trackId: string | null) => void;
+  onAddFrameTrack: (property: FrameTrackProperty) => void;
+  onDeleteFrameTrack: (trackId: string) => void;
+  onToggleFrameTrackMute: (trackId: string) => void;
+  onToggleFrameTrackUpdateMode: (trackId: string) => void;
+  onSelectFrameKeyframe: (trackId: string, keyframeId: string | null) => void;
+  onInsertFrameKeyframeAt: (trackId: string, timeSec: number, explicitValue?: number | string) => string | null;
+  onMoveFrameKeyframe: (trackId: string, keyframeId: string, nextTimeSec: number, commitUndo?: boolean) => void;
+  onDeleteFrameKeyframe: (trackId: string, keyframeId: string) => void;
+  onCommitFrameStageOffset: (offsetX: number, offsetY: number, commitUndo?: boolean) => void;
+  onPushFrameUndoSnapshot: () => void;
 }
 
 export const EditorViewport: React.FC<EditorViewportProps> = ({
@@ -496,6 +537,40 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onAuditionMidiNote,
   onGenerateMidiSong,
   onQuantizeAllMidiNotes,
+  frameAnimationsList,
+  activeFrameAnimation,
+  selectedFrameTrackId,
+  selectedFrameKeyframeId,
+  isFramePlaying,
+  framePlayDirection,
+  framePlayheadSec,
+  framePlaybackSpeed,
+  frameShowGrid,
+  frameSnapEnabled,
+  frameOnionSkinEnabled,
+  onSelectFrameAnimation,
+  onCreateFrameAnimation,
+  onDuplicateFrameAnimation,
+  onDeleteFrameAnimation,
+  onUpdateFrameAnimationMeta,
+  onToggleFramePlay,
+  onStopFrame,
+  onScrubFrameTime,
+  onChangeFramePlaybackSpeed,
+  onToggleFrameGrid,
+  onToggleFrameSnap,
+  onToggleFrameOnionSkin,
+  onSelectFrameTrack,
+  onAddFrameTrack,
+  onDeleteFrameTrack,
+  onToggleFrameTrackMute,
+  onToggleFrameTrackUpdateMode,
+  onSelectFrameKeyframe,
+  onInsertFrameKeyframeAt,
+  onMoveFrameKeyframe,
+  onDeleteFrameKeyframe,
+  onCommitFrameStageOffset,
+  onPushFrameUndoSnapshot,
 }) => {
   const helperText =
     editorMode === 'script'
@@ -541,6 +616,12 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
         ? activeTool === 'eraser'
           ? 'Click or tap a sprite cell in the atlas to remove it from the collection'
           : 'Drag sprites to reposition on the grid, use arrow keys to move, or click to inspect'
+        : editorMode === 'frame'
+          ? activeTool === 'add'
+            ? 'Add Key tool: click or double-click any track lane to insert a keyframe, or drag sprite on stage'
+            : activeTool === 'eraser'
+              ? 'Eraser tool: click any diamond keyframe to delete it'
+              : 'Scrub timeline ruler, drag keyframes with snap, drag sprite on stage, or shape Godot easing curves'
         : editorMode === 'actions'
           ? pickTarget
             ? pickTarget.kind === 'pathPoint'
@@ -609,6 +690,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
         {editorMode !== 'script' &&
           editorMode !== 'sample' &&
           editorMode !== 'midi' &&
+          editorMode !== 'frame' &&
           !(editorMode === 'ui' && Boolean(editingUiScreenId)) && (
           <>
             <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
@@ -732,6 +814,48 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
           </>
         )}
 
+        {editorMode === 'frame' && (
+          <>
+            <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
+            <button
+              type="button"
+              onClick={() => onToggleFramePlay(1)}
+              title={isFramePlaying ? 'Pause animation' : 'Play animation'}
+              aria-label={isFramePlaying ? 'Pause animation' : 'Play animation'}
+              className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
+                isFramePlaying ? 'rpg-btn-active' : 'rpg-btn-gold'
+              }`}
+            >
+              <Play size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={onStopFrame}
+              title="Stop & rewind animation"
+              aria-label="Stop animation"
+              className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0"
+            >
+              <Square size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleFrameGrid}
+              title="Toggle timeline grid"
+              aria-label="Toggle timeline grid"
+              aria-pressed={frameShowGrid}
+              className={`rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 ${
+                frameShowGrid ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {gridIcon ? (
+                <img src={gridIcon} alt="" className="pixel-img w-4 h-4 object-contain" />
+              ) : (
+                <Grid3X3 size={15} />
+              )}
+            </button>
+          </>
+        )}
+
         {editorMode === 'script' && (
           <>
             <div className="w-6 border-t border-[#4d3c2b] my-0.5" />
@@ -804,6 +928,10 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     : 'No sprite'
                   : editorMode === 'atlas'
                     ? `${atlasManifest.grid.cols} cols · ${atlasManifest.sheetWidth} × ${atlasManifest.sheetHeight} px`
+                    : editorMode === 'frame'
+                      ? activeFrameAnimation
+                        ? `${activeFrameAnimation.name} · ${framePlayheadSec.toFixed(2)}s / ${activeFrameAnimation.duration.toFixed(2)}s · ${activeFrameAnimation.tracks.length} tracks`
+                        : 'No animation'
                     : hoverCoords
                       ? `Tile (${hoverCoords.col}, ${hoverCoords.row}) · ${hoverCoords.x}, ${hoverCoords.y}`
                       : `${worldWidth} × ${worldHeight}`}
@@ -962,6 +1090,50 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 onStartTouchPan={onStartTouchPan}
               />
             </div>
+          ) : editorMode === 'frame' ? (
+            <div className="absolute inset-0 flex flex-col overflow-hidden">
+              <FrameTimelineViewport
+                animations={frameAnimationsList}
+                activeAnimation={activeFrameAnimation}
+                selectedTrackId={selectedFrameTrackId}
+                selectedKeyframeId={selectedFrameKeyframeId}
+                activeTool={activeTool}
+                zoom={zoom}
+                isPlaying={isFramePlaying}
+                playDirection={framePlayDirection}
+                playheadSec={framePlayheadSec}
+                playbackSpeed={framePlaybackSpeed}
+                showGrid={frameShowGrid}
+                snapEnabled={frameSnapEnabled}
+                onionSkinEnabled={frameOnionSkinEnabled}
+                customSprites={customSprites}
+                onSelectAnimation={onSelectFrameAnimation}
+                onCreateAnimation={onCreateFrameAnimation}
+                onDuplicateAnimation={onDuplicateFrameAnimation}
+                onDeleteAnimation={onDeleteFrameAnimation}
+                onUpdateAnimationMeta={onUpdateFrameAnimationMeta}
+                onTogglePlay={onToggleFramePlay}
+                onStop={onStopFrame}
+                onScrubTime={onScrubFrameTime}
+                onChangePlaybackSpeed={onChangeFramePlaybackSpeed}
+                onToggleGrid={onToggleFrameGrid}
+                onToggleSnap={onToggleFrameSnap}
+                onToggleOnionSkin={onToggleFrameOnionSkin}
+                onSelectTrack={onSelectFrameTrack}
+                onAddTrack={onAddFrameTrack}
+                onDeleteTrack={onDeleteFrameTrack}
+                onToggleTrackMute={onToggleFrameTrackMute}
+                onToggleTrackUpdateMode={onToggleFrameTrackUpdateMode}
+                onSelectKeyframe={onSelectFrameKeyframe}
+                onInsertKeyframeAt={onInsertFrameKeyframeAt}
+                onMoveKeyframe={onMoveFrameKeyframe}
+                onDeleteKeyframe={onDeleteFrameKeyframe}
+                onCommitStageOffset={onCommitFrameStageOffset}
+                onPushUndoSnapshot={onPushFrameUndoSnapshot}
+                onStartMiddlePan={onStartMiddlePan}
+                onStartTouchPan={onStartTouchPan}
+              />
+            </div>
           ) : editorMode === 'ui' && editingUiScreenId ? (
             <div className="absolute inset-0 flex flex-col overflow-hidden">
               {(() => {
@@ -1109,7 +1281,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                   onPointerLeave={onCanvasPointerLeave}
                   onPointerCancel={onCanvasPointerCancel}
                   onPointerUp={onCanvasPointerUp}
-                  className={`w-full h-full block touch-none ${
+                  className={`map-editor-svg w-full h-full block touch-none ${
                     (editorMode === 'objects' || editorMode === 'paths') && activeTool === 'select'
                       ? 'cursor-default'
                       : 'cursor-crosshair'
