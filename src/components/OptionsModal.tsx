@@ -11,6 +11,8 @@ import {
   GamepadBindingMeta,
   KEYBINDING_LIST,
   KeyBindingMeta,
+  ResolvedUiTheme,
+  resolveUiTheme,
   UiThemeMode,
   UserOptionsPrefs,
 } from '../game/keybindings';
@@ -33,6 +35,8 @@ interface OptionsModalProps {
   optionsPrefs: UserOptionsPrefs;
   connectedGamepads: string[];
   fullscreenError: string;
+  uiTheme?: ResolvedUiTheme;
+  onToggleUiTheme?: () => void;
   onUpdateBindings: (next: KeyBindings) => void;
   onUpdateGamepadBindings: (next: GamepadBindings) => void;
   onUpdateOptions: (next: UserOptionsPrefs) => void;
@@ -57,6 +61,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   optionsPrefs,
   connectedGamepads,
   fullscreenError,
+  uiTheme,
+  onToggleUiTheme,
   onUpdateBindings,
   onUpdateGamepadBindings,
   onUpdateOptions,
@@ -65,6 +71,16 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const [listeningAction, setListeningAction] = useState<BindableAction | null>(null);
   const [listeningGamepadAction, setListeningGamepadAction] = useState<GamepadAction | null>(null);
   const [notice, setNotice] = useState<string>('');
+  const resolvedTheme = uiTheme ?? resolveUiTheme(optionsPrefs.uiTheme);
+  const handleToggleThemeIcon = () => {
+    if (onToggleUiTheme) {
+      onToggleUiTheme();
+      return;
+    }
+    const nextTheme: UiThemeMode = resolvedTheme === 'dark' ? 'light' : 'dark';
+    onUpdateOptions({ ...optionsPrefs, uiTheme: nextTheme });
+    sfx.uiConfirm();
+  };
 
   const soundIconSrc = getSpriteDataUrl(
     optionsPrefs.muted ? 'ui_icon_sound_off' : 'ui_icon_sound_on'
@@ -229,6 +245,18 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             {titleCtrl.visible && <h2 className={titleCtrl.className}>{titleCtrl.text}</h2>}
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleToggleThemeIcon}
+              data-gamepad-focusable="true"
+              aria-label={
+                resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+              }
+              title={resolvedTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="rpg-btn px-2.5 py-2 text-[11px] inline-flex items-center justify-center shrink-0"
+            >
+              {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
             <button
               type="button"
               onClick={handleReset}

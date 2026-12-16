@@ -35,6 +35,7 @@ interface UiScreenWysiwygEditorProps {
   onResetDefaultElements: () => void;
   onTestEmitSignal: (sourceId: string, signal: string) => void;
   onBackToFlowchart: () => void;
+  onOpenScreenFile?: (screen: UiScreenNodeDef) => void;
   onStartMiddlePan?: (
     clientX: number,
     clientY: number,
@@ -134,6 +135,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   onResetDefaultElements,
   onTestEmitSignal,
   onBackToFlowchart,
+  onOpenScreenFile,
   onStartMiddlePan,
   onStartTouchPan,
 }) => {
@@ -553,33 +555,58 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   return (
     <div className="w-full h-full flex flex-col bg-[#120f1a] overflow-hidden select-none">
       {/* Maximized Screen Header Bar with Back button at top right */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#1c1524] border-b-2 border-[#4d3c2b]">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="px-1.5 py-0.5 rounded text-[8.5px] font-bold tracking-wider shrink-0"
-            style={{
-              backgroundColor: theme.badgeBg,
-              color: theme.badgeText,
-              border: `1px solid ${theme.border}`,
-            }}
+      <div className="shrink-0 flex flex-col gap-1.5 px-2.5 sm:px-3 py-2 bg-[#1c1524] border-b-2 border-[#4d3c2b]">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
+            <span
+              className="px-1.5 py-0.5 rounded text-[8.5px] font-bold tracking-wider shrink-0"
+              style={{
+                backgroundColor: theme.badgeBg,
+                color: theme.badgeText,
+                border: `1px solid ${theme.border}`,
+              }}
+            >
+              {theme.label}
+            </span>
+            <span className="text-[11px] sm:text-[12px] font-bold text-[#fff5db] truncate min-w-0">
+              {screen.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => onOpenScreenFile?.(screen)}
+              disabled={!onOpenScreenFile}
+              title={`Open ${screen.componentName} in Script Mode`}
+              className={`min-w-0 max-w-full truncate font-mono text-[9.5px] text-left ${
+                onOpenScreenFile
+                  ? 'text-[#93c5fd] hover:text-[#ffe9b3] underline decoration-[#4d3c2b] hover:decoration-[#e4ba67] underline-offset-2 cursor-pointer'
+                  : 'text-[#94a3b8]'
+              }`}
+            >
+              {screen.componentName}
+            </button>
+            <span className="text-[9.5px] font-mono text-[#94a3b8] hidden md:inline shrink-0">
+              · id: {screen.id}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onBackToFlowchart}
+            data-gamepad-back="true"
+            className="rpg-btn rpg-btn-gold px-2.5 sm:px-3 py-1 text-[10px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
-            {theme.label}
-          </span>
-          <span className="text-[12px] font-bold text-[#fff5db] truncate">
-            {screen.label}
-          </span>
-          <span className="text-[9.5px] font-mono text-[#94a3b8] hidden sm:inline truncate">
-            {screen.componentName} · id: {screen.id}
-          </span>
+            <ArrowLeft size={12} />
+            <span>Back</span>
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          <div className="inline-flex items-center gap-1 pr-1 border-r border-[#4d3c2b]">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full pt-1.5 border-t border-[#4d3c2b]/60">
+          <div className="flex flex-wrap items-center gap-1 sm:pr-1.5 sm:border-r sm:border-[#4d3c2b]">
             <button
               type="button"
               onClick={() => handleAddElement('div')}
               title="Add container <div>"
-              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#bfdbfe]"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#bfdbfe] shrink-0"
             >
               <Plus size={10} />
               Div
@@ -588,7 +615,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
               type="button"
               onClick={() => handleAddElement('h2')}
               title="Add heading <h2>"
-              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#ffe9b3]"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#ffe9b3] shrink-0"
             >
               <Plus size={10} />
               H2
@@ -597,7 +624,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
               type="button"
               onClick={() => handleAddElement('p')}
               title="Add text <p>"
-              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#e6dccb]"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#e6dccb] shrink-0"
             >
               <Plus size={10} />
               Text
@@ -606,7 +633,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
               type="button"
               onClick={() => handleAddElement('button')}
               title="Add <button> with signal event"
-              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#fde68a]"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#fde68a] shrink-0"
             >
               <Plus size={10} />
               Button
@@ -615,51 +642,43 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
               type="button"
               onClick={() => handleAddElement('img')}
               title="Add sprite <img>"
-              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#bbf7d0]"
+              className="rpg-btn px-1.5 py-1 text-[9px] inline-flex items-center gap-0.5 text-[#bbf7d0] shrink-0"
             >
               <Plus size={10} />
               Img
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setPreviewMode((p) => !p);
-              setInlineEditingId(null);
-            }}
-            title={
-              previewMode
-                ? 'Switch to WYSIWYG Design Mode'
-                : 'Preview mode — click buttons to test emitted signal events'
-            }
-            className={`rpg-btn px-2 py-1 text-[9.5px] inline-flex items-center gap-1 ${
-              previewMode ? 'rpg-btn-active text-[#bbf7d0]' : ''
-            }`}
-          >
-            <Play size={11} />
-            {previewMode ? 'Live Test On' : 'Test Events'}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewMode((p) => !p);
+                setInlineEditingId(null);
+              }}
+              title={
+                previewMode
+                  ? 'Switch to WYSIWYG Design Mode'
+                  : 'Preview mode — click buttons to test emitted signal events'
+              }
+              className={`rpg-btn px-2 py-1 text-[9.5px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                previewMode ? 'rpg-btn-active text-[#bbf7d0]' : ''
+              }`}
+            >
+              <Play size={11} />
+              {previewMode ? 'Live Test On' : 'Test Events'}
+            </button>
 
-          <button
-            type="button"
-            onClick={onResetDefaultElements}
-            title="Restore default DOM elements for this screen"
-            className="rpg-btn px-2 py-1 text-[9.5px] inline-flex items-center gap-1"
-          >
-            <RotateCcw size={11} />
-            Reset DOM
-          </button>
-
-          <button
-            type="button"
-            onClick={onBackToFlowchart}
-            data-gamepad-back="true"
-            className="rpg-btn rpg-btn-gold px-3 py-1 text-[10px] inline-flex items-center gap-1 whitespace-nowrap"
-          >
-            <ArrowLeft size={12} />
-            Back
-          </button>
+            <button
+              type="button"
+              onClick={onResetDefaultElements}
+              title="Restore default DOM elements for this screen"
+              className="rpg-btn px-2 py-1 text-[9.5px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw size={11} />
+              Reset DOM
+            </button>
+          </div>
         </div>
       </div>
 

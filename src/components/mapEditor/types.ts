@@ -27,6 +27,7 @@ import {
   MapTerrainTileLayerSettings,
   MapUnitOverride,
   MapUnitStats,
+  resolveHeroConfigsFromMapData,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../game/constants';
@@ -685,6 +686,7 @@ export function serializeEditedMapData(params: {
     getProceduralObjects,
   } = params;
   const out = cloneMapData(baseMap);
+  out.heroConfigs = resolveHeroConfigsFromMapData(baseMap);
   if (actions !== undefined) {
     out.actions = cloneMapActionRules(actions);
   } else if (baseMap.actions) {

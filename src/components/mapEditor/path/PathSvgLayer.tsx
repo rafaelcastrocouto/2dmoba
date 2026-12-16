@@ -27,6 +27,7 @@ interface PathSvgLayerProps {
   selectedLayerMode: EditorLayerMode;
   editorMode: EditorMode;
   activeTool: EditorToolId;
+  worldUnitsPerScreenPx?: number;
   isBoxSelected: (source: SelectedMapEntity['source'], id: string | undefined) => boolean;
   onSelectMapObject: (e: React.MouseEvent, entity: SelectedMapEntity) => void;
 }
@@ -48,9 +49,12 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
   selectedLayerMode,
   editorMode,
   activeTool,
+  worldUnitsPerScreenPx = 1,
   isBoxSelected,
   onSelectMapObject,
-}) => (
+}) => {
+  const pathLineWidthBoost = editorMode === 'paths' ? worldUnitsPerScreenPx : 0;
+  return (
   <g>
     {showFlowArrows && flowFieldPreview && (
       <g pointerEvents="none" opacity={0.82}>
@@ -103,7 +107,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                     : 'rgba(56, 189, 248, 0.16)'
               }
               stroke={isRegionSelected ? '#38bdf8' : isRegionHovered ? '#fde047' : 'none'}
-              strokeWidth={isRegionSelected || isRegionHovered ? 4 : 0}
+              strokeWidth={isRegionSelected || isRegionHovered ? 4 + pathLineWidthBoost : 0}
               pointerEvents="none"
             />
           );
@@ -133,7 +137,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                         ? 'url(#editor-path-pattern)'
                         : '#fbbf24'
                     }
-                    strokeWidth={layerSettings.path.width}
+                    strokeWidth={layerSettings.path.width + pathLineWidthBoost}
                     opacity={0.28}
                     pointerEvents="none"
                   />
@@ -143,7 +147,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                     d={d}
                     fill="none"
                     stroke="#fde047"
-                    strokeWidth={16}
+                    strokeWidth={16 + pathLineWidthBoost}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     opacity={0.35}
@@ -155,7 +159,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                     d={d}
                     fill="none"
                     stroke={isPathSelected ? '#38bdf8' : isPathHovered ? '#fde047' : '#fbbf24'}
-                    strokeWidth={isPathSelected || isPathHovered ? 8 : 6}
+                    strokeWidth={(isPathSelected || isPathHovered ? 8 : 6) + pathLineWidthBoost}
                     strokeDasharray="36 22"
                     opacity={isPathSelected || isPathHovered ? 0.95 : 0.75}
                     pointerEvents="none"
@@ -166,7 +170,7 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
                     d={d}
                     fill="none"
                     stroke="transparent"
-                    strokeWidth={28}
+                    strokeWidth={28 + pathLineWidthBoost}
                     className={editorMode === 'paths' && activeTool === 'select' ? 'cursor-move' : undefined}
                     pointerEvents={
                       editorMode === 'paths' && activeTool === 'select' ? 'stroke' : 'none'
@@ -249,4 +253,5 @@ export const PathSvgLayer: React.FC<PathSvgLayerProps> = ({
       </>
     )}
   </g>
-);
+  );
+};

@@ -12,6 +12,7 @@ import {
   MapFrameAnimationLibrary,
   MapMirrorAxis,
   MapSoundtrack,
+  syncHeroConfigsFromMapData,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../../game/constants';
@@ -281,6 +282,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
 
   const loadMapIntoEditor = (mapData: MapData, status: string) => {
     const hydrated = hydrateEditorMapData(mapData);
+    syncHeroConfigsFromMapData(hydrated);
     const loadedCustomUnits = hydrated.customUnits?.map((unit) => ({ ...unit })) ?? [];
     const loadedRemovedUnitIds = hydrated.removedPaletteUnitIds
       ? [...hydrated.removedPaletteUnitIds]

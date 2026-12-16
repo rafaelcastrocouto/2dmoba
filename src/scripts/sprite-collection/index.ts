@@ -47,9 +47,12 @@ const MAP_ICON_KEYS = new Set([
   'trapGrove',
 ]);
 
+const HERO_ABILITY_ICON_RE = /^icon_(heracles|artemis|hades|dionysus)_[qwer]$/i;
+
 export function isGameCollectionSprite(entry: Pick<SpriteSheetEntry, 'key' | 'category'>): boolean {
-  if (entry.category === 'ui' || entry.category === 'portraits') return true;
-  if (entry.key.startsWith('ui_') || entry.key.startsWith('portrait_')) return true;
+  if (entry.category === 'portraits' || entry.key.startsWith('portrait_')) return false;
+  if (HERO_ABILITY_ICON_RE.test(entry.key)) return false;
+  if (entry.category === 'ui' || entry.key.startsWith('ui_')) return true;
   if (entry.category === 'icons' && !MAP_ICON_KEYS.has(entry.key)) return true;
   if (entry.key === 'goldCoin' || entry.key.startsWith('icon_')) return true;
   return false;

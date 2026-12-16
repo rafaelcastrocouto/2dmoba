@@ -1666,6 +1666,8 @@ export default function App() {
           optionsPrefs={optionsPrefs}
           connectedGamepads={connectedGamepads}
           fullscreenError={fullscreenError}
+          uiTheme={resolvedUiTheme}
+          onToggleUiTheme={handleCycleUiTheme}
           onUpdateBindings={(next) => {
             handleUpdateKeyBindings(next);
             uiSignalBus.emit('options_modal', 'bindings_updated');

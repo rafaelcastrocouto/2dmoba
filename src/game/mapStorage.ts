@@ -9,6 +9,7 @@ import {
   MapBuildings,
   MapData,
   MapTerrainTileLayerSettings,
+  resolveHeroConfigsFromMapData,
 } from './constants';
 import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas';
 import { isValidMapActionRuleArray } from './mapActions';
@@ -366,6 +367,7 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
       : {}),
     scripts: undefined,
     scriptsZip: normalizedScriptsZip,
+    heroConfigs: resolveHeroConfigsFromMapData(rest),
     obstacles,
     floorDebris: expandedDebris,
     buildings: {

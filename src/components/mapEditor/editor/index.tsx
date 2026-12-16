@@ -98,7 +98,6 @@ import {
   getLiveUiFlowGraph,
   getUiScreenScope,
   isValidUiFlowGraph,
-  MAP_EDITOR_UI_SCREEN_ID,
   mergeGameAndMapUiFlow,
   saveLiveUiFlowGraph,
   serializeUiFlowToJsonText,
@@ -1747,7 +1746,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleEditUiScreen = (screenId: string) => {
     const target = uiFlow.screens.find((s) => s.id === screenId);
     if (!target) return;
-    if (!editGame && (screenId === MAP_EDITOR_UI_SCREEN_ID || getUiScreenScope(target) !== 'map')) {
+    if (!editGame && getUiScreenScope(target) !== 'map') {
       setStatusMessage(`"${target.label}" is locked in Map scope — enable "Edit Game" in Map Settings to edit it.`);
       return;
     }
@@ -1883,7 +1882,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleDeleteUiScreen = (screenId: string) => {
     const target = uiFlow.screens.find((s) => s.id === screenId);
     if (!target) return;
-    if (!editGame && (screenId === MAP_EDITOR_UI_SCREEN_ID || getUiScreenScope(target) !== 'map')) {
+    if (!editGame && getUiScreenScope(target) !== 'map') {
       setStatusMessage(`"${target.label}" is locked in Map scope — enable "Edit Game" in Map Settings to remove it.`);
       return;
     }
@@ -4441,6 +4440,45 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setStatusMessage(`Opened "${clean}".`);
   };
 
+  const resolveScriptPathForUiScreen = (screen: UiScreenNodeDef): string | null => {
+    const baseName = screen.componentName.replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const aliases: Record<string, string> = {
+      'MapEditorMenu.tsx': 'src/components/mapEditor/editor/index.tsx',
+      'EditorPanelModal.tsx': 'src/components/mapEditor/editor/EditorPanelModal.tsx',
+    };
+    const mapped = aliases[baseName] ?? baseName;
+    const normalizedCandidate = normalizeProjectPath(mapped);
+    if (normalizedCandidate && scriptStore.hasFile(normalizedCandidate)) {
+      return normalizedCandidate;
+    }
+    const allPaths = scriptStore.getEditablePaths();
+    if (normalizedCandidate) {
+      const lower = normalizedCandidate.toLowerCase();
+      const suffix = `/${lower}`;
+      const matched = allPaths.find(
+        (p) => p.toLowerCase() === lower || p.toLowerCase().endsWith(suffix)
+      );
+      if (matched) return matched;
+    }
+    if (getUiScreenScope(screen) === 'map' && scriptStore.hasFile(MAP_UI_SCRIPT_PATH)) {
+      return MAP_UI_SCRIPT_PATH;
+    }
+    return null;
+  };
+
+  const handleOpenUiScreenFileInScript = (screen: UiScreenNodeDef) => {
+    const targetPath = resolveScriptPathForUiScreen(screen);
+    if (!targetPath) {
+      setStatusMessage(`No matching script file found for "${screen.componentName}".`);
+      return;
+    }
+    setOpenScriptTabs((prev) => (prev.includes(targetPath) ? prev : [...prev, targetPath]));
+    setActiveScriptPath(targetPath);
+    setEditorMode('script');
+    setStatusMessage(`Opened "${targetPath}" in Script mode.`);
+    window.requestAnimationFrame(() => codeMirrorRef.current?.focus());
+  };
+
   const handleCloseScriptTab = (path: string) => {
     setOpenScriptTabs((prev) => {
       const next = prev.filter((p) => p !== path);
@@ -5094,6 +5132,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             pendingConnectSourceId={pendingConnectSourceId}
             onSelectUiScreen={handleSelectUiScreen}
             onEditUiScreen={handleEditUiScreen}
+            onOpenUiScreenFile={handleOpenUiScreenFileInScript}
             onExitEditUiScreen={handleExitEditUiScreen}
             onSelectUiDomElement={setSelectedUiDomElementId}
             onUpdateEditingScreenElements={handleUpdateEditingScreenElements}
@@ -5506,6 +5545,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             uiSignalLog={uiSignalLog}
             onSelectUiScreen={handleSelectUiScreen}
             onEditUiScreen={handleEditUiScreen}
+            onOpenUiScreenFile={handleOpenUiScreenFileInScript}
             onSelectUiDomElement={setSelectedUiDomElementId}
             onUpdateEditingScreenElements={handleUpdateEditingScreenElements}
             onCreateUiConnectionQuick={handleCreateUiConnectionQuick}
@@ -5757,11 +5797,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                     : nextVisibleUi.screens[0]?.id ?? null
                 );
                 setEditingUiScreenId((cur) =>
-                  cur &&
-                  cur !== MAP_EDITOR_UI_SCREEN_ID &&
-                  nextVisibleUi.screens.some((s) => s.id === cur)
-                    ? cur
-                    : null
+                  cur && nextVisibleUi.screens.some((s) => s.id === cur) ? cur : null
                 );
                 setSelectedUiConnectionId((cur) =>
                   cur && nextVisibleUi.connections.some((c) => c.id === cur) ? cur : null

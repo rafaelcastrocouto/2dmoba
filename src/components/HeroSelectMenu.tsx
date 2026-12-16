@@ -1,8 +1,8 @@
 import React from 'react';
 import {
   getMapObstacles,
-  HERO_CONFIGS,
   MapData,
+  resolveHeroConfigsFromMapData,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../game/constants';
@@ -77,7 +77,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
     signal: 'start_match_pressed',
     defaultAction: onStartMatch,
   });
-  const heroes = Object.values(HERO_CONFIGS);
+  const heroes = Object.values(resolveHeroConfigsFromMapData(mapData));
   const customSprites = mapData.customSprites ?? {};
   const resolveSpriteUrl = (key: string): string => customSprites[key] ?? getSpriteDataUrl(key);
 

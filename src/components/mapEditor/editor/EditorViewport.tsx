@@ -17,7 +17,7 @@ import {
   ProceduralMapObject,
 } from '../../../game/constants';
 import { MapActionRule } from '../../../game/mapActions';
-import { UiDomElementDef, UiFlowGraph } from '../../../game/uiFlow';
+import { UiDomElementDef, UiFlowGraph, UiScreenNodeDef } from '../../../game/uiFlow';
 import { ActionsSvgLayer } from '../actions';
 import { AtlasViewport } from '../atlas';
 import { FrameTimelineViewport } from '../frame';
@@ -225,6 +225,7 @@ interface EditorViewportProps {
   pendingConnectSourceId: string | null;
   onSelectUiScreen: (screenId: string | null) => void;
   onEditUiScreen: (screenId: string) => void;
+  onOpenUiScreenFile?: (screen: UiScreenNodeDef) => void;
   onExitEditUiScreen: () => void;
   onSelectUiDomElement: (elementId: string | null) => void;
   onUpdateEditingScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
@@ -476,6 +477,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   pendingConnectSourceId,
   onSelectUiScreen,
   onEditUiScreen,
+  onOpenUiScreenFile,
   onExitEditUiScreen,
   onSelectUiDomElement,
   onUpdateEditingScreenElements,
@@ -1172,6 +1174,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                       onTestUiEmitSignal(sourceId, signal)
                     }
                     onBackToFlowchart={onExitEditUiScreen}
+                    onOpenScreenFile={onOpenUiScreenFile}
                     onStartMiddlePan={onStartMiddlePan}
                     onStartTouchPan={onStartTouchPan}
                   />
@@ -1271,7 +1274,6 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     showGrid={showGrid}
                     snapToGrid={snapUiToGrid}
                     showArrowLabels={showUiArrowLabels}
-                    editGame={editGame}
                     selectedScreenId={selectedUiScreenId}
                     selectedConnectionId={selectedUiConnectionId}
                     pendingConnectSourceId={pendingConnectSourceId}
@@ -1284,6 +1286,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     onSetPendingConnectSource={onSetPendingConnectSource}
                     onCreateConnection={onCreateUiConnection}
                     onEditScreen={onEditUiScreen}
+                    onOpenScreenFile={onOpenUiScreenFile}
                     onStartTouchPan={(clientX, clientY, pointerId, onTap) =>
                       onStartTouchPan(clientX, clientY, pointerId, viewportScrollRef.current, onTap)
                     }
@@ -1414,6 +1417,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     selectedLayerMode={selectedLayerMode}
                     editorMode={editorMode}
                     activeTool={activeTool}
+                    worldUnitsPerScreenPx={worldWidth / Math.max(1, displayW)}
                     isBoxSelected={isBoxSelected}
                     onSelectMapObject={onSelectMapObject}
                   />

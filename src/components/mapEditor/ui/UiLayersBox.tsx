@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
-  MAP_EDITOR_UI_SCREEN_ID,
   UiScreenCategory,
   UiScreenNodeDef,
   UiSignalConnection,
@@ -14,7 +13,6 @@ interface UiLayersBoxProps {
   selectedScreenId: string | null;
   editingScreenId: string | null;
   layersIconUrl: string;
-  editGame?: boolean;
   onSelectScreen: (screenId: string) => void;
   onEditScreen: (screenId: string) => void;
   onToggleScreenVisible: (screenId: string) => void;
@@ -28,7 +26,6 @@ export const UiLayersBox: React.FC<UiLayersBoxProps> = ({
   selectedScreenId,
   editingScreenId,
   layersIconUrl,
-  editGame = false,
   onSelectScreen,
   onEditScreen,
   onToggleScreenVisible,
@@ -107,7 +104,6 @@ export const UiLayersBox: React.FC<UiLayersBoxProps> = ({
           const theme = CATEGORY_THEME[screen.category] ?? CATEGORY_THEME.panel;
           const outCount = connections.filter((c) => c.sourceId === screen.id).length;
           const inCount = connections.filter((c) => c.targetId === screen.id).length;
-          const isLockedBridgeHub = !editGame && screen.id === MAP_EDITOR_UI_SCREEN_ID;
 
           return (
             <div
@@ -144,35 +140,26 @@ export const UiLayersBox: React.FC<UiLayersBoxProps> = ({
                 <div className="min-w-0">
                   <div className="text-[9.5px] text-[#fff5db] truncate">{screen.label}</div>
                   <div className="text-[7.5px] text-[#94a3b8] font-mono truncate">
-                    {isLockedBridgeHub ? 'HUB bridge' : theme.label} · {inCount} in / {outCount} out
+                    {theme.label} · {inCount} in / {outCount} out
                   </div>
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                {isLockedBridgeHub ? (
-                  <span
-                    title="Enable Edit Game in Map Settings to edit Map Editor screen DOM"
-                    className="px-1.5 py-0.5 text-[7.5px] font-mono text-[#c084fc] border border-[#7e22ce]/60 rounded shrink-0"
-                  >
-                    HUB
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditScreen(screen.id);
-                    }}
-                    title={`Edit ${screen.label} DOM elements`}
-                    className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 shrink-0 ${
-                      editingScreenId === screen.id ? 'rpg-btn-gold' : 'text-[#ffe9b3]'
-                    }`}
-                  >
-                    <Pencil size={9} />
-                    <span>Edit</span>
-                  </button>
-                )}
-                {!isLockedBridgeHub && screens.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEditScreen(screen.id);
+                  }}
+                  title={`Edit ${screen.label} DOM elements`}
+                  className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5 shrink-0 ${
+                    editingScreenId === screen.id ? 'rpg-btn-gold' : 'text-[#ffe9b3]'
+                  }`}
+                >
+                  <Pencil size={9} />
+                  <span>Edit</span>
+                </button>
+                {screens.length > 1 && (
                   <button
                     type="button"
                     onClick={(e) => {

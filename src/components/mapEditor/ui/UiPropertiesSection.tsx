@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
+import { ArrowLeft, Code2, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
 import type { SpriteSheetEntry } from '../../../game/atlas';
 import {
   findDomElementById,
-  MAP_EDITOR_UI_SCREEN_ID,
   UiDomElementDef,
   UiDomTag,
   UiFlowGraph,
@@ -27,6 +26,7 @@ interface UiPropertiesSectionProps {
   editGame?: boolean;
   onUpdateScreen: (screenId: string, updater: (cur: UiScreenNodeDef) => UiScreenNodeDef) => void;
   onEditScreen: (screenId: string) => void;
+  onOpenScreenFile?: (screen: UiScreenNodeDef) => void;
   onSelectDomElement: (elementId: string | null) => void;
   onUpdateEditingScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
   onCreateConnectionQuick: (sourceId: string, signal: string, targetId: string, method: string) => void;
@@ -85,6 +85,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   editGame = false,
   onUpdateScreen,
   onEditScreen,
+  onOpenScreenFile,
   onSelectDomElement,
   onUpdateEditingScreenElements,
   onCreateConnectionQuick,
@@ -765,8 +766,6 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
       setNewParamVal('');
     };
 
-    const isLockedBridgeHub = !editGame && selectedScreen.id === MAP_EDITOR_UI_SCREEN_ID;
-
     return (
       <div className="rpg-well p-2 flex flex-col gap-2 text-[10px]">
         <div className="flex items-center justify-between gap-1.5 border-b border-[#3b2d22] pb-1.5">
@@ -779,17 +778,15 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            {!isLockedBridgeHub && (
-              <button
-                type="button"
-                onClick={() => onEditScreen(selectedScreen.id)}
-                title="Maximize screen & edit DOM elements"
-                className="rpg-btn rpg-btn-gold px-1.5 py-0.5 text-[8.5px] inline-flex items-center gap-0.5"
-              >
-                <Pencil size={9} />
-                Edit
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => onEditScreen(selectedScreen.id)}
+              title="Maximize screen & edit DOM elements"
+              className="rpg-btn rpg-btn-gold px-1.5 py-0.5 text-[8.5px] inline-flex items-center gap-0.5"
+            >
+              <Pencil size={9} />
+              Edit
+            </button>
             <button
               type="button"
               onClick={() => onStartConnectFrom(selectedScreen.id)}
@@ -798,7 +795,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             >
               + Link
             </button>
-            {!isLockedBridgeHub && graph.screens.length > 1 && (
+            {graph.screens.length > 1 && (
               <button
                 type="button"
                 onClick={() => onDeleteScreen(selectedScreen.id)}
@@ -810,12 +807,6 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             )}
           </div>
         </div>
-
-        {isLockedBridgeHub && (
-          <div className="rpg-panel px-2 py-1 text-[8.5px] text-[#e9d5ff] border border-[#7e22ce]/50">
-            Editor bridge hub. Use <strong className="text-[#bbf7d0]">+ Link</strong> to connect map screens with the Map Editor, or enable <strong className="text-[#ffe9b3]">Edit Game</strong> in Map Settings to edit this screen.
-          </div>
-        )}
 
         <div className="grid grid-cols-[72px_1fr] items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2]">
           <span>Name</span>
@@ -847,14 +838,28 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
           </select>
 
           <span>DOM File</span>
-          <input
-            type="text"
-            value={selectedScreen.componentName}
-            onChange={(e) =>
-              onUpdateScreen(selectedScreen.id, (s) => ({ ...s, componentName: e.target.value }))
-            }
-            className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
-          />
+          <div className="flex items-center gap-1 min-w-0">
+            <input
+              type="text"
+              value={selectedScreen.componentName}
+              onChange={(e) =>
+                onUpdateScreen(selectedScreen.id, (s) => ({ ...s, componentName: e.target.value }))
+              }
+              className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+            />
+            {onOpenScreenFile && (
+              <button
+                type="button"
+                onClick={() => onOpenScreenFile(selectedScreen)}
+                title={`Open ${selectedScreen.componentName} in Script Mode`}
+                aria-label={`Open ${selectedScreen.componentName} in Script Mode`}
+                className="rpg-btn px-1.5 py-0.5 text-[8.5px] inline-flex items-center gap-0.5 text-[#93c5fd] shrink-0"
+              >
+                <Code2 size={10} />
+                <span>Open</span>
+              </button>
+            )}
+          </div>
 
           <span>Phase</span>
           <input

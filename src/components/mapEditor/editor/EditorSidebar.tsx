@@ -355,6 +355,7 @@ interface EditorSidebarProps {
   uiSignalLog: UiSignalEmissionRecord[];
   onSelectUiScreen: (screenId: string | null) => void;
   onEditUiScreen: (screenId: string) => void;
+  onOpenUiScreenFile?: (screen: UiScreenNodeDef) => void;
   onSelectUiDomElement: (elementId: string | null) => void;
   onUpdateEditingScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
   onCreateUiConnectionQuick: (
@@ -659,6 +660,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   uiSignalLog,
   onSelectUiScreen,
   onEditUiScreen,
+  onOpenUiScreenFile,
   onSelectUiDomElement,
   onUpdateEditingScreenElements,
   onCreateUiConnectionQuick,
@@ -822,6 +824,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             editGame={editGame}
             onUpdateScreen={onUpdateUiScreen}
             onEditScreen={onEditUiScreen}
+            onOpenScreenFile={onOpenUiScreenFile}
             onSelectDomElement={onSelectUiDomElement}
             onUpdateEditingScreenElements={onUpdateEditingScreenElements}
             onCreateConnectionQuick={onCreateUiConnectionQuick}
@@ -1145,7 +1148,6 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           selectedScreenId={selectedUiScreenId}
           editingScreenId={editingUiScreenId}
           layersIconUrl={icons.layers}
-          editGame={editGame}
           onSelectScreen={onSelectUiScreen}
           onEditScreen={onEditUiScreen}
           onToggleScreenVisible={onToggleUiScreenVisible}
