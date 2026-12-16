@@ -34,7 +34,7 @@ import { cloneFrameAnimationLibrary } from '../../game/frameAnimations';
 import { cloneMapActionRules, MapActionRule } from '../../game/mapActions';
 import { cloneMapScripts, packScriptsZipDataUrlSync } from '../../game/mapScriptsZip';
 import { FloorDebris, HeroId, Obstacle } from '../../game/types';
-import { cloneUiFlowGraph, UiFlowGraph } from '../../game/uiFlow';
+import { extractMapUiFlow, UiFlowGraph } from '../../game/uiFlow';
 import { exportSpriteCollectionSheetSync } from './paint/utils';
 
 export type EditorToolId =
@@ -733,9 +733,9 @@ export function serializeEditedMapData(params: {
   }
   delete out.scripts;
   if (uiFlow !== undefined) {
-    out.uiFlow = cloneUiFlowGraph(uiFlow);
+    out.uiFlow = extractMapUiFlow(uiFlow);
   } else if (baseMap.uiFlow) {
-    out.uiFlow = cloneUiFlowGraph(baseMap.uiFlow);
+    out.uiFlow = extractMapUiFlow(baseMap.uiFlow);
   }
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
   out.colorPalette = colorPalette && colorPalette.length > 0 ? [...colorPalette] : undefined;

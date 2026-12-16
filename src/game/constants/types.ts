@@ -80,6 +80,7 @@ export interface MapGameSettings {
   jumpImpulse: number;
   fogOfWar: boolean;
   fogAutotileSetId?: string;
+  editGame?: boolean;
 }
 
 export interface MapEditorLayerSettings {

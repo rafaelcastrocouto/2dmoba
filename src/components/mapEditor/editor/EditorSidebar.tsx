@@ -88,6 +88,7 @@ import {
   SampleSynthControlsPanel,
 } from '../sample';
 import {
+  MAP_SCRIPTS_FOLDER_PREFIX,
   ProjectZipStore,
   ScriptFileTreeBox,
   ScriptLayerOptions,
@@ -134,6 +135,7 @@ export interface EditorSidebarIcons {
 interface EditorSidebarProps {
   icons: EditorSidebarIcons;
   editorMode: EditorMode;
+  editGame?: boolean;
   activeTool: EditorToolId;
   baseMap: MapData;
   snapshot: EditorSnapshot;
@@ -460,6 +462,7 @@ interface EditorSidebarProps {
 export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   icons,
   editorMode,
+  editGame = false,
   activeTool,
   baseMap,
   snapshot,
@@ -749,6 +752,10 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
     activeFrameAnimation?.tracks.find((t) => t.id === selectedFrameTrackId) ?? null;
   const selectedFrameKeyframe =
     selectedFrameTrack?.keyframes.find((k) => k.id === selectedFrameKeyframeId) ?? null;
+  const scopedAtlasSprites = editGame ? combinedSprites : atlasManifest.sprites;
+  const scopedScriptModifiedCount = editGame
+    ? scriptStore.getModifiedPaths().length
+    : scriptStore.getModifiedPaths().filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)).length;
 
   return (
   <aside className="rpg-panel p-2.5 col-span-2 lg:col-span-1 flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-col gap-3 min-h-[540px] lg:min-h-0 lg:h-full overflow-y-auto overflow-x-hidden">
@@ -785,6 +792,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             store={scriptStore}
             activeFilePath={activeScriptPath}
             scriptRevision={scriptRevision}
+            editGame={editGame}
             cursorPos={scriptCursor}
             onRenameFile={onRenameScriptFile}
             onRevertFile={onRevertScriptFile}
@@ -810,7 +818,8 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             selectedConnection={selectedUiConnection}
             editingScreen={editingUiScreen}
             selectedDomElementId={selectedUiDomElementId}
-            atlasSprites={combinedSprites}
+            atlasSprites={scopedAtlasSprites}
+            editGame={editGame}
             onUpdateScreen={onUpdateUiScreen}
             onEditScreen={onEditUiScreen}
             onSelectDomElement={onSelectUiDomElement}
@@ -854,7 +863,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             }}
             onDeleteSprites={onDeleteCollectionSprites}
             onCopyGameSpritesToMap={
-              activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
+              editGame && activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
             }
           />
         ) : editorMode === 'frame' ? (
@@ -1002,12 +1011,13 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                 propItems={PROP_ITEMS}
                 debrisItems={DEBRIS_ITEMS}
                 unitItems={activeUnitItems}
-                spriteEntries={combinedSprites}
+                spriteEntries={scopedAtlasSprites}
                 objectOverrides={objectOverrides}
                 tileSpriteUrls={tileSpriteUrls}
                 onSelectItemId={onSelectObjectEditorItemId}
                 onUpdateOverrides={onUpdateObjectOverrides}
                 onResetItemOverride={onResetItemOverride}
+                editGame={editGame}
               />
             )}
           </div>
@@ -1135,6 +1145,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           selectedScreenId={selectedUiScreenId}
           editingScreenId={editingUiScreenId}
           layersIconUrl={icons.layers}
+          editGame={editGame}
           onSelectScreen={onSelectUiScreen}
           onEditScreen={onEditUiScreen}
           onToggleScreenVisible={onToggleUiScreenVisible}
@@ -1202,6 +1213,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           store={scriptStore}
           activeFilePath={activeScriptPath}
           scriptRevision={scriptRevision}
+          editGame={editGame}
           layersIconUrl={icons.layers}
           creatingNewFile={creatingNewScriptFile}
           onSetCreatingNewFile={onSetCreatingNewScriptFile}
@@ -1347,8 +1359,9 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         {editorMode === 'script' && (
           <ScriptLayerOptions
             wordWrap={scriptWordWrap}
-            modifiedCount={scriptStore.getModifiedPaths().length}
+            modifiedCount={scopedScriptModifiedCount}
             busyLabel={scriptBusyLabel}
+            editGame={editGame}
             onToggleWordWrap={onToggleScriptWordWrap}
             onExportProjectZip={onExportProjectZip}
             onExportStandaloneIndex={onExportStandaloneIndex}
@@ -1380,6 +1393,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           openTabs={openScriptTabs}
           activeFilePath={activeScriptPath}
           scriptRevision={scriptRevision}
+          editGame={editGame}
           onSelectTab={onSelectScriptTab}
           onCloseTab={onCloseScriptTab}
           onRevertFile={onRevertScriptFile}
@@ -1396,13 +1410,14 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         <MidiInstrumentsPanel
           song={midiSong}
           audioSamples={audioSamples}
-          atlasSprites={combinedSprites}
+          atlasSprites={scopedAtlasSprites}
           activeInstrumentId={midiActiveInstrumentId}
           onSelectInstrument={onSelectMidiInstrument}
           onAddInstrument={onAddMidiInstrument}
           onDeleteInstrument={onDeleteMidiInstrument}
           onUpdateInstrument={onUpdateMidiInstrument}
           onAuditionInstrument={onAuditionMidiInstrument}
+          editGame={editGame}
         />
       ) : editorMode === 'ui' ? (
         <div className="flex flex-col gap-3">
@@ -1427,6 +1442,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         </div>
       ) : editorMode === 'image' ? (
         <PaintSpriteCollection
+          editGame={editGame}
           activeCollection={activeSpriteCollection}
           mapSpriteCount={mapSpriteCount}
           gameSpriteCount={gameSpriteCount}
@@ -1442,11 +1458,12 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           onCreateSprite={onCreateCollectionSprite}
           onDeleteSprites={onDeleteCollectionSprites}
           onCopyGameSpritesToMap={
-            activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
+            editGame && activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
           }
         />
       ) : editorMode === 'atlas' ? (
         <AtlasSpriteCollection
+          editGame={editGame}
           activeCollection={activeSpriteCollection}
           mapSpriteCount={mapSpriteCount}
           gameSpriteCount={gameSpriteCount}
@@ -1462,7 +1479,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           onCreateSprite={onCreateCollectionSprite}
           onDeleteSprites={onDeleteCollectionSprites}
           onCopyGameSpritesToMap={
-            activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
+            editGame && activeSpriteCollection === 'game' ? onCopyGameSpritesToMap : undefined
           }
         />
       ) : editorMode === 'frame' ? (
@@ -1475,7 +1492,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             selectedTrack={selectedFrameTrack}
             selectedKeyframe={selectedFrameKeyframe}
             atlasManifest={atlasManifest}
-            combinedSprites={combinedSprites}
+            combinedSprites={scopedAtlasSprites}
             customSprites={customSprites}
             audioSamples={audioSamples}
             onUpdateKeyframe={onUpdateFrameKeyframe}
@@ -1483,6 +1500,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             onDuplicateKeyframe={onDuplicateFrameKeyframe}
             onDeleteKeyframe={onDeleteFrameKeyframe}
             onAuditionAudioEvent={onAuditionFrameAudioEvent}
+            editGame={editGame}
           />
         </section>
       ) : editorMode === 'actions' ? (
@@ -1520,7 +1538,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                     activeAutotileSetId={activeTileLayerSettings.autotileSetId}
                     enabledSprites={activeTileLayerSettings.sprites}
                     tileItems={allTileItems}
-                    allSprites={combinedSprites}
+                    allSprites={scopedAtlasSprites}
                     customSprites={customSprites}
                     autotileSets={autotileSets}
                     autotileSpriteKeys={autotileSpriteKeys}
@@ -1529,6 +1547,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
                     onAddLayerSpritesBatch={onAddLayerSpritesBatch}
                     onRemoveLayerSprite={onRemoveLayerSprite}
                     onSelectAutotileSet={onSelectAutotileSet}
+                    editGame={editGame}
                   />
                 ) : (
                   <PathPaintPanel

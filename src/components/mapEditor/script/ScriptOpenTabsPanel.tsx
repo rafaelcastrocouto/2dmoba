@@ -1,12 +1,13 @@
 import React from 'react';
 import { Code2, RotateCcw, X } from 'lucide-react';
-import { ProjectZipStore } from './projectZipStore';
+import { MAP_SCRIPTS_FOLDER_PREFIX, ProjectZipStore } from './projectZipStore';
 
 interface ScriptOpenTabsPanelProps {
   store: ProjectZipStore;
   openTabs: string[];
   activeFilePath: string;
   scriptRevision: number;
+  editGame?: boolean;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
   onRevertFile: (path: string) => void;
@@ -17,13 +18,18 @@ export const ScriptOpenTabsPanel: React.FC<ScriptOpenTabsPanelProps> = ({
   openTabs,
   activeFilePath,
   scriptRevision,
+  editGame = false,
   onSelectTab,
   onCloseTab,
   onRevertFile,
 }) => {
   void scriptRevision;
-  const modifiedPaths = store.getModifiedPaths();
-  const totalEditable = store.getEditablePaths().length;
+  const modifiedPaths = editGame
+    ? store.getModifiedPaths()
+    : store.getModifiedPaths().filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX));
+  const totalEditable = editGame
+    ? store.getEditablePaths().length
+    : store.getEditablePaths().filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)).length;
   const totalAssets = store.getBinaryAssetPaths().length;
 
   return (
@@ -82,8 +88,9 @@ export const ScriptOpenTabsPanel: React.FC<ScriptOpenTabsPanelProps> = ({
         <div className="rpg-well p-1.5 flex flex-col gap-1 max-h-36 overflow-y-auto">
           {modifiedPaths.length === 0 ? (
             <div className="p-1.5 text-[8px] text-[#9b8b78] leading-relaxed">
-              Archive matches baseline ({totalEditable} code/data files, {totalAssets} assets ready
-              for JSZip export).
+              {editGame
+                ? `Archive matches baseline (${totalEditable} code/data files, ${totalAssets} assets ready for JSZip export).`
+                : `Map scripts match baseline (${totalEditable} script file${totalEditable === 1 ? '' : 's'} attached to map JSON).`}
             </div>
           ) : (
             modifiedPaths.map((modPath) => (

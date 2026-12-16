@@ -28,6 +28,7 @@ import { getEffectiveScreenDomElements } from './uiDefaultDom';
 
 interface UiScreenWysiwygEditorProps {
   screen: UiScreenNodeDef;
+  customSprites?: Record<string, string>;
   selectedElementId: string | null;
   onSelectElement: (elementId: string | null) => void;
   onUpdateScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
@@ -126,6 +127,7 @@ function cloneWithFreshIds(el: UiDomElementDef): UiDomElementDef {
 
 export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   screen,
+  customSprites,
   selectedElementId,
   onSelectElement,
   onUpdateScreenElements,
@@ -224,10 +226,13 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
     const isInlineEditing = !previewMode && inlineEditingId === el.id;
     const isInteractiveButton = el.tag === 'button' || el.tag === 'a';
 
+    const hasExplicitPosition = /\b(fixed|absolute|sticky|relative)\b/.test(el.className);
+    const positionFallback = hasExplicitPosition ? '' : 'relative';
+
     const selectOutlineClass = isSelected
-      ? 'outline outline-2 outline-[#38bdf8] outline-offset-2 relative'
+      ? `outline outline-2 outline-[#38bdf8] outline-offset-2 ${positionFallback}`.trim()
       : !previewMode
-        ? 'hover:outline hover:outline-1 hover:outline-dashed hover:outline-[#fde08a]/70 relative'
+        ? `hover:outline hover:outline-1 hover:outline-dashed hover:outline-[#fde08a]/70 ${positionFallback}`.trim()
         : '';
 
     const hiddenClass = isHidden ? 'opacity-35 outline outline-1 outline-dashed outline-[#ef4444]' : '';
@@ -258,7 +263,9 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
       setInlineDraft(el.text ?? '');
     };
 
-    const spriteUrl = el.spriteKey ? getSpriteDataUrl(el.spriteKey) : '';
+    const spriteUrl = el.spriteKey
+      ? customSprites?.[el.spriteKey] ?? getSpriteDataUrl(el.spriteKey)
+      : '';
 
     const overlayControls =
       isSelected && !isInlineEditing ? (
@@ -341,21 +348,38 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
       ) : null;
 
     if (el.tag === 'img') {
+      if (!spriteUrl) {
+        return (
+          <span
+            key={el.id}
+            onClick={handleClick}
+            className={`${mergedClassName} inline-flex items-center justify-center cursor-pointer bg-[#23192e] border border-[#6d4d38] text-[9px] text-[#c7baaa] px-1`}
+          >
+            {overlayControls}
+            {el.spriteKey ?? 'img'}
+          </span>
+        );
+      }
+      if (isSelected) {
+        return (
+          <span
+            key={el.id}
+            onClick={handleClick}
+            className="inline-flex items-center justify-center relative cursor-pointer"
+          >
+            {overlayControls}
+            <img src={spriteUrl} alt={el.label ?? el.id} className={mergedClassName} />
+          </span>
+        );
+      }
       return (
-        <span
+        <img
           key={el.id}
+          src={spriteUrl}
+          alt={el.label ?? el.id}
           onClick={handleClick}
-          className={`inline-flex items-center justify-center cursor-pointer ${selectOutlineClass} ${hiddenClass}`}
-        >
-          {overlayControls}
-          {spriteUrl ? (
-            <img src={spriteUrl} alt={el.label ?? el.id} className={el.className} />
-          ) : (
-            <span className={`${el.className} inline-flex items-center justify-center bg-[#23192e] border border-[#6d4d38] text-[9px] text-[#c7baaa] px-1`}>
-              {el.spriteKey ?? 'img'}
-            </span>
-          )}
-        </span>
+          className={`${mergedClassName} cursor-pointer`}
+        />
       );
     }
 
@@ -403,16 +427,19 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
     ) : (
       <>
         {overlayControls}
-        {spriteUrl && <img src={spriteUrl} alt="" className="pixel-img w-5 h-5 shrink-0" />}
+        {spriteUrl && (
+          <img
+            src={spriteUrl}
+            alt=""
+            className="pixel-img w-5 h-5 shrink-0 object-contain"
+          />
+        )}
         {el.text !== undefined && <span>{el.text}</span>}
-        {isInteractiveButton && !previewMode && el.onClickSignal && (
+        {isInteractiveButton && !previewMode && el.onClickSignal && !isSelected && (
           <span
-            data-dark-surface="true"
-            className="ml-1.5 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/75 px-1 py-0.2 text-[8px] font-mono text-[#fde68a] border border-[#6d4d38]/60 align-middle"
-          >
-            <Zap size={8} />
-            {el.onClickSignal}
-          </span>
+            title={`Signal: ${el.onClickSignal}`}
+            className="pointer-events-none absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#fbbf24] border border-[#140e1c]"
+          />
         )}
         {childNodes}
       </>
@@ -664,20 +691,26 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             if (!previewMode) onSelectElement(null);
           });
         }}
-        className="flex-1 min-h-0 relative overflow-auto p-6 flex items-center justify-center"
+        className="flex-1 min-h-0 relative overflow-auto p-3 flex items-stretch justify-center"
         style={{
-          backgroundImage:
-            screen.category === 'menu'
-              ? `radial-gradient(circle at center, rgba(12,9,16,0.52) 0%, rgba(12,9,16,0.82) 100%), url(${backgroundUrl})`
-              : undefined,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
           backgroundColor: 'var(--ui-stage-bg)',
         }}
       >
         <div
           data-stage-inner="true"
-          className="w-full h-full flex items-center justify-center min-h-min"
+          className="relative w-full h-full min-w-[760px] min-h-[520px] flex items-center justify-center overflow-hidden rounded border border-[#4d3c2b]/70 shadow-2xl"
+          style={{
+            transform: 'translateZ(0)',
+            backgroundImage:
+              screen.category === 'menu' || screen.id === 'choose_hero'
+                ? `radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%), url(${backgroundUrl})`
+                : screen.category === 'gameplay' || screen.id === 'shop_drawer' || screen.id === 'buyback_banner'
+                  ? 'radial-gradient(circle at center, #3b5e22 0%, #243b16 70%, #15210e 100%)'
+                  : undefined,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            backgroundColor: '#13171d',
+          }}
         >
           {elements.map((el) => renderDomElement(el))}
         </div>

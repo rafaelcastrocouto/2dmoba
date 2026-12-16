@@ -21,6 +21,7 @@ interface TilesPalettePanelProps {
   onAddLayerSpritesBatch?: (layerId: string, spriteIds: string[]) => void;
   onRemoveLayerSprite: (layerId: string, spriteId: string) => void;
   onSelectAutotileSet: (layerId: string, setId: string) => void;
+  editGame?: boolean;
 }
 
 export const TilesPalettePanel: React.FC<TilesPalettePanelProps> = ({
@@ -39,6 +40,7 @@ export const TilesPalettePanel: React.FC<TilesPalettePanelProps> = ({
   onAddLayerSpritesBatch,
   onRemoveLayerSprite,
   onSelectAutotileSet,
+  editGame = false,
 }) => {
   const [addingSprite, setAddingSprite] = useState(false);
   const [addMode, setAddMode] = useState<'tiles' | 'collection'>('tiles');
@@ -141,7 +143,7 @@ export const TilesPalettePanel: React.FC<TilesPalettePanelProps> = ({
                     addMode === 'collection' ? 'rpg-btn-active' : ''
                   }`}
                 >
-                  All / Map / Game
+                  {editGame ? 'All / Map / Game' : 'Map Sprites'}
                 </button>
               </div>
             </div>
@@ -159,10 +161,12 @@ export const TilesPalettePanel: React.FC<TilesPalettePanelProps> = ({
                 commitLabel={(n) => `Add (${n})`}
                 columns={4}
                 maxHeightClass="max-h-36"
+                editGame={editGame}
               />
             ) : availableToAdd.length === 0 ? (
               <div className="text-[8px] text-[#c7baaa]">
-                All tile sprites are already added. Switch to All / Map / Game to pick more.
+                All tile sprites are already added. Switch to{' '}
+                {editGame ? 'All / Map / Game' : 'Map Sprites'} to pick more.
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-1 max-h-36 overflow-y-auto pr-0.5">

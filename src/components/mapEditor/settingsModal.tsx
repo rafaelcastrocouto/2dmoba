@@ -89,7 +89,12 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
 
   if (!open) return null;
 
-  const availableSprites = sprites ?? (SPRITE_COLLECTION.sprites as SpriteSheetEntry[]);
+  const allCandidateSprites = sprites ?? (SPRITE_COLLECTION.sprites as SpriteSheetEntry[]);
+  const availableSprites = settings.editGame
+    ? allCandidateSprites
+    : allCandidateSprites.filter(
+        (entry) => (entry as { collection?: string }).collection !== 'game'
+      );
   const mergedCustomSprites = customSprites ?? baseMap.customSprites;
   const groupedSprites = new Map<SpriteCategory, Array<{ key: string; label: string }>>();
   for (const cat of SPRITE_CATEGORIES) groupedSprites.set(cat, []);
@@ -392,6 +397,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                           sprites={availableSprites}
                           customSprites={mergedCustomSprites}
                           selectedKey={thumbSprite}
+                          editGame={Boolean(settings.editGame)}
                           allowEmpty
                           emptyLabel="Auto"
                           onSelectSingle={(key) => {
@@ -403,7 +409,9 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                         />
                       )}
                       <p className="text-[8px] text-[#b7ab9a] m-0">
-                        Shown on Map Select and Hero Select cards. Pick any map or game sprite, or Auto for live geometry.
+                        {settings.editGame
+                          ? 'Shown on Map Select and Hero Select cards. Pick any map or game sprite, or Auto for live geometry.'
+                          : 'Shown on Map Select and Hero Select cards. Pick any map sprite, or Auto for live geometry.'}
                       </p>
                     </div>
                   </div>
@@ -457,6 +465,26 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       </select>
                     </label>
                   </div>
+                </div>
+
+                <div className="rpg-well p-2.5 flex flex-col gap-1.5">
+                  <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
+                    Editor Scope
+                  </div>
+                  <label className="flex items-start gap-2 text-[9px] text-[#ffe9b3] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.editGame)}
+                      onChange={(e) => updateSetting('editGame', e.target.checked)}
+                      className="rpg-checkbox mt-0.5"
+                    />
+                    <span className="flex flex-col gap-0.5">
+                      <span>Edit Game</span>
+                      <span className="text-[8px] text-[#b7ab9a] font-normal">
+                        Show core game scripts, game shell UI screens/links, and the Game sprite collection across Map Editor modes.
+                      </span>
+                    </span>
+                  </label>
                 </div>
               </>
             )}

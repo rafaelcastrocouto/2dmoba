@@ -5,6 +5,7 @@ interface ScriptLayerOptionsProps {
   wordWrap: boolean;
   modifiedCount: number;
   busyLabel: string | null;
+  editGame?: boolean;
   onToggleWordWrap: (next: boolean) => void;
   onExportProjectZip: () => void;
   onExportStandaloneIndex: () => void;
@@ -19,6 +20,7 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
   wordWrap,
   modifiedCount,
   busyLabel,
+  editGame = false,
   onToggleWordWrap,
   onExportProjectZip,
   onExportStandaloneIndex,
@@ -64,26 +66,28 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
         <FilePlus2 size={10} />
         <span>+ New Map Script (map-scripts/)</span>
       </button>
-      <div className="grid grid-cols-2 gap-1">
-        <button
-          type="button"
-          onClick={onSyncActiveMapJson}
-          title="Write current Map Editor state into maps/map.json inside the zip"
-          className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
-        >
-          <RefreshCw size={10} />
-          <span>Sync Map JSON</span>
-        </button>
-        <button
-          type="button"
-          onClick={onSyncUiJson}
-          title="Write current UI Flow layout & connections into ui.JSON inside the zip"
-          className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
-        >
-          <RefreshCw size={10} className="text-[#38bdf8]" />
-          <span>Sync UI JSON</span>
-        </button>
-      </div>
+      {editGame && (
+        <div className="grid grid-cols-2 gap-1">
+          <button
+            type="button"
+            onClick={onSyncActiveMapJson}
+            title="Write current Map Editor state into maps/map.json inside the zip"
+            className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
+          >
+            <RefreshCw size={10} />
+            <span>Sync Map JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={onSyncUiJson}
+            title="Write current UI Flow layout & connections into ui.JSON inside the zip"
+            className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
+          >
+            <RefreshCw size={10} className="text-[#38bdf8]" />
+            <span>Sync UI JSON</span>
+          </button>
+        </div>
+      )}
       <button
         type="button"
         onClick={onTriggerImportZip}

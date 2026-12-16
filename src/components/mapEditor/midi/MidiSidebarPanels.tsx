@@ -336,6 +336,7 @@ interface MidiInstrumentsPanelProps {
     patch: Partial<MapMidiInstrument>
   ) => void;
   onAuditionInstrument: (instrumentId: string) => void;
+  editGame?: boolean;
 }
 
 export const MidiInstrumentsPanel: React.FC<MidiInstrumentsPanelProps> = ({
@@ -348,6 +349,7 @@ export const MidiInstrumentsPanel: React.FC<MidiInstrumentsPanelProps> = ({
   onDeleteInstrument,
   onUpdateInstrument,
   onAuditionInstrument,
+  editGame = false,
 }) => {
   const [showSpritePicker, setShowSpritePicker] = useState(false);
 
@@ -498,6 +500,7 @@ export const MidiInstrumentsPanel: React.FC<MidiInstrumentsPanelProps> = ({
               columns={6}
               compact
               maxHeightClass="max-h-36"
+              editGame={editGame}
             />
           )}
 

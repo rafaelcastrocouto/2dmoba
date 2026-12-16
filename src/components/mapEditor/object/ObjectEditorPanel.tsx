@@ -47,6 +47,7 @@ interface ObjectEditorPanelProps {
   onSelectItemId: (id: string) => void;
   onUpdateOverrides: React.Dispatch<React.SetStateAction<Record<string, ObjectOverride>>>;
   onResetItemOverride: (itemId: string) => void;
+  editGame?: boolean;
 }
 
 export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
@@ -62,6 +63,7 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
   onSelectItemId,
   onUpdateOverrides,
   onResetItemOverride,
+  editGame = false,
 }) => {
   const [showSpritePicker, setShowSpritePicker] = useState(false);
   const currentOverride = objectOverrides[objectEditorItem.id];
@@ -245,6 +247,7 @@ export const ObjectEditorPanel: React.FC<ObjectEditorPanelProps> = ({
               }}
               columns={5}
               maxHeightClass="max-h-36"
+              editGame={editGame}
             />
           </div>
         )}

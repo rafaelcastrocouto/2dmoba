@@ -4,6 +4,7 @@ import { SpriteCollectionManifest } from '../../../game/atlas';
 import {
   CELL_SIZE,
   decodeCustomLayerTiles,
+  getMapSettings,
   MapAudioSample,
   MapCustomUnitDef,
   MapData,
@@ -20,9 +21,19 @@ import {
 } from '../../../game/frameAnimations';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
 import { resolveMapScripts } from '../../../game/mapScriptsZip';
+import {
+  ensureMapUiScriptEntry,
+  MAP_UI_SCRIPT_FILENAME,
+  parseMapUiFlowFromScript,
+} from '../../../game/mapUiScripts';
 import { cloneSoundtrack, createStarterSoundtrack } from '../midi';
 import { cloneAudioSamples } from '../sample';
-import { cloneUiFlowGraph, getLiveUiFlowGraph, UiFlowGraph } from '../../../game/uiFlow';
+import {
+  filterUiFlowGraphForEditor,
+  getLiveUiFlowGraph,
+  mergeGameAndMapUiFlow,
+  UiFlowGraph,
+} from '../../../game/uiFlow';
 import {
   deleteCustomInGameMap,
   extractMapCandidatesFromJsonText,
@@ -128,7 +139,8 @@ interface UseMapPersistenceParams {
   setSelectedFrameTrackId: React.Dispatch<React.SetStateAction<string | null>>;
   setSelectedFrameKeyframeId: React.Dispatch<React.SetStateAction<string | null>>;
   setMapScripts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  onSyncMapScriptsToIde?: (scripts?: Record<string, string>) => void;
+  onSyncMapScriptsToIde?: (scripts?: Record<string, string>, editGame?: boolean) => void;
+  onEditGameChange?: (editGame: boolean) => void;
   setSelectedRuleId: React.Dispatch<React.SetStateAction<string | null>>;
   setPickTarget: React.Dispatch<React.SetStateAction<ActionPickTarget>>;
   setUiFlow: React.Dispatch<React.SetStateAction<UiFlowGraph>>;
@@ -223,6 +235,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setSelectedFrameKeyframeId,
     setMapScripts,
     onSyncMapScriptsToIde,
+    onEditGameChange,
     setSelectedRuleId,
     setPickTarget,
     setUiFlow,
@@ -355,18 +368,26 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setSelectedFrameAnimationId(initialFrameAnim?.id ?? '');
     setSelectedFrameTrackId(initialFrameAnim?.tracks[0]?.id ?? null);
     setSelectedFrameKeyframeId(initialFrameAnim?.tracks[0]?.keyframes[0]?.id ?? null);
-    const loadedScripts = resolveMapScripts(hydrated) ?? {};
+    const loadedScriptsRaw = resolveMapScripts(hydrated) ?? {};
+    const scriptParsedUiFlow = loadedScriptsRaw[MAP_UI_SCRIPT_FILENAME]
+      ? parseMapUiFlowFromScript(loadedScriptsRaw[MAP_UI_SCRIPT_FILENAME])
+      : null;
+    const loadedUiFlow = mergeGameAndMapUiFlow(
+      getLiveUiFlowGraph(),
+      hydrated.uiFlow ?? scriptParsedUiFlow
+    );
+    const loadedScripts = ensureMapUiScriptEntry(loadedScriptsRaw, loadedUiFlow);
+    const loadedEditGame = Boolean(getMapSettings(hydrated).editGame);
+    onEditGameChange?.(loadedEditGame);
     setMapScripts(loadedScripts);
-    onSyncMapScriptsToIde?.(loadedScripts);
+    onSyncMapScriptsToIde?.(loadedScripts, loadedEditGame);
     setSelectedRuleId(loadedActions[0]?.id ?? null);
     setPickTarget(null);
-    const loadedUiFlow = hydrated.uiFlow
-      ? cloneUiFlowGraph(hydrated.uiFlow)
-      : getLiveUiFlowGraph();
     setUiFlow(loadedUiFlow);
     setUiUndoStack([]);
     setUiRedoStack([]);
-    setSelectedUiScreenId(loadedUiFlow.screens[0]?.id ?? null);
+    const visibleUi = filterUiFlowGraphForEditor(loadedUiFlow, loadedEditGame);
+    setSelectedUiScreenId(visibleUi.screens[0]?.id ?? null);
     setEditingUiScreenId?.(null);
     setSelectedUiDomElementId?.(null);
     setSelectedUiConnectionId(null);

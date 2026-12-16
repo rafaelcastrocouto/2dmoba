@@ -28,6 +28,7 @@ export interface SpritePickerControlProps {
   columns?: 4 | 5 | 6;
   excludeKeys?: string[];
   compact?: boolean;
+  editGame?: boolean;
 }
 
 interface TaggedSpriteEntry {
@@ -54,13 +55,15 @@ export const SpritePickerControl: React.FC<SpritePickerControlProps> = ({
   columns = 5,
   excludeKeys,
   compact = false,
+  editGame = false,
 }) => {
   const [search, setSearch] = useState('');
   const [collectionFilter, setCollectionFilter] = useState<SpritePickerCollectionFilter>('all');
 
   const taggedSprites = useMemo<TaggedSpriteEntry[]>(() => {
-    const resolvedGame = gameSprites ?? getGameSpriteEntries();
-    const gameKeySet = new Set(resolvedGame.map((g) => g.key));
+    const resolvedGame = editGame ? (gameSprites ?? getGameSpriteEntries()) : [];
+    const gameKeySet = new Set(getGameSpriteEntries().map((g) => g.key));
+    const mapDefaultKeySet = new Set(getMapDefaultSpriteEntries().map((m) => m.key));
     const excluded = excludeKeys ? new Set(excludeKeys) : null;
 
     const seen = new Set<string>();
@@ -69,16 +72,21 @@ export const SpritePickerControl: React.FC<SpritePickerControlProps> = ({
     if (sprites && sprites.length > 0 && !mapSprites) {
       for (const sp of sprites) {
         if (seen.has(sp.key) || excluded?.has(sp.key)) continue;
+        const isGameSprite =
+          !mapDefaultKeySet.has(sp.key) && (gameKeySet.has(sp.key) || sp.category === 'ui');
+        if (!editGame && isGameSprite) continue;
         seen.add(sp.key);
         out.push({
           entry: sp,
-          collection: gameKeySet.has(sp.key) || sp.category === 'ui' ? 'game' : 'map',
+          collection: isGameSprite ? 'game' : 'map',
         });
       }
-      for (const gs of resolvedGame) {
-        if (seen.has(gs.key) || excluded?.has(gs.key)) continue;
-        seen.add(gs.key);
-        out.push({ entry: gs, collection: 'game' });
+      if (editGame) {
+        for (const gs of resolvedGame) {
+          if (seen.has(gs.key) || excluded?.has(gs.key)) continue;
+          seen.add(gs.key);
+          out.push({ entry: gs, collection: 'game' });
+        }
       }
       return out;
     }
@@ -89,13 +97,15 @@ export const SpritePickerControl: React.FC<SpritePickerControlProps> = ({
       seen.add(ms.key);
       out.push({ entry: ms, collection: 'map' });
     }
-    for (const gs of resolvedGame) {
-      if (seen.has(gs.key) || excluded?.has(gs.key)) continue;
-      seen.add(gs.key);
-      out.push({ entry: gs, collection: 'game' });
+    if (editGame) {
+      for (const gs of resolvedGame) {
+        if (seen.has(gs.key) || excluded?.has(gs.key)) continue;
+        seen.add(gs.key);
+        out.push({ entry: gs, collection: 'game' });
+      }
     }
     return out;
-  }, [sprites, mapSprites, gameSprites, excludeKeys]);
+  }, [sprites, mapSprites, gameSprites, excludeKeys, editGame]);
 
   const counts = useMemo(() => {
     let map = 0;
@@ -107,16 +117,17 @@ export const SpritePickerControl: React.FC<SpritePickerControlProps> = ({
     return { all: taggedSprites.length, map, game };
   }, [taggedSprites]);
 
+  const effectiveFilter = editGame ? collectionFilter : 'map';
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return taggedSprites.filter((item) => {
-      if (collectionFilter !== 'all' && item.collection !== collectionFilter) return false;
+      if (effectiveFilter !== 'all' && item.collection !== effectiveFilter) return false;
       if (!q) return true;
       return `${item.entry.key} ${item.entry.category ?? ''} ${item.collection}`
         .toLowerCase()
         .includes(q);
     });
-  }, [taggedSprites, collectionFilter, search]);
+  }, [taggedSprites, effectiveFilter, search]);
 
   const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
@@ -178,27 +189,29 @@ export const SpritePickerControl: React.FC<SpritePickerControlProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-1">
-        {(
-          [
-            ['all', `All (${counts.all})`],
-            ['map', `Map (${counts.map})`],
-            ['game', `Game (${counts.game})`],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setCollectionFilter(id)}
-            aria-pressed={collectionFilter === id}
-            className={`rpg-btn px-1 py-0.5 text-[8px] truncate ${
-              collectionFilter === id ? 'rpg-btn-active' : ''
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {editGame && (
+        <div className="grid grid-cols-3 gap-1">
+          {(
+            [
+              ['all', `All (${counts.all})`],
+              ['map', `Map (${counts.map})`],
+              ['game', `Game (${counts.game})`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setCollectionFilter(id)}
+              aria-pressed={collectionFilter === id}
+              className={`rpg-btn px-1 py-0.5 text-[8px] truncate ${
+                collectionFilter === id ? 'rpg-btn-active' : ''
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {multiSelect && (
         <div className="flex items-center justify-between gap-1 text-[8px] text-[#d4c3a2]">

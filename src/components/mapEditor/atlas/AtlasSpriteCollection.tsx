@@ -8,6 +8,7 @@ import {
 import { getSpriteDataUrl } from '../../../game/sprites';
 
 interface AtlasSpriteCollectionProps {
+  editGame?: boolean;
   activeCollection: 'map' | 'game';
   mapSpriteCount: number;
   gameSpriteCount: number;
@@ -31,6 +32,7 @@ interface AtlasSpriteCollectionProps {
 }
 
 export const AtlasSpriteCollection: React.FC<AtlasSpriteCollectionProps> = ({
+  editGame = false,
   activeCollection,
   mapSpriteCount,
   gameSpriteCount,
@@ -144,32 +146,34 @@ export const AtlasSpriteCollection: React.FC<AtlasSpriteCollectionProps> = ({
       </div>
 
       {/* Collection Switcher: Map vs Game */}
-      <div className="grid grid-cols-2 gap-1 text-[8px]">
-        <button
-          type="button"
-          onClick={() => {
-            setCategoryFilter('all');
-            onSelectCollection('map');
-          }}
-          className={`rpg-btn py-1 px-1.5 truncate ${
-            activeCollection === 'map' ? 'rpg-btn-active text-[#ffe9b3]' : 'text-[#c7baaa]'
-          }`}
-        >
-          Map ({mapSpriteCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setCategoryFilter('all');
-            onSelectCollection('game');
-          }}
-          className={`rpg-btn py-1 px-1.5 truncate ${
-            activeCollection === 'game' ? 'rpg-btn-active text-[#7dd3fc]' : 'text-[#c7baaa]'
-          }`}
-        >
-          Game ({gameSpriteCount})
-        </button>
-      </div>
+      {editGame && (
+        <div className="grid grid-cols-2 gap-1 text-[8px]">
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter('all');
+              onSelectCollection('map');
+            }}
+            className={`rpg-btn py-1 px-1.5 truncate ${
+              activeCollection === 'map' ? 'rpg-btn-active text-[#ffe9b3]' : 'text-[#c7baaa]'
+            }`}
+          >
+            Map ({mapSpriteCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter('all');
+              onSelectCollection('game');
+            }}
+            className={`rpg-btn py-1 px-1.5 truncate ${
+              activeCollection === 'game' ? 'rpg-btn-active text-[#7dd3fc]' : 'text-[#c7baaa]'
+            }`}
+          >
+            Game ({gameSpriteCount})
+          </button>
+        </div>
+      )}
 
       {creating && (
         <form onSubmit={handleConfirmCreate} className="rpg-well p-1.5 flex flex-col gap-1.5 text-[9px]">

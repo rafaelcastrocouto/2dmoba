@@ -68,6 +68,12 @@ import {
   packScriptsZipDataUrl,
   resolveMapScripts,
 } from '../../../game/mapScriptsZip';
+import {
+  ensureMapUiScriptEntry,
+  MAP_UI_SCRIPT_PATH,
+  parseMapUiFlowFromScript,
+  serializeMapUiFlowToScript,
+} from '../../../game/mapUiScripts';
 import { STARTER_MAP_SCRIPT_TEMPLATE } from '../../../game/mobaDefaultScripts';
 import {
   getInGameMaps,
@@ -87,8 +93,13 @@ import {
   cloneUiFlowGraph,
   createDefaultUiFlowGraph,
   DEFAULT_UI_FLOW_DATA,
+  extractMapUiFlow,
+  filterUiFlowGraphForEditor,
   getLiveUiFlowGraph,
+  getUiScreenScope,
   isValidUiFlowGraph,
+  MAP_EDITOR_UI_SCREEN_ID,
+  mergeGameAndMapUiFlow,
   saveLiveUiFlowGraph,
   serializeUiFlowToJsonText,
   UI_FLOW_WORLD_H,
@@ -229,6 +240,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const worldWidth = worldTilesX * worldCellSize;
   const worldHeight = worldTilesY * worldCellSize;
   const mirrorAxis = getMapSettings(baseMap).mirrorAxis;
+  const editGame = Boolean(getMapSettings(baseMap).editGame);
 
   const [activeTool, setActiveTool] = useState<EditorToolId>('brush');
   const [unitTab, setUnitTab] = useState<UnitTab>('buildings');
@@ -365,9 +377,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [frameShowGrid, setFrameShowGrid] = useState(true);
   const [frameSnapEnabled, setFrameSnapEnabled] = useState(true);
   const [frameOnionSkinEnabled, setFrameOnionSkinEnabled] = useState(false);
-  const [mapScripts, setMapScripts] = useState<Record<string, string>>(
-    () => resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {}
-  );
+  const [mapScripts, setMapScripts] = useState<Record<string, string>>(() => {
+    const raw = resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {};
+    const scriptUi = raw['ui_screens.js'] ? parseMapUiFlowFromScript(raw['ui_screens.js']) : null;
+    const mergedUi = mergeGameAndMapUiFlow(getLiveUiFlowGraph(), initialMap?.uiFlow ?? scriptUi);
+    return ensureMapUiScriptEntry(raw, mergedUi);
+  });
   const packedScriptsZipRef = useRef<{ signature: string; zipDataUrl: string | undefined }>({
     signature: '',
     zipDataUrl: (initialMap ?? DEFAULT_MAP_DATA).scriptsZip,
@@ -411,8 +426,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     return initialRules[0]?.id ?? null;
   });
   const [pickTarget, setPickTarget] = useState<ActionPickTarget>(null);
-  const [uiFlow, setUiFlow] = useState<UiFlowGraph>(() =>
-    initialMap?.uiFlow ? cloneUiFlowGraph(initialMap.uiFlow) : getLiveUiFlowGraph()
+  const [uiFlow, setUiFlow] = useState<UiFlowGraph>(() => {
+    const raw = resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {};
+    const scriptUi = raw['ui_screens.js'] ? parseMapUiFlowFromScript(raw['ui_screens.js']) : null;
+    return mergeGameAndMapUiFlow(getLiveUiFlowGraph(), initialMap?.uiFlow ?? scriptUi);
+  });
+  const displayUiFlow = useMemo(
+    () => filterUiFlowGraphForEditor(uiFlow, editGame),
+    [uiFlow, editGame]
   );
   const uiFlowRef = useRef<UiFlowGraph>(uiFlow);
   uiFlowRef.current = uiFlow;
@@ -420,8 +441,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [uiRedoStack, setUiRedoStack] = useState<UiFlowGraph[]>([]);
   const uiDragUndoRef = useRef<UiFlowGraph | null>(null);
   const [selectedUiScreenId, setSelectedUiScreenId] = useState<string | null>(() => {
-    const graph = initialMap?.uiFlow ?? getLiveUiFlowGraph();
-    return graph.screens[0]?.id ?? null;
+    const initialVisible = filterUiFlowGraphForEditor(uiFlow, editGame);
+    return initialVisible.screens[0]?.id ?? null;
   });
   const [editingUiScreenId, setEditingUiScreenId] = useState<string | null>(null);
   const [selectedUiDomElementId, setSelectedUiDomElementId] = useState<string | null>(null);
@@ -1363,11 +1384,27 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setSelectedFrameTrackId,
     setSelectedFrameKeyframeId,
     setMapScripts,
-    onSyncMapScriptsToIde: (nextScripts) => {
+    onEditGameChange: (nextEditGame) => {
+      if (!nextEditGame && activeSpriteCollectionRef.current === 'game') {
+        const firstMapKey = mapAtlasManifest.sprites[0]?.key ?? '';
+        activeSpriteCollectionRef.current = 'map';
+        setActiveSpriteCollection('map');
+        setSelectedImageSpriteKey(firstMapKey);
+        setSelectedImageSpriteKeys(firstMapKey ? [firstMapKey] : []);
+        setImageWorkspaceKey(firstMapKey);
+        setSelectedPixelArea(null);
+        setImageSelectionBox(null);
+      }
+    },
+    onSyncMapScriptsToIde: (nextScripts, nextEditGame) => {
+      const allowGameFiles = nextEditGame ?? editGame;
       scriptStore.syncMapScripts(nextScripts);
       const defaults = getDefaultOpenScriptPaths(scriptStore);
       setOpenScriptTabs((prev) => {
-        const kept = prev.filter((p) => scriptStore.hasFile(p));
+        const kept = prev.filter(
+          (p) =>
+            scriptStore.hasFile(p) && (allowGameFiles || p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX))
+        );
         const nextMapPaths = scriptStore
           .getEditablePaths()
           .filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX) && !kept.includes(p));
@@ -1375,7 +1412,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         return merged.length > 0 ? merged : defaults;
       });
       setActiveScriptPath((curr) => {
-        if (curr && scriptStore.hasFile(curr)) return curr;
+        if (
+          curr &&
+          scriptStore.hasFile(curr) &&
+          (allowGameFiles || curr.startsWith(MAP_SCRIPTS_FOLDER_PREFIX))
+        ) {
+          return curr;
+        }
         const firstMapScript = scriptStore
           .getEditablePaths()
           .find((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX));
@@ -1597,9 +1640,16 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setStatusMessage,
   });
 
-  const syncUiJsonFromGraph = (graph: UiFlowGraph) => {
-    saveLiveUiFlowGraph(graph);
-    scriptStore.writeFile('ui.JSON', serializeUiFlowToJsonText(graph));
+  const syncUiJsonFromGraph = (
+    graph: UiFlowGraph,
+    options?: { syncGlobalGameUi?: boolean }
+  ) => {
+    scriptStore.writeFile(MAP_UI_SCRIPT_PATH, serializeMapUiFlowToScript(graph));
+    setMapScripts(scriptStore.extractMapScripts());
+    if (editGame || options?.syncGlobalGameUi) {
+      saveLiveUiFlowGraph(graph);
+      scriptStore.writeFile('ui.JSON', serializeUiFlowToJsonText(graph));
+    }
     setScriptRevision((r) => r + 1);
   };
 
@@ -1617,18 +1667,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       return;
     }
     const previous = uiUndoStack[uiUndoStack.length - 1];
+    const visiblePrev = filterUiFlowGraphForEditor(previous, editGame);
     setUiRedoStack((prev) => [...prev, cloneUiFlowGraph(uiFlow)]);
     setUiUndoStack((prev) => prev.slice(0, -1));
     setUiFlow(previous);
     syncUiJsonFromGraph(previous);
     setSelectedUiScreenId((cur) =>
-      cur && previous.screens.some((s) => s.id === cur) ? cur : previous.screens[0]?.id ?? null
+      cur && visiblePrev.screens.some((s) => s.id === cur)
+        ? cur
+        : visiblePrev.screens[0]?.id ?? null
     );
     setEditingUiScreenId((cur) =>
-      cur && previous.screens.some((s) => s.id === cur) ? cur : null
+      cur && visiblePrev.screens.some((s) => s.id === cur) ? cur : null
     );
     setSelectedUiConnectionId((cur) =>
-      cur && previous.connections.some((c) => c.id === cur) ? cur : null
+      cur && visiblePrev.connections.some((c) => c.id === cur) ? cur : null
     );
     setPendingConnectSourceId(null);
     setStatusMessage('Undid UI flow edit.');
@@ -1640,18 +1693,21 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       return;
     }
     const restored = uiRedoStack[uiRedoStack.length - 1];
+    const visibleRestored = filterUiFlowGraphForEditor(restored, editGame);
     setUiUndoStack((prev) => [...prev, cloneUiFlowGraph(uiFlow)]);
     setUiRedoStack((prev) => prev.slice(0, -1));
     setUiFlow(restored);
     syncUiJsonFromGraph(restored);
     setSelectedUiScreenId((cur) =>
-      cur && restored.screens.some((s) => s.id === cur) ? cur : restored.screens[0]?.id ?? null
+      cur && visibleRestored.screens.some((s) => s.id === cur)
+        ? cur
+        : visibleRestored.screens[0]?.id ?? null
     );
     setEditingUiScreenId((cur) =>
-      cur && restored.screens.some((s) => s.id === cur) ? cur : null
+      cur && visibleRestored.screens.some((s) => s.id === cur) ? cur : null
     );
     setSelectedUiConnectionId((cur) =>
-      cur && restored.connections.some((c) => c.id === cur) ? cur : null
+      cur && visibleRestored.connections.some((c) => c.id === cur) ? cur : null
     );
     setPendingConnectSourceId(null);
     setStatusMessage('Redid UI flow edit.');
@@ -1691,6 +1747,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleEditUiScreen = (screenId: string) => {
     const target = uiFlow.screens.find((s) => s.id === screenId);
     if (!target) return;
+    if (!editGame && (screenId === MAP_EDITOR_UI_SCREEN_ID || getUiScreenScope(target) !== 'map')) {
+      setStatusMessage(`"${target.label}" is locked in Map scope — enable "Edit Game" in Map Settings to edit it.`);
+      return;
+    }
     setEditingUiScreenId(screenId);
     setSelectedUiScreenId(screenId);
     setSelectedUiConnectionId(null);
@@ -1798,6 +1858,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       id,
       label,
       category,
+      scope: 'map',
       componentName: `${label.replace(/[^a-zA-Z0-9]+/g, '') || 'Custom'}Screen.tsx`,
       phase: category.toUpperCase(),
       x: Math.min(UI_FLOW_WORLD_W - 220, 80 + col * 310),
@@ -1822,6 +1883,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleDeleteUiScreen = (screenId: string) => {
     const target = uiFlow.screens.find((s) => s.id === screenId);
     if (!target) return;
+    if (!editGame && (screenId === MAP_EDITOR_UI_SCREEN_ID || getUiScreenScope(target) !== 'map')) {
+      setStatusMessage(`"${target.label}" is locked in Map scope — enable "Edit Game" in Map Settings to remove it.`);
+      return;
+    }
     if (uiFlow.screens.length <= 1) {
       setStatusMessage('Cannot delete the last remaining UI screen.');
       return;
@@ -1832,8 +1897,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       (c) => c.sourceId !== screenId && c.targetId !== screenId
     );
     commitUiGraph(next, `Deleted UI screen "${target.label}" and its signal links.`);
+    const nextVisible = filterUiFlowGraphForEditor(next, editGame);
     if (selectedUiScreenId === screenId) {
-      setSelectedUiScreenId(next.screens[0]?.id ?? null);
+      setSelectedUiScreenId(nextVisible.screens[0]?.id ?? null);
     }
     if (editingUiScreenId === screenId) {
       setEditingUiScreenId(null);
@@ -1844,7 +1910,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     }
     if (
       selectedUiConnectionId &&
-      !next.connections.some((c) => c.id === selectedUiConnectionId)
+      !nextVisible.connections.some((c) => c.id === selectedUiConnectionId)
     ) {
       setSelectedUiConnectionId(null);
     }
@@ -1934,13 +2000,35 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const handleAutoLayoutUiFlow = () => {
-    commitUiGraph(autoLayoutUiFlowGraph(uiFlow), 'Auto-arranged UI screens by screen category.');
+    if (editGame) {
+      commitUiGraph(autoLayoutUiFlowGraph(uiFlow), 'Auto-arranged UI screens by screen category.');
+      return;
+    }
+    const laidOutVisible = autoLayoutUiFlowGraph(displayUiFlow);
+    const posById = new Map(laidOutVisible.screens.map((s) => [s.id, { x: s.x, y: s.y }]));
+    const merged: UiFlowGraph = {
+      screens: uiFlow.screens.map((s) => {
+        const pos = posById.get(s.id);
+        return pos ? { ...s, x: pos.x, y: pos.y } : s;
+      }),
+      connections: uiFlow.connections.map((c) => ({ ...c })),
+    };
+    commitUiGraph(merged, 'Auto-arranged map UI screens by screen category.');
   };
 
   const handleResetDefaultUiFlow = () => {
-    const fresh = createDefaultUiFlowGraph();
-    commitUiGraph(fresh, 'Restored default 2DMOBA ui.JSON flowchart and signal connections.');
-    setSelectedUiScreenId(fresh.screens[0]?.id ?? null);
+    const freshDefault = createDefaultUiFlowGraph();
+    const nextGraph = editGame
+      ? freshDefault
+      : mergeGameAndMapUiFlow(uiFlow, extractMapUiFlow(freshDefault));
+    const visible = filterUiFlowGraphForEditor(nextGraph, editGame);
+    commitUiGraph(
+      nextGraph,
+      editGame
+        ? 'Restored default 2DMOBA ui.JSON flowchart and signal connections.'
+        : 'Restored default map UI screens and editor signal connections.'
+    );
+    setSelectedUiScreenId(visible.screens[0]?.id ?? null);
     setEditingUiScreenId(null);
     setSelectedUiDomElementId(null);
     setSelectedUiConnectionId(null);
@@ -4344,6 +4432,10 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleOpenScriptFile = (path: string) => {
     const clean = normalizeProjectPath(path);
     if (!clean || !scriptStore.hasFile(clean)) return;
+    if (!editGame && !clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
+      setStatusMessage('Enable "Edit Game" in Map Settings to open game source files.');
+      return;
+    }
     setOpenScriptTabs((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
     setActiveScriptPath(clean);
     setStatusMessage(`Opened "${clean}".`);
@@ -4386,7 +4478,16 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const syncMapScriptsStateFromStore = () => {
-    setMapScripts(scriptStore.extractMapScripts());
+    const nextScripts = scriptStore.extractMapScripts();
+    setMapScripts(nextScripts);
+    if (scriptStore.hasFile(MAP_UI_SCRIPT_PATH)) {
+      const parsedMapUi = parseMapUiFlowFromScript(scriptStore.getFileContent(MAP_UI_SCRIPT_PATH));
+      if (parsedMapUi) {
+        const merged = mergeGameAndMapUiFlow(uiFlowRef.current, parsedMapUi);
+        uiFlowRef.current = merged;
+        setUiFlow(merged);
+      }
+    }
   };
 
   const handleScriptContentChange = (path: string, nextContent: string) => {
@@ -4404,9 +4505,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     rawPath: string,
     initialContent?: string
   ): { ok: boolean; error?: string } => {
-    const clean = normalizeProjectPath(rawPath);
+    let clean = normalizeProjectPath(rawPath);
     if (!clean || clean.endsWith('/')) {
       return { ok: false, error: 'Enter a valid relative file path (e.g. map-scripts/custom_rules.js).' };
+    }
+    if (!editGame && !clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
+      if (!clean.includes('/')) {
+        clean = `${MAP_SCRIPTS_FOLDER_PREFIX}${clean}`;
+      } else {
+        return {
+          ok: false,
+          error: 'Enable "Edit Game" in Map Settings to create files outside map-scripts/.',
+        };
+      }
     }
     if (scriptStore.hasFile(clean)) {
       return { ok: false, error: `"${clean}" already exists.` };
@@ -4450,6 +4561,16 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const cleanNew = normalizeProjectPath(rawNewPath);
     if (!cleanNew || cleanNew.endsWith('/')) {
       return { ok: false, error: 'Enter a valid relative file path.' };
+    }
+    if (
+      !editGame &&
+      (!cleanOld.startsWith(MAP_SCRIPTS_FOLDER_PREFIX) ||
+        !cleanNew.startsWith(MAP_SCRIPTS_FOLDER_PREFIX))
+    ) {
+      return {
+        ok: false,
+        error: 'Enable "Edit Game" in Map Settings to move or rename files outside map-scripts/.',
+      };
     }
     if (cleanNew !== cleanOld && scriptStore.hasFile(cleanNew)) {
       return { ok: false, error: `"${cleanNew}" already exists.` };
@@ -4506,11 +4627,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     syncMapScriptsStateFromStore();
     const defaults = getDefaultOpenScriptPaths(scriptStore);
     setOpenScriptTabs((prev) => {
-      const remaining = prev.filter((p) => scriptStore.hasFile(p));
+      const remaining = prev.filter(
+        (p) => scriptStore.hasFile(p) && (editGame || p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX))
+      );
       return remaining.length > 0 ? remaining : defaults;
     });
     setActiveScriptPath((curr) =>
-      curr && scriptStore.hasFile(curr) ? curr : defaults[0] ?? ''
+      curr && scriptStore.hasFile(curr) && (editGame || curr.startsWith(MAP_SCRIPTS_FOLDER_PREFIX))
+        ? curr
+        : defaults[0] ?? ''
     );
     setScriptRevision((r) => r + 1);
     setScriptCacheResetNonce((n) => n + 1);
@@ -4518,6 +4643,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
 
   const handleSelectSpriteCollection = (collection: 'map' | 'game') => {
+    if (collection === 'game' && !editGame) return;
     if (collection === activeSpriteCollection) return;
     if (imageStrokeDirtyRef.current) {
       void imageActions.commitImageEdit();
@@ -4785,6 +4911,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
         <div className="flex-1 min-h-0 grid grid-cols-[48px_minmax(0,1fr)] lg:grid-cols-[48px_minmax(0,1fr)_312px] gap-2 overflow-y-auto lg:overflow-hidden content-start lg:content-stretch pr-0.5 lg:pr-0">
           <EditorViewport
+            editGame={editGame}
             toolItems={toolItems}
             activeTool={activeTool}
             editorMode={editorMode}
@@ -4955,7 +5082,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onExportProjectZip={() => void handleExportProjectZip()}
             onExportStandaloneIndex={() => void handleExportStandaloneIndex()}
             onTriggerImportZip={() => zipInputRef.current?.click()}
-            uiFlow={uiFlow}
+            uiFlow={displayUiFlow}
             uiDisplayW={uiDisplayW}
             uiDisplayH={uiDisplayH}
             snapUiToGrid={snapUiToGrid}
@@ -5106,6 +5233,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
           <EditorSidebar
             icons={icons}
+            editGame={editGame}
             editorMode={editorMode}
             activeTool={activeTool}
             baseMap={baseMap}
@@ -5367,7 +5495,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onSyncActiveMapJson={handleSyncActiveMapJson}
             onSyncUiJson={handleSyncUiJson}
             onCreateStarterMapScript={handleCreateStarterMapScript}
-            uiFlow={uiFlow}
+            uiFlow={displayUiFlow}
             selectedUiScreenId={selectedUiScreenId}
             editingUiScreenId={editingUiScreenId}
             selectedUiDomElementId={selectedUiDomElementId}
@@ -5595,12 +5723,53 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
           <MapSettingsModal
             open
             baseMap={baseMap}
-            sprites={combinedAtlasSprites}
+            sprites={editGame ? combinedAtlasSprites : mapAtlasManifest.sprites}
             customSprites={customSprites}
             onClose={() => setEditorPanel(null)}
             onApplySettings={(updated) => {
               const hydratedUpdated = hydrateEditorMapData(updated);
+              const nextEditGame = Boolean(getMapSettings(hydratedUpdated).editGame);
               setBaseMap(hydratedUpdated);
+              if (!nextEditGame && editGame) {
+                if (activeSpriteCollectionRef.current === 'game') {
+                  const firstMapKey = mapAtlasManifest.sprites[0]?.key ?? '';
+                  activeSpriteCollectionRef.current = 'map';
+                  setActiveSpriteCollection('map');
+                  setSelectedImageSpriteKey(firstMapKey);
+                  setSelectedImageSpriteKeys(firstMapKey ? [firstMapKey] : []);
+                  setImageWorkspaceKey(firstMapKey);
+                  setSelectedPixelArea(null);
+                  setImageSelectionBox(null);
+                }
+                setOpenScriptTabs((prev) => {
+                  const filtered = prev.filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX));
+                  return filtered.length > 0 ? filtered : getDefaultOpenScriptPaths(scriptStore);
+                });
+                setActiveScriptPath((curr) =>
+                  curr.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)
+                    ? curr
+                    : getDefaultOpenScriptPaths(scriptStore)[0] ?? ''
+                );
+                const nextVisibleUi = filterUiFlowGraphForEditor(uiFlow, false);
+                setSelectedUiScreenId((cur) =>
+                  cur && nextVisibleUi.screens.some((s) => s.id === cur)
+                    ? cur
+                    : nextVisibleUi.screens[0]?.id ?? null
+                );
+                setEditingUiScreenId((cur) =>
+                  cur &&
+                  cur !== MAP_EDITOR_UI_SCREEN_ID &&
+                  nextVisibleUi.screens.some((s) => s.id === cur)
+                    ? cur
+                    : null
+                );
+                setSelectedUiConnectionId((cur) =>
+                  cur && nextVisibleUi.connections.some((c) => c.id === cur) ? cur : null
+                );
+                setPendingConnectSourceId((cur) =>
+                  cur && nextVisibleUi.screens.some((s) => s.id === cur) ? cur : null
+                );
+              }
               setLayerSettings((curr) => ({
                 ...curr,
                 path: {
@@ -5629,7 +5798,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                 return next;
               });
               setStatusMessage(
-                `Applied settings for "${hydratedUpdated.name}" (${hydratedUpdated.world.tilesX}×${hydratedUpdated.world.tilesY} tiles · ${hydratedUpdated.world.cellSize}px cell).`
+                `Applied settings for "${hydratedUpdated.name}" (${hydratedUpdated.world.tilesX}×${hydratedUpdated.world.tilesY} tiles · ${hydratedUpdated.world.cellSize}px cell · Edit Game ${nextEditGame ? 'ON' : 'OFF'}).`
               );
             }}
           />
@@ -5671,13 +5840,23 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
                           activeMidiSong.notes.length
                         } · Q ${activeMidiSong.quantize}`
                       : editorMode === 'ui'
-                      ? `UI · SCREENS: ${uiFlow.screens.length} · LINKS: ${
-                          uiFlow.connections.filter((c) => c.enabled).length
-                        }/${uiFlow.connections.length}`
+                      ? `UI · SCREENS: ${displayUiFlow.screens.length} · LINKS: ${
+                          displayUiFlow.connections.filter((c) => c.enabled).length
+                        }/${displayUiFlow.connections.length}`
                       : editorMode === 'script'
-                        ? `SCRIPT · FILES: ${scriptStore.getEditablePaths().length} · TABS: ${
-                            openScriptTabs.length
-                          } · MODIFIED: ${scriptStore.getModifiedPaths().length}`
+                        ? `SCRIPT · FILES: ${
+                            editGame
+                              ? scriptStore.getEditablePaths().length
+                              : scriptStore
+                                  .getEditablePaths()
+                                  .filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)).length
+                          } · TABS: ${openScriptTabs.length} · MODIFIED: ${
+                            editGame
+                              ? scriptStore.getModifiedPaths().length
+                              : scriptStore
+                                  .getModifiedPaths()
+                                  .filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)).length
+                          }`
                         : `TOOL: ${activeTool.toUpperCase()} · ACTIVE: ${activeBrush.label.toUpperCase()} · TILES: ${
                             paintedTileEntries.length
                           } · OBJECTS: ${snapshot.placedItems.length}`}

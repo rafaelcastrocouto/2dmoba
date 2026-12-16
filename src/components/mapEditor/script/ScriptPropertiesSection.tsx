@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Code2, Pencil, RotateCcw, X } from 'lucide-react';
-import { getFileLanguageLabel, ProjectZipStore } from './projectZipStore';
+import {
+  getFileLanguageLabel,
+  MAP_SCRIPTS_FOLDER_PREFIX,
+  ProjectZipStore,
+} from './projectZipStore';
 
 interface ScriptPropertiesSectionProps {
   store: ProjectZipStore;
   activeFilePath: string;
   scriptRevision: number;
+  editGame?: boolean;
   cursorPos: { line: number; col: number };
   onRenameFile: (oldPath: string, newPath: string) => { ok: boolean; error?: string };
   onRevertFile: (path: string) => void;
@@ -16,6 +21,7 @@ export const ScriptPropertiesSection: React.FC<ScriptPropertiesSectionProps> = (
   store,
   activeFilePath,
   scriptRevision,
+  editGame = false,
   cursorPos,
   onRenameFile,
   onRevertFile,
@@ -34,8 +40,12 @@ export const ScriptPropertiesSection: React.FC<ScriptPropertiesSectionProps> = (
 
   const exists = Boolean(activeFilePath && store.hasFile(activeFilePath));
   if (!exists) {
-    const editableCount = store.getEditablePaths().length;
-    const modifiedCount = store.getModifiedPaths().length;
+    const editableCount = editGame
+      ? store.getEditablePaths().length
+      : store.getEditablePaths().filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)).length;
+    const modifiedCount = editGame
+      ? store.getModifiedPaths().length
+      : store.getModifiedPaths().filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)).length;
     return (
       <div className="rpg-well p-2 flex flex-col gap-1.5 text-[9px] text-[#c7baaa]">
         <div className="flex items-center gap-2 text-[#ffe9b3]">
@@ -43,7 +53,7 @@ export const ScriptPropertiesSection: React.FC<ScriptPropertiesSectionProps> = (
           <span>No file selected</span>
         </div>
         <div className="grid grid-cols-2 gap-1 border-t border-[#3b2d22] pt-1.5">
-          <span>Archive Files</span>
+          <span>{editGame ? 'Archive Files' : 'Map Scripts'}</span>
           <span className="font-rpg-num text-right text-[#ffe9b3]">{editableCount}</span>
           <span>Modified</span>
           <span className="font-rpg-num text-right text-[#fbbf24]">{modifiedCount}</span>

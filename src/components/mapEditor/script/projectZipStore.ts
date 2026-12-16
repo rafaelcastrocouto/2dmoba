@@ -353,15 +353,10 @@ export function getDefaultOpenScriptPaths(store: ProjectZipStore): string[] {
   const mapScriptPaths = store
     .getEditablePaths()
     .filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX));
-  const preferred = [
-    ...mapScriptPaths.slice(0, 3),
-    'src/App.tsx',
-    'ui.JSON',
-    'maps/map.json',
-    'src/index.css',
+  if (mapScriptPaths.length === 0) return [];
+  const prioritized = [
+    'map-scripts/ui_screens.js',
+    ...mapScriptPaths.filter((p) => p !== 'map-scripts/ui_screens.js'),
   ];
-  const existing = preferred.filter((p) => store.hasFile(p));
-  if (existing.length > 0) return existing;
-  const first = store.getEditablePaths()[0];
-  return first ? [first] : [];
+  return prioritized.filter((p) => store.hasFile(p)).slice(0, 4);
 }

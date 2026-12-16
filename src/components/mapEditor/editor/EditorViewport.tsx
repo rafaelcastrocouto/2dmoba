@@ -66,6 +66,7 @@ interface EditorViewportProps {
   toolItems: ToolPaletteButton[];
   activeTool: EditorToolId;
   editorMode: EditorMode;
+  editGame?: boolean;
   selectedLayerMode: EditorLayerMode;
   selectedPathObj: MapPath | null;
   pickTarget: ActionPickTarget;
@@ -341,6 +342,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   toolItems,
   activeTool,
   editorMode,
+  editGame = false,
   selectedLayerMode,
   selectedPathObj,
   pickTarget,
@@ -1161,6 +1163,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 return (
                   <UiScreenWysiwygEditor
                     screen={editingScreen}
+                    customSprites={customSprites}
                     selectedElementId={selectedUiDomElementId}
                     onSelectElement={onSelectUiDomElement}
                     onUpdateScreenElements={onUpdateEditingScreenElements}
@@ -1268,6 +1271,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     showGrid={showGrid}
                     snapToGrid={snapUiToGrid}
                     showArrowLabels={showUiArrowLabels}
+                    editGame={editGame}
                     selectedScreenId={selectedUiScreenId}
                     selectedConnectionId={selectedUiConnectionId}
                     pendingConnectSourceId={pendingConnectSourceId}

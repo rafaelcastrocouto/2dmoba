@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   buildProjectFileTree,
+  MAP_SCRIPTS_FOLDER_PREFIX,
   ProjectZipStore,
   ScriptTreeNode,
 } from './projectZipStore';
@@ -22,6 +23,7 @@ interface ScriptFileTreeBoxProps {
   store: ProjectZipStore;
   activeFilePath: string;
   scriptRevision: number;
+  editGame?: boolean;
   layersIconUrl?: string;
   creatingNewFile: boolean;
   onSetCreatingNewFile: (open: boolean) => void;
@@ -35,6 +37,7 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
   store,
   activeFilePath,
   scriptRevision,
+  editGame = false,
   layersIconUrl,
   creatingNewFile,
   onSetCreatingNewFile,
@@ -56,8 +59,10 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
   const [newFileDraft, setNewFileDraft] = useState('map-scripts/custom_rules.js');
   const [newFileError, setNewFileError] = useState('');
 
-  const allEditablePaths = store.getEditablePaths();
-  const binaryAssetPaths = store.getBinaryAssetPaths();
+  const allEditablePaths = editGame
+    ? store.getEditablePaths()
+    : store.getEditablePaths().filter((p) => p.startsWith(MAP_SCRIPTS_FOLDER_PREFIX));
+  const binaryAssetPaths = editGame ? store.getBinaryAssetPaths() : [];
   const modifiedSet = new Set(store.getModifiedPaths());
 
   const trimmedQuery = search.trim().toLowerCase();
@@ -170,7 +175,7 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 text-[10px] text-[#ffe9b3] tracking-wider min-w-0">
           {layersIconUrl && <img src={layersIconUrl} alt="" className="pixel-img w-3.5 h-3.5 shrink-0" />}
-          <span className="truncate">PROJECT FILES</span>
+          <span className="truncate">{editGame ? 'PROJECT FILES' : 'MAP SCRIPTS'}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -179,7 +184,7 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
               setNewFileError('');
               onSetCreatingNewFile(!creatingNewFile);
             }}
-            title="Create new project file"
+            title={editGame ? 'Create new project file' : 'Create new map script'}
             className="rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5"
           >
             <FilePlus2 size={10} />
@@ -207,7 +212,7 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
                 setNewFileDraft(e.target.value);
                 if (newFileError) setNewFileError('');
               }}
-              placeholder="src/custom/helper.ts"
+              placeholder={editGame ? 'src/custom/helper.ts' : 'map-scripts/custom_rules.js'}
               aria-label="New file path"
               autoFocus
               className="rpg-well flex-1 min-w-0 px-1.5 py-1 text-[9px] font-mono text-[#ffe9b3]"
@@ -238,7 +243,7 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filter files (ts, json, css)..."
+          placeholder={editGame ? 'Filter files (ts, json, css)...' : 'Filter map scripts...'}
           aria-label="Filter project files"
           className="rpg-well w-full pl-6 pr-6 py-1 text-[9px] text-[#ffe9b3]"
         />
@@ -256,7 +261,11 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
 
       <div className="rpg-well p-1.5 flex flex-col gap-0.5 max-h-60 overflow-y-auto">
         {treeNodes.length === 0 ? (
-          <div className="p-2 text-[9px] text-[#c7baaa] text-center">No matching files.</div>
+          <div className="p-2 text-[9px] text-[#c7baaa] text-center">
+            {editGame || trimmedQuery
+              ? 'No matching files.'
+              : 'No map scripts yet. Click New to add one.'}
+          </div>
         ) : (
           renderNodes(treeNodes, 0)
         )}

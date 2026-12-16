@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  MAP_EDITOR_UI_SCREEN_ID,
   UI_FLOW_WORLD_H,
   UI_FLOW_WORLD_W,
   UiFlowGraph,
@@ -56,6 +57,7 @@ interface UiFlowViewportProps {
   showGrid: boolean;
   snapToGrid: boolean;
   showArrowLabels: boolean;
+  editGame?: boolean;
   selectedScreenId: string | null;
   selectedConnectionId: string | null;
   pendingConnectSourceId: string | null;
@@ -171,6 +173,7 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
   showGrid,
   snapToGrid,
   showArrowLabels,
+  editGame = false,
   selectedScreenId,
   selectedConnectionId,
   pendingConnectSourceId,
@@ -352,6 +355,7 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
     e.stopPropagation();
 
     if (activeTool === 'eraser') {
+      if (!editGame && screen.id === MAP_EDITOR_UI_SCREEN_ID) return;
       onDeleteScreen(screen.id);
       return;
     }
@@ -690,7 +694,8 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
           const isSelected = selectedScreenId === screen.id;
           const isPendingSource = pendingConnectSourceId === screen.id;
           const isHovered = hoveredScreenId === screen.id;
-          const isEraseHover = isHovered && activeTool === 'eraser';
+          const isLockedBridgeHub = !editGame && screen.id === MAP_EDITOR_UI_SCREEN_ID;
+          const isEraseHover = isHovered && activeTool === 'eraser' && !isLockedBridgeHub;
           const outCount = visibleConnections.filter((c) => c.sourceId === screen.id).length;
           const inCount = visibleConnections.filter((c) => c.targetId === screen.id).length;
 
@@ -713,7 +718,9 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
               onPointerDown={(e) => handleNodePointerDown(e, screen)}
               onDoubleClick={(e) => {
                 e.stopPropagation();
-                onEditScreen(screen.id);
+                if (!isLockedBridgeHub) {
+                  onEditScreen(screen.id);
+                }
               }}
               className={`touch-none ${activeTool === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
             >
@@ -759,37 +766,62 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
               <text x={8} y={15.5} fill="#fff5db" fontSize={10.5} fontWeight="bold">
                 {screen.label.length > 14 ? `${screen.label.slice(0, 12)}..` : screen.label}
               </text>
-              <g
-                onPointerDown={(e) => {
-                  if (e.pointerType === 'mouse' && e.button !== 0) return;
-                  e.stopPropagation();
-                  onEditScreen(screen.id);
-                }}
-                onClick={(e) => e.stopPropagation()}
-                className="cursor-pointer touch-none"
-              >
-                <title>Edit {screen.label} DOM</title>
-                <rect
-                  x={screen.width - 84}
-                  y={4}
-                  width={32}
-                  height={15}
-                  rx={3}
-                  fill="#292033"
-                  stroke="#e4ba67"
-                  strokeWidth={0.9}
-                />
-                <text
-                  x={screen.width - 68}
-                  y={14}
-                  textAnchor="middle"
-                  fill="#ffe9b3"
-                  fontSize={7.5}
-                  fontWeight="bold"
+              {isLockedBridgeHub ? (
+                <g pointerEvents="none">
+                  <rect
+                    x={screen.width - 84}
+                    y={4}
+                    width={32}
+                    height={15}
+                    rx={3}
+                    fill="#241733"
+                    stroke="#a855f7"
+                    strokeWidth={0.8}
+                  />
+                  <text
+                    x={screen.width - 68}
+                    y={14}
+                    textAnchor="middle"
+                    fill="#e9d5ff"
+                    fontSize={7.5}
+                    fontWeight="bold"
+                  >
+                    HUB
+                  </text>
+                </g>
+              ) : (
+                <g
+                  onPointerDown={(e) => {
+                    if (e.pointerType === 'mouse' && e.button !== 0) return;
+                    e.stopPropagation();
+                    onEditScreen(screen.id);
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="cursor-pointer touch-none"
                 >
-                  Edit
-                </text>
-              </g>
+                  <title>Edit {screen.label} DOM</title>
+                  <rect
+                    x={screen.width - 84}
+                    y={4}
+                    width={32}
+                    height={15}
+                    rx={3}
+                    fill="#292033"
+                    stroke="#e4ba67"
+                    strokeWidth={0.9}
+                  />
+                  <text
+                    x={screen.width - 68}
+                    y={14}
+                    textAnchor="middle"
+                    fill="#ffe9b3"
+                    fontSize={7.5}
+                    fontWeight="bold"
+                  >
+                    Edit
+                  </text>
+                </g>
+              )}
               <rect
                 x={screen.width - 48}
                 y={4}

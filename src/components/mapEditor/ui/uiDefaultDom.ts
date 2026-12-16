@@ -202,79 +202,191 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'choose_hero':
       return [
-        el('el_hero_window', 'section', 'rpg-window w-[780px] max-w-full p-5 flex flex-col gap-4 mx-auto', {
-          label: 'Choose Hero Window',
+        el('el_hero_backdrop', 'div', 'fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto', {
+          label: 'Hero Select Backdrop',
           children: [
-            el('el_hero_header', 'header', 'flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#4d3c2b] pb-3', {
-              label: 'Header',
+            el('el_hero_window', 'section', 'rpg-window hero-select-window p-5 flex flex-col overflow-hidden', {
+              label: 'Choose Hero Window',
               children: [
-                el('el_hero_title', 'h1', 'font-rpg-title text-[20px] text-[#fff5db] m-0', {
-                  label: 'Screen Title',
-                  text: 'CHOOSE YOUR CHAMPION',
-                }),
-                el('el_hero_map_label', 'span', 'text-[10px] text-[#e4ba67]', {
-                  label: 'Active Map Label',
-                  text: 'Map: Olympus Arena',
-                }),
-              ],
-            }),
-            el('el_hero_controls', 'div', 'flex flex-wrap items-center justify-between gap-2', {
-              label: 'Controls Row',
-              children: [
-                el('el_hero_diff_row', 'div', 'flex items-center gap-1.5', {
-                  label: 'Difficulty Row',
+                el('el_hero_header', 'header', 'menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5', {
+                  label: 'Sticky Header',
                   children: [
-                    el('el_hero_diff_acolyte', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px]', {
-                      text: 'Acolyte',
-                      onClickSignal: 'difficulty_changed',
+                    el('el_hero_header_top', 'div', 'flex flex-wrap items-baseline justify-between gap-2', {
+                      label: 'Title Row',
+                      children: [
+                        el('el_hero_title', 'h1', 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0', {
+                          label: 'Screen Title',
+                          text: 'CHOOSE YOUR CHAMPION',
+                        }),
+                        el('el_hero_map_label', 'span', 'text-[10px] text-[#e4ba67] truncate max-w-full', {
+                          label: 'Active Map Label',
+                          text: 'Map: Olympus Arena',
+                        }),
+                      ],
                     }),
-                    el('el_hero_diff_champion', 'button', 'rpg-btn rpg-btn-active px-2.5 py-1.5 text-[11px]', {
-                      text: 'Champion',
-                      onClickSignal: 'difficulty_changed',
-                    }),
-                    el('el_hero_diff_titan', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px]', {
-                      text: 'Titan',
-                      onClickSignal: 'difficulty_changed',
+                    el('el_hero_controls', 'div', 'flex flex-wrap items-center justify-between gap-2.5 mt-3', {
+                      label: 'Controls Row',
+                      children: [
+                        el('el_hero_diff_row', 'div', 'flex items-center gap-1.5 flex-wrap', {
+                          label: 'Difficulty Row',
+                          children: [
+                            el('el_hero_diff_label', 'span', 'text-[10px] text-[#c7baaa] mr-0.5', {
+                              text: 'AI:',
+                            }),
+                            el('el_hero_diff_acolyte', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Acolyte',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                            el('el_hero_diff_champion', 'button', 'rpg-btn rpg-btn-active px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Champion',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                            el('el_hero_diff_titan', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Titan',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                          ],
+                        }),
+                        el('el_hero_nav_row', 'div', 'flex items-center gap-2', {
+                          label: 'Nav Actions',
+                          children: [
+                            el('el_hero_btn_fullscreen', 'button', 'hero-select-fullscreen-toggle rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Fullscreen',
+                            }),
+                            el('el_hero_btn_back', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Back',
+                              onClickSignal: 'back_pressed',
+                            }),
+                            el('el_hero_btn_start', 'button', 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0', {
+                              text: 'Start Match',
+                              onClickSignal: 'start_match_pressed',
+                            }),
+                          ],
+                        }),
+                      ],
                     }),
                   ],
                 }),
-                el('el_hero_nav_row', 'div', 'flex items-center gap-2', {
-                  label: 'Nav Actions',
+                el('el_hero_body', 'div', 'flex-1 min-h-0 overflow-y-auto pt-4 pr-1', {
+                  label: 'Scrollable Roster Body',
                   children: [
-                    el('el_hero_btn_back', 'button', 'rpg-btn px-3 py-1.5 text-[11px]', {
-                      text: 'Back',
-                      onClickSignal: 'back_pressed',
+                    el('el_hero_map_summary', 'div', 'rpg-panel p-2.5 mb-3 flex items-center gap-3', {
+                      label: 'Map Summary Card',
+                      children: [
+                        el('el_hero_map_thumb', 'img', 'rpg-well w-24 h-[72px] sm:w-32 sm:h-20 shrink-0 bg-[#4f7328] object-contain pixel-img p-1', {
+                          label: 'Map Preview',
+                          spriteKey: 'ui_icon_map',
+                        }),
+                        el('el_hero_map_meta', 'div', 'min-w-0 flex-1', {
+                          children: [
+                            el('el_hero_map_name', 'h2', 'text-[13px] text-[#ffe9b3] m-0 truncate', {
+                              text: 'Olympus Single Lane',
+                            }),
+                            el('el_hero_map_desc', 'p', 'text-[10px] text-[#c7baaa] my-1', {
+                              text: 'Classic 3v3 single-lane mythic arena.',
+                            }),
+                            el('el_hero_map_stats', 'div', 'font-rpg-num text-[9px] text-[#d6cab7] flex flex-wrap gap-x-3 gap-y-0.5', {
+                              text: '68×50 Tiles · 2 Towers · 4 Camps',
+                            }),
+                          ],
+                        }),
+                      ],
                     }),
-                    el('el_hero_btn_start', 'button', 'rpg-btn rpg-btn-gold px-5 py-1.5 text-[12px]', {
-                      text: 'Start Match',
-                      onClickSignal: 'start_match_pressed',
+                    el('el_hero_quick_grid', 'div', 'grid grid-cols-4 gap-2 mb-3', {
+                      label: 'Quick Hero Strip',
+                      children: [
+                        el('el_hero_quick_heracles', 'button', 'rpg-btn rpg-btn-active p-2 flex flex-col items-center gap-1.5 text-center', {
+                          text: 'Heracles',
+                          spriteKey: 'portrait_heracles',
+                          onClickSignal: 'hero_selected',
+                        }),
+                        el('el_hero_quick_artemis', 'button', 'rpg-btn p-2 flex flex-col items-center gap-1.5 text-center', {
+                          text: 'Artemis',
+                          spriteKey: 'portrait_artemis',
+                          onClickSignal: 'hero_selected',
+                        }),
+                        el('el_hero_quick_hades', 'button', 'rpg-btn p-2 flex flex-col items-center gap-1.5 text-center', {
+                          text: 'Hades',
+                          spriteKey: 'portrait_hades',
+                          onClickSignal: 'hero_selected',
+                        }),
+                        el('el_hero_quick_dionysus', 'button', 'rpg-btn p-2 flex flex-col items-center gap-1.5 text-center', {
+                          text: 'Dionysus',
+                          spriteKey: 'portrait_dionysus',
+                          onClickSignal: 'hero_selected',
+                        }),
+                      ],
+                    }),
+                    el('el_hero_cards', 'div', 'grid grid-cols-1 md:grid-cols-2 gap-3.5', {
+                      label: 'Hero Detail Cards',
+                      children: [
+                        el('el_hero_card_heracles', 'div', 'rpg-btn hero-card rpg-btn-active p-3.5 text-left flex flex-col gap-3', {
+                          label: 'Heracles Detail Card',
+                          children: [
+                            el('el_hero_card_heracles_head', 'div', 'flex items-center gap-3', {
+                              children: [
+                                el('el_hero_card_heracles_portrait_box', 'div', 'rpg-well w-[68px] h-[68px] flex items-center justify-center shrink-0', {
+                                  children: [
+                                    el('el_hero_card_heracles_img', 'img', 'pixel-img w-[56px] h-[56px] object-contain', {
+                                      spriteKey: 'portrait_heracles',
+                                    }),
+                                  ],
+                                }),
+                                el('el_hero_card_heracles_info', 'div', 'min-w-0 flex-1', {
+                                  children: [
+                                    el('el_hero_card_heracles_name', 'div', 'text-[14px] text-[#fff4d4] font-bold', {
+                                      text: 'HERACLES · STR',
+                                    }),
+                                    el('el_hero_card_heracles_role', 'div', 'text-[10px] text-[#e4ba67] mt-0.5', {
+                                      text: 'Melee Vanguard',
+                                    }),
+                                    el('el_hero_card_heracles_stats', 'div', 'font-rpg-num text-[9px] text-[#d6cab7] mt-1.5', {
+                                      text: 'HP 720  AD 64  ARM 8',
+                                    }),
+                                  ],
+                                }),
+                              ],
+                            }),
+                            el('el_hero_card_heracles_passive', 'div', 'rpg-well px-2.5 py-2 text-[9px] leading-snug text-[#f1e5c8]', {
+                              text: 'Passive: Lionheart — Gains bonus armor and regeneration near enemies.',
+                            }),
+                          ],
+                        }),
+                        el('el_hero_card_artemis', 'div', 'rpg-btn hero-card p-3.5 text-left flex flex-col gap-3', {
+                          label: 'Artemis Detail Card',
+                          children: [
+                            el('el_hero_card_artemis_head', 'div', 'flex items-center gap-3', {
+                              children: [
+                                el('el_hero_card_artemis_portrait_box', 'div', 'rpg-well w-[68px] h-[68px] flex items-center justify-center shrink-0', {
+                                  children: [
+                                    el('el_hero_card_artemis_img', 'img', 'pixel-img w-[56px] h-[56px] object-contain', {
+                                      spriteKey: 'portrait_artemis',
+                                    }),
+                                  ],
+                                }),
+                                el('el_hero_card_artemis_info', 'div', 'min-w-0 flex-1', {
+                                  children: [
+                                    el('el_hero_card_artemis_name', 'div', 'text-[14px] text-[#fff4d4] font-bold', {
+                                      text: 'ARTEMIS · AGI',
+                                    }),
+                                    el('el_hero_card_artemis_role', 'div', 'text-[10px] text-[#e4ba67] mt-0.5', {
+                                      text: 'Precision Marksman',
+                                    }),
+                                    el('el_hero_card_artemis_stats', 'div', 'font-rpg-num text-[9px] text-[#d6cab7] mt-1.5', {
+                                      text: 'HP 560  AD 62  ARM 4',
+                                    }),
+                                  ],
+                                }),
+                              ],
+                            }),
+                            el('el_hero_card_artemis_passive', 'div', 'rpg-well px-2.5 py-2 text-[9px] leading-snug text-[#f1e5c8]', {
+                              text: 'Passive: Moonbow — Every third strike deals bonus critical damage.',
+                            }),
+                          ],
+                        }),
+                      ],
                     }),
                   ],
-                }),
-              ],
-            }),
-            el('el_hero_cards', 'div', 'grid grid-cols-2 gap-2.5', {
-              label: 'Hero Roster',
-              children: [
-                el('el_hero_card_heracles', 'button', 'rpg-btn rpg-btn-active p-3 text-left flex items-center gap-2', {
-                  text: 'Heracles · Strength Fighter',
-                  spriteKey: 'portrait_heracles',
-                  onClickSignal: 'hero_selected',
-                }),
-                el('el_hero_card_artemis', 'button', 'rpg-btn p-3 text-left flex items-center gap-2', {
-                  text: 'Artemis · Precision Archer',
-                  spriteKey: 'portrait_artemis',
-                  onClickSignal: 'hero_selected',
-                }),
-                el('el_hero_card_hades', 'button', 'rpg-btn p-3 text-left flex items-center gap-2', {
-                  text: 'Hades · Underworld Mage',
-                  spriteKey: 'portrait_hades',
-                  onClickSignal: 'hero_selected',
-                }),
-                el('el_hero_card_dionysus', 'button', 'rpg-btn p-3 text-left flex items-center gap-2', {
-                  text: 'Dionysus · Arcane Trickster',
-                  spriteKey: 'portrait_dionysus',
-                  onClickSignal: 'hero_selected',
                 }),
               ],
             }),
@@ -321,65 +433,185 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'in_game':
       return [
-        el('el_hud_root', 'div', 'w-full h-full flex flex-col justify-between gap-6 p-2', {
-          label: 'HUD Overlay Container',
+        el('el_hud_root', 'div', 'relative w-full h-full pointer-events-none', {
+          label: 'HUD Root Overlay',
           children: [
-            el('el_hud_top_row', 'div', 'flex items-start justify-between gap-3 w-full', {
-              label: 'Top HUD Row',
+            el('el_hud_top_row', 'div', 'fixed top-0 left-0 right-0 z-10 pointer-events-none', {
+              label: 'Top HUD Bar',
               children: [
-                el('el_hud_status_box', 'div', 'rpg-window p-2.5 w-[270px] flex flex-col gap-1.5', {
-                  label: 'Hero Status Box',
+                el('el_hud_status_box', 'div', 'rpg-window hud-status-box pointer-events-auto absolute h-[124px] px-2.5 py-2 flex items-center gap-2.5 shrink-0 hud-corner-top-left', {
+                  label: 'Hero Status Box (Top-Left)',
                   children: [
-                    el('el_hud_clock', 'span', 'font-rpg-num text-[10px] text-[#fae39c] font-bold', {
-                      text: '02:45 · Lv 6 · 850g',
+                    el('el_hud_portrait_col', 'div', 'hud-portrait-col flex flex-col items-center gap-1 shrink-0', {
+                      children: [
+                        el('el_hud_portrait_box', 'div', 'rpg-well hud-portrait-box w-[72px] h-[72px] flex items-center justify-center relative shrink-0', {
+                          children: [
+                            el('el_hud_portrait_img', 'img', 'pixel-img hud-portrait-img w-[60px] h-[60px] object-contain', {
+                              spriteKey: 'portrait_heracles',
+                            }),
+                          ],
+                        }),
+                        el('el_hud_gold_row', 'div', 'flex items-center gap-1 text-[10px] text-[#ffe17c] font-rpg-num', {
+                          children: [
+                            el('el_hud_gold_icon', 'img', 'pixel-img w-3 h-3', {
+                              spriteKey: 'goldCoin',
+                            }),
+                            el('el_hud_gold_val', 'span', 'text-[#ffe17c]', { text: '850' }),
+                          ],
+                        }),
+                      ],
                     }),
-                    el('el_hud_hp_bar', 'div', 'rpg-bar-track px-2 py-0.5 text-[10px] text-[#f5ebd1] bg-[#7f1d1d]', {
-                      text: 'HP 680 / 720',
-                    }),
-                    el('el_hud_mp_bar', 'div', 'rpg-bar-track px-2 py-0.5 text-[10px] text-[#f5ebd1] bg-[#1e3a8a]', {
-                      text: 'MP 310 / 360',
+                    el('el_hud_status_details', 'div', 'hud-status-details flex-1 min-w-0 flex flex-col gap-1', {
+                      children: [
+                        el('el_hud_status_top', 'div', 'flex items-center justify-between gap-2', {
+                          children: [
+                            el('el_hud_clock', 'span', 'hud-clock font-rpg-num text-[10px] text-[#fae39c] font-bold', {
+                              text: '02:45 · Lv 6',
+                            }),
+                            el('el_hud_top_buttons', 'div', 'flex items-center gap-1 shrink-0', {
+                              children: [
+                                el('el_hud_btn_pause', 'button', 'rpg-btn hud-icon-btn w-6 h-6 p-0 flex items-center justify-center shrink-0', {
+                                  label: 'Pause Button',
+                                  spriteKey: 'ui_icon_pause',
+                                  onClickSignal: 'pause_pressed',
+                                }),
+                                el('el_hud_btn_shop', 'button', 'rpg-btn hud-icon-btn w-6 h-6 p-0 flex items-center justify-center shrink-0', {
+                                  label: 'Shop Button',
+                                  spriteKey: 'ui_icon_shop',
+                                  onClickSignal: 'shop_toggled',
+                                }),
+                              ],
+                            }),
+                          ],
+                        }),
+                        el('el_hud_kda', 'div', 'hud-status-stats text-[9px] text-[#e5dcc6] font-rpg-num truncate', {
+                          text: 'K/D/A 2/0/1 · CS 14 · AD 64 · ARM 8',
+                        }),
+                        el('el_hud_hp_row', 'div', 'flex items-center gap-1.5', {
+                          children: [
+                            el('el_hud_hp_badge', 'img', 'pixel-img w-3.5 h-3.5 shrink-0', {
+                              spriteKey: 'ui_badge_hp',
+                            }),
+                            el('el_hud_hp_track', 'div', 'rpg-bar-track hud-hp-track flex-1 h-[15px] relative overflow-hidden', {
+                              children: [
+                                el('el_hud_hp_fill', 'div', 'hud-bar-hp h-full w-[94%]', {
+                                  label: 'HP Fill',
+                                }),
+                                el('el_hud_hp_text', 'span', 'font-rpg-num absolute inset-0 flex items-center justify-center text-[8.5px] text-[#fff6df] font-bold', {
+                                  text: '680 / 720',
+                                }),
+                              ],
+                            }),
+                          ],
+                        }),
+                        el('el_hud_mp_row', 'div', 'flex items-center gap-1.5', {
+                          children: [
+                            el('el_hud_mp_badge', 'img', 'pixel-img w-3.5 h-3.5 shrink-0', {
+                              spriteKey: 'ui_badge_mp',
+                            }),
+                            el('el_hud_mp_track', 'div', 'rpg-bar-track hud-mp-track flex-1 h-[13px] relative overflow-hidden', {
+                              children: [
+                                el('el_hud_mp_fill', 'div', 'hud-bar-mp h-full w-[86%]', {
+                                  label: 'MP Fill',
+                                }),
+                                el('el_hud_mp_text', 'span', 'font-rpg-num absolute inset-0 flex items-center justify-center text-[8px] text-[#eef6ff] font-bold', {
+                                  text: '310 / 360',
+                                }),
+                              ],
+                            }),
+                          ],
+                        }),
+                      ],
                     }),
                   ],
                 }),
-                el('el_hud_minimap_box', 'div', 'rpg-window p-2 flex flex-col items-center gap-1.5', {
-                  label: 'Minimap Corner',
+                el('el_hud_minimap_wrap', 'div', 'hud-minimap-wrapper pointer-events-auto absolute flex flex-col items-center hud-corner-top-right', {
+                  label: 'Minimap Corner (Top-Right)',
                   children: [
-                    el('el_hud_minimap_canvas', 'div', 'w-[136px] h-[90px] bg-[#2f5729] border border-[#4d3c2b] flex items-center justify-center text-[9px] text-[#d4c3a2]', {
-                      text: 'Minimap Viewport',
+                    el('el_hud_minimap_box', 'div', 'rpg-window hud-minimap-box h-[124px] p-1 flex items-center justify-center', {
+                      children: [
+                        el('el_hud_minimap_canvas', 'div', 'w-[136px] h-[100px] bg-[#2f5729] border border-[#4d3c2b] flex items-center justify-center text-[9px] text-[#d4c3a2]', {
+                          text: 'Minimap',
+                        }),
+                      ],
                     }),
-                    el('el_hud_fps', 'span', 'font-rpg-num text-[9px] text-[#fde08a]', {
-                      text: '30 FPS',
+                    el('el_hud_fps', 'span', 'hud-fps font-rpg-num text-[9px] text-[#fde08a] mt-0.5', {
+                      text: '60 FPS',
                     }),
                   ],
                 }),
               ],
             }),
-            el('el_hud_bottom_row', 'div', 'flex items-end justify-between gap-3 w-full', {
-              label: 'Bottom Action Bar',
+            el('el_hud_bottom_row', 'div', 'fixed bottom-0 left-0 right-0 z-10 pointer-events-none', {
+              label: 'Bottom HUD Bar',
               children: [
-                el('el_hud_skills_box', 'div', 'rpg-window p-2 flex items-center gap-1.5', {
-                  label: 'Skills Row',
+                el('el_hud_skills_box', 'div', 'rpg-window hud-skill-box pointer-events-auto absolute px-2 py-1.5 flex flex-col items-start gap-1.5 hud-corner-bottom-left', {
+                  label: 'Skills & Items Box (Bottom-Left)',
                   children: [
-                    el('el_hud_skill_q', 'button', 'rpg-btn px-2.5 py-2 text-[10px]', { text: 'Q' }),
-                    el('el_hud_skill_w', 'button', 'rpg-btn px-2.5 py-2 text-[10px]', { text: 'W' }),
-                    el('el_hud_skill_e', 'button', 'rpg-btn px-2.5 py-2 text-[10px]', { text: 'E' }),
-                    el('el_hud_skill_r', 'button', 'rpg-btn rpg-btn-gold px-2.5 py-2 text-[10px]', { text: 'R' }),
+                    el('el_hud_items_row', 'div', 'flex items-center gap-1 min-h-[20px]', {
+                      children: [
+                        el('el_hud_items_empty', 'span', 'text-[8px] text-[#b4a796]', {
+                          text: 'No Items',
+                        }),
+                      ],
+                    }),
+                    el('el_hud_skill_grid', 'div', 'hud-skill-grid grid grid-cols-4 gap-1', {
+                      children: [
+                        el('el_hud_skill_q', 'button', 'skill-btn rpg-btn flex flex-col items-center justify-center p-0.5 relative', {
+                          text: 'Q',
+                          spriteKey: 'skill_heracles_q',
+                        }),
+                        el('el_hud_skill_w', 'button', 'skill-btn rpg-btn flex flex-col items-center justify-center p-0.5 relative', {
+                          text: 'W',
+                          spriteKey: 'skill_heracles_w',
+                        }),
+                        el('el_hud_skill_e', 'button', 'skill-btn rpg-btn flex flex-col items-center justify-center p-0.5 relative', {
+                          text: 'E',
+                          spriteKey: 'skill_heracles_e',
+                        }),
+                        el('el_hud_skill_r', 'button', 'skill-btn rpg-btn rpg-btn-gold flex flex-col items-center justify-center p-0.5 relative', {
+                          text: 'R',
+                          spriteKey: 'skill_heracles_r',
+                        }),
+                      ],
+                    }),
                   ],
                 }),
-                el('el_hud_utility_box', 'div', 'rpg-window p-2 flex items-center gap-1.5', {
-                  label: 'Utility Buttons',
+                el('el_hud_utility_box', 'div', 'rpg-window hud-mobile-box pointer-events-auto absolute px-2.5 py-2 flex items-center gap-2 hud-corner-bottom-right', {
+                  label: 'Controls & Actions (Bottom-Right)',
                   children: [
-                    el('el_hud_btn_shop', 'button', 'rpg-btn px-2.5 py-1.5 text-[10px]', {
-                      text: 'Shop',
-                      onClickSignal: 'shop_toggled',
+                    el('el_hud_actions_col', 'div', 'flex flex-col items-end gap-1.5', {
+                      children: [
+                        el('el_hud_buffs_row', 'div', 'text-[8px] text-[#b4a796]', {
+                          text: 'No Buffs',
+                        }),
+                        el('el_hud_action_btns', 'div', 'flex items-center gap-1.5', {
+                          children: [
+                            el('el_hud_btn_recall', 'button', 'rpg-btn w-[46px] h-[46px] p-0 flex items-center justify-center', {
+                              label: 'Recall',
+                              spriteKey: 'ui_icon_recall',
+                              onClickSignal: 'recall_pressed',
+                            }),
+                            el('el_hud_btn_attack', 'button', 'rpg-btn w-[46px] h-[46px] p-0 flex items-center justify-center', {
+                              label: 'Attack',
+                              spriteKey: 'ui_icon_attack',
+                              onClickSignal: 'attack_pressed',
+                            }),
+                            el('el_hud_btn_stop', 'button', 'rpg-btn w-[46px] h-[46px] p-0 flex items-center justify-center', {
+                              label: 'Stop',
+                              spriteKey: 'ui_icon_stop',
+                              onClickSignal: 'stop_pressed',
+                            }),
+                          ],
+                        }),
+                      ],
                     }),
-                    el('el_hud_btn_options', 'button', 'rpg-btn px-2.5 py-1.5 text-[10px]', {
-                      text: 'Options',
-                      onClickSignal: 'options_pressed',
-                    }),
-                    el('el_hud_btn_pause', 'button', 'rpg-btn px-2.5 py-1.5 text-[10px]', {
-                      text: 'Pause',
-                      onClickSignal: 'pause_pressed',
+                    el('el_hud_joystick', 'div', 'rpg-joystick-pad w-[76px] h-[76px] relative shrink-0', {
+                      label: 'Move Stick',
+                      children: [
+                        el('el_hud_joystick_ring', 'div', 'rpg-joystick-ring absolute inset-1.5 rounded-full', {}),
+                        el('el_hud_joystick_knob', 'div', 'rpg-joystick-knob w-7 h-7 rounded-full absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2', {}),
+                      ],
                     }),
                   ],
                 }),
@@ -391,10 +623,10 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'shop_drawer':
       return [
-        el('el_shop_window', 'section', 'rpg-window w-[360px] max-w-full p-3.5 flex flex-col gap-3 mx-auto', {
+        el('el_shop_window', 'section', 'rpg-window hud-shop-drawer fixed left-2 top-3 z-30 w-[336px] max-w-[calc(100%-16px)] flex flex-col p-3', {
           label: 'Olympian Forge Drawer',
           children: [
-            el('el_shop_header', 'header', 'flex items-center justify-between border-b-2 border-[#4c3d32] pb-2', {
+            el('el_shop_header', 'header', 'flex items-center justify-between border-b-2 border-[#4c3d32] pb-2 shrink-0', {
               children: [
                 el('el_shop_title', 'h2', 'text-[13px] text-[#ffe9b3] font-bold m-0', {
                   text: 'Olympian Forge',
@@ -405,16 +637,56 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 }),
               ],
             }),
-            el('el_shop_items', 'div', 'flex flex-col gap-1.5', {
+            el('el_shop_quick_label', 'div', 'mt-2 text-[9px] text-[#d5c5a7]', {
+              text: 'Quick Buy (4 items)',
+            }),
+            el('el_shop_quick_grid', 'div', 'hud-shop-quick-grid grid grid-cols-4 gap-1 mt-1.5 shrink-0', {
               children: [
-                el('el_shop_item_1', 'button', 'rpg-btn w-full p-2 flex items-center justify-between text-left', {
+                el('el_shop_quick_1', 'button', 'rpg-btn p-1 flex flex-col items-center gap-0.5 text-[8px]', {
+                  text: '450g',
+                  spriteKey: 'item_blade',
+                  onClickSignal: 'item_bought',
+                }),
+                el('el_shop_quick_2', 'button', 'rpg-btn p-1 flex flex-col items-center gap-0.5 text-[8px]', {
+                  text: '350g',
+                  spriteKey: 'item_boots',
+                  onClickSignal: 'item_bought',
+                }),
+                el('el_shop_quick_3', 'button', 'rpg-btn p-1 flex flex-col items-center gap-0.5 text-[8px]', {
+                  text: '400g',
+                  spriteKey: 'item_shield',
+                  onClickSignal: 'item_bought',
+                }),
+                el('el_shop_quick_4', 'button', 'rpg-btn p-1 flex flex-col items-center gap-0.5 text-[8px]', {
+                  text: '500g',
+                  spriteKey: 'item_scroll',
+                  onClickSignal: 'item_bought',
+                }),
+              ],
+            }),
+            el('el_shop_items', 'div', 'flex flex-col gap-1.5 mt-2', {
+              children: [
+                el('el_shop_item_1', 'button', 'rpg-btn w-full p-2 flex items-center justify-between text-left text-[10px]', {
                   text: 'Blade of Zeus · +25 AD (450g)',
+                  spriteKey: 'item_blade',
                   onClickSignal: 'item_bought',
                 }),
-                el('el_shop_item_2', 'button', 'rpg-btn w-full p-2 flex items-center justify-between text-left', {
+                el('el_shop_item_2', 'button', 'rpg-btn w-full p-2 flex items-center justify-between text-left text-[10px]', {
                   text: 'Hermes Greaves · +35 Spd (350g)',
+                  spriteKey: 'item_boots',
                   onClickSignal: 'item_bought',
                 }),
+              ],
+            }),
+            el('el_shop_inv_label', 'div', 'mt-2.5 pt-2 border-t border-[#4c3d32] text-[9px] text-[#d5c5a7]', {
+              text: 'Your Inventory (0/4)',
+            }),
+            el('el_shop_inv_grid', 'div', 'grid grid-cols-4 gap-1 mt-1', {
+              children: [
+                el('el_shop_slot_1', 'div', 'rpg-well hud-shop-inventory-slot h-[54px] flex items-center justify-center text-[8px] text-[#8f8376]', { text: 'Empty' }),
+                el('el_shop_slot_2', 'div', 'rpg-well hud-shop-inventory-slot h-[54px] flex items-center justify-center text-[8px] text-[#8f8376]', { text: 'Empty' }),
+                el('el_shop_slot_3', 'div', 'rpg-well hud-shop-inventory-slot h-[54px] flex items-center justify-center text-[8px] text-[#8f8376]', { text: 'Empty' }),
+                el('el_shop_slot_4', 'div', 'rpg-well hud-shop-inventory-slot h-[54px] flex items-center justify-center text-[8px] text-[#8f8376]', { text: 'Empty' }),
               ],
             }),
           ],
@@ -423,18 +695,24 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'buyback_banner':
       return [
-        el('el_buyback_box', 'section', 'rpg-window px-5 py-3 text-center flex flex-col items-center gap-2 min-w-[240px] mx-auto', {
-          label: 'Buyback Banner',
+        el('el_buyback_wrap', 'div', 'fixed top-[138px] left-1/2 -translate-x-1/2 z-20 pointer-events-auto', {
+          label: 'Buyback Banner Position',
           children: [
-            el('el_buyback_title', 'h2', 'font-rpg-title text-[13px] text-[#fca5a5] m-0', {
-              text: 'FALLEN IN BATTLE',
-            }),
-            el('el_buyback_timer', 'p', 'font-rpg-num text-[12px] text-[#f3ead3] m-0', {
-              text: 'Respawning in 12s',
-            }),
-            el('el_buyback_btn', 'button', 'rpg-btn rpg-btn-gold px-4 py-1.5 text-[11px] font-rpg-num', {
-              text: 'Buyback (135g)',
-              onClickSignal: 'buyback_pressed',
+            el('el_buyback_box', 'section', 'rpg-window px-5 py-2.5 text-center flex flex-col items-center gap-2 min-w-[220px]', {
+              label: 'Buyback Banner',
+              children: [
+                el('el_buyback_title', 'h2', 'font-rpg-title text-[12px] text-[#fca5a5] m-0', {
+                  text: 'YOU DIED',
+                }),
+                el('el_buyback_timer', 'p', 'font-rpg-num text-[11px] text-[#f3ead3] m-0', {
+                  text: 'Respawning in 12s',
+                }),
+                el('el_buyback_btn', 'button', 'rpg-btn rpg-btn-gold px-4 py-1.5 text-[11px] font-rpg-num inline-flex items-center gap-1.5', {
+                  text: 'Buyback (135g)',
+                  spriteKey: 'goldCoin',
+                  onClickSignal: 'buyback_pressed',
+                }),
+              ],
             }),
           ],
         }),
@@ -442,31 +720,52 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'pause_modal':
       return [
-        el('el_pause_window', 'section', 'rpg-window w-[340px] max-w-full p-5 flex flex-col items-center gap-3 text-center mx-auto', {
-          label: 'Pause Modal',
+        el('el_pause_backdrop', 'div', 'fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4', {
+          label: 'Pause Modal Backdrop',
           children: [
-            el('el_pause_title', 'h2', 'font-rpg-title text-[18px] text-[#fff5db] m-0', {
-              text: 'MATCH PAUSED',
-            }),
-            el('el_pause_btn_resume', 'button', 'rpg-btn rpg-btn-gold w-full py-2 text-[12px]', {
-              text: 'Resume Match',
-              onClickSignal: 'resume_pressed',
-            }),
-            el('el_pause_btn_restart', 'button', 'rpg-btn w-full py-2 text-[11px]', {
-              text: 'Restart Match',
-              onClickSignal: 'restart_pressed',
-            }),
-            el('el_pause_btn_save', 'button', 'rpg-btn w-full py-2 text-[11px]', {
-              text: 'Save Match',
-              onClickSignal: 'save_pressed',
-            }),
-            el('el_pause_btn_options', 'button', 'rpg-btn w-full py-2 text-[11px]', {
-              text: 'Options',
-              onClickSignal: 'options_pressed',
-            }),
-            el('el_pause_btn_menu', 'button', 'rpg-btn w-full py-2 text-[11px]', {
-              text: 'Main Menu',
-              onClickSignal: 'main_menu_pressed',
+            el('el_pause_window', 'section', 'rpg-window pause-menu-window w-[420px] max-w-full p-6 text-center', {
+              label: 'Pause Modal',
+              children: [
+                el('el_pause_title', 'h2', 'font-rpg-title text-[20px] text-[#fff5db] m-0', {
+                  text: 'MATCH PAUSED',
+                }),
+                el('el_pause_subtitle', 'p', 'text-[10px] text-[#c7baaa] mt-2', {
+                  text: 'Olympus Single Lane · Tactical Pause',
+                }),
+                el('el_pause_actions', 'div', 'flex flex-col gap-2.5 mt-5', {
+                  label: 'Pause Buttons',
+                  children: [
+                    el('el_pause_btn_resume', 'button', 'rpg-btn rpg-btn-gold w-full py-2.5 text-[12px]', {
+                      text: 'Resume Match',
+                      onClickSignal: 'resume_pressed',
+                    }),
+                    el('el_pause_btn_save', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                      text: 'Save Match',
+                      onClickSignal: 'save_pressed',
+                    }),
+                    el('el_pause_btn_options', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                      text: 'Options',
+                      onClickSignal: 'options_pressed',
+                    }),
+                    el('el_pause_btn_restart', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                      text: 'Restart Match',
+                      onClickSignal: 'restart_pressed',
+                    }),
+                    el('el_pause_btn_hero', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                      text: 'Hero Selection',
+                      onClickSignal: 'change_hero_pressed',
+                    }),
+                    el('el_pause_btn_editor', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                      text: 'Back to Editor',
+                      onClickSignal: 'back_to_editor_pressed',
+                    }),
+                    el('el_pause_btn_menu', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                      text: 'Main Menu',
+                      onClickSignal: 'main_menu_pressed',
+                    }),
+                  ],
+                }),
+              ],
             }),
           ],
         }),
@@ -474,26 +773,45 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'game_over_modal':
       return [
-        el('el_gameover_window', 'section', 'rpg-window w-[360px] max-w-full p-5 flex flex-col items-center gap-3 text-center mx-auto', {
-          label: 'Game Over Modal',
+        el('el_gameover_backdrop', 'div', 'fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4', {
+          label: 'Game Over Backdrop',
           children: [
-            el('el_gameover_title', 'h2', 'font-rpg-title text-[20px] text-[#fde08a] m-0', {
-              text: 'VICTORY',
-            }),
-            el('el_gameover_reason', 'p', 'text-[11px] text-[#d4c3a2] m-0', {
-              text: 'Enemy Ancient Fortress Destroyed!',
-            }),
-            el('el_gameover_btn_again', 'button', 'rpg-btn rpg-btn-gold w-full py-2.5 text-[12px]', {
-              text: 'Play Again',
-              onClickSignal: 'play_again_pressed',
-            }),
-            el('el_gameover_btn_hero', 'button', 'rpg-btn w-full py-2 text-[11px]', {
-              text: 'Change Hero',
-              onClickSignal: 'change_hero_pressed',
-            }),
-            el('el_gameover_btn_menu', 'button', 'rpg-btn w-full py-2 text-[11px]', {
-              text: 'Main Menu',
-              onClickSignal: 'main_menu_pressed',
+            el('el_gameover_window', 'section', 'rpg-window w-[440px] max-w-full p-6 text-center', {
+              label: 'Game Over Modal',
+              children: [
+                el('el_gameover_reason', 'p', 'text-[10px] text-[#e4ba67] uppercase tracking-wider m-0', {
+                  text: 'Enemy Ancient Fortress Destroyed!',
+                }),
+                el('el_gameover_title', 'h2', 'font-rpg-title text-[26px] text-[#7ae582] mt-2 mb-0', {
+                  text: 'VICTORY',
+                }),
+                el('el_gameover_stats', 'div', 'grid grid-cols-2 gap-2.5 mt-4 text-left font-rpg-num text-[10px]', {
+                  label: 'Match Summary Grid',
+                  children: [
+                    el('el_gameover_stat_time', 'div', 'rpg-well p-2.5', { text: 'Duration: 12:34' }),
+                    el('el_gameover_stat_kda', 'div', 'rpg-well p-2.5', { text: 'K/D/A: 8/2/5' }),
+                    el('el_gameover_stat_gold', 'div', 'rpg-well p-2.5', { text: 'Gold: 4200g' }),
+                    el('el_gameover_stat_level', 'div', 'rpg-well p-2.5', { text: 'Level: 14' }),
+                  ],
+                }),
+                el('el_gameover_actions', 'div', 'flex flex-wrap gap-2.5 mt-5', {
+                  label: 'Result Actions',
+                  children: [
+                    el('el_gameover_btn_again', 'button', 'rpg-btn rpg-btn-gold flex-1 py-2.5 text-[11px] whitespace-nowrap', {
+                      text: 'Play Again',
+                      onClickSignal: 'play_again_pressed',
+                    }),
+                    el('el_gameover_btn_hero', 'button', 'rpg-btn flex-1 py-2.5 text-[11px] whitespace-nowrap', {
+                      text: 'Change Hero',
+                      onClickSignal: 'change_hero_pressed',
+                    }),
+                    el('el_gameover_btn_menu', 'button', 'rpg-btn flex-1 py-2.5 text-[11px] whitespace-nowrap', {
+                      text: 'Main Menu',
+                      onClickSignal: 'main_menu_pressed',
+                    }),
+                  ],
+                }),
+              ],
             }),
           ],
         }),

@@ -65,6 +65,7 @@ import {
   cloneUiFlowGraph,
   getLiveUiFlowGraph,
   getUiScreenNode,
+  mergeGameAndMapUiFlow,
   subscribeUiFlowUpdated,
   UiFlowGraph,
   uiSignalBus,
@@ -132,7 +133,7 @@ export default function App() {
   const [editorMapTitle, setEditorMapTitle] = useState<string>(DEFAULT_MAP_DATA.name);
 
   const [liveUiFlow, setLiveUiFlow] = useState<UiFlowGraph>(() => getLiveUiFlowGraph());
-  const effectiveUiFlow = activeMapData.uiFlow ?? liveUiFlow;
+  const effectiveUiFlow = mergeGameAndMapUiFlow(liveUiFlow, activeMapData.uiFlow);
   const startMenuNode = getUiScreenNode(effectiveUiFlow, 'start_menu');
   const chooseMapNode = getUiScreenNode(effectiveUiFlow, 'choose_map');
   const chooseHeroNode = getUiScreenNode(effectiveUiFlow, 'choose_hero');

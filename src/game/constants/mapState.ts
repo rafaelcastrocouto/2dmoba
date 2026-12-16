@@ -40,6 +40,7 @@ export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
   jumpImpulse: 420,
   fogOfWar: false,
   fogAutotileSetId: 'fog_auto',
+  editGame: false,
 };
 
 export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): MapGameSettings {
@@ -152,6 +153,7 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
       typeof raw.fogAutotileSetId === 'string' && raw.fogAutotileSetId.trim().length > 0
         ? raw.fogAutotileSetId.trim()
         : DEFAULT_MAP_SETTINGS.fogAutotileSetId,
+    editGame: typeof raw.editGame === 'boolean' ? raw.editGame : DEFAULT_MAP_SETTINGS.editGame,
   };
 }
 

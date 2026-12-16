@@ -58,6 +58,9 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
   onBack,
   onStartMatch,
 }) => {
+  const windowCtrl = resolveUiElementOverride(screenNode, 'el_hero_window', {
+    className: 'rpg-window hero-select-window p-5 flex flex-col overflow-hidden',
+  });
   const titleCtrl = resolveUiElementOverride(screenNode, 'el_hero_title', {
     className: 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0',
     text: 'CHOOSE YOUR CHAMPION',
@@ -116,7 +119,7 @@ export const HeroSelectMenu: React.FC<HeroSelectMenuProps> = ({
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
       <div
         data-gamepad-scope="screen"
-        className="rpg-window hero-select-window p-5 flex flex-col overflow-hidden"
+        className={windowCtrl.className}
       >
         {/* Sticky Top Header & All Action Buttons */}
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5">

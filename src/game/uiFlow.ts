@@ -2,6 +2,8 @@ import rawUiJsonText from '../../ui.JSON?raw';
 
 export type UiScreenCategory = 'menu' | 'gameplay' | 'modal' | 'panel' | 'editor';
 
+export type UiScreenScope = 'map' | 'game';
+
 export type UiScreenParamValue = string | number | boolean;
 
 export type UiDomTag =
@@ -34,6 +36,7 @@ export interface UiScreenNodeDef {
   id: string;
   label: string;
   category: UiScreenCategory;
+  scope?: UiScreenScope;
   componentName: string;
   phase?: string;
   visible: boolean;
@@ -83,6 +86,169 @@ export interface UiSignalEmissionRecord {
 export const UI_FLOW_WORLD_W = 1480;
 export const UI_FLOW_WORLD_H = 980;
 export const UI_FLOW_STORAGE_KEY = '2dmoba_ui_json_v1';
+
+export const MAP_UI_SCREEN_IDS = new Set<string>([
+  'choose_hero',
+  'in_game',
+  'shop_drawer',
+  'buyback_banner',
+  'pause_modal',
+  'game_over_modal',
+]);
+
+export const MAP_EDITOR_UI_SCREEN_ID = 'map_editor';
+
+export function getUiScreenScope(
+  screen: Pick<UiScreenNodeDef, 'id' | 'scope'>
+): UiScreenScope {
+  if (screen.scope === 'map' || screen.scope === 'game') {
+    return screen.scope;
+  }
+  return MAP_UI_SCREEN_IDS.has(screen.id) ? 'map' : 'game';
+}
+
+export function isMapOwnedUiConnection(
+  conn: Pick<UiSignalConnection, 'sourceId' | 'targetId'>,
+  scopeById: Map<string, UiScreenScope>
+): boolean {
+  const srcScope =
+    scopeById.get(conn.sourceId) ?? (MAP_UI_SCREEN_IDS.has(conn.sourceId) ? 'map' : 'game');
+  const tgtScope =
+    scopeById.get(conn.targetId) ?? (MAP_UI_SCREEN_IDS.has(conn.targetId) ? 'map' : 'game');
+  if (srcScope === 'map' && tgtScope === 'map') return true;
+  if (srcScope === 'map' && conn.targetId === MAP_EDITOR_UI_SCREEN_ID) return true;
+  if (tgtScope === 'map' && conn.sourceId === MAP_EDITOR_UI_SCREEN_ID) return true;
+  return false;
+}
+
+export function extractMapUiFlow(graph: UiFlowGraph): UiFlowGraph {
+  const cloned = cloneUiFlowGraph(graph);
+  const scopeById = new Map<string, UiScreenScope>();
+  for (const s of cloned.screens) {
+    scopeById.set(s.id, getUiScreenScope(s));
+  }
+  const screens = cloned.screens
+    .filter((s) => scopeById.get(s.id) === 'map')
+    .map((s) => ({ ...s, scope: 'map' as const }));
+  const mapIds = new Set(screens.map((s) => s.id));
+  const connections = cloned.connections.filter(
+    (c) =>
+      isMapOwnedUiConnection(c, scopeById) &&
+      (mapIds.has(c.sourceId) || c.sourceId === MAP_EDITOR_UI_SCREEN_ID) &&
+      (mapIds.has(c.targetId) || c.targetId === MAP_EDITOR_UI_SCREEN_ID)
+  );
+  return { screens, connections };
+}
+
+export function extractGameUiFlow(graph: UiFlowGraph): UiFlowGraph {
+  const cloned = cloneUiFlowGraph(graph);
+  const scopeById = new Map<string, UiScreenScope>();
+  for (const s of cloned.screens) {
+    scopeById.set(s.id, getUiScreenScope(s));
+  }
+  const screens = cloned.screens
+    .filter((s) => scopeById.get(s.id) === 'game')
+    .map((s) => ({ ...s, scope: 'game' as const }));
+  const connections = cloned.connections.filter(
+    (c) => !isMapOwnedUiConnection(c, scopeById)
+  );
+  return { screens, connections };
+}
+
+export function mergeGameAndMapUiFlow(
+  gameGraph?: UiFlowGraph | null,
+  mapUiFlow?: UiFlowGraph | null
+): UiFlowGraph {
+  const fallback = cloneUiFlowGraph(DEFAULT_UI_FLOW_DATA);
+  const normalizedGame = gameGraph && isValidUiFlowGraph(gameGraph)
+    ? cloneUiFlowGraph(gameGraph)
+    : cloneUiFlowGraph(fallback);
+  const gamePart = extractGameUiFlow(normalizedGame);
+  if (gamePart.screens.length === 0) {
+    const fallbackGame = extractGameUiFlow(fallback);
+    gamePart.screens = fallbackGame.screens;
+    if (gamePart.connections.length === 0) {
+      gamePart.connections = fallbackGame.connections;
+    }
+  }
+
+  const hasCustomMapFlow = Boolean(mapUiFlow && isValidUiFlowGraph(mapUiFlow));
+  const mapSource = hasCustomMapFlow
+    ? cloneUiFlowGraph(mapUiFlow)
+    : cloneUiFlowGraph(
+        normalizedGame.screens.some((s) => getUiScreenScope(s) === 'map')
+          ? normalizedGame
+          : fallback
+      );
+  const mapPart = extractMapUiFlow(mapSource);
+  if (mapPart.screens.length === 0) {
+    const fallbackMap = extractMapUiFlow(fallback);
+    mapPart.screens = fallbackMap.screens;
+    if (!hasCustomMapFlow) {
+      mapPart.connections = fallbackMap.connections;
+    }
+  }
+
+  const screenById = new Map<string, UiScreenNodeDef>();
+  for (const s of gamePart.screens) {
+    screenById.set(s.id, { ...s, scope: 'game' });
+  }
+  for (const s of mapPart.screens) {
+    screenById.set(s.id, { ...s, scope: 'map' });
+  }
+  const screens = Array.from(screenById.values());
+  const validScreenIds = new Set(screens.map((s) => s.id));
+
+  const connById = new Map<string, UiSignalConnection>();
+  for (const c of gamePart.connections) {
+    if (validScreenIds.has(c.sourceId) && validScreenIds.has(c.targetId)) {
+      connById.set(c.id, c);
+    }
+  }
+  for (const c of mapPart.connections) {
+    if (validScreenIds.has(c.sourceId) && validScreenIds.has(c.targetId)) {
+      connById.set(c.id, c);
+    }
+  }
+  return {
+    screens,
+    connections: Array.from(connById.values()),
+  };
+}
+
+export function filterUiFlowGraphForEditor(
+  graph: UiFlowGraph,
+  editGame: boolean
+): UiFlowGraph {
+  const scopeById = new Map<string, UiScreenScope>();
+  const annotatedScreens = graph.screens.map((s) => {
+    const scope = getUiScreenScope(s);
+    scopeById.set(s.id, scope);
+    return { ...s, scope };
+  });
+  if (editGame) {
+    return {
+      screens: annotatedScreens,
+      connections: graph.connections.map((c) => ({ ...c })),
+    };
+  }
+  const visibleScreens = annotatedScreens.filter(
+    (s) => s.scope === 'map' || s.id === MAP_EDITOR_UI_SCREEN_ID
+  );
+  const visibleIds = new Set(visibleScreens.map((s) => s.id));
+  const visibleConnections = graph.connections
+    .filter(
+      (c) =>
+        visibleIds.has(c.sourceId) &&
+        visibleIds.has(c.targetId) &&
+        isMapOwnedUiConnection(c, scopeById)
+    )
+    .map((c) => ({ ...c }));
+  return {
+    screens: visibleScreens,
+    connections: visibleConnections,
+  };
+}
 
 export function cloneDomElements(elements?: UiDomElementDef[]): UiDomElementDef[] | undefined {
   if (!Array.isArray(elements)) return undefined;
@@ -237,6 +403,7 @@ export function cloneUiFlowGraph(graph?: UiFlowGraph | null): UiFlowGraph {
   return {
     screens: source.screens.map((s) => ({
       ...s,
+      scope: s.scope ?? (MAP_UI_SCREEN_IDS.has(s.id) ? 'map' : 'game'),
       signals: [...s.signals],
       methods: [...s.methods],
       params: { ...s.params },

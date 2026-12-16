@@ -476,6 +476,7 @@ export interface FrameKeyframeInspectorProps {
   onDuplicateKeyframe: (trackId: string, keyframeId: string) => void;
   onDeleteKeyframe: (trackId: string, keyframeId: string) => void;
   onAuditionAudioEvent: (audioKey: string) => void;
+  editGame?: boolean;
 }
 
 export const FrameKeyframeInspector: React.FC<FrameKeyframeInspectorProps> = ({
@@ -491,10 +492,11 @@ export const FrameKeyframeInspector: React.FC<FrameKeyframeInspectorProps> = ({
   onDuplicateKeyframe,
   onDeleteKeyframe,
   onAuditionAudioEvent,
+  editGame = false,
 }) => {
   const [sequenceMode, setSequenceMode] = useState(false);
   const [sequenceKeys, setSequenceKeys] = useState<string[]>([]);
-  const availableSpriteEntries = combinedSprites ?? atlasManifest.sprites;
+  const availableSpriteEntries = editGame ? (combinedSprites ?? atlasManifest.sprites) : atlasManifest.sprites;
 
   if (!animation || !selectedTrack || !selectedKeyframe) {
     return (
@@ -582,6 +584,7 @@ export const FrameKeyframeInspector: React.FC<FrameKeyframeInspectorProps> = ({
             commitLabel={(count) => `Insert Seq (${count})`}
             columns={4}
             maxHeightClass="max-h-36"
+            editGame={editGame}
           />
         </div>
       ) : isAudio ? (
