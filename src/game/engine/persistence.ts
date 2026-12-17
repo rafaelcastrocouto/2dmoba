@@ -117,7 +117,7 @@ export function restoreMatchState(
   for (const h of engine.heroes) {
     if (!h.lane) h.lane = engine.resolveNearestLane(h.x, h.y);
     if (typeof h.sightRange !== 'number') {
-      h.sightRange = HERO_CONFIGS[h.heroId].sightRange;
+      h.sightRange = HERO_CONFIGS[h.heroId]?.sightRange ?? 450;
     }
   }
   for (const c of engine.creeps) {
@@ -139,7 +139,10 @@ export function restoreMatchState(
     if (typeof m.sightRange !== 'number') {
       m.sightRange = m.isSummon ? 260 : 280;
     }
-    if (!engine.laneFlowFields.has(m.lane) || m.lanePointIndex === undefined || m.laneForward === undefined) {
+    if (
+      !m.disableAutoAggro &&
+      (!engine.laneFlowFields.has(m.lane) || m.lanePointIndex === undefined || m.laneForward === undefined)
+    ) {
       engine.assignMinionLanePath(m, m.lane);
     }
   }

@@ -110,6 +110,8 @@ export interface EngineInternals {
   spawnBurst(x: number, y: number, color: string, count: number): void;
   endMatch(title: string, reason: string): void;
   isEntityVisibleToPlayer(e: CombatEntity): boolean;
+  isWorldPosVisibleToPlayer(wx: number, wy: number): boolean;
+  isWorldPosExploredByPlayer(wx: number, wy: number): boolean;
   hasLivingEnemyTarget(hero: HeroEntity): boolean;
   resolveNearestLane(x: number, y: number): UnitLane;
   assignMinionLanePath(m: MinionEntity, preferredPathId?: string, preferredPointIndex?: number): void;
@@ -141,10 +143,53 @@ export interface EngineInternals {
   initFogGrid(initialRows?: string[]): void;
   updateFogOfWar(): void;
   exportFogGrid(): string[];
+  setTileWalkable(col: number, row: number, walkable: boolean): void;
+  findPath(x1: number, y1: number, x2: number, y2: number): Point[];
+  setCamera(x: number, y: number, viewW?: number, viewH?: number): void;
   compileMapScripts(): void;
   renderScriptWorld(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void;
   renderScriptScreen(ctx: CanvasRenderingContext2D, canvasW: number, canvasH: number): void;
+  renderScriptMinimap(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    worldWidth: number,
+    worldHeight: number
+  ): void;
   handleScriptGroundClick(wx: number, wy: number, button: number, isAttackMove?: boolean): boolean;
+  handleScriptPointerDown(
+    wx: number,
+    wy: number,
+    screenX: number,
+    screenY: number,
+    button: number,
+    shiftKey: boolean,
+    ctrlKey: boolean,
+    altKey: boolean,
+    isAttackMove?: boolean
+  ): boolean;
+  handleScriptPointerMove(
+    wx: number,
+    wy: number,
+    screenX: number,
+    screenY: number,
+    button: number,
+    shiftKey: boolean,
+    ctrlKey: boolean,
+    altKey: boolean
+  ): void;
+  handleScriptPointerUp(
+    wx: number,
+    wy: number,
+    screenX: number,
+    screenY: number,
+    button: number,
+    shiftKey: boolean,
+    ctrlKey: boolean,
+    altKey: boolean
+  ): void;
+  handleScriptMinimapClick(wx: number, wy: number, button: number): boolean;
+  handleScriptHudAction(actionId: string, payload?: unknown): boolean;
   handleScriptKeyDown(key: string, event: KeyboardEvent): boolean;
   exportMatchState(): SerializedMatchState;
 }

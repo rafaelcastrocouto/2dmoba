@@ -145,6 +145,8 @@ export function renderMinimap(
     }
   }
 
+  engine.renderScriptMinimap(mmCtx, 192, 141, WORLD_WIDTH, WORLD_HEIGHT);
+
   mmCtx.strokeStyle = '#f3ead3';
   mmCtx.lineWidth = 1;
   const vl = (engine.camX - worldViewW / 2) * sx;

@@ -3,7 +3,7 @@ import { HERO_CONFIGS } from '../game/constants';
 import { MobaEngine } from '../game/engine';
 import { UserOptionsPrefs } from '../game/keybindings';
 import { sfx } from '../game/sound';
-import { HeroStatusBadge } from '../game/types';
+import { HeroStatusBadge, ScriptHudState } from '../game/types';
 
 export function syncAudioPrefs(prefs: UserOptionsPrefs) {
   sfx.muted = prefs.muted;
@@ -13,6 +13,12 @@ export function syncAudioPrefs(prefs: UserOptionsPrefs) {
 }
 
 export function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
+  const rawScriptHud = engine.scriptState?.__hud;
+  const scriptHud =
+    rawScriptHud && typeof rawScriptHud === 'object'
+      ? (rawScriptHud as ScriptHudState)
+      : undefined;
+
   const p = engine.getPlayer();
   if (!p) {
     const heroId = engine.playerHeroId;
@@ -20,21 +26,22 @@ export function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
     return {
       phase: engine.phase,
       matchTime: engine.matchTime,
+      hasHero: false,
       heroId,
       level: 1,
-      gold: 0,
-      totalGold: 0,
+      gold: scriptHud?.resources?.gold ?? 0,
+      totalGold: scriptHud?.resources?.gold ?? 0,
       kills: 0,
       deaths: 0,
       cs: 0,
       towerDamage: 0,
-      hp: cfg.baseHp,
-      maxHp: cfg.baseHp,
-      mana: cfg.baseMana,
-      maxMana: cfg.baseMana,
-      ad: cfg.baseAd,
-      armor: cfg.armor,
-      attackSpeed: cfg.attackSpeed,
+      hp: cfg?.baseHp ?? 100,
+      maxHp: cfg?.baseHp ?? 100,
+      mana: cfg?.baseMana ?? 0,
+      maxMana: cfg?.baseMana ?? 0,
+      ad: cfg?.baseAd ?? 0,
+      armor: cfg?.armor ?? 0,
+      attackSpeed: cfg?.attackSpeed ?? 1,
       items: [],
       cooldowns: { Q: 0, W: 0, E: 0, R: 0 },
       passiveDisplay: '0',
@@ -48,6 +55,7 @@ export function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
       killFeed: engine.killFeed.map((k) => ({ ...k })),
       endTitle: engine.endTitle,
       endReason: engine.endReason,
+      scriptHud,
     };
   }
   const st = engine.getEffectiveStats(p);
@@ -175,6 +183,7 @@ export function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
   return {
     phase: engine.phase,
     matchTime: engine.matchTime,
+    hasHero: true,
     heroId: p.heroId,
     level: p.level,
     gold: p.gold,
@@ -203,5 +212,6 @@ export function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
     killFeed: engine.killFeed.map((k) => ({ ...k })),
     endTitle: engine.endTitle,
     endReason: engine.endReason,
+    scriptHud,
   };
 }

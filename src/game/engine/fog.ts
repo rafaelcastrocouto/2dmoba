@@ -145,7 +145,7 @@ export function updateFogOfWar(engine: EngineInternals): void {
   const playerTeam: Team = engine.getPlayer()?.team ?? 'blue';
   for (const h of engine.heroes) {
     if (h.hp <= 0 || h.respawnTimer > 0 || h.team !== playerTeam) continue;
-    revealFogCircle(engine, h.x, h.y, h.sightRange || HERO_CONFIGS[h.heroId].sightRange);
+    revealFogCircle(engine, h.x, h.y, h.sightRange || HERO_CONFIGS[h.heroId]?.sightRange || 450);
   }
   for (const m of engine.minions) {
     if (m.hp <= 0 || m.team !== playerTeam) continue;
@@ -171,6 +171,14 @@ export function updateFogOfWar(engine: EngineInternals): void {
   for (const mine of engine.goldMines) {
     if (mine.owner === playerTeam) {
       revealFogCircle(engine, mine.x, mine.y, 320);
+    }
+  }
+
+  const scriptCircles: { x: number; y: number; radius: number }[] = [];
+  engine.scriptRuntime.onCollectFogVision(engine, scriptCircles);
+  for (const vc of scriptCircles) {
+    if (vc && Number.isFinite(vc.x) && Number.isFinite(vc.y) && vc.radius > 0) {
+      revealFogCircle(engine, vc.x, vc.y, vc.radius);
     }
   }
 }

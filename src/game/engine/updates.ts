@@ -28,11 +28,37 @@ export function updateCamera(
   viewW = 1280,
   viewH = 720
 ): void {
-  const p = engine.getPlayer();
-  if (!p) return;
   const mapScale = getMapScale(viewW, viewH);
   const worldViewW = viewW / mapScale;
   const worldViewH = viewH / mapScale;
+  const minCamX = Math.min(worldViewW / 2, WORLD_WIDTH / 2);
+  const maxCamX = Math.max(WORLD_WIDTH - worldViewW / 2, WORLD_WIDTH / 2);
+  const minCamY = Math.min(worldViewH / 2, WORLD_HEIGHT / 2);
+  const maxCamY = Math.max(WORLD_HEIGHT - worldViewH / 2, WORLD_HEIGHT / 2);
+
+  const p = engine.getPlayer();
+  if (!p) {
+    const panSpeed = 760 / Math.max(0.5, mapScale);
+    const km = engine.keyboardMove;
+    const tm = engine.touchMove;
+    const gm = engine.gamepadMove;
+    const dx =
+      (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) +
+      (tm ? tm.dx : 0) +
+      (gm ? gm.dx : 0);
+    const dy =
+      (km ? (km.down ? 1 : 0) - (km.up ? 1 : 0) : 0) +
+      (tm ? tm.dy : 0) +
+      (gm ? gm.dy : 0);
+    if (Math.hypot(dx, dy) > 0.05 && dt > 0) {
+      engine.camX += clamp(dx, -1.2, 1.2) * panSpeed * dt;
+      engine.camY += clamp(dy, -1.2, 1.2) * panSpeed * dt;
+    }
+    engine.camX = clamp(engine.camX, minCamX, maxCamX);
+    engine.camY = clamp(engine.camY, minCamY, maxCamY);
+    return;
+  }
+
   const cameraMode = getMapSettings(MAP_DATA).cameraMode;
   const allowLookOffset = engine.cameraPanEnabled && cameraMode === 'moba';
   if (!allowLookOffset) {
@@ -49,10 +75,6 @@ export function updateCamera(
     : 0;
   const clampedOx = clamp(engine.camLookOffsetX, -maxOffsetX, maxOffsetX);
   const clampedOy = clamp(engine.camLookOffsetY, -maxOffsetY, maxOffsetY);
-  const minCamX = Math.min(worldViewW / 2, WORLD_WIDTH / 2);
-  const maxCamX = Math.max(WORLD_WIDTH - worldViewW / 2, WORLD_WIDTH / 2);
-  const minCamY = Math.min(worldViewH / 2, WORLD_HEIGHT / 2);
-  const maxCamY = Math.max(WORLD_HEIGHT - worldViewH / 2, WORLD_HEIGHT / 2);
   const leadX = cameraMode === 'side_scroller' ? p.facing * Math.min(110, worldViewW * 0.1) : 0;
   const targetX = clamp(p.x + leadX + clampedOx, minCamX, maxCamX);
   const targetY = clamp(p.y + clampedOy, minCamY, maxCamY);
@@ -464,40 +486,51 @@ export function updateMinion(engine: EngineInternals, m: MinionEntity, dt: numbe
     return;
   }
 
-  // Minions target opposing lane units only (never neutral jungle creeps)
+  // Minions target opposing lane units unless disableAutoAggro is set for custom/RTS units
   let target: CombatEntity | null = null;
-  const nearbyEnemy = engine.findNearestEnemy(m, 260, false, false);
-  if (nearbyEnemy) {
-    target = nearbyEnemy;
-    m.attackTargetId = nearbyEnemy.id;
-  } else {
+  if (m.disableAutoAggro) {
     if (m.attackTargetId) {
       const cur = engine.findById(m.attackTargetId);
-      if (
-        cur &&
-        cur.hp > 0 &&
-        cur.team !== 'neutral' &&
-        dist(m.x, m.y, cur.x, cur.y) - (cur.radius || 0) <= DEFAULT_RANGE
-      ) {
+      if (cur && cur.hp > 0 && cur.team !== m.team) {
         target = cur;
       } else {
         m.attackTargetId = null;
       }
     }
-    if (!target) {
-      let bestTower: TowerEntity | null = null;
-      let bestTowerD = DEFAULT_RANGE;
-      for (const t of engine.towers) {
-        if (t.hp <= 0 || t.team === m.team) continue;
-        const dTower = dist(m.x, m.y, t.x, t.y) - t.radius;
-        if (dTower <= bestTowerD) {
-          bestTowerD = dTower;
-          bestTower = t;
+  } else {
+    const nearbyEnemy = engine.findNearestEnemy(m, 260, false, false);
+    if (nearbyEnemy) {
+      target = nearbyEnemy;
+      m.attackTargetId = nearbyEnemy.id;
+    } else {
+      if (m.attackTargetId) {
+        const cur = engine.findById(m.attackTargetId);
+        if (
+          cur &&
+          cur.hp > 0 &&
+          cur.team !== 'neutral' &&
+          dist(m.x, m.y, cur.x, cur.y) - (cur.radius || 0) <= DEFAULT_RANGE
+        ) {
+          target = cur;
+        } else {
+          m.attackTargetId = null;
         }
       }
-      if (bestTower) {
-        target = bestTower;
-        m.attackTargetId = bestTower.id;
+      if (!target) {
+        let bestTower: TowerEntity | null = null;
+        let bestTowerD = DEFAULT_RANGE;
+        for (const t of engine.towers) {
+          if (t.hp <= 0 || t.team === m.team) continue;
+          const dTower = dist(m.x, m.y, t.x, t.y) - t.radius;
+          if (dTower <= bestTowerD) {
+            bestTowerD = dTower;
+            bestTower = t;
+          }
+        }
+        if (bestTower) {
+          target = bestTower;
+          m.attackTargetId = bestTower.id;
+        }
       }
     }
   }
@@ -515,7 +548,7 @@ export function updateMinion(engine: EngineInternals, m: MinionEntity, dt: numbe
         m.attackAngle = m.headingAngle;
         if (m.kind === 'ranged') {
           engine.projectiles.push({
-            type: m.isSummon ? 'orbPurple' : 'arrow',
+            type: m.projectileType ?? (m.isSummon ? 'orbPurple' : 'arrow'),
             x: m.x,
             y: m.y,
             tx: target.x,
@@ -550,7 +583,13 @@ export function updateMinion(engine: EngineInternals, m: MinionEntity, dt: numbe
         dist(m.lastPathGoal.x, m.lastPathGoal.y, target.x, target.y) > 40
       ) {
         m.lastPathGoal = { x: target.x, y: target.y };
-        m.path = [engine.getMinionWaypoint(m, target)];
+        if (m.disableAutoAggro) {
+          m.path = engine.jps.hasLineOfSight(m.x, m.y, target.x, target.y)
+            ? [{ x: target.x, y: target.y }]
+            : engine.jps.findPath(m.x, m.y, target.x, target.y);
+        } else {
+          m.path = [engine.getMinionWaypoint(m, target)];
+        }
       }
       if (m.path.length > 0) {
         const wp = m.path[0];
@@ -595,6 +634,19 @@ export function updateMinion(engine: EngineInternals, m: MinionEntity, dt: numbe
         }
       }
     }
+  } else if (m.rootTimer <= 0 && m.path.length > 0) {
+    const wp = m.path[0];
+    const dx = wp.x - m.x;
+    const dy = wp.y - m.y;
+    const dd = Math.hypot(dx, dy);
+    if (dd < 12) {
+      m.path.shift();
+      if (m.path.length === 0) m.lastPathGoal = null;
+    } else {
+      const spd = m.slowTimer > 0 ? m.moveSpeed * (1 - m.slowFactor) : m.moveSpeed;
+      const wpAngle = Math.atan2(dy, dx);
+      stepUnitWithTurn(m, wpAngle, dd, spd, dt, true);
+    }
   }
 
   engine.resolveWorldCollisions(m);
@@ -608,6 +660,10 @@ export function updateTower(engine: EngineInternals, t: TowerEntity, dt: number)
   if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt);
   if (t.attackCooldown > 0) t.attackCooldown = Math.max(0, t.attackCooldown - dt);
   if (t.aggroHeroTimer > 0) t.aggroHeroTimer = Math.max(0, t.aggroHeroTimer - dt);
+  if (t.ad <= 0 || t.attackSpeed <= 0 || t.range <= 0) {
+    t.targetId = null;
+    return;
+  }
 
   const towerHook = engine.scriptRuntime.onTowerSelectTarget(engine, t);
   let target: CombatEntity | null = towerHook.handled

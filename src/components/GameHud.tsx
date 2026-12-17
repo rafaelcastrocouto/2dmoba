@@ -11,12 +11,15 @@ import {
   HeroStatusBadge,
   KeyBindings,
   KillFeedItem,
+  ScriptHudCommand,
+  ScriptHudState,
 } from '../game/types';
 import { CustomUiElements } from './CustomUiElements';
 
 export interface HudSnapshot {
   phase: GamePhase;
   matchTime: number;
+  hasHero: boolean;
   heroId: keyof typeof HERO_CONFIGS;
   level: number;
   gold: number;
@@ -45,6 +48,7 @@ export interface HudSnapshot {
   killFeed: KillFeedItem[];
   endTitle: string;
   endReason: string;
+  scriptHud?: ScriptHudState;
 }
 
 interface GameHudProps {
@@ -81,6 +85,8 @@ interface GameHudProps {
   onBuyItem: (itemId: string) => void;
   onSellItem: (itemId: string) => void;
   onMinimapClick: (e: React.MouseEvent<HTMLCanvasElement>) => void;
+  onMinimapMouseDown?: (e: React.MouseEvent<HTMLCanvasElement>) => void;
+  onScriptHudAction?: (actionId: string, payload?: unknown) => void;
   onTouchMove: (vec: { dx: number; dy: number } | null) => void;
   onToggleAutoCastE: () => void;
 }
@@ -126,6 +132,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onBuyItem,
   onSellItem,
   onMinimapClick,
+  onMinimapMouseDown,
+  onScriptHudAction,
   onTouchMove,
   onToggleAutoCastE,
 }) => {
@@ -133,6 +141,7 @@ export const GameHud: React.FC<GameHudProps> = ({
     ability: AbilityConfig;
     bindKey: string;
   } | null>(null);
+  const [hoveredScriptCmd, setHoveredScriptCmd] = useState<ScriptHudCommand | null>(null);
 
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
@@ -140,7 +149,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const cfg = HERO_CONFIGS[hud.heroId];
-  const portraitSrc = getSpriteDataUrl(cfg.portrait);
+  const portraitSrc = cfg?.portrait ? getSpriteDataUrl(cfg.portrait) : '';
+  const heroLabel = cfg?.name ?? hud.scriptHud?.modeTitle ?? 'Commander';
   const goldCoinSrc = getSpriteDataUrl('goldCoin');
   const shopIconSrc = getSpriteDataUrl('ui_icon_shop');
   const pauseIconSrc = getSpriteDataUrl('ui_icon_pause');
@@ -363,7 +373,87 @@ export const GameHud: React.FC<GameHudProps> = ({
     <>
       {/* Top HUD boxes stay pinned to opposite corners at every viewport size. */}
       <div className="fixed top-0 left-0 right-0 z-10 pointer-events-none">
-        {/* TOP STATUS BOX: Same height (124px) as Minimap Box, compact on narrow screens */}
+        {/* TOP STATUS BOX: MOBA hero panel OR script-driven RTS Resource & Supply Strip */}
+        {!hud.hasHero && hud.scriptHud ? (
+          <div
+            data-gamepad-scope="hud-top"
+            className={`rpg-window pointer-events-auto absolute px-3 py-2 flex flex-col gap-1.5 w-[348px] max-w-[calc(100vw-164px)] shrink-0 ${
+              topSwapped ? 'hud-corner-top-right' : 'hud-corner-top-left'
+            }`}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 whitespace-nowrap border-b border-[#4d3c2b] pb-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {hudPauseBtn.visible && (
+                  <button
+                    type="button"
+                    onClick={hudPauseBtn.onClick}
+                    title="Pause Match (Esc)"
+                    className={hudPauseBtn.className}
+                  >
+                    {pauseIconSrc && <img src={pauseIconSrc} alt="Pause" className="pixel-img w-3 h-3" />}
+                    <span>{hudPauseBtn.text}</span>
+                  </button>
+                )}
+                {hud.scriptHud.modeTitle && (
+                  <span className="font-rpg-title text-[10px] text-[#ffe9b3] truncate">
+                    {hud.scriptHud.modeTitle}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {hud.scriptHud.resources?.tierLabel && (
+                  <span className="rpg-well px-1.5 py-0.5 text-[9px] text-[#e4ba67] font-rpg-num">
+                    {hud.scriptHud.resources.tierLabel}
+                  </span>
+                )}
+                <span className="font-rpg-num text-[10px] text-[#fae39c] font-bold">
+                  {clockStr}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
+              <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
+                {goldCoinSrc && <img src={goldCoinSrc} alt="Gold" className="pixel-img w-3.5 h-3.5 shrink-0" />}
+                <span className="font-rpg-num text-[11px] text-[#fde08a] font-bold">
+                  {Math.floor(hud.scriptHud.resources?.gold ?? hud.gold)}
+                </span>
+              </div>
+              <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
+                {getSpriteDataUrl('ico_lumber') ? (
+                  <img src={getSpriteDataUrl('ico_lumber')} alt="Lumber" className="pixel-img w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <span className="text-[10px] text-[#86efac] font-bold">L</span>
+                )}
+                <span className="font-rpg-num text-[11px] text-[#86efac] font-bold">
+                  {Math.floor(hud.scriptHud.resources?.lumber ?? 0)}
+                </span>
+              </div>
+              <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
+                {getSpriteDataUrl('ico_supply') ? (
+                  <img src={getSpriteDataUrl('ico_supply')} alt="Supply" className="pixel-img w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <span className="text-[10px] text-[#93c5fd] font-bold">F</span>
+                )}
+                <span className="font-rpg-num text-[11px] text-[#f5ebd1] font-bold">
+                  {hud.scriptHud.resources?.supplyUsed ?? 0}/{hud.scriptHud.resources?.supplyMax ?? 0}
+                </span>
+              </div>
+              {(hud.scriptHud.idleWorkers ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onScriptHudAction?.('select_idle_worker')}
+                  title="Select Idle Worker (Tab)"
+                  className="rpg-btn rpg-btn-gold px-2 py-1 text-[10px] font-rpg-num shrink-0"
+                >
+                  Idle {hud.scriptHud.idleWorkers}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
         <div
           className={`rpg-window hud-status-box pointer-events-auto absolute h-[124px] px-2.5 py-2 flex items-center gap-2.5 shrink-0 ${
             topSwapped ? 'hud-corner-top-right' : 'hud-corner-top-left'
@@ -377,7 +467,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               {portraitSrc && (
                 <img
                   src={portraitSrc}
-                  alt={cfg.name}
+                  alt={heroLabel}
                   className="pixel-img hud-portrait-img w-[60px] h-[60px]"
                 />
               )}
@@ -476,6 +566,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* MINIMAP BOX (independent from kill feed logs so position never shifts) */}
         <div
@@ -492,8 +583,13 @@ export const GameHud: React.FC<GameHudProps> = ({
               ref={minimapRef}
               width={192}
               height={141}
-              onClick={onMinimapClick}
-              title="Tap or click to move"
+              onMouseDown={onMinimapMouseDown}
+              onClick={onMinimapMouseDown ? undefined : onMinimapClick}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              title={hud.hasHero ? 'Tap or click to move' : 'Left-click camera · Right-click command'}
               className="hud-minimap-canvas block w-[136px] h-[100px] cursor-crosshair bg-[#2f5729]"
             />
           </div>
@@ -708,6 +804,217 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Bottom HUD boxes stay pinned to opposite corners at every viewport size. */}
       <div className="fixed bottom-0 left-0 right-0 z-10 pointer-events-none">
+        {!hud.hasHero && hud.scriptHud ? (
+          <>
+            {/* RTS Bottom-Left: Control Groups + Selected Unit/Building Inspector + Training Queue */}
+            <div
+              data-gamepad-scope="hud-selection"
+              className={`rpg-window pointer-events-auto absolute w-[328px] max-w-[calc(100vw-256px)] h-[142px] p-2 flex flex-col justify-between gap-1.5 shrink-0 ${
+                bottomSwapped ? 'hud-corner-bottom-right' : 'hud-corner-bottom-left'
+              }`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-1 border-b border-[#4d3c2b] pb-1 min-h-[24px]">
+                <div className="flex items-center gap-1 overflow-hidden">
+                  {(hud.scriptHud.controlGroups ?? []).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => onScriptHudAction?.('select_group', g.id)}
+                      title={`Group ${g.label} (${g.count}) · Ctrl+${g.label} to assign`}
+                      className={`rpg-btn px-1.5 py-0.5 text-[9px] font-rpg-num shrink-0 ${
+                        g.active ? 'rpg-btn-gold' : ''
+                      }`}
+                    >
+                      {g.label}:{g.count}
+                    </button>
+                  ))}
+                  {(!hud.scriptHud.controlGroups || hud.scriptHud.controlGroups.length === 0) && (
+                    <span className="text-[9px] text-[#9b8b77] truncate">
+                      Ctrl+1..4 Assign Group
+                    </span>
+                  )}
+                </div>
+                {hud.scriptHud.selection?.count !== undefined && hud.scriptHud.selection.count > 1 && (
+                  <span className="font-rpg-num text-[9px] text-[#fde08a] shrink-0">
+                    x{hud.scriptHud.selection.count}
+                  </span>
+                )}
+              </div>
+
+              {hud.scriptHud.selection ? (
+                <div className="flex items-center gap-2.5 flex-1 min-h-0">
+                  <div className="rpg-panel w-[58px] h-[58px] flex items-center justify-center shrink-0">
+                    {hud.scriptHud.selection.icon && getSpriteDataUrl(hud.scriptHud.selection.icon) ? (
+                      <img
+                        src={getSpriteDataUrl(hud.scriptHud.selection.icon)}
+                        alt={hud.scriptHud.selection.title}
+                        className="pixel-img w-[48px] h-[48px]"
+                      />
+                    ) : (
+                      <span className="font-rpg-title text-[12px] text-[#e4ba67]">RTS</span>
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0 flex flex-col justify-between h-full">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-[#ffe9b3] font-bold truncate">
+                        {hud.scriptHud.selection.title}
+                      </div>
+                      {hud.scriptHud.selection.subtitle && (
+                        <div className="text-[9px] text-[#c7baaa] truncate">
+                          {hud.scriptHud.selection.subtitle}
+                        </div>
+                      )}
+                    </div>
+                    {typeof hud.scriptHud.selection.maxHp === 'number' && hud.scriptHud.selection.maxHp > 0 && (
+                      <div className="rpg-bar-track relative h-[15px] w-full">
+                        <div
+                          className="hud-bar-hp h-full"
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(
+                                100,
+                                ((hud.scriptHud.selection.hp ?? 0) / hud.scriptHud.selection.maxHp) * 100
+                              )
+                            )}%`,
+                          }}
+                        />
+                        <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[9px] text-[#f5ebd1]">
+                          {Math.round(hud.scriptHud.selection.hp ?? 0)}/{Math.round(hud.scriptHud.selection.maxHp)}
+                        </div>
+                      </div>
+                    )}
+                    {hud.scriptHud.selection.queue && hud.scriptHud.selection.queue.length > 0 ? (
+                      <div className="flex items-center gap-1 pt-0.5">
+                        {hud.scriptHud.selection.queue.slice(0, 5).map((qItem, qIdx) => {
+                          const qIcon = qItem.icon ? getSpriteDataUrl(qItem.icon) : '';
+                          return (
+                            <button
+                              key={`${qItem.id}-${qIdx}`}
+                              type="button"
+                              onClick={() => onScriptHudAction?.('cancel_queue', qIdx)}
+                              title={`Cancel ${qItem.label}`}
+                              className="rpg-well relative w-[26px] h-[26px] flex items-center justify-center shrink-0 hover:brightness-110"
+                            >
+                              {qIcon && <img src={qIcon} alt={qItem.label} className="pixel-img w-5 h-5" />}
+                              {qIdx === 0 && (
+                                <span
+                                  className="absolute bottom-0 left-0 h-[3px] bg-[#fbbf24]"
+                                  style={{ width: `${Math.max(6, Math.round(qItem.progress * 100))}%` }}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      hud.scriptHud.selection.stats && hud.scriptHud.selection.stats.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                          {hud.scriptHud.selection.stats.slice(0, 4).map((st) => (
+                            <span
+                              key={st.label}
+                              className="rpg-well px-1.5 py-0.5 text-[9px] font-rpg-num text-[#f3ead3] whitespace-nowrap"
+                            >
+                              {st.label} {st.value}
+                            </span>
+                          ))}
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-[10px] text-[#9b8b77] text-center px-2">
+                  Drag box or click unit/building to command · Right-click to move/harvest/attack
+                </div>
+              )}
+            </div>
+
+            {/* RTS Bottom-Right: 4x3 Command & Build Card */}
+            <div
+              data-gamepad-scope="hud-commands"
+              className={`rpg-window pointer-events-auto absolute w-[244px] h-[168px] p-2 flex flex-col justify-between shrink-0 ${
+                bottomSwapped ? 'hud-corner-bottom-left' : 'hud-corner-bottom-right'
+              }`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+            >
+              {hoveredScriptCmd && (
+                <div className="rpg-window absolute bottom-[calc(100%+10px)] right-0 w-[256px] max-w-[calc(100vw-24px)] px-3 py-2 pointer-events-none text-[10px] leading-snug z-25">
+                  <div className="text-[#fde08a] font-bold">
+                    {hoveredScriptCmd.hotkey ? `[${hoveredScriptCmd.hotkey}] ` : ''}
+                    {hoveredScriptCmd.label}
+                  </div>
+                  {(hoveredScriptCmd.costGold || hoveredScriptCmd.costLumber || hoveredScriptCmd.costSupply) && (
+                    <div className="font-rpg-num text-[9px] text-[#86efac] mt-0.5 flex items-center gap-2">
+                      {hoveredScriptCmd.costGold ? <span>{hoveredScriptCmd.costGold} Gold</span> : null}
+                      {hoveredScriptCmd.costLumber ? <span>{hoveredScriptCmd.costLumber} Lumber</span> : null}
+                      {hoveredScriptCmd.costSupply ? <span>{hoveredScriptCmd.costSupply} Supply</span> : null}
+                    </div>
+                  )}
+                  {hoveredScriptCmd.description && (
+                    <div className="text-[#beb2a2] mt-1">{hoveredScriptCmd.description}</div>
+                  )}
+                </div>
+              )}
+              <div className="grid grid-cols-4 grid-rows-3 gap-1.5 flex-1">
+                {Array.from({ length: 12 }).map((_, slotIdx) => {
+                  const cmd = hud.scriptHud?.commands?.[slotIdx];
+                  if (!cmd) {
+                    return <div key={`empty-cmd-${slotIdx}`} className="rpg-well opacity-45" />;
+                  }
+                  const cmdIcon = cmd.icon ? getSpriteDataUrl(cmd.icon) : '';
+                  return (
+                    <button
+                      key={cmd.id}
+                      type="button"
+                      disabled={cmd.disabled}
+                      onClick={() => onScriptHudAction?.('command', cmd.id)}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType === 'mouse') setHoveredScriptCmd(cmd);
+                      }}
+                      onPointerLeave={() => setHoveredScriptCmd(null)}
+                      title={cmd.label}
+                      className={`rpg-btn relative flex flex-col items-center justify-center p-0.5 min-w-0 min-h-0 ${
+                        cmd.active ? 'rpg-btn-gold' : ''
+                      }`}
+                    >
+                      {cmd.hotkey && (
+                        <span className="absolute top-0.5 left-1 font-rpg-num text-[7px] text-[#fde08a] leading-none">
+                          {cmd.hotkey}
+                        </span>
+                      )}
+                      {cmdIcon ? (
+                        <img src={cmdIcon} alt={cmd.label} className="pixel-img w-6 h-6" />
+                      ) : (
+                        <span className="text-[8px] text-[#ffe9b3] font-bold truncate max-w-full px-0.5">
+                          {cmd.label}
+                        </span>
+                      )}
+                      {cmd.badge ? (
+                        <span className="font-rpg-num text-[7px] text-[#86efac] leading-none mt-0.5 truncate max-w-full">
+                          {cmd.badge}
+                        </span>
+                      ) : (cmd.costGold || cmd.costLumber) ? (
+                        <span className="font-rpg-num text-[7px] text-[#fde08a] leading-none mt-0.5 truncate max-w-full">
+                          {cmd.costGold ? `${cmd.costGold}g` : ''}
+                          {cmd.costLumber ? ` ${cmd.costLumber}w` : ''}
+                        </span>
+                      ) : (
+                        <span className="text-[7px] text-[#d6cab7] leading-none mt-0.5 truncate max-w-full px-0.5">
+                          {cmd.label}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+        <>
         {/* CHILD 1 (Stays anchored at bottom): Mobile Control Box — Buffs/Statuses above Base, Attack, Stop + Movement Paddle */}
         <div
           className={`rpg-window hud-mobile-box pointer-events-auto absolute h-[118px] p-2 flex flex-row items-end gap-2 shrink-0 ${
@@ -884,7 +1191,8 @@ export const GameHud: React.FC<GameHudProps> = ({
 
           <div className="hud-skill-grid flex items-center gap-1.5">
             {(['Q', 'W', 'E', 'R'] as AbilityKey[]).map((key) => {
-              const ab = cfg.abilities[key];
+              const ab = cfg?.abilities?.[key];
+              if (!ab) return null;
               const cd = hud.cooldowns[key];
               const noMana = hud.mana < ab.manaCost;
               const iconSrc = getSpriteDataUrl(ab.icon);
@@ -962,6 +1270,8 @@ export const GameHud: React.FC<GameHudProps> = ({
             })}
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {/* Pause Modal */}
@@ -972,7 +1282,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               <h2 className={pauseTitleCtrl.className}>{pauseTitleCtrl.text}</h2>
             )}
             <p className="text-[11px] text-[#bdb1a0] mt-2.5 mb-0">
-              {cfg.name} · Level {hud.level} · {clockStr}
+              {hud.hasHero ? `${heroLabel} · Level ${hud.level} · ${clockStr}` : `${heroLabel} · ${clockStr}`}
             </p>
             <div className="flex flex-col gap-2.5 mt-5">
               {pauseResumeCtrl.visible && (
@@ -1023,9 +1333,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {pauseRestartCtrl.text}
                 </button>
               )}
-              <button type="button" onClick={onChangeHero} className="rpg-btn py-2.5 text-[12px]">
-                Hero Selection
-              </button>
+              {hud.hasHero && (
+                <button type="button" onClick={onChangeHero} className="rpg-btn py-2.5 text-[12px]">
+                  Hero Selection
+                </button>
+              )}
               {isEditorTest && (
                 <button
                   type="button"
@@ -1065,28 +1377,41 @@ export const GameHud: React.FC<GameHudProps> = ({
               </h2>
             )}
             <div className="grid grid-cols-2 gap-2.5 mt-4 text-left">
-              <div className="rpg-well p-2.5">
-                <div className="text-[10px] text-[#b7ab9a]">Combat Score</div>
-                <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">
-                  {hud.kills}K · {hud.deaths}D
-                </div>
-              </div>
-              <div className="rpg-well p-2.5">
-                <div className="text-[10px] text-[#b7ab9a]">Minions &amp; Gold</div>
-                <div className="font-rpg-num text-[12px] text-[#fde08a] mt-1">
-                  {hud.cs} CS · {Math.round(hud.totalGold)}g
-                </div>
-              </div>
-              <div className="rpg-well p-2.5">
-                <div className="text-[10px] text-[#b7ab9a]">Tower Damage</div>
-                <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">
-                  {Math.round(hud.towerDamage)} DMG
-                </div>
-              </div>
-              <div className="rpg-well p-2.5">
-                <div className="text-[10px] text-[#b7ab9a]">Match Time</div>
-                <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">{clockStr}</div>
-              </div>
+              {!hud.hasHero && hud.scriptHud?.summaryStats && hud.scriptHud.summaryStats.length > 0 ? (
+                hud.scriptHud.summaryStats.slice(0, 4).map((stat) => (
+                  <div key={stat.label} className="rpg-well p-2.5">
+                    <div className="text-[10px] text-[#b7ab9a]">{stat.label}</div>
+                    <div className="font-rpg-num text-[12px] text-[#fde08a] mt-1">
+                      {stat.value}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <>
+                  <div className="rpg-well p-2.5">
+                    <div className="text-[10px] text-[#b7ab9a]">Combat Score</div>
+                    <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">
+                      {hud.kills}K · {hud.deaths}D
+                    </div>
+                  </div>
+                  <div className="rpg-well p-2.5">
+                    <div className="text-[10px] text-[#b7ab9a]">Minions &amp; Gold</div>
+                    <div className="font-rpg-num text-[12px] text-[#fde08a] mt-1">
+                      {hud.cs} CS · {Math.round(hud.totalGold)}g
+                    </div>
+                  </div>
+                  <div className="rpg-well p-2.5">
+                    <div className="text-[10px] text-[#b7ab9a]">Tower Damage</div>
+                    <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">
+                      {Math.round(hud.towerDamage)} DMG
+                    </div>
+                  </div>
+                  <div className="rpg-well p-2.5">
+                    <div className="text-[10px] text-[#b7ab9a]">Match Time</div>
+                    <div className="font-rpg-num text-[12px] text-[#fff6dc] mt-1">{clockStr}</div>
+                  </div>
+                </>
+              )}
             </div>
             <div className="flex flex-wrap gap-2.5 mt-5">
               {gameOverAgainCtrl.visible && (
@@ -1100,7 +1425,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {gameOverAgainCtrl.text}
                 </button>
               )}
-              {gameOverHeroCtrl.visible && (
+              {hud.hasHero && gameOverHeroCtrl.visible && (
                 <button
                   type="button"
                   onClick={gameOverHeroCtrl.onClick}

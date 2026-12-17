@@ -236,6 +236,12 @@ export interface MinionEntity {
   summonOwnerId?: string;
   lanePointIndex?: number;
   laneForward?: boolean;
+  customUnitId?: string;
+  spriteKey?: string;
+  drawWidth?: number;
+  drawHeight?: number;
+  projectileType?: Projectile['type'];
+  disableAutoAggro?: boolean;
   _chainHit?: boolean;
 }
 
@@ -302,6 +308,69 @@ export interface TowerEntity {
   aggroHeroId: string | null;
   aggroHeroTimer: number;
   hitFlash: number;
+  spriteKey?: string;
+  drawWidth?: number;
+  drawHeight?: number;
+  progress?: number;
+}
+
+export interface ScriptHudCommand {
+  id: string;
+  label: string;
+  hotkey?: string;
+  icon?: string;
+  costGold?: number;
+  costLumber?: number;
+  costSupply?: number;
+  description?: string;
+  disabled?: boolean;
+  active?: boolean;
+  badge?: string;
+}
+
+export interface ScriptHudQueueItem {
+  id: string;
+  label: string;
+  icon?: string;
+  progress: number;
+}
+
+export interface ScriptHudGroup {
+  id: string;
+  label: string;
+  count: number;
+  icon?: string;
+  active?: boolean;
+}
+
+export interface ScriptHudStatBadge {
+  label: string;
+  value: string;
+}
+
+export interface ScriptHudState {
+  modeTitle?: string;
+  resources?: {
+    gold?: number;
+    lumber?: number;
+    supplyUsed?: number;
+    supplyMax?: number;
+    tierLabel?: string;
+  };
+  idleWorkers?: number;
+  selection?: {
+    title: string;
+    subtitle?: string;
+    icon?: string;
+    hp?: number;
+    maxHp?: number;
+    count?: number;
+    stats?: ScriptHudStatBadge[];
+    queue?: ScriptHudQueueItem[];
+  };
+  controlGroups?: ScriptHudGroup[];
+  commands?: ScriptHudCommand[];
+  summaryStats?: ScriptHudStatBadge[];
 }
 
 export type CombatEntity = HeroEntity | MinionEntity | JungleCreepEntity | TowerEntity;

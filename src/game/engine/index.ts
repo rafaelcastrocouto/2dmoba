@@ -1,4 +1,4 @@
-import { screenToWorld } from '../camera';
+import { getMapScale, screenToWorld } from '../camera';
 import {
   BLUE_FOUNTAIN,
   BLUE_TOWER_POS,
@@ -21,6 +21,7 @@ import { resolveMapScripts } from '../mapScriptsZip';
 import {
   buildLaneFlowFields,
   buildMapObstaclesAndJPS,
+  clamp,
   dist,
   JumpPointFinder,
   VectorFlowField,
@@ -191,6 +192,8 @@ export class MobaEngine implements EngineInternals {
   gamepadMove: { dx: number; dy: number } | null = null;
   gamepadAim: { dx: number; dy: number } | null = null;
   heroGrounded = new Set<string>();
+  lastViewW = 1280;
+  lastViewH = 720;
 
   constructor() {
     const built = buildMapObstaclesAndJPS();
@@ -262,6 +265,32 @@ export class MobaEngine implements EngineInternals {
     updateFogOfWar(this);
   }
 
+  setTileWalkable(col: number, row: number, walkable: boolean): void {
+    const key = `${col},${row}`;
+    this.liveTileWalkability[key] = walkable ? 'walkable' : 'blocked';
+    this.jps.setBlocked(col, row, !walkable);
+    const paths = getMapPaths(MAP_DATA);
+    if (paths.length > 0) {
+      this.laneFlowFields = buildLaneFlowFields(this.jps, paths);
+    }
+  }
+
+  findPath(x1: number, y1: number, x2: number, y2: number): Point[] {
+    return this.jps.findPath(x1, y1, x2, y2);
+  }
+
+  setCamera(x: number, y: number, viewW = this.lastViewW, viewH = this.lastViewH): void {
+    const mapScale = getMapScale(viewW, viewH);
+    const worldViewW = viewW / mapScale;
+    const worldViewH = viewH / mapScale;
+    const minCamX = Math.min(worldViewW / 2, WORLD_WIDTH / 2);
+    const maxCamX = Math.max(WORLD_WIDTH - worldViewW / 2, WORLD_WIDTH / 2);
+    const minCamY = Math.min(worldViewH / 2, WORLD_HEIGHT / 2);
+    const maxCamY = Math.max(WORLD_HEIGHT - worldViewH / 2, WORLD_HEIGHT / 2);
+    this.camX = clamp(x, minCamX, maxCamX);
+    this.camY = clamp(y, minCamY, maxCamY);
+  }
+
   compileMapScripts(): void {
     this.scriptRuntime.compileScripts(resolveMapScripts(MAP_DATA));
   }
@@ -274,9 +303,102 @@ export class MobaEngine implements EngineInternals {
     this.scriptRuntime.onRenderScreen(this, ctx, canvasW, canvasH);
   }
 
+  renderScriptMinimap(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    worldWidth: number,
+    worldHeight: number
+  ): void {
+    this.scriptRuntime.onRenderMinimap(this, ctx, width, height, worldWidth, worldHeight);
+  }
+
   handleScriptGroundClick(wx: number, wy: number, button: number, isAttackMove = false): boolean {
     if (this.phase !== 'PLAYING') return false;
     return this.scriptRuntime.onGroundClick(this, wx, wy, button, isAttackMove);
+  }
+
+  handleScriptPointerDown(
+    wx: number,
+    wy: number,
+    screenX: number,
+    screenY: number,
+    button: number,
+    shiftKey: boolean,
+    ctrlKey: boolean,
+    altKey: boolean,
+    isAttackMove = false
+  ): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    return this.scriptRuntime.onPointerDown(this, {
+      wx,
+      wy,
+      screenX,
+      screenY,
+      button,
+      shiftKey,
+      ctrlKey,
+      altKey,
+      attackMove: isAttackMove,
+    });
+  }
+
+  handleScriptPointerMove(
+    wx: number,
+    wy: number,
+    screenX: number,
+    screenY: number,
+    button: number,
+    shiftKey: boolean,
+    ctrlKey: boolean,
+    altKey: boolean
+  ): void {
+    if (this.phase !== 'PLAYING') return;
+    this.scriptRuntime.onPointerMove(this, {
+      wx,
+      wy,
+      screenX,
+      screenY,
+      button,
+      shiftKey,
+      ctrlKey,
+      altKey,
+      attackMove: this.attackMovePending,
+    });
+  }
+
+  handleScriptPointerUp(
+    wx: number,
+    wy: number,
+    screenX: number,
+    screenY: number,
+    button: number,
+    shiftKey: boolean,
+    ctrlKey: boolean,
+    altKey: boolean
+  ): void {
+    if (this.phase !== 'PLAYING') return;
+    this.scriptRuntime.onPointerUp(this, {
+      wx,
+      wy,
+      screenX,
+      screenY,
+      button,
+      shiftKey,
+      ctrlKey,
+      altKey,
+      attackMove: this.attackMovePending,
+    });
+  }
+
+  handleScriptMinimapClick(wx: number, wy: number, button: number): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    return this.scriptRuntime.onMinimapClick(this, wx, wy, button);
+  }
+
+  handleScriptHudAction(actionId: string, payload?: unknown): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    return this.scriptRuntime.onHudAction(this, actionId, payload);
   }
 
   handleScriptKeyDown(key: string, event: KeyboardEvent): boolean {
@@ -399,8 +521,6 @@ export class MobaEngine implements EngineInternals {
     this.dispatchActionTrigger('map_start', {});
     this.spawnJungleCreeps();
     this.initFogGrid(MAP_DATA.fog);
-    this.scriptRuntime.onMapStart(this);
-
     const p = this.getPlayer();
     const fallbackCam = !BLUE_FOUNTAIN.deleted
       ? { x: BLUE_FOUNTAIN.x + 250, y: BLUE_FOUNTAIN.y - 180 }
@@ -409,6 +529,8 @@ export class MobaEngine implements EngineInternals {
         : { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
     this.camX = p ? p.x : fallbackCam.x;
     this.camY = p ? p.y : fallbackCam.y;
+    this.scriptRuntime.onMapStart(this);
+    this.updateFogOfWar();
   }
 
   spawnJungleCreeps() {
@@ -944,6 +1066,8 @@ export class MobaEngine implements EngineInternals {
   }
 
   updateCamera(dt: number, viewW = 1280, viewH = 720) {
+    this.lastViewW = viewW;
+    this.lastViewH = viewH;
     updateCamera(this, dt, viewW, viewH);
   }
 

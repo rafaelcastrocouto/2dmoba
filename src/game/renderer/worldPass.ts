@@ -537,10 +537,14 @@ export function renderGame(
     if (t.hp <= 0) continue;
     if (fogEnabled && !engine.isEntityVisibleToPlayer(t)) continue;
     const sp = worldToScreen(t.x, t.y, engine.camX, engine.camY, viewW, viewH);
+    const tw = t.drawWidth ?? 80;
+    const th = t.drawHeight ?? 120;
+    const spriteKey = t.spriteKey || (t.team === 'blue' ? 'towerblue' : 'towerred');
+    const underConstruction = typeof t.progress === 'number' && t.progress < 1;
     drawables.push({
-      sortY: t.y + 18,
+      sortY: t.y + th * 0.15,
       draw: () => {
-        drawFakeShadow(ctx, sp.x, sp.y + 44, 32, 11, 1.38, 14, 4);
+        drawFakeShadow(ctx, sp.x, sp.y + th * 0.36, tw * 0.4, Math.max(7, tw * 0.14), 1.38, 12, 4);
         const isHovered = engine.hoveredTargetId === t.id;
         const isPredicted = engine.predictedTargetId === t.id;
         const p = engine.getPlayer();
@@ -549,27 +553,52 @@ export function renderGame(
           ctx,
           sp.x,
           sp.y,
-          sp.x - 40,
-          sp.y - 60,
-          80,
-          118,
-          38,
-          44,
-          15,
+          sp.x - tw / 2,
+          sp.y - th / 2,
+          tw,
+          th,
+          tw * 0.46,
+          th * 0.37,
+          14,
           isHovered,
           isPredicted,
           t.team !== pTeam,
           engine.matchTime
         );
-        drawSprite(ctx, t.team === 'blue' ? 'towerblue' : 'towerred', sp.x, sp.y, 80, 120);
-        const bw = 66;
-        const bh = 8;
+        if (underConstruction) {
+          ctx.save();
+          ctx.globalAlpha = 0.58 + 0.35 * (t.progress ?? 0);
+          drawSprite(ctx, spriteKey, sp.x, sp.y, tw, th);
+          ctx.restore();
+          ctx.save();
+          ctx.strokeStyle = t.team === 'blue' ? '#eab308' : '#a855f7';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.strokeRect(sp.x - tw * 0.42, sp.y - th * 0.34, tw * 0.84, th * 0.72);
+          ctx.restore();
+        } else {
+          drawSprite(ctx, spriteKey, sp.x, sp.y, tw, th);
+        }
+        const bw = Math.max(44, Math.min(72, Math.round(tw * 0.8)));
+        const bh = 7;
+        const barY = sp.y - th * 0.55 - 4;
         ctx.fillStyle = '#1a1521';
-        ctx.fillRect(sp.x - bw / 2, sp.y - 70, bw, bh + 2);
-        const pct = t.hp / t.maxHp;
+        ctx.fillRect(sp.x - bw / 2, barY, bw, bh + 2);
+        const pct = Math.max(0, Math.min(1, t.hp / t.maxHp));
         ctx.fillStyle = t.team === 'blue' ? '#3b82f6' : '#ef4444';
-        ctx.fillRect(sp.x - bw / 2 + 1, sp.y - 69, (bw - 2) * pct, bh);
-        if (p && (!fogEnabled || engine.isWorldPosVisibleToPlayer(t.x, t.y)) && dist(p.x, p.y, t.x, t.y) < t.range + 80) {
+        ctx.fillRect(sp.x - bw / 2 + 1, barY + 1, (bw - 2) * pct, bh);
+        if (underConstruction) {
+          ctx.fillStyle = '#1a1521';
+          ctx.fillRect(sp.x - bw / 2, barY + bh + 3, bw, 5);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(sp.x - bw / 2 + 1, barY + bh + 4, (bw - 2) * Math.max(0, t.progress ?? 0), 3);
+        }
+        if (
+          t.range > 0 &&
+          p &&
+          (!fogEnabled || engine.isWorldPosVisibleToPlayer(t.x, t.y)) &&
+          dist(p.x, p.y, t.x, t.y) < t.range + 80
+        ) {
           ctx.save();
           ctx.strokeStyle = t.team === pTeam ? 'rgba(125,211,252,0.3)' : 'rgba(252,165,165,0.35)';
           ctx.lineWidth = 2;
@@ -736,11 +765,13 @@ export function renderGame(
     if (m.hp <= 0) continue;
     if (fogEnabled && !engine.isEntityVisibleToPlayer(m)) continue;
     const sp = worldToScreen(m.x, m.y, engine.camX, engine.camY, viewW, viewH);
-    if (sp.x < -60 || sp.x > viewW + 60 || sp.y < -60 || sp.y > viewH + 60) continue;
+    const mw = m.drawWidth ?? 26;
+    const mh = m.drawHeight ?? 30;
+    if (sp.x < -mw - 34 || sp.x > viewW + mw + 34 || sp.y < -mh - 34 || sp.y > viewH + mh + 34) continue;
     drawables.push({
       sortY: m.y,
       draw: () => {
-        const baseMinionKey = `minion_${m.kind}_${m.team}`;
+        const baseMinionKey = m.spriteKey || `minion_${m.kind}_${m.team}`;
         let minionKey = baseMinionKey;
         let lunge = 0;
         let bob = 0;
@@ -792,7 +823,7 @@ export function renderGame(
         const ly = Math.sin(m.attackAngle) * lunge;
         const resolvedMinionKey = getSpriteCanvas(minionKey) ? minionKey : baseMinionKey;
 
-        drawFakeShadow(ctx, sp.x, sp.y + 11, 11, 4, 1.24, 3, 1.5);
+        drawFakeShadow(ctx, sp.x, sp.y + mh * 0.36, mw * 0.42, Math.max(4, mh * 0.13), 1.24, 3, 1.5);
 
         const isHovered = engine.hoveredTargetId === m.id;
         const isPredicted = engine.predictedTargetId === m.id;
@@ -801,12 +832,12 @@ export function renderGame(
           ctx,
           sp.x,
           sp.y,
-          sp.x - 15,
-          sp.y - 16,
-          30,
-          32,
-          12,
-          18,
+          sp.x - mw / 2 - 2,
+          sp.y - mh / 2 - 1,
+          mw + 4,
+          mh + 2,
+          mh * 0.4,
+          mw * 0.68,
           7,
           isHovered,
           isPredicted,
@@ -818,7 +849,7 @@ export function renderGame(
           ctx.strokeStyle = '#c084fc';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.ellipse(sp.x, sp.y + 12, 14, 5, 0, 0, Math.PI * 2);
+          ctx.ellipse(sp.x, sp.y + mh * 0.4, mw * 0.54, 5, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.globalAlpha = 0.86 * mOpacity;
         } else {
@@ -828,18 +859,20 @@ export function renderGame(
         if (m.facing < 0) ctx.scale(-1, 1);
         if (mRotRad !== 0) ctx.rotate(mRotRad);
         if (mScaleX !== 1 || mScaleY !== 1) ctx.scale(mScaleX, mScaleY);
-        drawSprite(ctx, resolvedMinionKey, 0, 0, 26, 30);
+        drawSprite(ctx, resolvedMinionKey, 0, 0, mw, mh);
         ctx.restore();
         if (m.hitFlash > 0) {
           ctx.globalAlpha = 0.5;
           ctx.fillStyle = '#fff';
-          ctx.fillRect(sp.x - 12, sp.y - 14, 24, 26);
+          ctx.fillRect(sp.x - mw * 0.45, sp.y - mh * 0.45, mw * 0.9, mh * 0.86);
           ctx.globalAlpha = 1;
         }
+        const bw = Math.max(24, Math.min(36, Math.round(mw * 0.9)));
+        const barY = sp.y - mh * 0.5 - 4;
         ctx.fillStyle = '#2b2a33';
-        ctx.fillRect(sp.x - 12, sp.y - 18, 24, 4);
+        ctx.fillRect(sp.x - bw / 2, barY, bw, 4);
         ctx.fillStyle = m.isSummon ? '#c084fc' : m.team === 'blue' ? '#60a5fa' : '#f87171';
-        ctx.fillRect(sp.x - 12, sp.y - 18, 24 * (m.hp / m.maxHp), 4);
+        ctx.fillRect(sp.x - bw / 2, barY, bw * (m.hp / m.maxHp), 4);
       },
     });
   }

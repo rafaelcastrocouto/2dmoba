@@ -260,6 +260,7 @@ export default function App() {
   const prevPhaseRef = useRef<GamePhase>(phase);
   const prevGamepadButtonsRef = useRef<Set<number>>(new Set());
   const pendingGamepadEdgeRef = useRef<Set<number>>(new Set());
+  const scriptCapturedPointerRef = useRef<boolean>(false);
 
   const handleUpdateKeyBindings = useCallback((next: KeyBindings) => {
     setKeyBindings(next);
@@ -885,9 +886,51 @@ export default function App() {
     const rect = e.currentTarget.getBoundingClientRect();
     const mx = (e.clientX - rect.left) / rect.width;
     const my = (e.clientY - rect.top) / rect.height;
-    const w = engine.clampWalkable(mx * WORLD_WIDTH, my * WORLD_HEIGHT);
+    const wx = mx * WORLD_WIDTH;
+    const wy = my * WORLD_HEIGHT;
+    if (engine.handleScriptMinimapClick(wx, wy, e.button)) {
+      syncUiFromEngine();
+      return;
+    }
+    if (!engine.getPlayer()) {
+      engine.setCamera(wx, wy);
+      return;
+    }
+    const w = engine.clampWalkable(wx, wy);
     engine.handleGroundOrAttackClick(w.x, w.y, false);
-  }, []);
+  }, [syncUiFromEngine]);
+
+  const handleMinimapMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    e.stopPropagation();
+    if (e.button === 2) e.preventDefault();
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) / rect.width;
+    const my = (e.clientY - rect.top) / rect.height;
+    const wx = mx * WORLD_WIDTH;
+    const wy = my * WORLD_HEIGHT;
+    if (engine.handleScriptMinimapClick(wx, wy, e.button)) {
+      syncUiFromEngine();
+      return;
+    }
+    if (e.button === 0) {
+      if (!engine.getPlayer()) {
+        engine.setCamera(wx, wy);
+      } else {
+        const w = engine.clampWalkable(wx, wy);
+        engine.handleGroundOrAttackClick(w.x, w.y, false);
+      }
+    }
+  }, [syncUiFromEngine]);
+
+  const handleScriptHudAction = useCallback((actionId: string, payload?: unknown) => {
+    const engine = engineRef.current!;
+    if (engine.phase !== 'PLAYING') return;
+    if (engine.handleScriptHudAction(actionId, payload)) {
+      syncUiFromEngine();
+    }
+  }, [syncUiFromEngine]);
 
   const handleTouchMove = useCallback((vec: { dx: number; dy: number } | null) => {
     engineRef.current!.touchMove = vec;
@@ -1102,7 +1145,7 @@ export default function App() {
           pendingGamepadEdgeRef.current.clear();
         }
 
-        if (mouseHoldRef.current.button !== null) {
+        if (mouseHoldRef.current.button !== null && !scriptCapturedPointerRef.current) {
           if (!mouseHoldRef.current.startedOnEnemy || mouseHoldRef.current.dragging) {
             const target = screenToWorld(
               mousePosRef.current.x,
@@ -1249,6 +1292,23 @@ export default function App() {
     };
 
     const onMouseUp = (e: MouseEvent) => {
+      const engine = engineRef.current;
+      if (engine && engine.phase === 'PLAYING' && (scriptCapturedPointerRef.current || !engine.getPlayer())) {
+        const { w, h } = viewSizeRef.current;
+        const target = screenToWorld(e.clientX, e.clientY, engine.camX, engine.camY, w, h);
+        engine.handleScriptPointerUp(
+          target.x,
+          target.y,
+          e.clientX,
+          e.clientY,
+          e.button,
+          e.shiftKey,
+          e.ctrlKey,
+          e.altKey
+        );
+        syncUiFromEngine();
+      }
+      scriptCapturedPointerRef.current = false;
       if (mouseHoldRef.current.button === e.button) {
         mouseHoldRef.current.button = null;
       }
@@ -1308,12 +1368,23 @@ export default function App() {
     engine.pointerScreenY = e.clientY;
     engine.pointerActive = true;
     if (engine.phase !== 'PLAYING' || optionsOpen) return;
-    if (!engine.cameraPanEnabled || getMapSettings(MAP_DATA).cameraMode !== 'moba') {
+    const { w, h } = viewSizeRef.current;
+    const ptrWorld = screenToWorld(e.clientX, e.clientY, engine.camX, engine.camY, w, h);
+    engine.handleScriptPointerMove(
+      ptrWorld.x,
+      ptrWorld.y,
+      e.clientX,
+      e.clientY,
+      e.buttons,
+      e.shiftKey,
+      e.ctrlKey,
+      e.altKey
+    );
+    if (!engine.cameraPanEnabled || getMapSettings(MAP_DATA).cameraMode !== 'moba' || !engine.getPlayer()) {
       engine.camLookOffsetX = 0;
       engine.camLookOffsetY = 0;
       return;
     }
-    const { w, h } = viewSizeRef.current;
     const mapScale = getMapScale(w, h);
     const normX = ((e.clientX / Math.max(1, w)) - 0.5) * 2;
     const normY = ((e.clientY / Math.max(1, h)) - 0.5) * 2;
@@ -1338,6 +1409,24 @@ export default function App() {
     if (e.button === 2 || e.button === 0) {
       if (e.button === 2) e.preventDefault();
       const isAtkMove = e.button === 0 ? engine.attackMovePending : false;
+      const capturedByScript = engine.handleScriptPointerDown(
+        target.x,
+        target.y,
+        e.clientX,
+        e.clientY,
+        e.button,
+        e.shiftKey,
+        e.ctrlKey,
+        e.altKey,
+        isAtkMove
+      );
+      if (capturedByScript) {
+        scriptCapturedPointerRef.current = true;
+        mouseHoldRef.current.button = null;
+        syncUiFromEngine();
+        return;
+      }
+      scriptCapturedPointerRef.current = false;
       if (!engine.handleScriptGroundClick(target.x, target.y, e.button, isAtkMove)) {
         engine.handleGroundOrAttackClick(target.x, target.y, isAtkMove);
       }
@@ -1669,6 +1758,8 @@ export default function App() {
             uiSignalBus.emit('shop_drawer', 'item_sold', { itemId });
           }}
           onMinimapClick={handleMinimapClick}
+          onMinimapMouseDown={handleMinimapMouseDown}
+          onScriptHudAction={handleScriptHudAction}
           onTouchMove={handleTouchMove}
           onToggleAutoCastE={handleToggleAutoCastE}
         />

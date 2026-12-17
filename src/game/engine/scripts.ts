@@ -39,6 +39,24 @@ export interface ScriptDeathOutcome {
   skipDefault: boolean;
 }
 
+export interface ScriptPointerEvent {
+  wx: number;
+  wy: number;
+  screenX: number;
+  screenY: number;
+  button: number;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  attackMove: boolean;
+}
+
+export interface ScriptVisionCircle {
+  x: number;
+  y: number;
+  radius: number;
+}
+
 export interface CompiledMapScriptModule {
   name: string;
   onMapStart?: (api: MapScriptApi) => void;
@@ -108,6 +126,12 @@ export interface CompiledMapScriptModule {
     button: number,
     isAttackMove: boolean
   ) => boolean | void;
+  onPointerDown?: (api: MapScriptApi, ev: ScriptPointerEvent) => boolean | void;
+  onPointerMove?: (api: MapScriptApi, ev: ScriptPointerEvent) => void;
+  onPointerUp?: (api: MapScriptApi, ev: ScriptPointerEvent) => void;
+  onMinimapClick?: (api: MapScriptApi, wx: number, wy: number, button: number) => boolean | void;
+  onHudAction?: (api: MapScriptApi, actionId: string, payload?: unknown) => boolean | void;
+  onCollectFogVision?: (api: MapScriptApi, circles: ScriptVisionCircle[]) => void;
   onKeyDown?: (api: MapScriptApi, key: string, event: KeyboardEvent) => boolean | void;
   onRenderWorld?: (
     api: MapScriptApi,
@@ -120,6 +144,14 @@ export interface CompiledMapScriptModule {
     ctx: CanvasRenderingContext2D,
     canvasW: number,
     canvasH: number
+  ) => void;
+  onRenderMinimap?: (
+    api: MapScriptApi,
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    worldWidth: number,
+    worldHeight: number
   ) => void;
 }
 
@@ -144,6 +176,7 @@ export interface MapScriptApi {
   minions: EngineInternals['minions'];
   creeps: EngineInternals['creeps'];
   towers: EngineInternals['towers'];
+  obstacles: EngineInternals['obstacles'];
   goldMines: EngineInternals['goldMines'];
   projectiles: EngineInternals['projectiles'];
   traps: EngineInternals['traps'];
@@ -161,6 +194,12 @@ export interface MapScriptApi {
   findLowestHpEnemy: EngineInternals['findLowestHpEnemy'];
   unitsInRadius: EngineInternals['unitsInRadius'];
   clampWalkable: EngineInternals['clampWalkable'];
+  findPath: (x1: number, y1: number, x2: number, y2: number) => Point[];
+  setTileWalkable: (col: number, row: number, walkable: boolean) => void;
+  setCamera: (x: number, y: number) => void;
+  isWorldPosVisibleToPlayer: (wx: number, wy: number) => boolean;
+  isWorldPosExploredByPlayer: (wx: number, wy: number) => boolean;
+  isEntityVisibleToPlayer: (e: CombatEntity) => boolean;
   getTeamSpawnAnchor: typeof getTeamSpawnAnchor;
   respawnHeroAtFountain: (h: HeroEntity) => void;
   respawnHeroAtPosition: EngineInternals['respawnHeroAtPosition'];
@@ -211,6 +250,7 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
     minions: engine.minions,
     creeps: engine.creeps,
     towers: engine.towers,
+    obstacles: engine.obstacles,
     goldMines: engine.goldMines,
     projectiles: engine.projectiles,
     traps: engine.traps,
@@ -234,6 +274,12 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
       engine.findLowestHpEnemy(src, range, includeTowers, includeNeutral),
     unitsInRadius: (x, y, r, friendlyTeam) => engine.unitsInRadius(x, y, r, friendlyTeam),
     clampWalkable: (wx, wy, radius) => engine.clampWalkable(wx, wy, radius),
+    findPath: (x1, y1, x2, y2) => engine.findPath(x1, y1, x2, y2),
+    setTileWalkable: (col, row, walkable) => engine.setTileWalkable(col, row, walkable),
+    setCamera: (x, y) => engine.setCamera(x, y),
+    isWorldPosVisibleToPlayer: (wx, wy) => engine.isWorldPosVisibleToPlayer(wx, wy),
+    isWorldPosExploredByPlayer: (wx, wy) => engine.isWorldPosExploredByPlayer(wx, wy),
+    isEntityVisibleToPlayer: (e) => engine.isEntityVisibleToPlayer(e),
     getTeamSpawnAnchor,
     respawnHeroAtFountain: (h) => respawnHeroAtFountain(engine, h),
     respawnHeroAtPosition: (h, x, y) => engine.respawnHeroAtPosition(h, x, y),
@@ -354,9 +400,16 @@ export class MapScriptRuntime {
           'onGetBuybackCost',
           'onBuyback',
           'onGroundClick',
+          'onPointerDown',
+          'onPointerMove',
+          'onPointerUp',
+          'onMinimapClick',
+          'onHudAction',
+          'onCollectFogVision',
           'onKeyDown',
           'onRenderWorld',
           'onRenderScreen',
+          'onRenderMinimap',
         ];
         for (const hook of hookKeys) {
           const candidate = merged[hook];
@@ -655,6 +708,49 @@ export class MapScriptRuntime {
     return results.some((res) => res === true);
   }
 
+  onPointerDown(engine: EngineInternals, ev: ScriptPointerEvent): boolean {
+    if (this.modules.length === 0) return false;
+    const api = buildScriptApi(engine);
+    const results = this.callHook('onPointerDown', (mod) => mod.onPointerDown?.(api, ev));
+    return results.some((res) => res === true);
+  }
+
+  onPointerMove(engine: EngineInternals, ev: ScriptPointerEvent): void {
+    if (this.modules.length === 0) return;
+    const api = buildScriptApi(engine);
+    this.callHook('onPointerMove', (mod) => mod.onPointerMove?.(api, ev));
+  }
+
+  onPointerUp(engine: EngineInternals, ev: ScriptPointerEvent): void {
+    if (this.modules.length === 0) return;
+    const api = buildScriptApi(engine);
+    this.callHook('onPointerUp', (mod) => mod.onPointerUp?.(api, ev));
+  }
+
+  onMinimapClick(engine: EngineInternals, wx: number, wy: number, button: number): boolean {
+    if (this.modules.length === 0) return false;
+    const api = buildScriptApi(engine);
+    const results = this.callHook('onMinimapClick', (mod) =>
+      mod.onMinimapClick?.(api, wx, wy, button)
+    );
+    return results.some((res) => res === true);
+  }
+
+  onHudAction(engine: EngineInternals, actionId: string, payload?: unknown): boolean {
+    if (this.modules.length === 0) return false;
+    const api = buildScriptApi(engine);
+    const results = this.callHook('onHudAction', (mod) =>
+      mod.onHudAction?.(api, actionId, payload)
+    );
+    return results.some((res) => res === true);
+  }
+
+  onCollectFogVision(engine: EngineInternals, circles: ScriptVisionCircle[]): void {
+    if (this.modules.length === 0) return;
+    const api = buildScriptApi(engine);
+    this.callHook('onCollectFogVision', (mod) => mod.onCollectFogVision?.(api, circles));
+  }
+
   onKeyDown(engine: EngineInternals, key: string, event: KeyboardEvent): boolean {
     if (this.modules.length === 0) return false;
     const api = buildScriptApi(engine);
@@ -682,5 +778,20 @@ export class MapScriptRuntime {
     if (this.modules.length === 0) return;
     const api = buildScriptApi(engine);
     this.callHook('onRenderScreen', (mod) => mod.onRenderScreen?.(api, ctx, canvasW, canvasH));
+  }
+
+  onRenderMinimap(
+    engine: EngineInternals,
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    worldWidth: number,
+    worldHeight: number
+  ): void {
+    if (this.modules.length === 0) return;
+    const api = buildScriptApi(engine);
+    this.callHook('onRenderMinimap', (mod) =>
+      mod.onRenderMinimap?.(api, ctx, width, height, worldWidth, worldHeight)
+    );
   }
 }

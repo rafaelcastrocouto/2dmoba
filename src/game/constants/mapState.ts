@@ -1,5 +1,6 @@
 import rawEmptyMapData from '../../../maps/emptyMap.json';
 import rawMapData from '../../../maps/map.json';
+import rawRtsHommMapData from '../../../maps/rtsHommMap.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import { cloneMapActionRules } from '../mapActions';
 import { cloneMapScripts } from '../mapScriptsZip';
@@ -172,10 +173,13 @@ const initialEmptyMapSource = standaloneOverrideMaps?.emptyMap ?? rawEmptyMapDat
 export const DEFAULT_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(initialDefaultMapSource)
 ) as MapData;
+export const RTS_HOMM_MAP_DATA: MapData = JSON.parse(
+  JSON.stringify(rawRtsHommMapData)
+) as MapData;
 export const EMPTY_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(initialEmptyMapSource)
 ) as MapData;
-export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, EMPTY_MAP_DATA];
+export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, RTS_HOMM_MAP_DATA, EMPTY_MAP_DATA];
 export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
 sfx.registerMapSamples(MAP_DATA.audioSamples);
 sfx.setSoundtrack(MAP_DATA.soundtrack);

@@ -128,9 +128,9 @@ function validateSavedMatchRecord(raw: unknown): SavedMatchRecord | null {
   ) {
     return null;
   }
-  if (!Array.isArray(state.heroes) || state.heroes.length === 0) return null;
+  if (!Array.isArray(state.heroes)) return null;
   if (!Array.isArray(state.towers)) return null;
-  if (!isValidHeroId(meta.playerHeroId) || !isValidHeroId(meta.enemyHeroId)) return null;
+  if (state.heroes.length > 0 && (!isValidHeroId(meta.playerHeroId) || !isValidHeroId(meta.enemyHeroId))) return null;
   if (!isValidDifficulty(meta.difficulty)) return null;
 
   const nowIso = new Date().toISOString();
@@ -151,7 +151,7 @@ function validateSavedMatchRecord(raw: unknown): SavedMatchRecord | null {
     name:
       typeof raw.name === 'string' && raw.name.trim().length > 0
         ? raw.name
-        : `${HERO_CONFIGS[clonedMeta.playerHeroId].name} · ${formatClock(clonedMeta.matchTime || 0)}`,
+        : `${HERO_CONFIGS[clonedMeta.playerHeroId]?.name ?? clonedState.mapData?.name ?? 'Match'} · ${formatClock(clonedMeta.matchTime || 0)}`,
     createdAt,
     updatedAt,
     schemaVersion: 1,
@@ -210,10 +210,11 @@ export function createSavedMatchRecord(
   const playerHeroId = player?.heroId ?? engine.playerHeroId;
   const enemyHeroId = enemy?.heroId ?? playerHeroId;
   const heroCfg = HERO_CONFIGS[playerHeroId];
+  const baseLabel = player ? heroCfg?.name ?? 'Hero' : MAP_DATA.name || 'Match';
   const label =
     customName && customName.trim().length > 0
       ? customName.trim()
-      : `${heroCfg.name} · ${formatClock(state.matchTime)}`;
+      : `${baseLabel} · ${formatClock(state.matchTime)}`;
 
   const record: SavedMatchRecord = {
     id: makeSaveId(),
