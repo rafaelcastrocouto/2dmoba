@@ -345,6 +345,7 @@ interface EditorSidebarProps {
   onSyncUiJson: () => void;
   onCreateStarterMapScript: () => void;
   uiFlow: UiFlowGraph;
+  allUiScreens?: UiScreenNodeDef[];
   selectedUiScreenId: string | null;
   editingUiScreenId: string | null;
   selectedUiDomElementId: string | null;
@@ -650,6 +651,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onSyncUiJson,
   onCreateStarterMapScript,
   uiFlow,
+  allUiScreens,
   selectedUiScreenId,
   editingUiScreenId,
   selectedUiDomElementId,
@@ -816,6 +818,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
         ) : editorMode === 'ui' ? (
           <UiPropertiesSection
             graph={uiFlow}
+            allScreens={allUiScreens}
             selectedScreen={selectedUiScreen}
             selectedConnection={selectedUiConnection}
             editingScreen={editingUiScreen}
@@ -1433,6 +1436,8 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
           )}
           <UiConnectionsPanel
             connections={uiFlow.connections}
+            allScreens={allUiScreens}
+            editGame={editGame}
             selectedConnectionId={selectedUiConnectionId}
             selectedScreenId={selectedUiScreenId}
             signalLog={uiSignalLog}

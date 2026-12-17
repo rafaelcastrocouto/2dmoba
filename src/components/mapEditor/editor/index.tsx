@@ -97,6 +97,9 @@ import {
   filterUiFlowGraphForEditor,
   getLiveUiFlowGraph,
   getUiScreenScope,
+  isUiBoundaryConnectionLockedFromDelete,
+  isUiConnectionDestinationLocked,
+  isUiConnectionOriginLocked,
   isValidUiFlowGraph,
   mergeGameAndMapUiFlow,
   saveLiveUiFlowGraph,
@@ -107,6 +110,7 @@ import {
   UiFlowGraph,
   UiScreenCategory,
   UiScreenNodeDef,
+  UiScreenScope,
   UiSignalConnection,
   UiSignalEmissionRecord,
   uiSignalBus,
@@ -1946,9 +1950,24 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setPendingConnectSourceId(null);
   };
 
+  const buildUiScopeById = (screens: UiScreenNodeDef[]): Map<string, UiScreenScope> => {
+    const scopeById = new Map<string, UiScreenScope>();
+    for (const s of screens) {
+      scopeById.set(s.id, getUiScreenScope(s));
+    }
+    return scopeById;
+  };
+
   const handleDeleteUiConnection = (connId: string) => {
     const target = uiFlow.connections.find((c) => c.id === connId);
     if (!target) return;
+    const scopeById = buildUiScopeById(uiFlow.screens);
+    if (isUiBoundaryConnectionLockedFromDelete(target, editGame, scopeById)) {
+      setStatusMessage(
+        `Connection ${target.sourceId}.${target.signal} → ${target.targetId} is a game boundary link locked while "Edit Game" is off (toggle On to disable).`
+      );
+      return;
+    }
     const next = cloneUiFlowGraph(uiFlow);
     next.connections = next.connections.filter((c) => c.id !== connId);
     commitUiGraph(
@@ -1964,9 +1983,87 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     connId: string,
     updater: (cur: UiSignalConnection) => UiSignalConnection
   ) => {
+    const curConn = uiFlow.connections.find((c) => c.id === connId);
+    if (!curConn) return;
+    const scopeById = buildUiScopeById(uiFlow.screens);
+    const originLocked = isUiConnectionOriginLocked(curConn, editGame);
+    const destinationLocked = isUiConnectionDestinationLocked(curConn, editGame, scopeById);
+
     const next = cloneUiFlowGraph(uiFlow);
-    next.connections = next.connections.map((c) => (c.id === connId ? updater(c) : c));
+    next.connections = next.connections.map((c) => {
+      if (c.id !== connId) return c;
+      const updated = updater(c);
+      if (originLocked && updated.sourceId !== c.sourceId) {
+        return { ...updated, sourceId: c.sourceId };
+      }
+      if (destinationLocked && updated.targetId !== c.targetId) {
+        return { ...updated, targetId: c.targetId };
+      }
+      return updated;
+    });
     commitUiGraph(next);
+  };
+
+  const handleReconnectUiConnection = (
+    connId: string,
+    endpoint: 'origin' | 'destination',
+    nextScreenId: string
+  ) => {
+    const curConn = uiFlow.connections.find((c) => c.id === connId);
+    const nextScreen = uiFlow.screens.find((s) => s.id === nextScreenId);
+    if (!curConn || !nextScreen) return;
+    const scopeById = buildUiScopeById(uiFlow.screens);
+
+    if (endpoint === 'origin') {
+      if (isUiConnectionOriginLocked(curConn, editGame)) {
+        setStatusMessage(
+          'Arrow origin is locked for Choose Map (map_load) while "Edit Game" is off.'
+        );
+        return;
+      }
+      if (!editGame && getUiScreenScope(nextScreen) !== 'map') {
+        setStatusMessage('Cannot move arrow origin to a Game screen while "Edit Game" is off.');
+        return;
+      }
+      if (curConn.sourceId === nextScreenId) return;
+      const nextSignal =
+        nextScreen.signals.length > 0 && !nextScreen.signals.includes(curConn.signal)
+          ? nextScreen.signals[0]
+          : curConn.signal;
+      const next = cloneUiFlowGraph(uiFlow);
+      next.connections = next.connections.map((c) =>
+        c.id === connId ? { ...c, sourceId: nextScreenId, signal: nextSignal } : c
+      );
+      commitUiGraph(
+        next,
+        `Reconnected origin to ${nextScreen.label}.${nextSignal}() → ${curConn.targetId}.${curConn.method}()`
+      );
+      return;
+    }
+
+    if (isUiConnectionDestinationLocked(curConn, editGame, scopeById)) {
+      setStatusMessage(
+        'Arrow destination is locked for Pause Menu and Game Over links while "Edit Game" is off.'
+      );
+      return;
+    }
+    if (!editGame && getUiScreenScope(nextScreen) !== 'map') {
+      setStatusMessage('Cannot move arrow destination to a Game screen while "Edit Game" is off.');
+      return;
+    }
+    if (curConn.targetId === nextScreenId) return;
+    const nextMethod =
+      nextScreen.methods.length > 0 && !nextScreen.methods.includes(curConn.method)
+        ? nextScreen.methods[0]
+        : curConn.method;
+    const next = cloneUiFlowGraph(uiFlow);
+    next.connections = next.connections.map((c) =>
+      c.id === connId ? { ...c, targetId: nextScreenId, method: nextMethod } : c
+    );
+    commitUiGraph(
+      next,
+      `Reconnected destination to ${curConn.sourceId}.${curConn.signal}() → ${nextScreen.label}.${nextMethod}()`
+    );
   };
 
   const handleToggleUiConnectionEnabled = (connId: string) => {
@@ -5121,6 +5218,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onExportStandaloneIndex={() => void handleExportStandaloneIndex()}
             onTriggerImportZip={() => zipInputRef.current?.click()}
             uiFlow={displayUiFlow}
+            allUiScreens={uiFlow.screens}
             uiDisplayW={uiDisplayW}
             uiDisplayH={uiDisplayH}
             snapUiToGrid={snapUiToGrid}
@@ -5145,6 +5243,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onDeleteUiConnection={handleDeleteUiConnection}
             onSetPendingConnectSource={setPendingConnectSourceId}
             onCreateUiConnection={handleCreateUiConnection}
+            onReconnectUiConnection={handleReconnectUiConnection}
+            onBlockedUiInteraction={setStatusMessage}
             selectedSample={selectedSample}
             sampleSynth={sampleSynth}
             sampleSpectrogram={sampleSpectrogram}
@@ -5535,6 +5635,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onSyncUiJson={handleSyncUiJson}
             onCreateStarterMapScript={handleCreateStarterMapScript}
             uiFlow={displayUiFlow}
+            allUiScreens={uiFlow.screens}
             selectedUiScreenId={selectedUiScreenId}
             editingUiScreenId={editingUiScreenId}
             selectedUiDomElementId={selectedUiDomElementId}

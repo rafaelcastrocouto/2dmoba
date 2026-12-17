@@ -214,6 +214,7 @@ interface EditorViewportProps {
   onExportStandaloneIndex: () => void;
   onTriggerImportZip: () => void;
   uiFlow: UiFlowGraph;
+  allUiScreens?: UiScreenNodeDef[];
   uiDisplayW: number;
   uiDisplayH: number;
   snapUiToGrid: boolean;
@@ -238,6 +239,12 @@ interface EditorViewportProps {
   onDeleteUiConnection: (connectionId: string) => void;
   onSetPendingConnectSource: (screenId: string | null) => void;
   onCreateUiConnection: (sourceId: string, targetId: string) => void;
+  onReconnectUiConnection?: (
+    connectionId: string,
+    endpoint: 'origin' | 'destination',
+    nextScreenId: string
+  ) => void;
+  onBlockedUiInteraction?: (reason: string) => void;
   selectedSample: MapAudioSample | null;
   sampleSynth: MapAudioSampleSynthParams;
   sampleSpectrogram: SpectrogramData | null;
@@ -466,6 +473,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onExportStandaloneIndex,
   onTriggerImportZip,
   uiFlow,
+  allUiScreens,
   uiDisplayW,
   uiDisplayH,
   snapUiToGrid,
@@ -490,6 +498,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onDeleteUiConnection,
   onSetPendingConnectSource,
   onCreateUiConnection,
+  onReconnectUiConnection,
+  onBlockedUiInteraction,
   selectedSample,
   sampleSynth,
   sampleSpectrogram,
@@ -1270,6 +1280,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 >
                   <UiFlowViewport
                     graph={uiFlow}
+                    allScreens={allUiScreens}
+                    editGame={editGame}
                     activeTool={activeTool}
                     showGrid={showGrid}
                     snapToGrid={snapUiToGrid}
@@ -1285,6 +1297,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     onDeleteConnection={onDeleteUiConnection}
                     onSetPendingConnectSource={onSetPendingConnectSource}
                     onCreateConnection={onCreateUiConnection}
+                    onReconnectConnection={onReconnectUiConnection}
+                    onBlockedInteraction={onBlockedUiInteraction}
                     onEditScreen={onEditUiScreen}
                     onOpenScreenFile={onOpenUiScreenFile}
                     onStartTouchPan={(clientX, clientY, pointerId, onTap) =>

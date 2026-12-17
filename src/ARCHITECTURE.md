@@ -68,7 +68,7 @@ Each entry below is designed to be authored as **self-contained map content** (m
     - Turn-based board state in `engine.scriptState`, `onGroundClick` / `onKeyDown` move validation, Sudoku constraint/pencil-mark helpers, Chess legal move & AI opponent evaluation, rendered directly via `onRenderWorld` / `onRenderScreen`.
 12. **Snake 2D (`.io` style with AI)**
     - Smooth gridless/segment trails, food orb spawns, boost mechanics, head-to-body collision elimination, and steering AI snakes (`onTickAI` / `onUpdate`).
-13. **Turn-Based RPG — Chrono Trigger, Pokemon**
+13. **Turn-Based RPG — Chrono Trigger, Pokemon, HOMM2**
     - Exploration triggers transitioning into ATB/turn-based battle states in `engine.scriptState`, party/creature movesets, type effectiveness, XP leveling, and battle menu rendering.
 14. **Fighter Game — Mortal Kombat vs Street Fighter**
     - Side-view dual-fighter physics (`gravityEnabled`), hitbox/hurtbox frame data, directional blocking, special move inputs, super meter, round timer, and KO banners.
@@ -84,7 +84,28 @@ Each entry below is designed to be authored as **self-contained map content** (m
     - Deck/hand/board state in `engine.scriptState`, mana crystal ramp, drag/click card play & minion combat targeting (`onGroundClick`), taunt/battlecry effects, and hero HP win condition.
 20. **Rhythm — Guitar Hero, Friday Night Funkin**
     - Players hit timed inputs on beat with scrolling notes on screen.
-
+21. **Pinball — Sonic Spinball, Pinball Fantasies**
+    - Classic 2D arcade pinball with basic physics simulation, flippers and nudging.
+22. **Artillery Strategy — Worms**
+    - Destructible terrain using explosive weapons and mobility tools.
+23. **Puzzle Platformer — Lemmings**
+    - Guide groups of AI creatures from an entrance hatch to an exit before time runs out.
+24. **Tactical Shooter — Desert Strike**
+    - Pilot a helicopter in a open environment, in multi-directional scrolling levels viewed from an isometric perspective.
+25. **Billiards, Golf — Lunar Pool**
+    - Stages feature non-standard table shapes, angled pockets, and obstacles along with a a traditional rectangular pool table.
+26. **Arcade Block — Arkanoid, Super Breakout**
+    - Block-breaker game from Atari where you use a paddle to bounce a ball into rows of bricks and clear the screen.
+27. **Puzzle Grid — Minesweeper**
+    - Clear a grid of hidden tiles without detonating any mines.
+28. **Click Puzzle — Six Cats Under, TSMI, The Dig Full Throttle**
+    - Classic point-and-click puzzle solving where the player observes and manipulates the environment with interactions and inventory icon menu
+29. **Idle Clicker — Soda dungeon, Clicker heroes**
+    - Loop of automated combat, loot collection, upgrades and prestige resets
+30. **Action Arcade — Pacman, Devil World**
+    - Clear mazes, dodge enemies, and grab power-ups
+31. **Bullet Hell — Vampire survivor, Warrior next**
+    - Attacks automatically while you dodge waves of monsters, collect XP gems, evolve weapons, and buy permanent upgrades between runs
 
 ## 4. todo list
 

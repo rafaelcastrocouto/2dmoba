@@ -1,10 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  getUiScreenScope,
+  isUiBoundaryConnectionLockedFromDelete,
+  isUiConnectionDestinationLocked,
+  isUiConnectionOriginLocked,
   UI_FLOW_WORLD_H,
   UI_FLOW_WORLD_W,
   UiFlowGraph,
   UiScreenCategory,
   UiScreenNodeDef,
+  UiScreenScope,
   UiSignalConnection,
 } from '../../../game/uiFlow';
 import { EditorToolId } from '../types';
@@ -52,6 +57,8 @@ export const CATEGORY_THEME: Record<
 
 interface UiFlowViewportProps {
   graph: UiFlowGraph;
+  allScreens?: UiScreenNodeDef[];
+  editGame?: boolean;
   activeTool: EditorToolId;
   showGrid: boolean;
   snapToGrid: boolean;
@@ -67,6 +74,12 @@ interface UiFlowViewportProps {
   onDeleteConnection: (connectionId: string) => void;
   onSetPendingConnectSource: (screenId: string | null) => void;
   onCreateConnection: (sourceId: string, targetId: string) => void;
+  onReconnectConnection?: (
+    connectionId: string,
+    endpoint: 'origin' | 'destination',
+    nextScreenId: string
+  ) => void;
+  onBlockedInteraction?: (reason: string) => void;
   onEditScreen: (screenId: string) => void;
   onOpenScreenFile?: (screen: UiScreenNodeDef) => void;
   onStartTouchPan?: (
@@ -115,6 +128,10 @@ function computeConnectionGeometry(
   pathD: string;
   labelX: number;
   labelY: number;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
 } {
   if (source.id === target.id) {
     const startX = source.x + source.width - 28;
@@ -130,6 +147,10 @@ function computeConnectionGeometry(
       pathD: `M ${startX} ${startY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${endX} ${endY}`,
       labelX: source.x + source.width + 26,
       labelY: source.y - 16 - pairIndex * 18,
+      startX,
+      startY,
+      endX,
+      endY,
     };
   }
 
@@ -163,11 +184,17 @@ function computeConnectionGeometry(
     pathD: `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`,
     labelX,
     labelY,
+    startX: start.x,
+    startY: start.y,
+    endX: end.x,
+    endY: end.y,
   };
 }
 
 export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
   graph,
+  allScreens,
+  editGame = false,
   activeTool,
   showGrid,
   snapToGrid,
@@ -183,6 +210,8 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
   onDeleteConnection,
   onSetPendingConnectSource,
   onCreateConnection,
+  onReconnectConnection,
+  onBlockedInteraction,
   onEditScreen,
   onOpenScreenFile,
   onStartTouchPan,
@@ -197,10 +226,26 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
     origY: number;
     moved: boolean;
   } | null>(null);
+  const endpointDragRef = useRef<{
+    pointerId: number;
+    connId: string;
+    endpoint: 'origin' | 'destination';
+    fixedX: number;
+    fixedY: number;
+  } | null>(null);
 
   const [hoveredScreenId, setHoveredScreenId] = useState<string | null>(null);
   const [hoveredConnectionId, setHoveredConnectionId] = useState<string | null>(null);
   const [pointerWorld, setPointerWorld] = useState<{ x: number; y: number } | null>(null);
+  const [endpointDragPreview, setEndpointDragPreview] = useState<{
+    connId: string;
+    endpoint: 'origin' | 'destination';
+    fixedX: number;
+    fixedY: number;
+    pointerX: number;
+    pointerY: number;
+    dropTargetId: string | null;
+  } | null>(null);
 
   const toDiagramCoords = (clientX: number, clientY: number): { x: number; y: number } => {
     const svg = svgRef.current;
@@ -213,6 +258,27 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
       y: Math.max(0, Math.min(UI_FLOW_WORLD_H, ry * UI_FLOW_WORLD_H)),
     };
   };
+
+  const fullScreenList = useMemo(
+    () => (allScreens && allScreens.length > 0 ? allScreens : graph.screens),
+    [allScreens, graph.screens]
+  );
+
+  const scopeById = useMemo(() => {
+    const m = new Map<string, UiScreenScope>();
+    for (const s of fullScreenList) {
+      m.set(s.id, getUiScreenScope(s));
+    }
+    return m;
+  }, [fullScreenList]);
+
+  const fullScreenMap = useMemo(() => {
+    const m = new Map<string, UiScreenNodeDef>();
+    for (const s of fullScreenList) {
+      m.set(s.id, s);
+    }
+    return m;
+  }, [fullScreenList]);
 
   const screenMap = useMemo(() => {
     const m = new Map<string, UiScreenNodeDef>();
@@ -229,8 +295,39 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
 
   const visibleConnections = useMemo(() => {
     const visIds = new Set(visibleScreens.map((s) => s.id));
-    return graph.connections.filter((c) => visIds.has(c.sourceId) && visIds.has(c.targetId));
-  }, [graph.connections, visibleScreens]);
+    return graph.connections.filter((c) => {
+      const srcScreen = fullScreenMap.get(c.sourceId);
+      const tgtScreen = fullScreenMap.get(c.targetId);
+      if (!srcScreen || !tgtScreen) return false;
+      const srcOk = screenMap.has(c.sourceId) ? visIds.has(c.sourceId) : !editGame;
+      const tgtOk = screenMap.has(c.targetId) ? visIds.has(c.targetId) : !editGame;
+      return srcOk && tgtOk;
+    });
+  }, [graph.connections, visibleScreens, fullScreenMap, screenMap, editGame]);
+
+  const externalAnchorScreens = useMemo(() => {
+    if (editGame) return [];
+    const visIds = new Set(visibleScreens.map((s) => s.id));
+    const refs = new Set<string>();
+    for (const c of visibleConnections) {
+      if (!visIds.has(c.sourceId) && !screenMap.has(c.sourceId)) refs.add(c.sourceId);
+      if (!visIds.has(c.targetId) && !screenMap.has(c.targetId)) refs.add(c.targetId);
+    }
+    const list: UiScreenNodeDef[] = [];
+    for (const id of refs) {
+      const s = fullScreenMap.get(id);
+      if (s) list.push(s);
+    }
+    return list;
+  }, [editGame, visibleScreens, visibleConnections, screenMap, fullScreenMap]);
+
+  const anchorScreenMap = useMemo(() => {
+    const m = new Map<string, UiScreenNodeDef>(screenMap);
+    for (const s of externalAnchorScreens) {
+      m.set(s.id, s);
+    }
+    return m;
+  }, [screenMap, externalAnchorScreens]);
 
   const connectionGeometries = useMemo(() => {
     const pairGroups = new Map<string, UiSignalConnection[]>();
@@ -248,11 +345,15 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
       pathD: string;
       labelX: number;
       labelY: number;
+      startX: number;
+      startY: number;
+      endX: number;
+      endY: number;
     }> = [];
 
     for (const c of visibleConnections) {
-      const source = screenMap.get(c.sourceId);
-      const target = screenMap.get(c.targetId);
+      const source = anchorScreenMap.get(c.sourceId);
+      const target = anchorScreenMap.get(c.targetId);
       if (!source || !target) continue;
       const key = `${c.sourceId}=>${c.targetId}`;
       const revKey = `${c.targetId}=>${c.sourceId}`;
@@ -263,15 +364,47 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
       items.push({ conn: c, ...geom });
     }
     return items;
-  }, [visibleConnections, screenMap]);
+  }, [visibleConnections, anchorScreenMap]);
 
   const pendingSource = pendingConnectSourceId ? screenMap.get(pendingConnectSourceId) : undefined;
 
   const snapVal = (v: number) => (snapToGrid ? Math.round(v / 20) * 20 : Math.round(v));
 
+  const findEditableScreenAtPoint = (x: number, y: number): UiScreenNodeDef | null => {
+    const pad = 8;
+    for (let i = visibleScreens.length - 1; i >= 0; i--) {
+      const s = visibleScreens[i];
+      if (
+        x >= s.x - pad &&
+        x <= s.x + s.width + pad &&
+        y >= s.y - pad &&
+        y <= s.y + s.height + pad
+      ) {
+        return s;
+      }
+    }
+    return null;
+  };
+
   const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const pt = toDiagramCoords(e.clientX, e.clientY);
     setPointerWorld(pt);
+
+    const epDrag = endpointDragRef.current;
+    if (epDrag && e.pointerId === epDrag.pointerId) {
+      const dropScreen = findEditableScreenAtPoint(pt.x, pt.y);
+      setEndpointDragPreview({
+        connId: epDrag.connId,
+        endpoint: epDrag.endpoint,
+        fixedX: epDrag.fixedX,
+        fixedY: epDrag.fixedY,
+        pointerX: pt.x,
+        pointerY: pt.y,
+        dropTargetId: dropScreen?.id ?? null,
+      });
+      return;
+    }
+
     const drag = dragRef.current;
     if (!drag || e.pointerId !== drag.pointerId) return;
     const dx = pt.x - drag.startPointerX;
@@ -290,6 +423,27 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
   };
 
   const handleSvgPointerUp = (e?: React.PointerEvent<SVGSVGElement>) => {
+    const epDrag = endpointDragRef.current;
+    if (epDrag && (!e || e.pointerId === epDrag.pointerId)) {
+      if (e) {
+        try {
+          if (svgRef.current?.hasPointerCapture?.(e.pointerId)) {
+            svgRef.current.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore release errors
+        }
+      }
+      const pt = e ? toDiagramCoords(e.clientX, e.clientY) : pointerWorld;
+      const dropScreen = pt ? findEditableScreenAtPoint(pt.x, pt.y) : null;
+      endpointDragRef.current = null;
+      setEndpointDragPreview(null);
+      if (dropScreen && onReconnectConnection) {
+        onReconnectConnection(epDrag.connId, epDrag.endpoint, dropScreen.id);
+      }
+      return;
+    }
+
     const drag = dragRef.current;
     if (!drag) return;
     if (e && e.pointerId !== drag.pointerId) return;
@@ -409,6 +563,51 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
       return;
     }
     selectOrDelete();
+  };
+
+  const handleEndpointPointerDown = (
+    e: React.PointerEvent<SVGGElement>,
+    conn: UiSignalConnection,
+    endpoint: 'origin' | 'destination',
+    fixedX: number,
+    fixedY: number,
+    locked: boolean
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    if (activeTool !== 'select') return;
+    onSelectScreen(null);
+    onSelectConnection(conn.id);
+    if (locked) {
+      onBlockedInteraction?.(
+        endpoint === 'origin'
+          ? 'Arrow origin is locked for Choose Map (map_load) while "Edit Game" is off.'
+          : 'Arrow destination is locked for Pause Menu and Game Over connections while "Edit Game" is off.'
+      );
+      return;
+    }
+    try {
+      svgRef.current?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore synthetic events
+    }
+    const pt = toDiagramCoords(e.clientX, e.clientY);
+    endpointDragRef.current = {
+      pointerId: e.pointerId,
+      connId: conn.id,
+      endpoint,
+      fixedX,
+      fixedY,
+    };
+    setEndpointDragPreview({
+      connId: conn.id,
+      endpoint,
+      fixedX,
+      fixedY,
+      pointerX: pt.x,
+      pointerY: pt.y,
+      dropTargetId: null,
+    });
   };
 
   return (
@@ -568,95 +767,269 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
 
       {/* Directed Signal Connections */}
       <g>
-        {connectionGeometries.map(({ conn, pathD, labelX, labelY }) => {
-          const isSelected = selectedConnectionId === conn.id;
-          const isHovered = hoveredConnectionId === conn.id;
-          const isLinkedToSelectedScreen =
-            Boolean(selectedScreenId) &&
-            (conn.sourceId === selectedScreenId || conn.targetId === selectedScreenId);
+        {connectionGeometries.map(
+          ({ conn, pathD, labelX, labelY, startX, startY, endX, endY }) => {
+            const isSelected = selectedConnectionId === conn.id;
+            const isHovered = hoveredConnectionId === conn.id;
+            const isLinkedToSelectedScreen =
+              Boolean(selectedScreenId) &&
+              (conn.sourceId === selectedScreenId || conn.targetId === selectedScreenId);
+            const deleteLocked = isUiBoundaryConnectionLockedFromDelete(
+              conn,
+              editGame,
+              scopeById
+            );
+            const originLocked = isUiConnectionOriginLocked(conn, editGame);
+            const destinationLocked = isUiConnectionDestinationLocked(
+              conn,
+              editGame,
+              scopeById
+            );
 
-          const strokeColor =
-            isHovered && activeTool === 'eraser'
-              ? '#ef4444'
-              : isSelected
-                ? '#38bdf8'
-                : isHovered
-                  ? '#fde047'
-                  : !conn.enabled
-                    ? '#5b4e44'
-                    : isLinkedToSelectedScreen
-                      ? '#f59e0b'
-                      : '#b79862';
+            const strokeColor =
+              isHovered && activeTool === 'eraser' && !deleteLocked
+                ? '#ef4444'
+                : isSelected
+                  ? '#38bdf8'
+                  : isHovered
+                    ? '#fde047'
+                    : !conn.enabled
+                      ? '#5b4e44'
+                      : isLinkedToSelectedScreen
+                        ? '#f59e0b'
+                        : '#b79862';
 
-          const markerEnd =
-            isHovered && activeTool === 'eraser'
-              ? 'url(#ui-arrow-erase)'
-              : isSelected
-                ? 'url(#ui-arrow-selected)'
-                : isHovered
-                  ? 'url(#ui-arrow-hover)'
-                  : !conn.enabled
-                    ? 'url(#ui-arrow-disabled)'
-                    : 'url(#ui-arrow-default)';
+            const markerEnd =
+              isHovered && activeTool === 'eraser' && !deleteLocked
+                ? 'url(#ui-arrow-erase)'
+                : isSelected
+                  ? 'url(#ui-arrow-selected)'
+                  : isHovered
+                    ? 'url(#ui-arrow-hover)'
+                    : !conn.enabled
+                      ? 'url(#ui-arrow-disabled)'
+                      : 'url(#ui-arrow-default)';
 
-          const labelText = `${conn.signal}()`;
-          const pillW = Math.min(184, Math.max(76, labelText.length * 6.1 + 16));
+            const hasTransition = Boolean(conn.transition && conn.transition.type !== 'none');
+            const transitionShort = hasTransition
+              ? conn.transition!.type === 'dip' &&
+                conn.transition!.color?.toLowerCase() === '#000000'
+                ? 'fade-black'
+                : conn.transition!.type
+              : '';
+            const labelText = hasTransition
+              ? `${conn.signal}() · ${transitionShort}`
+              : `${conn.signal}()`;
+            const pillW = Math.min(220, Math.max(76, labelText.length * 5.9 + 18));
 
-          return (
-            <g
-              key={conn.id}
-              onPointerEnter={() => setHoveredConnectionId(conn.id)}
-              onPointerLeave={() => setHoveredConnectionId((c) => (c === conn.id ? null : c))}
-              onPointerDown={(e) => handleConnectionPointerDown(e, conn)}
-              className="cursor-pointer touch-none"
-            >
-              {/* Wide invisible hit stroke */}
-              <path d={pathD} fill="none" stroke="transparent" strokeWidth={16} />
-              <path
-                d={pathD}
-                fill="none"
-                stroke={strokeColor}
-                strokeWidth={isSelected || isHovered ? 3 : isLinkedToSelectedScreen ? 2.5 : 1.9}
-                strokeDasharray={!conn.enabled ? '5 4' : conn.deferred ? '8 3' : undefined}
-                opacity={!conn.enabled && !isSelected ? 0.55 : 0.95}
-                markerEnd={markerEnd}
-              />
+            return (
+              <g
+                key={conn.id}
+                onPointerEnter={() => setHoveredConnectionId(conn.id)}
+                onPointerLeave={() =>
+                  setHoveredConnectionId((c) => (c === conn.id ? null : c))
+                }
+                onPointerDown={(e) => handleConnectionPointerDown(e, conn)}
+                className="cursor-pointer touch-none"
+              >
+                {/* Wide invisible hit stroke */}
+                <path d={pathD} fill="none" stroke="transparent" strokeWidth={16} />
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={
+                    isSelected || isHovered ? 3 : isLinkedToSelectedScreen ? 2.5 : 1.9
+                  }
+                  strokeDasharray={!conn.enabled ? '5 4' : conn.deferred ? '8 3' : undefined}
+                  opacity={!conn.enabled && !isSelected ? 0.55 : 0.95}
+                  markerEnd={markerEnd}
+                />
 
-              {(showArrowLabels || isSelected || isHovered || isLinkedToSelectedScreen) && (
-                <g transform={`translate(${labelX}, ${labelY})`}>
-                  <rect
-                    x={-pillW / 2}
-                    y={-10}
-                    width={pillW}
-                    height={19}
-                    rx={4}
-                    fill={
-                      isSelected
-                        ? '#0c2740'
-                        : isHovered && activeTool === 'eraser'
-                          ? '#450a0a'
-                          : '#1c1623'
-                    }
-                    stroke={strokeColor}
-                    strokeWidth={isSelected || isHovered ? 1.5 : 1}
-                    fillOpacity={0.94}
-                  />
-                  <text
-                    x={0}
-                    y={3}
-                    textAnchor="middle"
-                    fill={isSelected ? '#7dd3fc' : conn.enabled ? '#ffe9b3' : '#9ca3af'}
-                    fontSize={9}
-                    fontFamily="monospace"
-                  >
-                    {labelText.length > 26 ? `${labelText.slice(0, 24)}..` : labelText}
-                  </text>
-                </g>
-              )}
-            </g>
-          );
-        })}
+                {(showArrowLabels ||
+                  hasTransition ||
+                  isSelected ||
+                  isHovered ||
+                  isLinkedToSelectedScreen) && (
+                  <g transform={`translate(${labelX}, ${labelY})`}>
+                    <rect
+                      x={-pillW / 2}
+                      y={-10}
+                      width={pillW}
+                      height={19}
+                      rx={4}
+                      fill={
+                        isSelected
+                          ? '#0c2740'
+                          : isHovered && activeTool === 'eraser' && !deleteLocked
+                            ? '#450a0a'
+                            : '#1c1623'
+                      }
+                      stroke={
+                        hasTransition && !isSelected && !isHovered ? '#e4ba67' : strokeColor
+                      }
+                      strokeWidth={isSelected || isHovered ? 1.5 : 1}
+                      fillOpacity={0.94}
+                    />
+                    <text
+                      x={0}
+                      y={3}
+                      textAnchor="middle"
+                      fill={
+                        isSelected
+                          ? '#7dd3fc'
+                          : hasTransition && conn.enabled
+                            ? '#fde68a'
+                            : conn.enabled
+                              ? '#ffe9b3'
+                              : '#9ca3af'
+                      }
+                      fontSize={9}
+                      fontFamily="monospace"
+                    >
+                      {labelText.length > 32 ? `${labelText.slice(0, 30)}..` : labelText}
+                    </text>
+                  </g>
+                )}
+
+                {/* Arrow Origin & Destination Handles when Selected or Hovered in Select tool */}
+                {activeTool === 'select' && (isSelected || isHovered) && (
+                  <>
+                    <g
+                      transform={`translate(${startX}, ${startY})`}
+                      data-arrow-endpoint="origin"
+                      data-locked={originLocked ? 'true' : 'false'}
+                      onPointerDown={(e) =>
+                        handleEndpointPointerDown(
+                          e,
+                          conn,
+                          'origin',
+                          endX,
+                          endY,
+                          originLocked
+                        )
+                      }
+                      className={
+                        originLocked
+                          ? 'cursor-not-allowed touch-none'
+                          : 'cursor-grab active:cursor-grabbing touch-none'
+                      }
+                    >
+                      <title>
+                        {originLocked
+                          ? 'Arrow origin locked while Edit Game is off'
+                          : 'Drag arrow origin to change From Screen'}
+                      </title>
+                      <circle r={11} fill="transparent" />
+                      <circle
+                        r={isSelected ? 6.5 : 5}
+                        fill={originLocked ? '#334155' : '#fbbf24'}
+                        stroke={originLocked ? '#94a3b8' : '#1c1623'}
+                        strokeWidth={1.6}
+                      />
+                      {originLocked && (
+                        <rect
+                          x={-2.5}
+                          y={-2}
+                          width={5}
+                          height={4}
+                          rx={0.8}
+                          fill="#e2e8f0"
+                        />
+                      )}
+                    </g>
+
+                    <g
+                      transform={`translate(${endX}, ${endY})`}
+                      data-arrow-endpoint="destination"
+                      data-locked={destinationLocked ? 'true' : 'false'}
+                      onPointerDown={(e) =>
+                        handleEndpointPointerDown(
+                          e,
+                          conn,
+                          'destination',
+                          startX,
+                          startY,
+                          destinationLocked
+                        )
+                      }
+                      className={
+                        destinationLocked
+                          ? 'cursor-not-allowed touch-none'
+                          : 'cursor-grab active:cursor-grabbing touch-none'
+                      }
+                    >
+                      <title>
+                        {destinationLocked
+                          ? 'Arrow destination locked while Edit Game is off'
+                          : 'Drag arrow destination to change To Screen'}
+                      </title>
+                      <circle r={11} fill="transparent" />
+                      <circle
+                        r={isSelected ? 6.5 : 5}
+                        fill={destinationLocked ? '#334155' : '#38bdf8'}
+                        stroke={destinationLocked ? '#94a3b8' : '#1c1623'}
+                        strokeWidth={1.6}
+                      />
+                      {destinationLocked && (
+                        <rect
+                          x={-2.5}
+                          y={-2}
+                          width={5}
+                          height={4}
+                          rx={0.8}
+                          fill="#e2e8f0"
+                        />
+                      )}
+                    </g>
+                  </>
+                )}
+              </g>
+            );
+          }
+        )}
       </g>
+
+      {/* Live rubber-band arrow when dragging an arrow's origin or destination */}
+      {endpointDragPreview && (
+        <g pointerEvents="none">
+          {(() => {
+            const dropScreen = endpointDragPreview.dropTargetId
+              ? screenMap.get(endpointDragPreview.dropTargetId)
+              : undefined;
+            const dropPt = dropScreen
+              ? clipRayToRectBorder(
+                  dropScreen.x + dropScreen.width / 2,
+                  dropScreen.y + dropScreen.height / 2,
+                  endpointDragPreview.fixedX,
+                  endpointDragPreview.fixedY,
+                  dropScreen,
+                  6
+                )
+              : {
+                  x: endpointDragPreview.pointerX,
+                  y: endpointDragPreview.pointerY,
+                };
+            const isOriginDrag = endpointDragPreview.endpoint === 'origin';
+            const x1 = isOriginDrag ? dropPt.x : endpointDragPreview.fixedX;
+            const y1 = isOriginDrag ? dropPt.y : endpointDragPreview.fixedY;
+            const x2 = isOriginDrag ? endpointDragPreview.fixedX : dropPt.x;
+            const y2 = isOriginDrag ? endpointDragPreview.fixedY : dropPt.y;
+            return (
+              <line
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke="#4ade80"
+                strokeWidth={2.6}
+                strokeDasharray="6 4"
+                markerEnd="url(#ui-arrow-preview)"
+              />
+            );
+          })()}
+        </g>
+      )}
 
       {/* Pending rubber-band arrow in Add Connection tool */}
       {activeTool === 'add' && pendingSource && pointerWorld && (
@@ -685,12 +1058,96 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
         </g>
       )}
 
+      {/* Locked External Game Screen Anchors (Boundary entry/exits when Edit Game is off) */}
+      {externalAnchorScreens.length > 0 && (
+        <g>
+          {externalAnchorScreens.map((screen) => (
+            <g
+              key={`ext-${screen.id}`}
+              transform={`translate(${screen.x}, ${screen.y})`}
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.stopPropagation();
+                onBlockedInteraction?.(
+                  `"${screen.label}" is a Game screen — enable "Edit Game" in Map Settings to edit it.`
+                );
+              }}
+              className="cursor-not-allowed touch-none"
+              opacity={0.78}
+            >
+              <title>
+                {screen.label} (Game Screen — enable Edit Game in Map Settings to edit)
+              </title>
+              <rect
+                x={0}
+                y={0}
+                width={screen.width}
+                height={screen.height}
+                rx={6}
+                fill="#14111d"
+                stroke="#64748b"
+                strokeWidth={1.5}
+                strokeDasharray="5 3"
+              />
+              <path
+                d={`M 0 6 Q 0 0 6 0 L ${screen.width - 6} 0 Q ${screen.width} 0 ${screen.width} 6 L ${screen.width} 24 L 0 24 Z`}
+                fill="#242938"
+              />
+              <text x={8} y={15.5} fill="#cbd5e1" fontSize={10} fontWeight="bold">
+                {screen.label.length > 14 ? `${screen.label.slice(0, 12)}..` : screen.label}
+              </text>
+              <rect
+                x={screen.width - 52}
+                y={4}
+                width={46}
+                height={15}
+                rx={3}
+                fill="#0f172a"
+              />
+              <text
+                x={screen.width - 29}
+                y={14}
+                textAnchor="middle"
+                fill="#94a3b8"
+                fontSize={7.5}
+                fontWeight="bold"
+              >
+                LOCKED
+              </text>
+              <text x={9} y={40} fill="#94a3b8" fontSize={8.5} fontFamily="monospace">
+                id: {screen.id}
+              </text>
+              <text x={9} y={55} fill="#64748b" fontSize={8}>
+                Game screen (Edit Game off)
+              </text>
+              <circle
+                cx={0}
+                cy={screen.height / 2}
+                r={3.5}
+                fill="#14111d"
+                stroke="#64748b"
+                strokeWidth={1.4}
+              />
+              <circle
+                cx={screen.width}
+                cy={screen.height / 2}
+                r={3.5}
+                fill="#14111d"
+                stroke="#64748b"
+                strokeWidth={1.4}
+              />
+            </g>
+          ))}
+        </g>
+      )}
+
       {/* Screen / Panel / Modal Flowchart Nodes */}
       <g>
         {visibleScreens.map((screen) => {
           const theme = CATEGORY_THEME[screen.category] ?? CATEGORY_THEME.panel;
           const isSelected = selectedScreenId === screen.id;
           const isPendingSource = pendingConnectSourceId === screen.id;
+          const isEndpointDropTarget = endpointDragPreview?.dropTargetId === screen.id;
           const isHovered = hoveredScreenId === screen.id;
           const isEraseHover = isHovered && activeTool === 'eraser';
           const outCount = visibleConnections.filter((c) => c.sourceId === screen.id).length;
@@ -698,7 +1155,7 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
 
           const borderStroke = isEraseHover
             ? '#ef4444'
-            : isPendingSource
+            : isPendingSource || isEndpointDropTarget
               ? '#4ade80'
               : isSelected
                 ? '#38bdf8'

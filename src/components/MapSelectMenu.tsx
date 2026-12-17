@@ -123,7 +123,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
   const continueBtnCtrl = resolveUiElementOverride(screenNode, 'el_map_btn_continue', {
     className: 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50',
     text: 'Load Map',
-    signal: 'continue_pressed',
+    signal: 'map_load',
     defaultAction: onContinue,
   });
 

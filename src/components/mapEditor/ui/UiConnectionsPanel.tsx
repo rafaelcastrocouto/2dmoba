@@ -1,9 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Radio, Trash2 } from 'lucide-react';
-import { UiSignalConnection, UiSignalEmissionRecord } from '../../../game/uiFlow';
+import { Lock, Radio, Trash2 } from 'lucide-react';
+import {
+  describeUiScreenTransition,
+  getUiScreenScope,
+  isUiBoundaryConnectionLockedFromDelete,
+  UiScreenNodeDef,
+  UiScreenScope,
+  UiSignalConnection,
+  UiSignalEmissionRecord,
+} from '../../../game/uiFlow';
 
 interface UiConnectionsPanelProps {
   connections: UiSignalConnection[];
+  allScreens?: UiScreenNodeDef[];
+  editGame?: boolean;
   selectedConnectionId: string | null;
   selectedScreenId: string | null;
   signalLog: UiSignalEmissionRecord[];
@@ -15,6 +25,8 @@ interface UiConnectionsPanelProps {
 
 export const UiConnectionsPanel: React.FC<UiConnectionsPanelProps> = ({
   connections,
+  allScreens,
+  editGame = false,
   selectedConnectionId,
   selectedScreenId,
   signalLog,
@@ -24,6 +36,14 @@ export const UiConnectionsPanel: React.FC<UiConnectionsPanelProps> = ({
   onClearLog,
 }) => {
   const [filterText, setFilterText] = useState('');
+
+  const scopeById = useMemo(() => {
+    const map = new Map<string, UiScreenScope>();
+    for (const s of allScreens ?? []) {
+      map.set(s.id, getUiScreenScope(s));
+    }
+    return map;
+  }, [allScreens]);
 
   const filtered = useMemo(() => {
     const q = filterText.trim().toLowerCase();
@@ -64,6 +84,11 @@ export const UiConnectionsPanel: React.FC<UiConnectionsPanelProps> = ({
               const isRelatedScreen =
                 Boolean(selectedScreenId) &&
                 (c.sourceId === selectedScreenId || c.targetId === selectedScreenId);
+              const deleteLocked = isUiBoundaryConnectionLockedFromDelete(
+                c,
+                editGame,
+                scopeById.size > 0 ? scopeById : undefined
+              );
               return (
                 <div
                   key={c.id}
@@ -105,19 +130,33 @@ export const UiConnectionsPanel: React.FC<UiConnectionsPanelProps> = ({
                       <div className="text-[8px] text-[#7dd3fc] truncate">
                         → {c.targetId}.{c.method}()
                       </div>
+                      {c.transition && c.transition.type !== 'none' && (
+                        <div className="text-[7.5px] text-[#86efac] truncate">
+                          ✦ {describeUiScreenTransition(c.transition)}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteConnection(c.id);
-                    }}
-                    title="Delete connection"
-                    className="p-0.5 text-[#9ca3af] hover:text-[#fca5a5] shrink-0"
-                  >
-                    <Trash2 size={10} />
-                  </button>
+                  {deleteLocked ? (
+                    <span
+                      title="Game boundary connection locked while Edit Game is off"
+                      className="p-0.5 text-[#f59e0b] shrink-0"
+                    >
+                      <Lock size={10} />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteConnection(c.id);
+                      }}
+                      title="Delete connection"
+                      className="p-0.5 text-[#9ca3af] hover:text-[#fca5a5] shrink-0"
+                    >
+                      <Trash2 size={10} />
+                    </button>
+                  )}
                 </div>
               );
             })

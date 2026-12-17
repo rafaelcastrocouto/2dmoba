@@ -6,6 +6,7 @@ import { LoadMenu } from './components/LoadMenu';
 import { MapEditorMenu } from './components/mapEditor/MapEditorMenu';
 import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
+import { ScreenTransitionOverlay } from './components/ScreenTransitionOverlay';
 import { StartMenu } from './components/StartMenu';
 import {
   applyMapData,
@@ -70,6 +71,7 @@ import {
   UiFlowGraph,
   uiSignalBus,
 } from './game/uiFlow';
+import { screenTransitionBus } from './game/screenTransition';
 import { buildHudSnapshot, syncAudioPrefs } from './app/hudSnapshot';
 import {
   AbilityKey,
@@ -86,6 +88,7 @@ const AUTO_FULLSCREEN_MEDIA_QUERY = '(max-width: 560px), (max-height: 500px)';
 ensureSpritesInitialized(spriteCollectionUrl, gameSpriteCollectionUrl);
 
 export default function App() {
+  const appRootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<MobaEngine | null>(null);
@@ -202,6 +205,18 @@ export default function App() {
     return subscribeUiFlowUpdated((next) => {
       setLiveUiFlow(cloneUiFlowGraph(next));
     });
+  }, []);
+
+  useEffect(() => {
+    uiSignalBus.setTransitionHandler((transition, conn, commit) => {
+      screenTransitionBus.trigger(transition, commit, {
+        sourceLabel: conn.sourceId,
+        targetLabel: conn.targetId,
+      });
+    });
+    return () => {
+      uiSignalBus.setTransitionHandler(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -1427,6 +1442,7 @@ export default function App() {
 
   return (
     <div
+      ref={appRootRef}
       onContextMenu={(e) => e.preventDefault()}
       className="fixed inset-0 w-screen h-[100dvh] overflow-hidden bg-[#14101a] select-none"
     >
@@ -1520,7 +1536,7 @@ export default function App() {
             uiSignalBus.emit('choose_map', 'back_pressed');
           }}
           onContinue={() => {
-            uiSignalBus.emit('choose_map', 'continue_pressed', { mapId: selectedMapId });
+            uiSignalBus.emit('choose_map', 'map_load', { mapId: selectedMapId });
           }}
         />
       )}
@@ -1698,6 +1714,8 @@ export default function App() {
           }}
         />
       )}
+
+      <ScreenTransitionOverlay rootRef={appRootRef} />
     </div>
   );
 }

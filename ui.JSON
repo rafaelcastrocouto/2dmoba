@@ -45,7 +45,7 @@
       "width": 196,
       "height": 86,
       "signals": [
-        "continue_pressed",
+        "map_load",
         "map_selected",
         "import_pressed",
         "back_pressed"
@@ -443,7 +443,14 @@
       "signal": "quick_play_pressed",
       "targetId": "in_game",
       "method": "start_match",
-      "enabled": true
+      "enabled": true,
+      "transition": {
+        "type": "dip",
+        "durationMs": 650,
+        "easing": "ease_in_out",
+        "color": "#000000",
+        "holdRatio": 0.15
+      }
     },
     {
       "id": "conn-start-load",
@@ -472,7 +479,7 @@
     {
       "id": "conn-choosemap-hero",
       "sourceId": "choose_map",
-      "signal": "continue_pressed",
+      "signal": "map_load",
       "targetId": "choose_hero",
       "method": "open_screen",
       "enabled": true
@@ -499,7 +506,14 @@
       "signal": "start_match_pressed",
       "targetId": "in_game",
       "method": "start_match",
-      "enabled": true
+      "enabled": true,
+      "transition": {
+        "type": "dip",
+        "durationMs": 650,
+        "easing": "ease_in_out",
+        "color": "#000000",
+        "holdRatio": 0.15
+      }
     },
     {
       "id": "conn-choosehero-back",

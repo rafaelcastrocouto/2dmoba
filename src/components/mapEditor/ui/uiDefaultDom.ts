@@ -192,7 +192,7 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 el('el_map_btn_continue', 'button', 'rpg-btn rpg-btn-gold px-5 py-2.5 text-[12px] whitespace-nowrap', {
                   label: 'Continue Button',
                   text: 'Continue to Heroes',
-                  onClickSignal: 'continue_pressed',
+                  onClickSignal: 'map_load',
                 }),
               ],
             }),

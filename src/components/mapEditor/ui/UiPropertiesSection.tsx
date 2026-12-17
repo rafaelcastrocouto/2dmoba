@@ -2,22 +2,30 @@ import React, { useState } from 'react';
 import { ArrowLeft, Code2, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
 import type { SpriteSheetEntry } from '../../../game/atlas';
 import {
+  DEFAULT_UI_FLOW_DATA,
   findDomElementById,
+  getUiScreenScope,
+  isUiBoundaryConnectionLockedFromDelete,
+  isUiConnectionDestinationLocked,
+  isUiConnectionOriginLocked,
   UiDomElementDef,
   UiDomTag,
   UiFlowGraph,
   UiScreenCategory,
   UiScreenNodeDef,
   UiScreenParamValue,
+  UiScreenScope,
   UiSignalConnection,
   updateDomElementById,
 } from '../../../game/uiFlow';
 import { getSpriteDataUrl } from '../../../game/sprites';
 import { SpritePickerControl } from '../shared/SpritePickerControl';
+import { UiConnectionTransitionBox } from './UiConnectionTransitionBox';
 import { getEffectiveScreenDomElements } from './uiDefaultDom';
 
 interface UiPropertiesSectionProps {
   graph: UiFlowGraph;
+  allScreens?: UiScreenNodeDef[];
   selectedScreen: UiScreenNodeDef | null;
   selectedConnection: UiSignalConnection | null;
   editingScreen: UiScreenNodeDef | null;
@@ -77,6 +85,7 @@ const QUICK_CLASS_CHIPS = [
 
 export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   graph,
+  allScreens,
   selectedScreen,
   selectedConnection,
   editingScreen,
@@ -460,13 +469,42 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   }
 
   if (selectedConnection) {
-    const sourceScreen = graph.screens.find((s) => s.id === selectedConnection.sourceId);
-    const targetScreen = graph.screens.find((s) => s.id === selectedConnection.targetId);
+    const fullScreenList =
+      allScreens && allScreens.length > 0 ? allScreens : graph.screens;
+    const fallbackScreenById = new Map(
+      DEFAULT_UI_FLOW_DATA.screens.map((s) => [s.id, s])
+    );
+    const findScreenAny = (id: string): UiScreenNodeDef | undefined =>
+      fullScreenList.find((s) => s.id === id) ?? fallbackScreenById.get(id);
+    const scopeById = new Map<string, UiScreenScope>();
+    for (const s of fullScreenList) {
+      scopeById.set(s.id, getUiScreenScope(s));
+    }
+    const sourceScreen = findScreenAny(selectedConnection.sourceId);
+    const targetScreen = findScreenAny(selectedConnection.targetId);
     const sourceSignals = sourceScreen?.signals ?? [];
     const targetMethods = targetScreen?.methods ?? [];
+    const originLocked = isUiConnectionOriginLocked(selectedConnection, editGame);
+    const destinationLocked = isUiConnectionDestinationLocked(
+      selectedConnection,
+      editGame,
+      scopeById
+    );
+    const deleteLocked = isUiBoundaryConnectionLockedFromDelete(
+      selectedConnection,
+      editGame,
+      scopeById
+    );
+    const sourceInVisibleGraph = graph.screens.some(
+      (s) => s.id === selectedConnection.sourceId
+    );
+    const targetInVisibleGraph = graph.screens.some(
+      (s) => s.id === selectedConnection.targetId
+    );
 
     return (
-      <div className="rpg-well p-2 flex flex-col gap-2 text-[10px]">
+      <div className="flex flex-col gap-2">
+        <div className="rpg-well p-2 flex flex-col gap-2 text-[10px]">
         <div className="flex items-center justify-between gap-2 border-b border-[#3b2d22] pb-1.5">
           <div className="min-w-0">
             <div className="text-[11px] text-[#7dd3fc] font-semibold truncate">
@@ -494,29 +532,52 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
         </div>
 
         <div className="grid grid-cols-[78px_1fr] items-center gap-x-2 gap-y-1.5 text-[9px] text-[#d4c3a2]">
-          <span>From Screen</span>
-          <select
-            value={selectedConnection.sourceId}
-            onChange={(e) => {
-              const nextSrcId = e.target.value;
-              const nextSrc = graph.screens.find((s) => s.id === nextSrcId);
-              onUpdateConnection(selectedConnection.id, (c) => ({
-                ...c,
-                sourceId: nextSrcId,
-                signal:
-                  nextSrc && nextSrc.signals.length > 0 && !nextSrc.signals.includes(c.signal)
-                    ? nextSrc.signals[0]
-                    : c.signal,
-              }));
-            }}
-            className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3]"
-          >
-            {graph.screens.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label} ({s.id})
-              </option>
-            ))}
-          </select>
+          <span className="inline-flex items-center gap-1">
+            From Screen
+          </span>
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <select
+              value={selectedConnection.sourceId}
+              disabled={originLocked}
+              title={
+                originLocked
+                  ? 'From Screen is locked for Choose Map (map_load) while Edit Game is off'
+                  : 'Select source screen'
+              }
+              onChange={(e) => {
+                if (originLocked) return;
+                const nextSrcId = e.target.value;
+                const nextSrc = findScreenAny(nextSrcId);
+                onUpdateConnection(selectedConnection.id, (c) => ({
+                  ...c,
+                  sourceId: nextSrcId,
+                  signal:
+                    nextSrc && nextSrc.signals.length > 0 && !nextSrc.signals.includes(c.signal)
+                      ? nextSrc.signals[0]
+                      : c.signal,
+                }));
+              }}
+              className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3] disabled:opacity-65 disabled:cursor-not-allowed"
+            >
+              {!sourceInVisibleGraph && (
+                <option value={selectedConnection.sourceId}>
+                  {sourceScreen
+                    ? `${sourceScreen.label} (${sourceScreen.id})`
+                    : selectedConnection.sourceId}
+                </option>
+              )}
+              {graph.screens.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label} ({s.id})
+                </option>
+              ))}
+            </select>
+            {originLocked && (
+              <span className="text-[7.5px] text-[#f59e0b]">
+                Locked while Edit Game is off
+              </span>
+            )}
+          </div>
 
           <span>Emit Signal</span>
           <div className="flex flex-col gap-1">
@@ -562,28 +623,49 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
           </div>
 
           <span>To Screen</span>
-          <select
-            value={selectedConnection.targetId}
-            onChange={(e) => {
-              const nextTgtId = e.target.value;
-              const nextTgt = graph.screens.find((s) => s.id === nextTgtId);
-              onUpdateConnection(selectedConnection.id, (c) => ({
-                ...c,
-                targetId: nextTgtId,
-                method:
-                  nextTgt && nextTgt.methods.length > 0 && !nextTgt.methods.includes(c.method)
-                    ? nextTgt.methods[0]
-                    : c.method,
-              }));
-            }}
-            className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3]"
-          >
-            {graph.screens.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label} ({s.id})
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <select
+              value={selectedConnection.targetId}
+              disabled={destinationLocked}
+              title={
+                destinationLocked
+                  ? 'To Screen is locked for Pause Menu and Game Over links while Edit Game is off'
+                  : 'Select destination screen'
+              }
+              onChange={(e) => {
+                if (destinationLocked) return;
+                const nextTgtId = e.target.value;
+                const nextTgt = findScreenAny(nextTgtId);
+                onUpdateConnection(selectedConnection.id, (c) => ({
+                  ...c,
+                  targetId: nextTgtId,
+                  method:
+                    nextTgt && nextTgt.methods.length > 0 && !nextTgt.methods.includes(c.method)
+                      ? nextTgt.methods[0]
+                      : c.method,
+                }));
+              }}
+              className="rpg-well px-1.5 py-1 text-[9px] text-[#ffe9b3] disabled:opacity-65 disabled:cursor-not-allowed"
+            >
+              {!targetInVisibleGraph && (
+                <option value={selectedConnection.targetId}>
+                  {targetScreen
+                    ? `${targetScreen.label} (${targetScreen.id})`
+                    : selectedConnection.targetId}
+                </option>
+              )}
+              {graph.screens.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label} ({s.id})
+                </option>
+              ))}
+            </select>
+            {destinationLocked && (
+              <span className="text-[7.5px] text-[#f59e0b]">
+                Locked while Edit Game is off
+              </span>
+            )}
+          </div>
 
           <span>Call Method</span>
           <div className="flex flex-col gap-1">
@@ -709,13 +791,29 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onDeleteConnection(selectedConnection.id)}
-            className="rpg-btn px-2 py-1 text-[9px] inline-flex items-center gap-1 text-[#fca5a5]"
+            disabled={deleteLocked}
+            onClick={() => {
+              if (!deleteLocked) onDeleteConnection(selectedConnection.id);
+            }}
+            title={
+              deleteLocked
+                ? 'Game boundary link cannot be deleted while Edit Game is off (uncheck On to disable)'
+                : 'Delete connection'
+            }
+            className="rpg-btn px-2 py-1 text-[9px] inline-flex items-center gap-1 text-[#fca5a5] disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Trash2 size={11} />
             Delete
           </button>
         </div>
+        </div>
+
+        <UiConnectionTransitionBox
+          connection={selectedConnection}
+          sourceLabel={sourceScreen?.label}
+          targetLabel={targetScreen?.label}
+          onUpdateConnection={onUpdateConnection}
+        />
       </div>
     );
   }
