@@ -3,6 +3,8 @@
   "name": "Empty Grass",
   "description": "A blank grassy canvas ready for custom maps, triggers, and scripts.",
   "version": 1,
+  "closedRegions": false,
+  "closedRegionsCheck": false,
   "world": {
     "cellSize": 48,
     "tilesX": 68,

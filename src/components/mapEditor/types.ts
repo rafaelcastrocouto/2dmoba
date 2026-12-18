@@ -28,6 +28,7 @@ import {
   MapUnitOverride,
   MapUnitStats,
   resolveHeroConfigsFromMapData,
+  syncClosedRegionFlags,
   WORLD_TILES_X,
   WORLD_TILES_Y,
 } from '../../game/constants';
@@ -997,5 +998,6 @@ export function serializeEditedMapData(params: {
     delete out.fog;
   }
 
+  syncClosedRegionFlags(out);
   return out;
 }

@@ -2,7 +2,11 @@ import rawEmptyMapData from '../../../maps/emptyMap.json';
 import rawMapData from '../../../maps/map.json';
 import rawRtsHommMapData from '../../../maps/rtsHommMap.json';
 import type { SpriteCollectionManifest } from '../atlas';
-import { cloneMapActionRules } from '../mapActions';
+import {
+  actionRulesRequireRegionCheck,
+  actionRulesRequireRegionTriggerCheck,
+  cloneMapActionRules,
+} from '../mapActions';
 import { cloneMapScripts } from '../mapScriptsZip';
 import { sfx } from '../sound';
 import { setMapAtlasSheet, setMapCustomSprites } from '../sprites';
@@ -181,6 +185,48 @@ export const EMPTY_MAP_DATA: MapData = JSON.parse(
 ) as MapData;
 export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, RTS_HOMM_MAP_DATA, EMPTY_MAP_DATA];
 export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
+
+export let HAS_CLOSED_REGIONS = false;
+export let CLOSED_REGIONS_CHECK = false;
+export let CLOSED_REGIONS_TRIGGER_CHECK = false;
+
+export function computeClosedRegionFlags(
+  mapData: Pick<MapData, 'paths' | 'actions'>
+): {
+  closedRegions: boolean;
+  closedRegionsCheck: boolean;
+  closedRegionsTriggerCheck: boolean;
+} {
+  const closedRegions = Array.isArray(mapData.paths)
+    ? mapData.paths.some((p) => Boolean(p?.closed) && Array.isArray(p.points) && p.points.length >= 3)
+    : false;
+  const closedRegionsTriggerCheck = actionRulesRequireRegionTriggerCheck(mapData.actions);
+  const closedRegionsCheck =
+    closedRegionsTriggerCheck || actionRulesRequireRegionCheck(mapData.actions);
+  return { closedRegions, closedRegionsCheck, closedRegionsTriggerCheck };
+}
+
+export function syncClosedRegionFlags(mapData: MapData = MAP_DATA): {
+  closedRegions: boolean;
+  closedRegionsCheck: boolean;
+  closedRegionsTriggerCheck: boolean;
+} {
+  const flags = computeClosedRegionFlags(mapData);
+  mapData.closedRegions = flags.closedRegions;
+  mapData.closedRegionsCheck = flags.closedRegionsCheck;
+  if (mapData === MAP_DATA) {
+    HAS_CLOSED_REGIONS = flags.closedRegions;
+    CLOSED_REGIONS_CHECK = flags.closedRegionsCheck;
+    CLOSED_REGIONS_TRIGGER_CHECK = flags.closedRegionsTriggerCheck;
+  }
+  return flags;
+}
+
+for (const builtInMap of BUILT_IN_MAPS) {
+  syncClosedRegionFlags(builtInMap);
+}
+syncClosedRegionFlags(MAP_DATA);
+
 sfx.registerMapSamples(MAP_DATA.audioSamples);
 sfx.setSoundtrack(MAP_DATA.soundtrack);
 syncHeroConfigsFromMapData(MAP_DATA);
@@ -357,6 +403,7 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.minionTemplates = next.minionTemplates
     ? (JSON.parse(JSON.stringify(next.minionTemplates)) as MapData['minionTemplates'])
     : undefined;
+  syncClosedRegionFlags(MAP_DATA);
   syncHeroConfigsFromMapData(MAP_DATA);
   syncShopItemsFromMapData(MAP_DATA);
 }

@@ -398,6 +398,8 @@ export interface MapData {
   fog?: string[];
   lane: { start: Point; end: Point; halfWidth: number };
   paths?: MapPath[];
+  closedRegions?: boolean;
+  closedRegionsCheck?: boolean;
   buildings: MapBuildings;
   structures?: Omit<MapBuildings, 'landmarks'> & { landmarks?: MapBuildings['landmarks'] };
   camps: JungleCampDef[];

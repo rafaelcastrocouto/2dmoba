@@ -10,6 +10,7 @@ import {
   MapData,
   MapTerrainTileLayerSettings,
   resolveHeroConfigsFromMapData,
+  syncClosedRegionFlags,
 } from './constants';
 import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas';
 import { isValidMapActionRuleArray } from './mapActions';
@@ -266,6 +267,9 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validAtlasImageDataUrl &&
     validColorPalette &&
     validPaths &&
+    (candidate.closedRegions === undefined || typeof candidate.closedRegions === 'boolean') &&
+    (candidate.closedRegionsCheck === undefined ||
+      typeof candidate.closedRegionsCheck === 'boolean') &&
     validActions &&
     validSoundtrack &&
     validFrameAnimations &&
@@ -352,7 +356,7 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
         ? packScriptsZipDataUrlSync(resolvedScripts)
         : undefined;
 
-  return cloneMapData({
+  const normalized = cloneMapData({
     ...rest,
     id: resolvedId,
     name: resolvedName,
@@ -375,6 +379,8 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
       landmarks: legacyLandmarks.map((building) => ({ ...building })),
     },
   } as MapData);
+  syncClosedRegionFlags(normalized);
+  return normalized;
 }
 
 function formatSaveClock(seconds: number): string {
@@ -399,6 +405,7 @@ export function loadCustomInGameMaps(): MapData[] {
           if (packed) cloned.scriptsZip = packed;
           delete cloned.scripts;
         }
+        syncClosedRegionFlags(cloned);
         maps.push(cloned);
       }
     }
@@ -606,6 +613,7 @@ export function saveCustomInGameMap(
   if (!savedMap.description || savedMap.description.trim().length === 0) {
     savedMap.description = 'Custom arena created in Map Editor.';
   }
+  syncClosedRegionFlags(savedMap);
 
   const nextCustom = [...existingCustom];
   if (matchingIndex >= 0) {

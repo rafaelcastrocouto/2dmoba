@@ -297,6 +297,39 @@ export function cloneMapActionRules(rules?: MapActionRule[] | null): MapActionRu
   }));
 }
 
+export function actionRulesRequireRegionTriggerCheck(rules?: MapActionRule[] | null): boolean {
+  if (!Array.isArray(rules) || rules.length === 0) return false;
+  for (const rule of rules) {
+    if (!rule?.enabled || !Array.isArray(rule.triggers)) continue;
+    for (const trig of rule.triggers) {
+      if (trig.type === 'unit_enters_region' || trig.type === 'unit_leaves_region') {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function actionRulesRequireRegionConditionCheck(rules?: MapActionRule[] | null): boolean {
+  if (!Array.isArray(rules) || rules.length === 0) return false;
+  for (const rule of rules) {
+    if (!rule?.enabled || !Array.isArray(rule.conditions)) continue;
+    for (const cond of rule.conditions) {
+      if (cond.type === 'entity_in_region') {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function actionRulesRequireRegionCheck(rules?: MapActionRule[] | null): boolean {
+  return (
+    actionRulesRequireRegionTriggerCheck(rules) ||
+    actionRulesRequireRegionConditionCheck(rules)
+  );
+}
+
 export function isPointInClosedPolygon(px: number, py: number, pts: Point[]): boolean {
   if (pts.length < 3) return false;
   let inside = false;

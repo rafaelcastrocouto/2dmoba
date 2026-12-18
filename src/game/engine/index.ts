@@ -2,9 +2,12 @@ import { getMapScale, screenToWorld } from '../camera';
 import {
   BLUE_FOUNTAIN,
   BLUE_TOWER_POS,
+  CLOSED_REGIONS_CHECK,
+  CLOSED_REGIONS_TRIGGER_CHECK,
   getMapPaths,
   getMapSettings,
   getMinionBaseTemplate,
+  HAS_CLOSED_REGIONS,
   HERO_RADIUS,
   JUNGLE_CAMPS,
   MAP_DATA,
@@ -536,7 +539,11 @@ export class MobaEngine implements EngineInternals {
     this.camX = p ? p.x : fallbackCam.x;
     this.camY = p ? p.y : fallbackCam.y;
     this.scriptRuntime.onMapStart(this);
-    baselineActionRegionOccupancy(this);
+    if (HAS_CLOSED_REGIONS && CLOSED_REGIONS_CHECK && CLOSED_REGIONS_TRIGGER_CHECK) {
+      baselineActionRegionOccupancy(this);
+    } else {
+      this.actionRegionOccupancy = {};
+    }
     this.updateFogOfWar();
   }
 
@@ -1095,7 +1102,10 @@ export class MobaEngine implements EngineInternals {
 
     const scriptOutcome = this.scriptRuntime.onUpdate(this, dt);
     if (!scriptOutcome.skipDefaultUpdate) {
-      const trackRegions = beginActionRegionTick();
+      const trackRegions =
+        HAS_CLOSED_REGIONS && CLOSED_REGIONS_CHECK && CLOSED_REGIONS_TRIGGER_CHECK
+          ? beginActionRegionTick()
+          : false;
       for (const h of this.heroes) {
         updateHero(this, h, dt);
         if (trackRegions) trackEntityInActionRegions(h);

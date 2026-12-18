@@ -4,6 +4,8 @@
   "description": "Human City vs. Undead Necropolis RTS skirmish: mine gold, fell forests, raise your Citadel, and crush the enemy stronghold under Fog of War.",
   "thumbSprite": "bld_castle_hall",
   "version": 2,
+  "closedRegions": false,
+  "closedRegionsCheck": false,
   "world": {
     "cellSize": 64,
     "tilesX": 68,

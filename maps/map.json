@@ -4,6 +4,8 @@
   "description": "A contested route through the forests and ruins.",
   "thumbSprite": "ui_single_lane",
   "version": 1,
+  "closedRegions": false,
+  "closedRegionsCheck": false,
   "world": {
     "cellSize": 48,
     "tilesX": 68,

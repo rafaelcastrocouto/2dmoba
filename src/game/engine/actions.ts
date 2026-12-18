@@ -1,6 +1,8 @@
 import {
   BLUE_FOUNTAIN,
   CELL_SIZE,
+  CLOSED_REGIONS_CHECK,
+  CLOSED_REGIONS_TRIGGER_CHECK,
   decodeCustomLayerTiles,
   encodeCustomLayerTilesToAscii,
   getMapPaths,
@@ -10,6 +12,7 @@ import {
   GOLD_MINE_CAPTURE_RADIUS,
   GOLD_MINE_CAPTURE_TIME,
   GOLD_MINE_COOLDOWN,
+  HAS_CLOSED_REGIONS,
   HERO_CONFIGS,
   HERO_RADIUS,
   MAP_DATA,
@@ -153,8 +156,18 @@ function refreshCachedRulesAndRegions(): void {
   cachedPathsRef = pathsRef;
   cachedActiveRules = (actionsRef ?? []).filter((r) => r.enabled);
 
+  if (
+    !HAS_CLOSED_REGIONS ||
+    !CLOSED_REGIONS_CHECK ||
+    !CLOSED_REGIONS_TRIGGER_CHECK ||
+    cachedActiveRules.length === 0
+  ) {
+    cachedTrackedRegions = [];
+    return;
+  }
+
   const closedPaths = getMapPaths(MAP_DATA).filter((p) => p.closed && p.points.length >= 3);
-  if (closedPaths.length === 0 || cachedActiveRules.length === 0) {
+  if (closedPaths.length === 0) {
     cachedTrackedRegions = [];
     return;
   }
@@ -207,6 +220,7 @@ export function getActiveActionRules(): MapActionRule[] {
 }
 
 export function hasTrackedActionRegions(): boolean {
+  if (!HAS_CLOSED_REGIONS || !CLOSED_REGIONS_CHECK || !CLOSED_REGIONS_TRIGGER_CHECK) return false;
   refreshCachedRulesAndRegions();
   return cachedTrackedRegions.length > 0;
 }
@@ -214,6 +228,7 @@ export function hasTrackedActionRegions(): boolean {
 const regionEntityLookup = new Map<string, CombatEntity>();
 
 export function beginActionRegionTick(): boolean {
+  if (!HAS_CLOSED_REGIONS || !CLOSED_REGIONS_CHECK || !CLOSED_REGIONS_TRIGGER_CHECK) return false;
   refreshCachedRulesAndRegions();
   if (cachedTrackedRegions.length === 0) return false;
   regionEntityLookup.clear();
@@ -225,7 +240,15 @@ export function beginActionRegionTick(): boolean {
 }
 
 export function trackEntityInActionRegions(ent: CombatEntity): void {
-  if (ent.hp <= 0 || cachedTrackedRegions.length === 0) return;
+  if (
+    !HAS_CLOSED_REGIONS ||
+    !CLOSED_REGIONS_CHECK ||
+    !CLOSED_REGIONS_TRIGGER_CHECK ||
+    ent.hp <= 0 ||
+    cachedTrackedRegions.length === 0
+  ) {
+    return;
+  }
   regionEntityLookup.set(ent.id, ent);
   const x = ent.x;
   const y = ent.y;
@@ -240,7 +263,14 @@ export function trackEntityInActionRegions(ent: CombatEntity): void {
 }
 
 export function finishActionRegionTick(engine: EngineInternals): void {
-  if (cachedTrackedRegions.length === 0) return;
+  if (
+    !HAS_CLOSED_REGIONS ||
+    !CLOSED_REGIONS_CHECK ||
+    !CLOSED_REGIONS_TRIGGER_CHECK ||
+    cachedTrackedRegions.length === 0
+  ) {
+    return;
+  }
   for (let i = 0; i < cachedTrackedRegions.length; i++) {
     const region = cachedTrackedRegions[i];
     const regionId = region.path.id;
@@ -287,6 +317,10 @@ export function finishActionRegionTick(engine: EngineInternals): void {
 }
 
 export function baselineActionRegionOccupancy(engine: EngineInternals): void {
+  if (!HAS_CLOSED_REGIONS || !CLOSED_REGIONS_CHECK || !CLOSED_REGIONS_TRIGGER_CHECK) {
+    engine.actionRegionOccupancy = {};
+    return;
+  }
   refreshCachedRulesAndRegions();
   if (cachedTrackedRegions.length === 0) return;
   beginActionRegionTick();
@@ -398,7 +432,13 @@ export function updateMapActionRules(
   }
 
   // 3. Evaluate unit enters / leaves closed region transitions when not streamed inside entity loops
-  if (evaluateRegions && hasTrackedActionRegions()) {
+  if (
+    evaluateRegions &&
+    HAS_CLOSED_REGIONS &&
+    CLOSED_REGIONS_CHECK &&
+    CLOSED_REGIONS_TRIGGER_CHECK &&
+    hasTrackedActionRegions()
+  ) {
     beginActionRegionTick();
     for (const h of engine.heroes) trackEntityInActionRegions(h);
     for (const m of engine.minions) trackEntityInActionRegions(m);
@@ -480,9 +520,9 @@ function evaluateCondition(
     case 'mine_ready':
       return engine.goldMines.some((m) => m.cooldownTimer <= 0 || m.progress > 0);
     case 'entity_in_region': {
-      if (!cond.regionPathId) return false;
+      if (!HAS_CLOSED_REGIONS || !CLOSED_REGIONS_CHECK || !cond.regionPathId) return false;
       const region = getMapPaths(MAP_DATA).find(
-        (p) => p.id === cond.regionPathId && p.points.length >= 3
+        (p) => p.closed && p.id === cond.regionPathId && p.points.length >= 3
       );
       if (!region) return false;
       const pool: CombatEntity[] = [...engine.heroes, ...engine.minions, ...engine.creeps];
