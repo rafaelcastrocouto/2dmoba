@@ -276,6 +276,156 @@ export const ActionRuleEditorBox: React.FC<ActionRuleEditorBoxProps> = ({
                 )}
               </div>
             )}
+
+            {(trig.type === 'unit_enters_region' || trig.type === 'unit_leaves_region') && (
+              <div className="flex flex-col gap-1 text-[#d4c3a2]">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <label className="flex flex-col gap-0.5">
+                    Team
+                    <select
+                      value={trig.team ?? 'all'}
+                      onChange={(e) =>
+                        updateTrigger(trig.id, (t) => ({
+                          ...t,
+                          team: e.target.value as MapTriggerDef['team'],
+                        }))
+                      }
+                      className="rpg-well px-1 py-0.5 text-[8px] text-[#ffe9b3]"
+                    >
+                      <option value="all">Any team</option>
+                      <option value="blue">Blue</option>
+                      <option value="red">Red</option>
+                      <option value="neutral">Neutral</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    Unit filter
+                    <select
+                      value={trig.unitKind ?? 'any'}
+                      onChange={(e) =>
+                        updateTrigger(trig.id, (t) => ({
+                          ...t,
+                          unitKind: e.target.value as RuleUnitKindFilter,
+                        }))
+                      }
+                      className="rpg-well px-1 py-0.5 text-[8px] text-[#ffe9b3]"
+                    >
+                      {UNIT_KIND_OPTIONS.map(([val, lbl]) => (
+                        <option key={val} value={val}>
+                          {lbl}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="flex items-center justify-between gap-1">
+                  <select
+                    aria-label="Trigger closed region"
+                    value={trig.regionPathId ?? ''}
+                    onChange={(e) =>
+                      updateTrigger(trig.id, (t) => ({ ...t, regionPathId: e.target.value }))
+                    }
+                    className="rpg-well flex-1 px-1 py-0.5 text-[8px] text-[#ffe9b3]"
+                  >
+                    <option value="">Any closed region...</option>
+                    {closedPaths.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  {renderPickButton('trigger', trig.id, 'closedPath', 'Pick Region')}
+                </div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate text-[#c7baaa]">
+                    Target: {trig.targetRef ? trig.targetRef : 'Any matching'}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {trig.targetRef && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateTrigger(trig.id, (t) => ({ ...t, targetRef: '' }))
+                        }
+                        className="rpg-btn px-1 py-0.5 text-[8px]"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    {renderPickButton('trigger', trig.id, 'unit', 'Pick Unit')}
+                  </div>
+                </div>
+                {closedPaths.length === 0 && (
+                  <div className="text-[7px] text-[#fca5a5]">
+                    Tip: Create a closed path in Path mode to define a selectable region.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {trig.type === 'game_time_reached' && (
+              <label className="flex items-center justify-between gap-2 text-[#d4c3a2]">
+                <span>At game time (s)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={trig.seconds ?? 60}
+                  onChange={(e) =>
+                    updateTrigger(trig.id, (t) => ({
+                      ...t,
+                      seconds: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                  className="rpg-well w-20 px-1 py-0.5 text-right text-[#ffe9b3] font-rpg-num"
+                />
+              </label>
+            )}
+
+            {trig.type === 'timer_ends' && (
+              <div className="flex flex-col gap-1 text-[#d4c3a2]">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <label className="flex flex-col gap-0.5">
+                    Timer ID
+                    <input
+                      type="text"
+                      value={trig.timerId ?? ''}
+                      placeholder="timer_1"
+                      onChange={(e) =>
+                        updateTrigger(trig.id, (t) => ({ ...t, timerId: e.target.value }))
+                      }
+                      className="rpg-well px-1 py-0.5 text-[#ffe9b3]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    Duration (s)
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={trig.seconds ?? 15}
+                      onChange={(e) =>
+                        updateTrigger(trig.id, (t) => ({
+                          ...t,
+                          seconds: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="rpg-well px-1 py-0.5 text-[#ffe9b3] font-rpg-num"
+                    />
+                  </label>
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[8px] text-[#c7baaa] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={trig.autoStart !== false}
+                    onChange={(e) =>
+                      updateTrigger(trig.id, (t) => ({ ...t, autoStart: e.target.checked }))
+                    }
+                  />
+                  <span>Auto-start on map start (uncheck if started via action)</span>
+                </label>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -949,6 +1099,39 @@ export const ActionRuleEditorBox: React.FC<ActionRuleEditorBoxProps> = ({
                     value={act.xp ?? 50}
                     onChange={(e) =>
                       updateAction(act.id, (a) => ({ ...a, xp: Number(e.target.value) || 0 }))
+                    }
+                    className="rpg-well px-1 py-0.5 text-[#ffe9b3] font-rpg-num"
+                  />
+                </label>
+              </div>
+            )}
+
+            {act.type === 'start_timer' && (
+              <div className="grid grid-cols-2 gap-1.5 text-[#d4c3a2]">
+                <label className="flex flex-col gap-0.5">
+                  Timer ID
+                  <input
+                    type="text"
+                    value={act.timerId ?? 'timer_1'}
+                    placeholder="timer_1"
+                    onChange={(e) =>
+                      updateAction(act.id, (a) => ({ ...a, timerId: e.target.value }))
+                    }
+                    className="rpg-well px-1 py-0.5 text-[#ffe9b3]"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  Duration (s)
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.5"
+                    value={act.seconds ?? 15}
+                    onChange={(e) =>
+                      updateAction(act.id, (a) => ({
+                        ...a,
+                        seconds: Math.max(0.1, Number(e.target.value) || 0.1),
+                      }))
                     }
                     className="rpg-well px-1 py-0.5 text-[#ffe9b3] font-rpg-num"
                   />

@@ -2985,6 +2985,12 @@ export function useMapCanvasActions(params: UseMapCanvasActionsParams) {
       }
       handleUpdateActionRule(ruleId, (rule) => ({
         ...rule,
+        triggers:
+          scope === 'trigger'
+            ? rule.triggers.map((t) =>
+                t.id === itemId ? { ...t, regionPathId: regionHit.id } : t
+              )
+            : rule.triggers,
         conditions:
           scope === 'condition'
             ? rule.conditions.map((c) =>

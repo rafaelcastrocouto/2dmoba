@@ -6,6 +6,10 @@ export type MapTriggerType =
   | 'interval'
   | 'unit_spawned'
   | 'unit_destroyed'
+  | 'unit_enters_region'
+  | 'unit_leaves_region'
+  | 'game_time_reached'
+  | 'timer_ends'
   | 'tick';
 
 export type RuleUnitKindFilter = 'any' | 'hero' | 'minion' | 'creep' | 'tower';
@@ -16,7 +20,11 @@ export interface MapTriggerDef {
   initialDelay?: number;
   seconds?: number;
   unitKind?: RuleUnitKindFilter;
+  team?: 'all' | 'blue' | 'red' | 'neutral';
   targetRef?: string;
+  regionPathId?: string;
+  timerId?: string;
+  autoStart?: boolean;
 }
 
 export type MapConditionType =
@@ -44,7 +52,8 @@ export type MapActionType =
   | 'end_match'
   | 'set_region_tiles'
   | 'show_message'
-  | 'grant_gold_xp';
+  | 'grant_gold_xp'
+  | 'start_timer';
 
 export interface MapActionDef {
   id: string;
@@ -76,6 +85,8 @@ export interface MapActionDef {
   message?: string;
   gold?: number;
   xp?: number;
+  timerId?: string;
+  seconds?: number;
 }
 
 export interface MapActionRule {
@@ -102,6 +113,13 @@ export function createDefaultTrigger(type: MapTriggerType = 'map_start'): MapTri
       return { id, type, unitKind: 'minion' };
     case 'unit_destroyed':
       return { id, type, unitKind: 'tower' };
+    case 'unit_enters_region':
+    case 'unit_leaves_region':
+      return { id, type, unitKind: 'any', team: 'all', regionPathId: '' };
+    case 'game_time_reached':
+      return { id, type, seconds: 60 };
+    case 'timer_ends':
+      return { id, type, timerId: 'timer_1', seconds: 15, autoStart: true };
     case 'hero_respawn_ready':
       return { id, type, unitKind: 'hero' };
     default:
@@ -164,6 +182,8 @@ export function createDefaultAction(type: MapActionType = 'show_message'): MapAc
       };
     case 'grant_gold_xp':
       return { id, type, team: 'blue', gold: 100, xp: 50 };
+    case 'start_timer':
+      return { id, type, timerId: 'timer_1', seconds: 15 };
     default:
       return { id, type, message: 'Trigger executed!' };
   }

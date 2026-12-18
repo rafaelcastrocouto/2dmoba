@@ -376,7 +376,7 @@ export function unitsInRadius(
 ): CombatEntity[] {
   const out: CombatEntity[] = [];
   const consider = (e: CombatEntity) => {
-    if (e.hp <= 0) return;
+    if (e.hp <= 0 || ('hidden' in e && e.hidden)) return;
     if (friendlyTeam && e.team === friendlyTeam) return;
     const reach = r + (e.radius || 16);
     const dx = e.x - x;

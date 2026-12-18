@@ -23,6 +23,9 @@ export const ActionsSvgLayer: React.FC<ActionsSvgLayerProps> = ({
   const referencedRegionIds = new Set<string>();
 
   if (selectedRule) {
+    selectedRule.triggers.forEach((t) => {
+      if (t.regionPathId) referencedRegionIds.add(t.regionPathId);
+    });
     selectedRule.conditions.forEach((c) => {
       if (c.regionPathId) referencedRegionIds.add(c.regionPathId);
     });

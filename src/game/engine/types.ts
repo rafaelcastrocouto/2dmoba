@@ -42,6 +42,7 @@ export interface EngineInternals {
   mineProximityTimer: number;
   minePresence: { blue: boolean; red: boolean }[];
   actionTimerState: Record<string, number>;
+  actionRegionOccupancy: Record<string, string[]>;
   liveTileWalkability: Record<string, 'walkable' | 'blocked'>;
   scriptState: Record<string, unknown>;
   scriptRuntime: MapScriptRuntime;

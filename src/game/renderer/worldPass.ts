@@ -52,6 +52,19 @@ function findMapUnitFrameAnimation(
   return null;
 }
 
+let cachedLegendRef: unknown = null;
+let cachedTerrainByChar = new Map<string, (typeof MAP_DATA.terrainLegend)[number]>();
+
+function getTerrainTypesByChar() {
+  if (MAP_DATA.terrainLegend !== cachedLegendRef) {
+    cachedLegendRef = MAP_DATA.terrainLegend;
+    cachedTerrainByChar = new Map(
+      MAP_DATA.terrainLegend.map((terrain) => [terrain.character, terrain] as const)
+    );
+  }
+  return cachedTerrainByChar;
+}
+
 export function renderGame(
   ctx: CanvasRenderingContext2D,
   engine: MobaEngine,
@@ -75,9 +88,7 @@ export function renderGame(
   const c1 = Math.min(WORLD_TILES_X - 1, Math.ceil((left + viewW) / CELL_SIZE));
   const r0 = Math.max(0, Math.floor(top / CELL_SIZE));
   const r1 = Math.min(WORLD_TILES_Y - 1, Math.ceil((top + viewH) / CELL_SIZE));
-  const terrainTypesByCharacter = new Map(
-    MAP_DATA.terrainLegend.map((terrain) => [terrain.character, terrain] as const)
-  );
+  const terrainTypesByCharacter = getTerrainTypesByChar();
 
   const autotileSets = MAP_DATA.atlasLayout?.autotileSets;
   const laneDeleted = Boolean(MAP_DATA.editorLayers?.tiles?.laneDeleted);
@@ -275,15 +286,17 @@ export function renderGame(
     ctx.restore();
   }
 
+  if (GOLD_MINE_CAPTURE_RADIUS > 0 || GOLD_MINE_RING_RADIUS > 0) {
   for (const mine of engine.goldMines) {
     if (fogEnabled && !engine.isWorldPosExploredByPlayer(mine.x, mine.y)) continue;
     const mineVisible = !fogEnabled || engine.isWorldPosVisibleToPlayer(mine.x, mine.y);
     const sp = worldToScreen(mine.x, mine.y + 8, engine.camX, engine.camY, viewW, viewH);
+    const maxMineR = Math.max(GOLD_MINE_CAPTURE_RADIUS, GOLD_MINE_RING_RADIUS);
     if (
-      sp.x < -GOLD_MINE_CAPTURE_RADIUS - 40 ||
-      sp.x > viewW + GOLD_MINE_CAPTURE_RADIUS + 40 ||
-      sp.y < -GOLD_MINE_CAPTURE_RADIUS - 40 ||
-      sp.y > viewH + GOLD_MINE_CAPTURE_RADIUS + 40
+      sp.x < -maxMineR - 40 ||
+      sp.x > viewW + maxMineR + 40 ||
+      sp.y < -maxMineR - 40 ||
+      sp.y > viewH + maxMineR + 40
     ) {
       continue;
     }
@@ -368,6 +381,7 @@ export function renderGame(
     ctx.fillStyle = labelColor;
     ctx.fillText(label, sp.x, sp.y - r - 12);
     ctx.restore();
+  }
   }
 
   for (const c of engine.creeps) {
@@ -762,7 +776,7 @@ export function renderGame(
   }
 
   for (const m of engine.minions) {
-    if (m.hp <= 0) continue;
+    if (m.hp <= 0 || m.hidden) continue;
     if (fogEnabled && !engine.isEntityVisibleToPlayer(m)) continue;
     const sp = worldToScreen(m.x, m.y, engine.camX, engine.camY, viewW, viewH);
     const mw = m.drawWidth ?? 26;

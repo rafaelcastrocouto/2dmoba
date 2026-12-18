@@ -242,6 +242,7 @@ export interface MinionEntity {
   drawHeight?: number;
   projectileType?: Projectile['type'];
   disableAutoAggro?: boolean;
+  hidden?: boolean;
   _chainHit?: boolean;
 }
 
@@ -348,6 +349,15 @@ export interface ScriptHudStatBadge {
   value: string;
 }
 
+export interface ScriptHudSelectionUnit {
+  id: string;
+  label: string;
+  icon?: string;
+  hp?: number;
+  maxHp?: number;
+  active?: boolean;
+}
+
 export interface ScriptHudState {
   modeTitle?: string;
   resources?: {
@@ -367,6 +377,7 @@ export interface ScriptHudState {
     count?: number;
     stats?: ScriptHudStatBadge[];
     queue?: ScriptHudQueueItem[];
+    units?: ScriptHudSelectionUnit[];
   };
   controlGroups?: ScriptHudGroup[];
   commands?: ScriptHudCommand[];
@@ -543,6 +554,7 @@ export interface SerializedMatchState {
   autoCastThirdSkill: boolean;
   mineProximityTimer: number;
   actionTimerState?: Record<string, number>;
+  actionRegionOccupancy?: Record<string, string[]>;
   liveTileWalkability?: Record<string, 'walkable' | 'blocked'>;
   scriptState?: Record<string, unknown>;
   fog?: string[];

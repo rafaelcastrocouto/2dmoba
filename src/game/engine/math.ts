@@ -31,7 +31,7 @@ export function isCreep(e: CombatEntity): e is JungleCreepEntity {
 }
 
 export function isTower(e: CombatEntity): e is TowerEntity {
-  return e.id.startsWith('tower');
+  return e.id.startsWith('tower') || (!('heroId' in e) && !('type' in e));
 }
 
 export function normalizeAngle(a: number): number {

@@ -111,7 +111,7 @@ export function renderMinimap(
   }
 
   for (const m of engine.minions) {
-    if (m.hp <= 0) continue;
+    if (m.hp <= 0 || m.hidden) continue;
     if (fogEnabled && !engine.isEntityVisibleToPlayer(m)) continue;
     mmCtx.fillStyle = m.team === 'blue' ? '#60a5fa' : '#f87171';
     mmCtx.fillRect(m.x * sx - 1, m.y * sy - 1, 2, 2);

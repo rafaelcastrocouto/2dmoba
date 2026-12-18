@@ -41,6 +41,7 @@ export function updateGoldMines(
   bonusGold = GOLD_MINE_BONUS_GOLD,
   bonusXp = GOLD_MINE_BONUS_XP
 ): void {
+  if (captureRadius <= 0) return;
   engine.mineProximityTimer += dt;
   if (engine.mineProximityTimer >= 0.1) {
     engine.mineProximityTimer %= 0.1;
@@ -129,12 +130,179 @@ export function updateGoldMines(
   }
 }
 
+type CachedRegionInfo = {
+  path: MapPath;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  currIds: string[];
+  currSet: Set<string>;
+};
+
+let cachedActionsRef: unknown = null;
+let cachedPathsRef: unknown = null;
+let cachedActiveRules: MapActionRule[] = [];
+let cachedTrackedRegions: CachedRegionInfo[] = [];
+
+function refreshCachedRulesAndRegions(): void {
+  const actionsRef = MAP_DATA.actions;
+  const pathsRef = MAP_DATA.paths;
+  if (actionsRef === cachedActionsRef && pathsRef === cachedPathsRef) return;
+  cachedActionsRef = actionsRef;
+  cachedPathsRef = pathsRef;
+  cachedActiveRules = (actionsRef ?? []).filter((r) => r.enabled);
+
+  const closedPaths = getMapPaths(MAP_DATA).filter((p) => p.closed && p.points.length >= 3);
+  if (closedPaths.length === 0 || cachedActiveRules.length === 0) {
+    cachedTrackedRegions = [];
+    return;
+  }
+
+  const referencedIds = new Set<string>();
+  let tracksAnyRegion = false;
+  for (const rule of cachedActiveRules) {
+    for (const trig of rule.triggers) {
+      if (trig.type === 'unit_enters_region' || trig.type === 'unit_leaves_region') {
+        if (trig.regionPathId) {
+          referencedIds.add(trig.regionPathId);
+        } else {
+          tracksAnyRegion = true;
+        }
+      }
+    }
+  }
+  if (!tracksAnyRegion && referencedIds.size === 0) {
+    cachedTrackedRegions = [];
+    return;
+  }
+
+  const chosen = tracksAnyRegion ? closedPaths : closedPaths.filter((p) => referencedIds.has(p.id));
+  cachedTrackedRegions = chosen.map((path) => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const pt of path.points) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+    return {
+      path,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      currIds: [],
+      currSet: new Set<string>(),
+    };
+  });
+}
+
 export function getActiveActionRules(): MapActionRule[] {
-  return (MAP_DATA.actions ?? []).filter((r) => r.enabled);
+  refreshCachedRulesAndRegions();
+  return cachedActiveRules;
+}
+
+export function hasTrackedActionRegions(): boolean {
+  refreshCachedRulesAndRegions();
+  return cachedTrackedRegions.length > 0;
+}
+
+const regionEntityLookup = new Map<string, CombatEntity>();
+
+export function beginActionRegionTick(): boolean {
+  refreshCachedRulesAndRegions();
+  if (cachedTrackedRegions.length === 0) return false;
+  regionEntityLookup.clear();
+  for (const region of cachedTrackedRegions) {
+    region.currIds.length = 0;
+    region.currSet.clear();
+  }
+  return true;
+}
+
+export function trackEntityInActionRegions(ent: CombatEntity): void {
+  if (ent.hp <= 0 || cachedTrackedRegions.length === 0) return;
+  regionEntityLookup.set(ent.id, ent);
+  const x = ent.x;
+  const y = ent.y;
+  for (let i = 0; i < cachedTrackedRegions.length; i++) {
+    const region = cachedTrackedRegions[i];
+    if (x < region.minX || x > region.maxX || y < region.minY || y > region.maxY) continue;
+    if (isPointInClosedPolygon(x, y, region.path.points)) {
+      region.currIds.push(ent.id);
+      region.currSet.add(ent.id);
+    }
+  }
+}
+
+export function finishActionRegionTick(engine: EngineInternals): void {
+  if (cachedTrackedRegions.length === 0) return;
+  for (let i = 0; i < cachedTrackedRegions.length; i++) {
+    const region = cachedTrackedRegions[i];
+    const regionId = region.path.id;
+    const prevArr = engine.actionRegionOccupancy[regionId];
+    const hasPrevRecord = prevArr !== undefined;
+
+    if (hasPrevRecord) {
+      // Check for newly entered units
+      if (region.currIds.length > 0) {
+        const prevSet = new Set(prevArr);
+        for (let j = 0; j < region.currIds.length; j++) {
+          const id = region.currIds[j];
+          if (!prevSet.has(id)) {
+            const ent = regionEntityLookup.get(id);
+            if (ent) {
+              dispatchActionTrigger(engine, 'unit_enters_region', {
+                unit: ent,
+                team: ent.team === 'blue' || ent.team === 'red' ? ent.team : undefined,
+                pathId: regionId,
+              });
+            }
+          }
+        }
+      }
+      // Check for left units
+      for (let j = 0; j < prevArr.length; j++) {
+        const prevId = prevArr[j];
+        if (!region.currSet.has(prevId)) {
+          const livingEnt = regionEntityLookup.get(prevId);
+          if (livingEnt) {
+            dispatchActionTrigger(engine, 'unit_leaves_region', {
+              unit: livingEnt,
+              team: livingEnt.team === 'blue' || livingEnt.team === 'red' ? livingEnt.team : undefined,
+              pathId: regionId,
+            });
+          }
+        }
+      }
+    }
+
+    engine.actionRegionOccupancy[regionId] = region.currIds.slice();
+  }
+  regionEntityLookup.clear();
+}
+
+export function baselineActionRegionOccupancy(engine: EngineInternals): void {
+  refreshCachedRulesAndRegions();
+  if (cachedTrackedRegions.length === 0) return;
+  beginActionRegionTick();
+  for (const h of engine.heroes) trackEntityInActionRegions(h);
+  for (const m of engine.minions) trackEntityInActionRegions(m);
+  for (const c of engine.creeps) trackEntityInActionRegions(c);
+  for (const t of engine.towers) trackEntityInActionRegions(t);
+  for (const region of cachedTrackedRegions) {
+    engine.actionRegionOccupancy[region.path.id] = region.currIds.slice();
+  }
+  regionEntityLookup.clear();
 }
 
 export function initializeActionTimers(engine: EngineInternals): void {
   engine.actionTimerState = {};
+  engine.actionRegionOccupancy = {};
   for (const rule of getActiveActionRules()) {
     for (const trigger of rule.triggers) {
       if (trigger.type === 'interval') {
@@ -142,13 +310,57 @@ export function initializeActionTimers(engine: EngineInternals): void {
         engine.actionTimerState[trigger.id] = Math.max(0, initial);
       } else if (trigger.type === 'tick' && trigger.seconds && trigger.seconds > 0) {
         engine.actionTimerState[trigger.id] = trigger.seconds;
+      } else if (
+        trigger.type === 'timer_ends' &&
+        trigger.autoStart !== false &&
+        typeof trigger.seconds === 'number' &&
+        trigger.seconds > 0
+      ) {
+        const timerKey = trigger.timerId?.trim() || trigger.id;
+        engine.actionTimerState[`tmr:${timerKey}`] = trigger.seconds;
       }
     }
   }
 }
 
-export function updateMapActionRules(engine: EngineInternals, dt: number): void {
-  for (const rule of getActiveActionRules()) {
+export function updateMapActionRules(
+  engine: EngineInternals,
+  dt: number,
+  evaluateRegions = true
+): void {
+  const activeRules = getActiveActionRules();
+  if (activeRules.length === 0) return;
+
+  // 1. Advance active named/auto-start countdown timers (`tmr:<timerKey>`)
+  const activeTimerKeys = Object.keys(engine.actionTimerState).filter((k) =>
+    k.startsWith('tmr:')
+  );
+  const expiredTimerKeys: string[] = [];
+  for (const key of activeTimerKeys) {
+    const cur = engine.actionTimerState[key];
+    if (typeof cur !== 'number' || cur <= 0) continue;
+    const next = cur - dt;
+    if (next <= 0) {
+      delete engine.actionTimerState[key];
+      expiredTimerKeys.push(key.slice(4));
+    } else {
+      engine.actionTimerState[key] = next;
+    }
+  }
+
+  for (const expiredKey of expiredTimerKeys) {
+    for (const rule of activeRules) {
+      const matched = rule.triggers.some(
+        (t) => t.type === 'timer_ends' && (t.timerId?.trim() || t.id) === expiredKey
+      );
+      if (matched) {
+        executeActionRuleIfMatch(engine, rule, { dt });
+      }
+    }
+  }
+
+  // 2. Evaluate tick, interval, and game_time_reached triggers
+  for (const rule of activeRules) {
     for (const trigger of rule.triggers) {
       if (trigger.type === 'tick') {
         if (trigger.seconds && trigger.seconds > 0) {
@@ -172,8 +384,27 @@ export function updateMapActionRules(engine: EngineInternals, dt: number): void 
         } else {
           engine.actionTimerState[trigger.id] = nextRemaining;
         }
+      } else if (trigger.type === 'game_time_reached') {
+        const gtKey = `gt:${trigger.id}`;
+        if (!engine.actionTimerState[gtKey]) {
+          const targetSec = Math.max(0, trigger.seconds ?? 60);
+          if (engine.matchTime >= targetSec) {
+            engine.actionTimerState[gtKey] = 1;
+            executeActionRuleIfMatch(engine, rule, { dt });
+          }
+        }
       }
     }
+  }
+
+  // 3. Evaluate unit enters / leaves closed region transitions when not streamed inside entity loops
+  if (evaluateRegions && hasTrackedActionRegions()) {
+    beginActionRegionTick();
+    for (const h of engine.heroes) trackEntityInActionRegions(h);
+    for (const m of engine.minions) trackEntityInActionRegions(m);
+    for (const c of engine.creeps) trackEntityInActionRegions(c);
+    for (const t of engine.towers) trackEntityInActionRegions(t);
+    finishActionRegionTick(engine);
   }
 }
 
@@ -208,6 +439,17 @@ export function dispatchActionTrigger(
   for (const rule of getActiveActionRules()) {
     const matched = rule.triggers.some((t) => {
       if (t.type !== eventType) return false;
+      if (
+        (t.type === 'unit_enters_region' || t.type === 'unit_leaves_region') &&
+        t.regionPathId &&
+        t.regionPathId !== ctx.pathId
+      ) {
+        return false;
+      }
+      if (t.team && t.team !== 'all') {
+        const unitTeam = ctx.unit?.team ?? ctx.team;
+        if (unitTeam !== t.team) return false;
+      }
       if (!matchesUnitKindFilter(ctx.unit, t.unitKind)) return false;
       if (!matchesTargetRef(ctx.unit, t.targetRef)) return false;
       return true;
@@ -431,6 +673,13 @@ function executeAction(
         hero.totalGold += Math.max(0, goldAmt);
         hero.xp += xpAmt;
       }
+      break;
+    }
+
+    case 'start_timer': {
+      const timerKey = action.timerId?.trim() || 'timer_1';
+      const dur = Math.max(0.05, action.seconds ?? 15);
+      engine.actionTimerState[`tmr:${timerKey}`] = dur;
       break;
     }
   }

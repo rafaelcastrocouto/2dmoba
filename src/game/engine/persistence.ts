@@ -55,6 +55,9 @@ export function exportMatchState(engine: EngineInternals): SerializedMatchState 
     autoCastThirdSkill: engine.autoCastThirdSkill,
     mineProximityTimer: engine.mineProximityTimer,
     actionTimerState: { ...engine.actionTimerState },
+    actionRegionOccupancy: JSON.parse(
+      JSON.stringify(engine.actionRegionOccupancy ?? {})
+    ) as Record<string, string[]>,
     liveTileWalkability: { ...engine.liveTileWalkability },
     scriptState: JSON.parse(JSON.stringify(engine.scriptState ?? {})) as Record<string, unknown>,
     fog: fogRows.length > 0 ? fogRows : undefined,
@@ -108,6 +111,9 @@ export function restoreMatchState(
     typeof snapshot.mineProximityTimer === 'number' ? snapshot.mineProximityTimer : 0.1;
   engine.actionTimerState = snapshot.actionTimerState
     ? { ...snapshot.actionTimerState }
+    : {};
+  engine.actionRegionOccupancy = snapshot.actionRegionOccupancy
+    ? (JSON.parse(JSON.stringify(snapshot.actionRegionOccupancy)) as Record<string, string[]>)
     : {};
 
   engine.heroes = JSON.parse(JSON.stringify(snapshot.heroes || [])) as HeroEntity[];

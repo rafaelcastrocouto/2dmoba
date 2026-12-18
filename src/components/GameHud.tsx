@@ -844,87 +844,141 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
 
               {hud.scriptHud.selection ? (
-                <div className="flex items-center gap-2.5 flex-1 min-h-0">
-                  <div className="rpg-panel w-[58px] h-[58px] flex items-center justify-center shrink-0">
-                    {hud.scriptHud.selection.icon && getSpriteDataUrl(hud.scriptHud.selection.icon) ? (
-                      <img
-                        src={getSpriteDataUrl(hud.scriptHud.selection.icon)}
-                        alt={hud.scriptHud.selection.title}
-                        className="pixel-img w-[48px] h-[48px]"
-                      />
-                    ) : (
-                      <span className="font-rpg-title text-[12px] text-[#e4ba67]">RTS</span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0 flex flex-col justify-between h-full">
-                    <div className="min-w-0">
-                      <div className="text-[11px] text-[#ffe9b3] font-bold truncate">
+                hud.scriptHud.selection.units && hud.scriptHud.selection.units.length > 1 ? (
+                  <div className="flex-1 min-h-0 flex flex-col justify-between gap-1">
+                    <div className="flex items-center justify-between gap-2 text-[10px] leading-none">
+                      <span className="text-[#ffe9b3] font-bold truncate">
                         {hud.scriptHud.selection.title}
-                      </div>
+                      </span>
                       {hud.scriptHud.selection.subtitle && (
-                        <div className="text-[9px] text-[#c7baaa] truncate">
+                        <span className="text-[9px] text-[#c7baaa] truncate">
                           {hud.scriptHud.selection.subtitle}
-                        </div>
+                        </span>
                       )}
                     </div>
-                    {typeof hud.scriptHud.selection.maxHp === 'number' && hud.scriptHud.selection.maxHp > 0 && (
-                      <div className="rpg-bar-track relative h-[15px] w-full">
-                        <div
-                          className="hud-bar-hp h-full"
-                          style={{
-                            width: `${Math.max(
-                              0,
-                              Math.min(
-                                100,
-                                ((hud.scriptHud.selection.hp ?? 0) / hud.scriptHud.selection.maxHp) * 100
-                              )
-                            )}%`,
-                          }}
-                        />
-                        <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[9px] text-[#f5ebd1]">
-                          {Math.round(hud.scriptHud.selection.hp ?? 0)}/{Math.round(hud.scriptHud.selection.maxHp)}
-                        </div>
-                      </div>
-                    )}
-                    {hud.scriptHud.selection.queue && hud.scriptHud.selection.queue.length > 0 ? (
-                      <div className="flex items-center gap-1 pt-0.5">
-                        {hud.scriptHud.selection.queue.slice(0, 5).map((qItem, qIdx) => {
-                          const qIcon = qItem.icon ? getSpriteDataUrl(qItem.icon) : '';
-                          return (
-                            <button
-                              key={`${qItem.id}-${qIdx}`}
-                              type="button"
-                              onClick={() => onScriptHudAction?.('cancel_queue', qIdx)}
-                              title={`Cancel ${qItem.label}`}
-                              className="rpg-well relative w-[26px] h-[26px] flex items-center justify-center shrink-0 hover:brightness-110"
-                            >
-                              {qIcon && <img src={qIcon} alt={qItem.label} className="pixel-img w-5 h-5" />}
-                              {qIdx === 0 && (
-                                <span
-                                  className="absolute bottom-0 left-0 h-[3px] bg-[#fbbf24]"
-                                  style={{ width: `${Math.max(6, Math.round(qItem.progress * 100))}%` }}
-                                />
+                    <div className="grid grid-cols-7 gap-1 overflow-y-auto pr-0.5 flex-1 content-start">
+                      {hud.scriptHud.selection.units.slice(0, 21).map((u) => {
+                        const uIcon = u.icon ? getSpriteDataUrl(u.icon) : '';
+                        const hpPct =
+                          typeof u.hp === 'number' && typeof u.maxHp === 'number' && u.maxHp > 0
+                            ? Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100))
+                            : 100;
+                        const hpBarColor =
+                          hpPct > 55 ? 'bg-[#4ade80]' : hpPct > 25 ? 'bg-[#facc15]' : 'bg-[#f87171]';
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => onScriptHudAction?.('select_entity', u.id)}
+                            title={
+                              typeof u.hp === 'number' && typeof u.maxHp === 'number'
+                                ? `${u.label} (${Math.round(u.hp)}/${Math.round(u.maxHp)})`
+                                : u.label
+                            }
+                            className={`rpg-well relative h-[34px] flex flex-col items-center justify-between p-0.5 hover:brightness-110 ${
+                              u.active ? 'ring-1 ring-[#fbbf24]' : ''
+                            }`}
+                          >
+                            <div className="flex-1 flex items-center justify-center min-h-0">
+                              {uIcon ? (
+                                <img src={uIcon} alt={u.label} className="pixel-img w-6 h-6" />
+                              ) : (
+                                <span className="text-[8px] text-[#ffe9b3] font-bold truncate max-w-full">
+                                  {u.label.slice(0, 3)}
+                                </span>
                               )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      hud.scriptHud.selection.stats && hud.scriptHud.selection.stats.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                          {hud.scriptHud.selection.stats.slice(0, 4).map((st) => (
-                            <span
-                              key={st.label}
-                              className="rpg-well px-1.5 py-0.5 text-[9px] font-rpg-num text-[#f3ead3] whitespace-nowrap"
-                            >
-                              {st.label} {st.value}
+                            </div>
+                            <span className="w-full h-[3px] bg-[#1b1410] overflow-hidden block">
+                              <span className={`block h-full ${hpBarColor}`} style={{ width: `${hpPct}%` }} />
                             </span>
-                          ))}
-                        </div>
-                      )
-                    )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-2.5 flex-1 min-h-0">
+                    <div className="rpg-panel w-[58px] h-[58px] flex items-center justify-center shrink-0">
+                      {hud.scriptHud.selection.icon && getSpriteDataUrl(hud.scriptHud.selection.icon) ? (
+                        <img
+                          src={getSpriteDataUrl(hud.scriptHud.selection.icon)}
+                          alt={hud.scriptHud.selection.title}
+                          className="pixel-img w-[48px] h-[48px]"
+                        />
+                      ) : (
+                        <span className="font-rpg-title text-[12px] text-[#e4ba67]">RTS</span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0 flex flex-col justify-between h-full">
+                      <div className="min-w-0">
+                        <div className="text-[11px] text-[#ffe9b3] font-bold truncate">
+                          {hud.scriptHud.selection.title}
+                        </div>
+                        {hud.scriptHud.selection.subtitle && (
+                          <div className="text-[9px] text-[#c7baaa] truncate">
+                            {hud.scriptHud.selection.subtitle}
+                          </div>
+                        )}
+                      </div>
+                      {typeof hud.scriptHud.selection.maxHp === 'number' && hud.scriptHud.selection.maxHp > 0 && (
+                        <div className="rpg-bar-track relative h-[15px] w-full">
+                          <div
+                            className="hud-bar-hp h-full"
+                            style={{
+                              width: `${Math.max(
+                                0,
+                                Math.min(
+                                  100,
+                                  ((hud.scriptHud.selection.hp ?? 0) / hud.scriptHud.selection.maxHp) * 100
+                                )
+                              )}%`,
+                            }}
+                          />
+                          <div className="font-rpg-num hud-bar-text absolute inset-0 flex items-center justify-center text-[9px] text-[#f5ebd1]">
+                            {Math.round(hud.scriptHud.selection.hp ?? 0)}/{Math.round(hud.scriptHud.selection.maxHp)}
+                          </div>
+                        </div>
+                      )}
+                      {hud.scriptHud.selection.queue && hud.scriptHud.selection.queue.length > 0 ? (
+                        <div className="flex items-center gap-1 pt-0.5">
+                          {hud.scriptHud.selection.queue.slice(0, 5).map((qItem, qIdx) => {
+                            const qIcon = qItem.icon ? getSpriteDataUrl(qItem.icon) : '';
+                            return (
+                              <button
+                                key={`${qItem.id}-${qIdx}`}
+                                type="button"
+                                onClick={() => onScriptHudAction?.('cancel_queue', qIdx)}
+                                title={`Cancel ${qItem.label}`}
+                                className="rpg-well relative w-[26px] h-[26px] flex items-center justify-center shrink-0 hover:brightness-110"
+                              >
+                                {qIcon && <img src={qIcon} alt={qItem.label} className="pixel-img w-5 h-5" />}
+                                {qIdx === 0 && (
+                                  <span
+                                    className="absolute bottom-0 left-0 h-[3px] bg-[#fbbf24]"
+                                    style={{ width: `${Math.max(6, Math.round(qItem.progress * 100))}%` }}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        hud.scriptHud.selection.stats && hud.scriptHud.selection.stats.length > 0 && (
+                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            {hud.scriptHud.selection.stats.slice(0, 4).map((st) => (
+                              <span
+                                key={st.label}
+                                className="rpg-well px-1.5 py-0.5 text-[9px] font-rpg-num text-[#f3ead3] whitespace-nowrap"
+                              >
+                                {st.label} {st.value}
+                              </span>
+                            ))}
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </div>
+                )
               ) : (
                 <div className="flex-1 flex items-center justify-center text-[10px] text-[#9b8b77] text-center px-2">
                   Drag box or click unit/building to command · Right-click to move/harvest/attack

@@ -115,7 +115,7 @@ export function resolveUnitCollisions(engine: EngineInternals): void {
     colliders.push({ entity: h, radius: h.radius, mass: h.dash ? 4.5 : 3.0 });
   }
   for (const m of engine.minions) {
-    if (m.hp <= 0) continue;
+    if (m.hp <= 0 || m.hidden) continue;
     colliders.push({
       entity: m,
       radius: m.radius,
@@ -465,7 +465,7 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
 }
 
 export function updateMinion(engine: EngineInternals, m: MinionEntity, dt: number): void {
-  if (m.hp <= 0) return;
+  if (m.hp <= 0 || m.hidden) return;
   if (m.isSummon && m.lifeTimer !== undefined) {
     m.lifeTimer -= dt;
     if (m.lifeTimer <= 0) {

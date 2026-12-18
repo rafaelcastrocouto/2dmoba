@@ -11,6 +11,10 @@ export const TRIGGER_LABELS: Array<[MapTriggerType, string]> = [
   ['interval', 'Every N seconds'],
   ['unit_spawned', 'Unit spawned'],
   ['unit_destroyed', 'Unit destroyed'],
+  ['unit_enters_region', 'Unit enters region'],
+  ['unit_leaves_region', 'Unit leaves region'],
+  ['game_time_reached', 'Game time reached'],
+  ['timer_ends', 'Timer ends'],
   ['tick', 'Continuous tick'],
 ];
 
@@ -32,6 +36,7 @@ export const ACTION_LABELS: Array<[MapActionType, string]> = [
   ['set_region_tiles', 'Set region tiles'],
   ['show_message', 'Show announcement'],
   ['grant_gold_xp', 'Grant gold & XP'],
+  ['start_timer', 'Start countdown timer'],
 ];
 
 export const UNIT_KIND_OPTIONS: Array<[RuleUnitKindFilter, string]> = [

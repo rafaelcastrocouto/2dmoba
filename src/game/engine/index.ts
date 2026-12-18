@@ -56,9 +56,13 @@ import type {
 } from '../types';
 import { castAbility, castAbilityFromHud, finishDash, tryAutoCastThirdSkill } from './abilities';
 import {
+  baselineActionRegionOccupancy,
+  beginActionRegionTick,
   dispatchActionTrigger,
+  finishActionRegionTick,
   initializeActionTimers,
   spawnWaveFromAction,
+  trackEntityInActionRegions,
   updateGoldMines,
   updateMapActionRules,
 } from './actions';
@@ -138,6 +142,7 @@ export class MobaEngine implements EngineInternals {
   mineProximityTimer = 0;
   minePresence: { blue: boolean; red: boolean }[] = [];
   actionTimerState: Record<string, number> = {};
+  actionRegionOccupancy: Record<string, string[]> = {};
   liveTileWalkability: Record<string, 'walkable' | 'blocked'> = {};
   scriptState: Record<string, unknown> = {};
   scriptRuntime = new MapScriptRuntime();
@@ -414,6 +419,7 @@ export class MobaEngine implements EngineInternals {
   ) {
     this.liveTileWalkability = {};
     this.actionTimerState = {};
+    this.actionRegionOccupancy = {};
     this.scriptState = {};
     this.heroGrounded.clear();
     this.rebuildMap();
@@ -530,6 +536,7 @@ export class MobaEngine implements EngineInternals {
     this.camX = p ? p.x : fallbackCam.x;
     this.camY = p ? p.y : fallbackCam.y;
     this.scriptRuntime.onMapStart(this);
+    baselineActionRegionOccupancy(this);
     this.updateFogOfWar();
   }
 
@@ -914,7 +921,7 @@ export class MobaEngine implements EngineInternals {
     let best: CombatEntity | null = null;
     let bestD = Infinity;
     for (const e of [...this.heroes, ...this.minions, ...this.creeps, ...this.towers]) {
-      if (e.hp <= 0) continue;
+      if (e.hp <= 0 || ('hidden' in e && e.hidden)) continue;
       if ('respawnTimer' in e && e.respawnTimer > 0 && 'heroId' in e) continue;
       if (!this.isEntityVisibleToPlayer(e)) continue;
       const r = (e.radius || 16) + 12;
@@ -1088,12 +1095,26 @@ export class MobaEngine implements EngineInternals {
 
     const scriptOutcome = this.scriptRuntime.onUpdate(this, dt);
     if (!scriptOutcome.skipDefaultUpdate) {
-      updateMapActionRules(this, dt);
-      for (const h of this.heroes) updateHero(this, h, dt);
-      for (const m of this.minions) updateMinion(this, m, dt);
-      for (const c of this.creeps) updateCreep(this, c, dt);
+      const trackRegions = beginActionRegionTick();
+      for (const h of this.heroes) {
+        updateHero(this, h, dt);
+        if (trackRegions) trackEntityInActionRegions(h);
+      }
+      for (const m of this.minions) {
+        updateMinion(this, m, dt);
+        if (trackRegions) trackEntityInActionRegions(m);
+      }
+      for (const c of this.creeps) {
+        updateCreep(this, c, dt);
+        if (trackRegions) trackEntityInActionRegions(c);
+      }
       resolveUnitCollisions(this);
-      for (const t of this.towers) updateTower(this, t, dt);
+      for (const t of this.towers) {
+        updateTower(this, t, dt);
+        if (trackRegions) trackEntityInActionRegions(t);
+      }
+      if (trackRegions) finishActionRegionTick(this);
+      updateMapActionRules(this, dt, false);
       updateProjectiles(this, dt);
       updateZones(this, dt);
       updateTraps(this, dt);
@@ -1145,7 +1166,7 @@ export class MobaEngine implements EngineInternals {
     let bestUnitD = range;
     const restrictToPlayerVision = 'isPlayer' in src && src.isPlayer && this.isFogEnabled();
     const considerUnit = (e: CombatEntity) => {
-      if (e.hp <= 0 || e.team === src.team) return;
+      if (e.hp <= 0 || e.team === src.team || ('hidden' in e && e.hidden)) return;
       if (restrictToPlayerVision && !this.isEntityVisibleToPlayer(e)) return;
       const radius = e.radius || 0;
       const dx = src.x - e.x;
@@ -1198,6 +1219,7 @@ export class MobaEngine implements EngineInternals {
     const nearbyUnits = candidates.filter(
       (e) =>
         e.hp > 0 &&
+        !('hidden' in e && e.hidden) &&
         e.team !== src.team &&
         (!restrictToPlayerVision || this.isEntityVisibleToPlayer(e)) &&
         dist(src.x, src.y, e.x, e.y) - (e.radius || 0) <= range

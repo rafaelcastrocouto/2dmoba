@@ -55,13 +55,22 @@ export class JumpPointFinder {
   cellWidth: number;
   cellHeight: number;
   grid: Uint8Array;
+  private scratchGScore: Float32Array;
+  private scratchClosed: Uint8Array;
+  private scratchParent: Int32Array;
+  private scratchHeap: MinHeap;
 
   constructor(cols: number, rows: number, worldWidth: number, worldHeight: number) {
     this.cols = cols;
     this.rows = rows;
     this.cellWidth = worldWidth / cols;
     this.cellHeight = worldHeight / rows;
-    this.grid = new Uint8Array(cols * rows);
+    const total = cols * rows;
+    this.grid = new Uint8Array(total);
+    this.scratchGScore = new Float32Array(total);
+    this.scratchClosed = new Uint8Array(total);
+    this.scratchParent = new Int32Array(total);
+    this.scratchHeap = new MinHeap();
   }
 
   setBlocked(c: number, r: number, b: boolean) {
@@ -374,13 +383,22 @@ export class JumpPointFinder {
     if (start.c === goal.c && start.r === goal.r) return [this.gridToWorld(goal.c, goal.r)];
 
     const total = this.cols * this.rows;
-    const gScore = new Float32Array(total).fill(Infinity);
-    const closed = new Uint8Array(total);
-    const parent = new Int32Array(total).fill(-1);
+    if (this.scratchGScore.length !== total) {
+      this.scratchGScore = new Float32Array(total);
+      this.scratchClosed = new Uint8Array(total);
+      this.scratchParent = new Int32Array(total);
+    }
+    const gScore = this.scratchGScore;
+    const closed = this.scratchClosed;
+    const parent = this.scratchParent;
+    gScore.fill(Infinity);
+    closed.fill(0);
+    parent.fill(-1);
     const si = start.r * this.cols + start.c;
     const gi = goal.r * this.cols + goal.c;
     gScore[si] = 0;
-    const open = new MinHeap();
+    const open = this.scratchHeap;
+    open.data.length = 0;
     open.push({ idx: si, c: start.c, r: start.r, f: this.octile(start.c, start.r, goal.c, goal.r) });
     while (open.size > 0) {
       const cur = open.pop()!;

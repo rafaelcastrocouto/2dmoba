@@ -1297,1355 +1297,1779 @@
           }
         ]
       }
+    },
+    {
+      "id": "dungeon_pipe_organ",
+      "name": "Crypt Pipe Organ",
+      "source": "synth",
+      "durationSec": 1.15,
+      "iconSpriteKey": "icon_hades_R",
+      "baseMidiNote": 60,
+      "synth": {
+        "duration": 1.15,
+        "masterGain": 0.68,
+        "attack": 0.025,
+        "decay": 0.18,
+        "sustain": 0.7,
+        "release": 0.22,
+        "filterType": "lowpass",
+        "filterFreq": 2150,
+        "filterQ": 1.35,
+        "noiseMix": 0,
+        "playbackRate": 1,
+        "trimStart": 0,
+        "trimEnd": 1,
+        "fadeIn": 0,
+        "fadeOut": 0.03,
+        "normalize": true,
+        "reverse": false,
+        "oscillators": [
+          {
+            "id": "dng_organ_1",
+            "enabled": true,
+            "waveform": "sawtooth",
+            "frequency": 261.63,
+            "detune": -6,
+            "gain": 0.44,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_organ_2",
+            "enabled": true,
+            "waveform": "sawtooth",
+            "frequency": 261.63,
+            "detune": 6,
+            "gain": 0.42,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_organ_3",
+            "enabled": true,
+            "waveform": "triangle",
+            "frequency": 130.81,
+            "detune": 0,
+            "gain": 0.36,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_organ_4",
+            "enabled": true,
+            "waveform": "sine",
+            "frequency": 392,
+            "detune": 0,
+            "gain": 0.14,
+            "pitchEndRatio": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "dungeon_harpsichord",
+      "name": "Gothic Harpsichord",
+      "source": "synth",
+      "durationSec": 0.56,
+      "iconSpriteKey": "icon_hades_Q",
+      "baseMidiNote": 60,
+      "synth": {
+        "duration": 0.56,
+        "masterGain": 0.64,
+        "attack": 0.004,
+        "decay": 0.22,
+        "sustain": 0.2,
+        "release": 0.14,
+        "filterType": "lowpass",
+        "filterFreq": 3300,
+        "filterQ": 1.75,
+        "noiseMix": 0,
+        "playbackRate": 1,
+        "trimStart": 0,
+        "trimEnd": 1,
+        "fadeIn": 0,
+        "fadeOut": 0.02,
+        "normalize": true,
+        "reverse": false,
+        "oscillators": [
+          {
+            "id": "dng_harp_1",
+            "enabled": true,
+            "waveform": "sawtooth",
+            "frequency": 261.63,
+            "detune": -3,
+            "gain": 0.48,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_harp_2",
+            "enabled": true,
+            "waveform": "square",
+            "frequency": 523.25,
+            "detune": 4,
+            "gain": 0.22,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_harp_3",
+            "enabled": true,
+            "waveform": "triangle",
+            "frequency": 261.63,
+            "detune": 0,
+            "gain": 0.28,
+            "pitchEndRatio": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "dungeon_catacomb_bass",
+      "name": "Catacomb Bass",
+      "source": "synth",
+      "durationSec": 0.72,
+      "iconSpriteKey": "icon_hades_E",
+      "baseMidiNote": 60,
+      "synth": {
+        "duration": 0.72,
+        "masterGain": 0.84,
+        "attack": 0.012,
+        "decay": 0.2,
+        "sustain": 0.58,
+        "release": 0.16,
+        "filterType": "lowpass",
+        "filterFreq": 980,
+        "filterQ": 1.6,
+        "noiseMix": 0,
+        "playbackRate": 1,
+        "trimStart": 0,
+        "trimEnd": 1,
+        "fadeIn": 0,
+        "fadeOut": 0.02,
+        "normalize": true,
+        "reverse": false,
+        "oscillators": [
+          {
+            "id": "dng_bass_1",
+            "enabled": true,
+            "waveform": "triangle",
+            "frequency": 261.63,
+            "detune": 0,
+            "gain": 0.76,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_bass_2",
+            "enabled": true,
+            "waveform": "sawtooth",
+            "frequency": 130.81,
+            "detune": -4,
+            "gain": 0.34,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_bass_3",
+            "enabled": true,
+            "waveform": "sine",
+            "frequency": 130.81,
+            "detune": 0,
+            "gain": 0.52,
+            "pitchEndRatio": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "dungeon_abbey_bell",
+      "name": "Iron Abbey Bell",
+      "source": "synth",
+      "durationSec": 1.25,
+      "iconSpriteKey": "goldMine",
+      "baseMidiNote": 60,
+      "synth": {
+        "duration": 1.25,
+        "masterGain": 0.58,
+        "attack": 0.004,
+        "decay": 0.44,
+        "sustain": 0.18,
+        "release": 0.36,
+        "filterType": "lowpass",
+        "filterFreq": 4200,
+        "filterQ": 1.1,
+        "noiseMix": 0,
+        "playbackRate": 1,
+        "trimStart": 0,
+        "trimEnd": 1,
+        "fadeIn": 0,
+        "fadeOut": 0.03,
+        "normalize": true,
+        "reverse": false,
+        "oscillators": [
+          {
+            "id": "dng_bell_1",
+            "enabled": true,
+            "waveform": "sine",
+            "frequency": 261.63,
+            "detune": 0,
+            "gain": 0.62,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_bell_2",
+            "enabled": true,
+            "waveform": "triangle",
+            "frequency": 523.25,
+            "detune": 8,
+            "gain": 0.28,
+            "pitchEndRatio": 1
+          },
+          {
+            "id": "dng_bell_3",
+            "enabled": true,
+            "waveform": "sine",
+            "frequency": 783.99,
+            "detune": -7,
+            "gain": 0.16,
+            "pitchEndRatio": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "dungeon_timpani",
+      "name": "Dungeon Timpani",
+      "source": "synth",
+      "durationSec": 0.24,
+      "iconSpriteKey": "debrisStones",
+      "baseMidiNote": 60,
+      "synth": {
+        "duration": 0.24,
+        "masterGain": 0.78,
+        "attack": 0.003,
+        "decay": 0.11,
+        "sustain": 0.08,
+        "release": 0.09,
+        "filterType": "lowpass",
+        "filterFreq": 1650,
+        "filterQ": 1.5,
+        "noiseMix": 0.46,
+        "playbackRate": 1,
+        "trimStart": 0,
+        "trimEnd": 1,
+        "fadeIn": 0,
+        "fadeOut": 0.015,
+        "normalize": true,
+        "reverse": false,
+        "oscillators": [
+          {
+            "id": "dng_drum_1",
+            "enabled": true,
+            "waveform": "triangle",
+            "frequency": 146.83,
+            "detune": 0,
+            "gain": 0.78,
+            "pitchEndRatio": 0.38
+          },
+          {
+            "id": "dng_drum_2",
+            "enabled": true,
+            "waveform": "square",
+            "frequency": 220,
+            "detune": 11,
+            "gain": 0.22,
+            "pitchEndRatio": 0.28
+          }
+        ]
+      }
     }
   ],
   "soundtrack": {
-    "activeSongId": "song_kingdom_march_85",
+    "activeSongId": "song_catacombs_of_ash",
     "autoPlayInGame": true,
     "songs": [
       {
-        "id": "song_kingdom_march_85",
-        "name": "Sunlight Kingdom March (85)",
-        "bpm": 138,
+        "id": "song_catacombs_of_ash",
+        "name": "Catacombs of Ash (Dungeon)",
+        "bpm": 104,
         "stepsPerBar": 16,
         "totalBars": 8,
         "quantize": "1/16",
         "loop": true,
         "instruments": [
           {
-            "id": "inst_lead",
-            "name": "Pulse Lead",
-            "sampleId": "snes_pulse_lead",
-            "spriteKey": "icon_lyre",
+            "id": "inst_dng_organ",
+            "name": "Crypt Pipe Organ",
+            "sampleId": "dungeon_pipe_organ",
+            "spriteKey": "icon_hades_R",
             "baseMidiNote": 60,
-            "volume": 0.82,
+            "volume": 0.78,
             "transpose": 0
           },
           {
-            "id": "inst_bass",
-            "name": "Triangle Bass",
-            "sampleId": "snes_tri_bass",
-            "spriteKey": "icon_boots",
+            "id": "inst_dng_harpsi",
+            "name": "Gothic Harpsichord",
+            "sampleId": "dungeon_harpsichord",
+            "spriteKey": "icon_hades_Q",
             "baseMidiNote": 60,
-            "volume": 0.9,
+            "volume": 0.74,
             "transpose": 0
           },
           {
-            "id": "inst_bell",
-            "name": "Coin Chime",
-            "sampleId": "snes_coin_bell",
-            "spriteKey": "goldCoin",
+            "id": "inst_dng_bass",
+            "name": "Catacomb Bass",
+            "sampleId": "dungeon_catacomb_bass",
+            "spriteKey": "icon_hades_E",
             "baseMidiNote": 60,
-            "volume": 0.72,
+            "volume": 0.88,
+            "transpose": -12
+          },
+          {
+            "id": "inst_dng_bell",
+            "name": "Iron Abbey Bell",
+            "sampleId": "dungeon_abbey_bell",
+            "spriteKey": "goldMine",
+            "baseMidiNote": 60,
+            "volume": 0.64,
             "transpose": 0
           },
           {
-            "id": "inst_brass",
-            "name": "Brass Stab",
-            "sampleId": "snes_brass_horn",
-            "spriteKey": "icon_thunderbolt",
-            "baseMidiNote": 60,
-            "volume": 0.65,
-            "transpose": 0
-          },
-          {
-            "id": "inst_drum",
-            "name": "Retro Kit",
-            "sampleId": "snes_perc_pop",
+            "id": "inst_dng_drum",
+            "name": "Dungeon Timpani",
+            "sampleId": "dungeon_timpani",
             "spriteKey": "debrisStones",
             "baseMidiNote": 60,
-            "volume": 0.72,
+            "volume": 0.74,
             "transpose": 0
           }
         ],
         "notes": [
           {
-            "id": "n_starter_1",
-            "instrumentId": "inst_lead",
+            "id": "n_catacomb_1",
+            "instrumentId": "inst_dng_organ",
             "step": 0,
-            "midi": 76,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_2",
-            "instrumentId": "inst_lead",
-            "step": 2,
-            "midi": 76,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_3",
-            "instrumentId": "inst_lead",
-            "step": 5,
-            "midi": 76,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_4",
-            "instrumentId": "inst_lead",
-            "step": 8,
-            "midi": 72,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_5",
-            "instrumentId": "inst_lead",
-            "step": 10,
-            "midi": 76,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_6",
-            "instrumentId": "inst_lead",
-            "step": 12,
-            "midi": 79,
+            "midi": 62,
             "durationSteps": 4,
-            "velocity": 0.9
+            "velocity": 0.88
           },
           {
-            "id": "n_starter_7",
-            "instrumentId": "inst_lead",
+            "id": "n_catacomb_2",
+            "instrumentId": "inst_dng_organ",
+            "step": 4,
+            "midi": 69,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_3",
+            "instrumentId": "inst_dng_organ",
+            "step": 8,
+            "midi": 70,
+            "durationSteps": 3,
+            "velocity": 0.88
+          },
+          {
+            "id": "n_catacomb_4",
+            "instrumentId": "inst_dng_organ",
+            "step": 11,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_5",
+            "instrumentId": "inst_dng_organ",
+            "step": 13,
+            "midi": 65,
+            "durationSteps": 3,
+            "velocity": 0.82
+          },
+          {
+            "id": "n_catacomb_6",
+            "instrumentId": "inst_dng_organ",
             "step": 16,
             "midi": 67,
             "durationSteps": 4,
-            "velocity": 0.9
+            "velocity": 0.86
           },
           {
-            "id": "n_starter_8",
-            "instrumentId": "inst_lead",
+            "id": "n_catacomb_7",
+            "instrumentId": "inst_dng_organ",
             "step": 20,
-            "midi": 72,
+            "midi": 65,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.84
           },
           {
-            "id": "n_starter_9",
-            "instrumentId": "inst_lead",
-            "step": 23,
-            "midi": 67,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_10",
-            "instrumentId": "inst_lead",
-            "step": 26,
+            "id": "n_catacomb_8",
+            "instrumentId": "inst_dng_organ",
+            "step": 22,
             "midi": 64,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_11",
-            "instrumentId": "inst_lead",
-            "step": 30,
-            "midi": 69,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.82
           },
           {
-            "id": "n_starter_12",
-            "instrumentId": "inst_lead",
+            "id": "n_catacomb_9",
+            "instrumentId": "inst_dng_organ",
+            "step": 24,
+            "midi": 65,
+            "durationSteps": 4,
+            "velocity": 0.86
+          },
+          {
+            "id": "n_catacomb_10",
+            "instrumentId": "inst_dng_organ",
+            "step": 28,
+            "midi": 62,
+            "durationSteps": 4,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_11",
+            "instrumentId": "inst_dng_organ",
             "step": 32,
-            "midi": 71,
-            "durationSteps": 2,
+            "midi": 67,
+            "durationSteps": 4,
+            "velocity": 0.88
+          },
+          {
+            "id": "n_catacomb_12",
+            "instrumentId": "inst_dng_organ",
+            "step": 36,
+            "midi": 70,
+            "durationSteps": 4,
             "velocity": 0.9
           },
           {
-            "id": "n_starter_13",
-            "instrumentId": "inst_lead",
-            "step": 35,
+            "id": "n_catacomb_13",
+            "instrumentId": "inst_dng_organ",
+            "step": 40,
+            "midi": 69,
+            "durationSteps": 4,
+            "velocity": 0.88
+          },
+          {
+            "id": "n_catacomb_14",
+            "instrumentId": "inst_dng_organ",
+            "step": 44,
+            "midi": 73,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_15",
+            "instrumentId": "inst_dng_organ",
+            "step": 48,
+            "midi": 74,
+            "durationSteps": 6,
+            "velocity": 0.94
+          },
+          {
+            "id": "n_catacomb_16",
+            "instrumentId": "inst_dng_organ",
+            "step": 54,
             "midi": 70,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.84
           },
           {
-            "id": "n_starter_14",
-            "instrumentId": "inst_lead",
-            "step": 37,
-            "midi": 69,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_15",
-            "instrumentId": "inst_lead",
-            "step": 40,
-            "midi": 67,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_16",
-            "instrumentId": "inst_lead",
-            "step": 42,
-            "midi": 76,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_17",
-            "instrumentId": "inst_lead",
-            "step": 44,
-            "midi": 79,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_18",
-            "instrumentId": "inst_lead",
-            "step": 46,
-            "midi": 81,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_19",
-            "instrumentId": "inst_lead",
-            "step": 48,
-            "midi": 77,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_20",
-            "instrumentId": "inst_lead",
-            "step": 50,
-            "midi": 79,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_21",
-            "instrumentId": "inst_lead",
-            "step": 53,
-            "midi": 76,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_22",
-            "instrumentId": "inst_lead",
+            "id": "n_catacomb_17",
+            "instrumentId": "inst_dng_organ",
             "step": 56,
-            "midi": 72,
-            "durationSteps": 2,
+            "midi": 69,
+            "durationSteps": 4,
+            "velocity": 0.86
+          },
+          {
+            "id": "n_catacomb_18",
+            "instrumentId": "inst_dng_organ",
+            "step": 60,
+            "midi": 64,
+            "durationSteps": 4,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_19",
+            "instrumentId": "inst_dng_organ",
+            "step": 64,
+            "midi": 70,
+            "durationSteps": 4,
             "velocity": 0.9
           },
           {
-            "id": "n_starter_23",
-            "instrumentId": "inst_lead",
-            "step": 58,
+            "id": "n_catacomb_20",
+            "instrumentId": "inst_dng_organ",
+            "step": 68,
+            "midi": 74,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_21",
+            "instrumentId": "inst_dng_organ",
+            "step": 72,
+            "midi": 72,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_22",
+            "instrumentId": "inst_dng_organ",
+            "step": 76,
+            "midi": 67,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_23",
+            "instrumentId": "inst_dng_organ",
+            "step": 80,
+            "midi": 69,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_24",
+            "instrumentId": "inst_dng_organ",
+            "step": 84,
+            "midi": 77,
+            "durationSteps": 4,
+            "velocity": 0.94
+          },
+          {
+            "id": "n_catacomb_25",
+            "instrumentId": "inst_dng_organ",
+            "step": 88,
+            "midi": 76,
+            "durationSteps": 2,
+            "velocity": 0.88
+          },
+          {
+            "id": "n_catacomb_26",
+            "instrumentId": "inst_dng_organ",
+            "step": 90,
             "midi": 74,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.86
           },
           {
-            "id": "n_starter_24",
-            "instrumentId": "inst_lead",
-            "step": 60,
-            "midi": 71,
+            "id": "n_catacomb_27",
+            "instrumentId": "inst_dng_organ",
+            "step": 92,
+            "midi": 70,
             "durationSteps": 4,
-            "velocity": 0.9
+            "velocity": 0.86
           },
           {
-            "id": "n_starter_25",
-            "instrumentId": "inst_lead",
-            "step": 64,
-            "midi": 72,
+            "id": "n_catacomb_28",
+            "instrumentId": "inst_dng_organ",
+            "step": 96,
+            "midi": 67,
             "durationSteps": 3,
-            "velocity": 0.9
+            "velocity": 0.86
           },
           {
-            "id": "n_starter_26",
-            "instrumentId": "inst_lead",
-            "step": 67,
-            "midi": 79,
+            "id": "n_catacomb_29",
+            "instrumentId": "inst_dng_organ",
+            "step": 99,
+            "midi": 69,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.84
           },
           {
-            "id": "n_starter_27",
-            "instrumentId": "inst_lead",
-            "step": 70,
-            "midi": 78,
-            "durationSteps": 2,
-            "velocity": 0.9
+            "id": "n_catacomb_30",
+            "instrumentId": "inst_dng_organ",
+            "step": 101,
+            "midi": 70,
+            "durationSteps": 3,
+            "velocity": 0.88
           },
           {
-            "id": "n_starter_28",
-            "instrumentId": "inst_lead",
-            "step": 72,
-            "midi": 77,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_29",
-            "instrumentId": "inst_lead",
-            "step": 74,
-            "midi": 75,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_30",
-            "instrumentId": "inst_lead",
-            "step": 76,
-            "midi": 76,
+            "id": "n_catacomb_31",
+            "instrumentId": "inst_dng_organ",
+            "step": 104,
+            "midi": 69,
             "durationSteps": 4,
-            "velocity": 0.9
+            "velocity": 0.88
           },
           {
-            "id": "n_starter_31",
-            "instrumentId": "inst_lead",
-            "step": 80,
-            "midi": 68,
+            "id": "n_catacomb_32",
+            "instrumentId": "inst_dng_organ",
+            "step": 108,
+            "midi": 73,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_33",
+            "instrumentId": "inst_dng_organ",
+            "step": 112,
+            "midi": 74,
+            "durationSteps": 6,
+            "velocity": 0.94
+          },
+          {
+            "id": "n_catacomb_34",
+            "instrumentId": "inst_dng_organ",
+            "step": 118,
+            "midi": 73,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.86
           },
           {
-            "id": "n_starter_32",
-            "instrumentId": "inst_lead",
+            "id": "n_catacomb_35",
+            "instrumentId": "inst_dng_organ",
+            "step": 120,
+            "midi": 69,
+            "durationSteps": 4,
+            "velocity": 0.86
+          },
+          {
+            "id": "n_catacomb_36",
+            "instrumentId": "inst_dng_organ",
+            "step": 124,
+            "midi": 62,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_37",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 0,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_38",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 2,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_39",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 4,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_40",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 6,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_41",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 8,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_42",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 10,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_43",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 12,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_44",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 14,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_45",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 16,
+            "midi": 58,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_46",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 18,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_47",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 20,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_48",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 22,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_49",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 24,
+            "midi": 58,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_50",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 26,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_51",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 28,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_52",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 30,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_53",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 32,
+            "midi": 55,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_54",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 34,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_55",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 36,
+            "midi": 58,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_56",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 38,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_57",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 40,
+            "midi": 57,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_58",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 42,
+            "midi": 64,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_59",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 44,
+            "midi": 61,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_60",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 46,
+            "midi": 64,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_61",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 48,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_62",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 50,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_63",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 52,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_64",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 54,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_65",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 56,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_66",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 58,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_67",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 60,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_68",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 62,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_69",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 64,
+            "midi": 58,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_70",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 66,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_71",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 68,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_72",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 70,
+            "midi": 65,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_73",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 72,
+            "midi": 60,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_74",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 74,
+            "midi": 67,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_75",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 76,
+            "midi": 64,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_76",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 78,
+            "midi": 67,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_77",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 80,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_78",
+            "instrumentId": "inst_dng_harpsi",
             "step": 82,
             "midi": 69,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.66
           },
           {
-            "id": "n_starter_33",
-            "instrumentId": "inst_lead",
+            "id": "n_catacomb_79",
+            "instrumentId": "inst_dng_harpsi",
             "step": 84,
-            "midi": 72,
+            "midi": 65,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.66
           },
           {
-            "id": "n_starter_34",
-            "instrumentId": "inst_lead",
-            "step": 88,
+            "id": "n_catacomb_80",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 86,
             "midi": 69,
             "durationSteps": 2,
-            "velocity": 0.9
+            "velocity": 0.66
           },
           {
-            "id": "n_starter_35",
-            "instrumentId": "inst_lead",
-            "step": 90,
-            "midi": 72,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_36",
-            "instrumentId": "inst_lead",
-            "step": 92,
-            "midi": 74,
-            "durationSteps": 4,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_37",
-            "instrumentId": "inst_lead",
-            "step": 96,
-            "midi": 72,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_38",
-            "instrumentId": "inst_lead",
-            "step": 99,
-            "midi": 79,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_39",
-            "instrumentId": "inst_lead",
-            "step": 102,
-            "midi": 78,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_40",
-            "instrumentId": "inst_lead",
-            "step": 104,
-            "midi": 77,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_41",
-            "instrumentId": "inst_lead",
-            "step": 106,
-            "midi": 75,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_42",
-            "instrumentId": "inst_lead",
-            "step": 108,
-            "midi": 76,
-            "durationSteps": 4,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_43",
-            "instrumentId": "inst_lead",
-            "step": 112,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_44",
-            "instrumentId": "inst_lead",
-            "step": 115,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_45",
-            "instrumentId": "inst_lead",
-            "step": 117,
-            "midi": 84,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_46",
-            "instrumentId": "inst_lead",
-            "step": 120,
-            "midi": 79,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_47",
-            "instrumentId": "inst_lead",
-            "step": 122,
-            "midi": 76,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_48",
-            "instrumentId": "inst_lead",
-            "step": 124,
-            "midi": 74,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_49",
-            "instrumentId": "inst_lead",
-            "step": 126,
-            "midi": 72,
-            "durationSteps": 2,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_50",
-            "instrumentId": "inst_bass",
-            "step": 0,
-            "midi": 48,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_51",
-            "instrumentId": "inst_bass",
-            "step": 4,
-            "midi": 52,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_52",
-            "instrumentId": "inst_bass",
-            "step": 8,
-            "midi": 55,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_53",
-            "instrumentId": "inst_bass",
-            "step": 12,
-            "midi": 52,
-            "durationSteps": 2,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_54",
-            "instrumentId": "inst_bass",
-            "step": 14,
-            "midi": 54,
-            "durationSteps": 2,
-            "velocity": 0.78
-          },
-          {
-            "id": "n_starter_55",
-            "instrumentId": "inst_bass",
-            "step": 16,
-            "midi": 55,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_56",
-            "instrumentId": "inst_bass",
-            "step": 20,
-            "midi": 50,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_57",
-            "instrumentId": "inst_bass",
-            "step": 24,
-            "midi": 48,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_58",
-            "instrumentId": "inst_bass",
-            "step": 28,
-            "midi": 53,
-            "durationSteps": 2,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_59",
-            "instrumentId": "inst_bass",
-            "step": 30,
-            "midi": 55,
-            "durationSteps": 2,
-            "velocity": 0.78
-          },
-          {
-            "id": "n_starter_60",
-            "instrumentId": "inst_bass",
-            "step": 32,
-            "midi": 53,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_61",
-            "instrumentId": "inst_bass",
-            "step": 36,
-            "midi": 57,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_62",
-            "instrumentId": "inst_bass",
-            "step": 40,
-            "midi": 60,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_63",
-            "instrumentId": "inst_bass",
-            "step": 44,
-            "midi": 55,
-            "durationSteps": 2,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_64",
-            "instrumentId": "inst_bass",
-            "step": 46,
-            "midi": 57,
-            "durationSteps": 2,
-            "velocity": 0.78
-          },
-          {
-            "id": "n_starter_65",
-            "instrumentId": "inst_bass",
-            "step": 48,
-            "midi": 53,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_66",
-            "instrumentId": "inst_bass",
-            "step": 52,
-            "midi": 55,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_67",
-            "instrumentId": "inst_bass",
-            "step": 56,
-            "midi": 52,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_68",
-            "instrumentId": "inst_bass",
-            "step": 60,
-            "midi": 48,
-            "durationSteps": 2,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_69",
-            "instrumentId": "inst_bass",
-            "step": 62,
-            "midi": 50,
-            "durationSteps": 2,
-            "velocity": 0.78
-          },
-          {
-            "id": "n_starter_70",
-            "instrumentId": "inst_bass",
-            "step": 64,
-            "midi": 48,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_71",
-            "instrumentId": "inst_bass",
-            "step": 68,
-            "midi": 55,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_72",
-            "instrumentId": "inst_bass",
-            "step": 72,
-            "midi": 52,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_73",
-            "instrumentId": "inst_bass",
-            "step": 76,
-            "midi": 55,
-            "durationSteps": 2,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_74",
-            "instrumentId": "inst_bass",
-            "step": 78,
-            "midi": 57,
-            "durationSteps": 2,
-            "velocity": 0.78
-          },
-          {
-            "id": "n_starter_75",
-            "instrumentId": "inst_bass",
-            "step": 80,
-            "midi": 53,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_76",
-            "instrumentId": "inst_bass",
-            "step": 84,
-            "midi": 60,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_77",
-            "instrumentId": "inst_bass",
+            "id": "n_catacomb_81",
+            "instrumentId": "inst_dng_harpsi",
             "step": 88,
-            "midi": 57,
-            "durationSteps": 3,
-            "velocity": 0.9
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.78
           },
           {
-            "id": "n_starter_78",
-            "instrumentId": "inst_bass",
+            "id": "n_catacomb_82",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 90,
+            "midi": 69,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_83",
+            "instrumentId": "inst_dng_harpsi",
             "step": 92,
-            "midi": 55,
+            "midi": 65,
             "durationSteps": 2,
-            "velocity": 0.85
+            "velocity": 0.68
           },
           {
-            "id": "n_starter_79",
-            "instrumentId": "inst_bass",
+            "id": "n_catacomb_84",
+            "instrumentId": "inst_dng_harpsi",
             "step": 94,
-            "midi": 57,
+            "midi": 69,
             "durationSteps": 2,
-            "velocity": 0.78
+            "velocity": 0.68
           },
           {
-            "id": "n_starter_80",
-            "instrumentId": "inst_bass",
+            "id": "n_catacomb_85",
+            "instrumentId": "inst_dng_harpsi",
             "step": 96,
-            "midi": 48,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_81",
-            "instrumentId": "inst_bass",
-            "step": 100,
-            "midi": 55,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_82",
-            "instrumentId": "inst_bass",
-            "step": 104,
-            "midi": 52,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_83",
-            "instrumentId": "inst_bass",
-            "step": 108,
             "midi": 55,
             "durationSteps": 2,
-            "velocity": 0.85
+            "velocity": 0.78
           },
           {
-            "id": "n_starter_84",
-            "instrumentId": "inst_bass",
-            "step": 110,
+            "id": "n_catacomb_86",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 98,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_87",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 100,
+            "midi": 58,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_88",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 102,
+            "midi": 62,
+            "durationSteps": 2,
+            "velocity": 0.66
+          },
+          {
+            "id": "n_catacomb_89",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 104,
             "midi": 57,
             "durationSteps": 2,
             "velocity": 0.78
           },
           {
-            "id": "n_starter_85",
-            "instrumentId": "inst_bass",
-            "step": 112,
-            "midi": 53,
-            "durationSteps": 3,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_86",
-            "instrumentId": "inst_bass",
-            "step": 116,
-            "midi": 55,
-            "durationSteps": 3,
-            "velocity": 0.85
-          },
-          {
-            "id": "n_starter_87",
-            "instrumentId": "inst_bass",
-            "step": 120,
-            "midi": 57,
-            "durationSteps": 3,
-            "velocity": 0.9
-          },
-          {
-            "id": "n_starter_88",
-            "instrumentId": "inst_bass",
-            "step": 124,
-            "midi": 59,
+            "id": "n_catacomb_90",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 106,
+            "midi": 64,
             "durationSteps": 2,
-            "velocity": 0.85
+            "velocity": 0.68
           },
           {
-            "id": "n_starter_89",
-            "instrumentId": "inst_bass",
-            "step": 126,
+            "id": "n_catacomb_91",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 108,
             "midi": 61,
             "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_92",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 110,
+            "midi": 64,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_93",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 112,
+            "midi": 62,
+            "durationSteps": 2,
             "velocity": 0.78
           },
           {
-            "id": "n_starter_90",
-            "instrumentId": "inst_bell",
-            "step": 12,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_91",
-            "instrumentId": "inst_bell",
-            "step": 14,
-            "midi": 79,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_92",
-            "instrumentId": "inst_bell",
-            "step": 30,
-            "midi": 81,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_93",
-            "instrumentId": "inst_bell",
-            "step": 44,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_94",
-            "instrumentId": "inst_bell",
-            "step": 60,
-            "midi": 79,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_95",
-            "instrumentId": "inst_bell",
-            "step": 62,
-            "midi": 83,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_96",
-            "instrumentId": "inst_bell",
-            "step": 76,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_97",
-            "instrumentId": "inst_bell",
-            "step": 92,
-            "midi": 81,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_98",
-            "instrumentId": "inst_bell",
-            "step": 108,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_99",
-            "instrumentId": "inst_bell",
-            "step": 112,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_100",
-            "instrumentId": "inst_bell",
-            "step": 115,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_101",
-            "instrumentId": "inst_bell",
-            "step": 117,
-            "midi": 84,
-            "durationSteps": 2,
-            "velocity": 0.75
-          },
-          {
-            "id": "n_starter_102",
-            "instrumentId": "inst_brass",
-            "step": 4,
-            "midi": 64,
-            "durationSteps": 2,
-            "velocity": 0.62
-          },
-          {
-            "id": "n_starter_103",
-            "instrumentId": "inst_brass",
-            "step": 12,
-            "midi": 67,
-            "durationSteps": 2,
-            "velocity": 0.64
-          },
-          {
-            "id": "n_starter_104",
-            "instrumentId": "inst_brass",
-            "step": 20,
-            "midi": 66,
-            "durationSteps": 2,
-            "velocity": 0.62
-          },
-          {
-            "id": "n_starter_105",
-            "instrumentId": "inst_brass",
-            "step": 28,
+            "id": "n_catacomb_94",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 114,
             "midi": 69,
             "durationSteps": 2,
-            "velocity": 0.64
+            "velocity": 0.66
           },
           {
-            "id": "n_starter_106",
-            "instrumentId": "inst_brass",
-            "step": 36,
-            "midi": 64,
-            "durationSteps": 2,
-            "velocity": 0.62
-          },
-          {
-            "id": "n_starter_107",
-            "instrumentId": "inst_brass",
-            "step": 44,
-            "midi": 67,
-            "durationSteps": 2,
-            "velocity": 0.64
-          },
-          {
-            "id": "n_starter_108",
-            "instrumentId": "inst_brass",
-            "step": 52,
-            "midi": 66,
-            "durationSteps": 2,
-            "velocity": 0.62
-          },
-          {
-            "id": "n_starter_109",
-            "instrumentId": "inst_brass",
-            "step": 60,
-            "midi": 69,
-            "durationSteps": 2,
-            "velocity": 0.64
-          },
-          {
-            "id": "n_starter_110",
-            "instrumentId": "inst_brass",
-            "step": 68,
-            "midi": 64,
-            "durationSteps": 2,
-            "velocity": 0.62
-          },
-          {
-            "id": "n_starter_111",
-            "instrumentId": "inst_brass",
-            "step": 76,
-            "midi": 67,
-            "durationSteps": 2,
-            "velocity": 0.64
-          },
-          {
-            "id": "n_starter_112",
-            "instrumentId": "inst_brass",
-            "step": 84,
-            "midi": 66,
-            "durationSteps": 2,
-            "velocity": 0.62
-          },
-          {
-            "id": "n_starter_113",
-            "instrumentId": "inst_brass",
-            "step": 92,
-            "midi": 69,
-            "durationSteps": 2,
-            "velocity": 0.64
-          },
-          {
-            "id": "n_starter_114",
-            "instrumentId": "inst_brass",
-            "step": 100,
-            "midi": 64,
-            "durationSteps": 2,
-            "velocity": 0.62
-          },
-          {
-            "id": "n_starter_115",
-            "instrumentId": "inst_brass",
-            "step": 108,
-            "midi": 67,
-            "durationSteps": 2,
-            "velocity": 0.64
-          },
-          {
-            "id": "n_starter_116",
-            "instrumentId": "inst_brass",
+            "id": "n_catacomb_95",
+            "instrumentId": "inst_dng_harpsi",
             "step": 116,
-            "midi": 66,
+            "midi": 65,
             "durationSteps": 2,
-            "velocity": 0.62
+            "velocity": 0.66
           },
           {
-            "id": "n_starter_117",
-            "instrumentId": "inst_brass",
-            "step": 124,
+            "id": "n_catacomb_96",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 118,
             "midi": 69,
             "durationSteps": 2,
-            "velocity": 0.64
+            "velocity": 0.66
           },
           {
-            "id": "n_starter_118",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_97",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 120,
+            "midi": 57,
+            "durationSteps": 2,
+            "velocity": 0.78
+          },
+          {
+            "id": "n_catacomb_98",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 122,
+            "midi": 64,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_99",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 124,
+            "midi": 61,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_100",
+            "instrumentId": "inst_dng_harpsi",
+            "step": 126,
+            "midi": 64,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_101",
+            "instrumentId": "inst_dng_bass",
+            "step": 0,
+            "midi": 50,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_102",
+            "instrumentId": "inst_dng_bass",
+            "step": 4,
+            "midi": 50,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_103",
+            "instrumentId": "inst_dng_bass",
+            "step": 8,
+            "midi": 57,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_104",
+            "instrumentId": "inst_dng_bass",
+            "step": 12,
+            "midi": 50,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_105",
+            "instrumentId": "inst_dng_bass",
+            "step": 16,
+            "midi": 58,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_106",
+            "instrumentId": "inst_dng_bass",
+            "step": 20,
+            "midi": 58,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_107",
+            "instrumentId": "inst_dng_bass",
+            "step": 24,
+            "midi": 53,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_108",
+            "instrumentId": "inst_dng_bass",
+            "step": 28,
+            "midi": 58,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_109",
+            "instrumentId": "inst_dng_bass",
+            "step": 32,
+            "midi": 55,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_110",
+            "instrumentId": "inst_dng_bass",
+            "step": 36,
+            "midi": 55,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_111",
+            "instrumentId": "inst_dng_bass",
+            "step": 40,
+            "midi": 57,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_112",
+            "instrumentId": "inst_dng_bass",
+            "step": 44,
+            "midi": 49,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_113",
+            "instrumentId": "inst_dng_bass",
+            "step": 48,
+            "midi": 50,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_114",
+            "instrumentId": "inst_dng_bass",
+            "step": 52,
+            "midi": 57,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_115",
+            "instrumentId": "inst_dng_bass",
+            "step": 56,
+            "midi": 50,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_116",
+            "instrumentId": "inst_dng_bass",
+            "step": 60,
+            "midi": 52,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_117",
+            "instrumentId": "inst_dng_bass",
+            "step": 64,
+            "midi": 58,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_118",
+            "instrumentId": "inst_dng_bass",
+            "step": 68,
+            "midi": 58,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_119",
+            "instrumentId": "inst_dng_bass",
+            "step": 72,
+            "midi": 60,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_120",
+            "instrumentId": "inst_dng_bass",
+            "step": 76,
+            "midi": 55,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_121",
+            "instrumentId": "inst_dng_bass",
+            "step": 80,
+            "midi": 50,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_122",
+            "instrumentId": "inst_dng_bass",
+            "step": 84,
+            "midi": 50,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_123",
+            "instrumentId": "inst_dng_bass",
+            "step": 88,
+            "midi": 58,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_124",
+            "instrumentId": "inst_dng_bass",
+            "step": 92,
+            "midi": 58,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_125",
+            "instrumentId": "inst_dng_bass",
+            "step": 96,
+            "midi": 55,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_126",
+            "instrumentId": "inst_dng_bass",
+            "step": 100,
+            "midi": 58,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_127",
+            "instrumentId": "inst_dng_bass",
+            "step": 104,
+            "midi": 57,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_128",
+            "instrumentId": "inst_dng_bass",
+            "step": 108,
+            "midi": 52,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_129",
+            "instrumentId": "inst_dng_bass",
+            "step": 112,
+            "midi": 50,
+            "durationSteps": 4,
+            "velocity": 0.92
+          },
+          {
+            "id": "n_catacomb_130",
+            "instrumentId": "inst_dng_bass",
+            "step": 116,
+            "midi": 53,
+            "durationSteps": 3,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_131",
+            "instrumentId": "inst_dng_bass",
+            "step": 120,
+            "midi": 57,
+            "durationSteps": 4,
+            "velocity": 0.9
+          },
+          {
+            "id": "n_catacomb_132",
+            "instrumentId": "inst_dng_bass",
+            "step": 124,
+            "midi": 49,
+            "durationSteps": 4,
+            "velocity": 0.84
+          },
+          {
+            "id": "n_catacomb_133",
+            "instrumentId": "inst_dng_bell",
+            "step": 0,
+            "midi": 74,
+            "durationSteps": 8,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_134",
+            "instrumentId": "inst_dng_bell",
+            "step": 24,
+            "midi": 69,
+            "durationSteps": 6,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_135",
+            "instrumentId": "inst_dng_bell",
+            "step": 32,
+            "midi": 79,
+            "durationSteps": 8,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_136",
+            "instrumentId": "inst_dng_bell",
+            "step": 48,
+            "midi": 74,
+            "durationSteps": 8,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_137",
+            "instrumentId": "inst_dng_bell",
+            "step": 64,
+            "midi": 82,
+            "durationSteps": 8,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_138",
+            "instrumentId": "inst_dng_bell",
+            "step": 80,
+            "midi": 77,
+            "durationSteps": 8,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_139",
+            "instrumentId": "inst_dng_bell",
+            "step": 96,
+            "midi": 79,
+            "durationSteps": 6,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_140",
+            "instrumentId": "inst_dng_bell",
+            "step": 108,
+            "midi": 73,
+            "durationSteps": 4,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_141",
+            "instrumentId": "inst_dng_bell",
+            "step": 112,
+            "midi": 74,
+            "durationSteps": 10,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_142",
+            "instrumentId": "inst_dng_drum",
             "step": 0,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_119",
-            "instrumentId": "inst_drum",
-            "step": 4,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.82
-          },
-          {
-            "id": "n_starter_120",
-            "instrumentId": "inst_drum",
-            "step": 8,
+            "id": "n_catacomb_143",
+            "instrumentId": "inst_dng_drum",
+            "step": 6,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_121",
-            "instrumentId": "inst_drum",
-            "step": 12,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_122",
-            "instrumentId": "inst_drum",
-            "step": 14,
-            "midi": 72,
-            "durationSteps": 1,
+            "durationSteps": 2,
             "velocity": 0.68
           },
           {
-            "id": "n_starter_123",
-            "instrumentId": "inst_drum",
-            "step": 16,
-            "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_124",
-            "instrumentId": "inst_drum",
-            "step": 20,
+            "id": "n_catacomb_144",
+            "instrumentId": "inst_dng_drum",
+            "step": 8,
             "midi": 67,
             "durationSteps": 1,
-            "velocity": 0.82
+            "velocity": 0.76
           },
           {
-            "id": "n_starter_125",
-            "instrumentId": "inst_drum",
-            "step": 24,
+            "id": "n_catacomb_145",
+            "instrumentId": "inst_dng_drum",
+            "step": 12,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_126",
-            "instrumentId": "inst_drum",
-            "step": 26,
-            "midi": 48,
-            "durationSteps": 1,
+            "durationSteps": 2,
             "velocity": 0.72
           },
           {
-            "id": "n_starter_127",
-            "instrumentId": "inst_drum",
-            "step": 28,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
+            "id": "n_catacomb_146",
+            "instrumentId": "inst_dng_drum",
+            "step": 16,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_128",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_147",
+            "instrumentId": "inst_dng_drum",
+            "step": 22,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_148",
+            "instrumentId": "inst_dng_drum",
+            "step": 24,
+            "midi": 67,
+            "durationSteps": 1,
+            "velocity": 0.76
+          },
+          {
+            "id": "n_catacomb_149",
+            "instrumentId": "inst_dng_drum",
+            "step": 28,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_150",
+            "instrumentId": "inst_dng_drum",
             "step": 30,
             "midi": 72,
             "durationSteps": 1,
-            "velocity": 0.68
+            "velocity": 0.56
           },
           {
-            "id": "n_starter_129",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_151",
+            "instrumentId": "inst_dng_drum",
             "step": 32,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_130",
-            "instrumentId": "inst_drum",
-            "step": 36,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.82
-          },
-          {
-            "id": "n_starter_131",
-            "instrumentId": "inst_drum",
-            "step": 40,
+            "id": "n_catacomb_152",
+            "instrumentId": "inst_dng_drum",
+            "step": 38,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_132",
-            "instrumentId": "inst_drum",
-            "step": 44,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_133",
-            "instrumentId": "inst_drum",
-            "step": 46,
-            "midi": 72,
-            "durationSteps": 1,
+            "durationSteps": 2,
             "velocity": 0.68
           },
           {
-            "id": "n_starter_134",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_153",
+            "instrumentId": "inst_dng_drum",
+            "step": 40,
+            "midi": 67,
+            "durationSteps": 1,
+            "velocity": 0.76
+          },
+          {
+            "id": "n_catacomb_154",
+            "instrumentId": "inst_dng_drum",
+            "step": 44,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_155",
+            "instrumentId": "inst_dng_drum",
             "step": 48,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_135",
-            "instrumentId": "inst_drum",
-            "step": 52,
+            "id": "n_catacomb_156",
+            "instrumentId": "inst_dng_drum",
+            "step": 54,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_157",
+            "instrumentId": "inst_dng_drum",
+            "step": 56,
             "midi": 67,
             "durationSteps": 1,
-            "velocity": 0.82
+            "velocity": 0.76
           },
           {
-            "id": "n_starter_136",
-            "instrumentId": "inst_drum",
-            "step": 56,
+            "id": "n_catacomb_158",
+            "instrumentId": "inst_dng_drum",
+            "step": 60,
             "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_159",
+            "instrumentId": "inst_dng_drum",
+            "step": 62,
+            "midi": 67,
             "durationSteps": 1,
-            "velocity": 0.88
+            "velocity": 0.8
           },
           {
-            "id": "n_starter_137",
-            "instrumentId": "inst_drum",
-            "step": 58,
-            "midi": 48,
+            "id": "n_catacomb_160",
+            "instrumentId": "inst_dng_drum",
+            "step": 63,
+            "midi": 72,
             "durationSteps": 1,
             "velocity": 0.72
           },
           {
-            "id": "n_starter_138",
-            "instrumentId": "inst_drum",
-            "step": 60,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_139",
-            "instrumentId": "inst_drum",
-            "step": 62,
-            "midi": 72,
-            "durationSteps": 1,
-            "velocity": 0.68
-          },
-          {
-            "id": "n_starter_140",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_161",
+            "instrumentId": "inst_dng_drum",
             "step": 64,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_141",
-            "instrumentId": "inst_drum",
-            "step": 68,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.82
-          },
-          {
-            "id": "n_starter_142",
-            "instrumentId": "inst_drum",
-            "step": 72,
+            "id": "n_catacomb_162",
+            "instrumentId": "inst_dng_drum",
+            "step": 70,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_143",
-            "instrumentId": "inst_drum",
-            "step": 76,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_144",
-            "instrumentId": "inst_drum",
-            "step": 78,
-            "midi": 72,
-            "durationSteps": 1,
+            "durationSteps": 2,
             "velocity": 0.68
           },
           {
-            "id": "n_starter_145",
-            "instrumentId": "inst_drum",
-            "step": 80,
-            "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_146",
-            "instrumentId": "inst_drum",
-            "step": 84,
+            "id": "n_catacomb_163",
+            "instrumentId": "inst_dng_drum",
+            "step": 72,
             "midi": 67,
             "durationSteps": 1,
-            "velocity": 0.82
+            "velocity": 0.76
           },
           {
-            "id": "n_starter_147",
-            "instrumentId": "inst_drum",
-            "step": 88,
+            "id": "n_catacomb_164",
+            "instrumentId": "inst_dng_drum",
+            "step": 76,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_148",
-            "instrumentId": "inst_drum",
-            "step": 90,
-            "midi": 48,
-            "durationSteps": 1,
+            "durationSteps": 2,
             "velocity": 0.72
           },
           {
-            "id": "n_starter_149",
-            "instrumentId": "inst_drum",
-            "step": 92,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
+            "id": "n_catacomb_165",
+            "instrumentId": "inst_dng_drum",
+            "step": 80,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_150",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_166",
+            "instrumentId": "inst_dng_drum",
+            "step": 86,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_167",
+            "instrumentId": "inst_dng_drum",
+            "step": 88,
+            "midi": 67,
+            "durationSteps": 1,
+            "velocity": 0.76
+          },
+          {
+            "id": "n_catacomb_168",
+            "instrumentId": "inst_dng_drum",
+            "step": 92,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_169",
+            "instrumentId": "inst_dng_drum",
             "step": 94,
             "midi": 72,
             "durationSteps": 1,
-            "velocity": 0.68
+            "velocity": 0.56
           },
           {
-            "id": "n_starter_151",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_170",
+            "instrumentId": "inst_dng_drum",
             "step": 96,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_152",
-            "instrumentId": "inst_drum",
-            "step": 100,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.82
-          },
-          {
-            "id": "n_starter_153",
-            "instrumentId": "inst_drum",
-            "step": 104,
+            "id": "n_catacomb_171",
+            "instrumentId": "inst_dng_drum",
+            "step": 102,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_154",
-            "instrumentId": "inst_drum",
-            "step": 108,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_155",
-            "instrumentId": "inst_drum",
-            "step": 110,
-            "midi": 72,
-            "durationSteps": 1,
+            "durationSteps": 2,
             "velocity": 0.68
           },
           {
-            "id": "n_starter_156",
-            "instrumentId": "inst_drum",
-            "step": 112,
-            "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.92
-          },
-          {
-            "id": "n_starter_157",
-            "instrumentId": "inst_drum",
-            "step": 116,
+            "id": "n_catacomb_172",
+            "instrumentId": "inst_dng_drum",
+            "step": 104,
             "midi": 67,
             "durationSteps": 1,
-            "velocity": 0.82
+            "velocity": 0.76
           },
           {
-            "id": "n_starter_158",
-            "instrumentId": "inst_drum",
-            "step": 120,
+            "id": "n_catacomb_173",
+            "instrumentId": "inst_dng_drum",
+            "step": 108,
             "midi": 48,
-            "durationSteps": 1,
-            "velocity": 0.88
-          },
-          {
-            "id": "n_starter_159",
-            "instrumentId": "inst_drum",
-            "step": 122,
-            "midi": 48,
-            "durationSteps": 1,
+            "durationSteps": 2,
             "velocity": 0.72
           },
           {
-            "id": "n_starter_160",
-            "instrumentId": "inst_drum",
-            "step": 124,
-            "midi": 67,
-            "durationSteps": 1,
-            "velocity": 0.88
+            "id": "n_catacomb_174",
+            "instrumentId": "inst_dng_drum",
+            "step": 112,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.9
           },
           {
-            "id": "n_starter_161",
-            "instrumentId": "inst_drum",
+            "id": "n_catacomb_175",
+            "instrumentId": "inst_dng_drum",
+            "step": 118,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.68
+          },
+          {
+            "id": "n_catacomb_176",
+            "instrumentId": "inst_dng_drum",
+            "step": 120,
+            "midi": 67,
+            "durationSteps": 1,
+            "velocity": 0.76
+          },
+          {
+            "id": "n_catacomb_177",
+            "instrumentId": "inst_dng_drum",
+            "step": 124,
+            "midi": 48,
+            "durationSteps": 2,
+            "velocity": 0.72
+          },
+          {
+            "id": "n_catacomb_178",
+            "instrumentId": "inst_dng_drum",
             "step": 126,
+            "midi": 67,
+            "durationSteps": 1,
+            "velocity": 0.8
+          },
+          {
+            "id": "n_catacomb_179",
+            "instrumentId": "inst_dng_drum",
+            "step": 127,
             "midi": 72,
             "durationSteps": 1,
-            "velocity": 0.68
+            "velocity": 0.72
           }
         ]
       }
