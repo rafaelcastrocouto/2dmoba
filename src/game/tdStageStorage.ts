@@ -52,3 +52,14 @@ export function saveStageVictory(
   }
   return current;
 }
+
+export function clearStageProgress(mapId: string): StageProgressMap {
+  if (typeof localStorage !== 'undefined' && mapId) {
+    try {
+      localStorage.removeItem(STORAGE_PREFIX + mapId);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return {};
+}

@@ -428,6 +428,30 @@ function buildScripts(): Record<string, string> {
     return prefix + '_' + st.uid;
   }
 
+  var sfxLastMs = {};
+  function playSfx(api, name, cooldownMs) {
+    if (!api || !api.sfx || typeof api.sfx[name] !== 'function') return;
+    var now = Date.now();
+    var last = sfxLastMs[name] || 0;
+    if (cooldownMs && now - last < cooldownMs) return;
+    sfxLastMs[name] = now;
+    try {
+      api.sfx[name]();
+    } catch (_e) {
+      // ignore audio errors in headless tests
+    }
+  }
+
+  function clearBlockedBySoldiers(st, removedIds) {
+    if (!removedIds || removedIds.length === 0) return;
+    for (var i = 0; i < st.creeps.length; i++) {
+      var cr = st.creeps[i];
+      if (cr.blockedBy && removedIds.indexOf(cr.blockedBy) !== -1) {
+        cr.blockedBy = null;
+      }
+    }
+  }
+
   function initTdState(api) {
     var st = api.state;
     var stage = NS.getStage(st.stageId);
@@ -443,6 +467,7 @@ function buildScripts(): Record<string, string> {
     st.waveIndex = 0; // 0 = before Wave 1; 1..N = current wave number
     st.totalWaves = stage.waves.length;
     st.waveCountdown = 9.0;
+    st.waveCountdownMax = 9.0;
     st.betweenWaves = true;
     st.activeLanes = stage.activeLanes.slice();
     st.speedMult = 1;
@@ -454,7 +479,9 @@ function buildScripts(): Record<string, string> {
     st.uid = 1;
     st.selectedPadId = null;
     st.hoveredPadId = null;
+    st.hoveredPortal = null;
     st.rallyMode = false;
+    st.gateFlashTimer = 0;
     st.bannerText = 'Stage ' + stage.id + ': ' + stage.name;
     st.bannerTimer = 3.2;
 
@@ -504,10 +531,16 @@ function buildScripts(): Record<string, string> {
     var spec = NS.TOWERS.barracks.tiers[t.tier];
     var rally = t.rally || defaultRallyForPad(pad);
     t.rally = rally;
-    // Remove previous soldiers owned by this tower
+    // Remove previous soldiers owned by this tower and unblock any creeps tied to them
+    var removedIds = [];
     st.soldiers = st.soldiers.filter(function (s) {
-      return s.padId !== pad.id;
+      if (s.padId === pad.id) {
+        removedIds.push(s.id);
+        return false;
+      }
+      return true;
     });
+    clearBlockedBySoldiers(st, removedIds);
     var offsets = [
       { ox: -16, oy: -8 },
       { ox: 16, oy: -6 },
@@ -541,6 +574,35 @@ function buildScripts(): Record<string, string> {
     }
   }
 
+  var TARGET_MODES = ['first', 'strong', 'close', 'last'];
+  var TARGET_LABELS = {
+    first: 'First',
+    strong: 'Strong',
+    close: 'Close',
+    last: 'Last',
+  };
+  var TARGET_BADGES = {
+    first: '1st',
+    strong: 'HI',
+    close: 'NR',
+    last: 'LST',
+  };
+
+  NS.cycleTargetMode = function (api, padId) {
+    var st = api.state;
+    if (st.gameOver) return false;
+    var pad = NS.getPadById(st, padId);
+    if (!pad || !pad.tower || pad.tower.family === 'barracks') return false;
+    var cur = pad.tower.targetMode || 'first';
+    var idx = TARGET_MODES.indexOf(cur);
+    var next = TARGET_MODES[(idx + 1) % TARGET_MODES.length];
+    pad.tower.targetMode = next;
+    api.addFloatingText(pad.x, pad.y - 30, 'Target: ' + TARGET_LABELS[next], '#e0f2fe', 0.85);
+    playSfx(api, 'uiConfirm', 80);
+    NS.syncHud(api);
+    return true;
+  };
+
   NS.buildTower = function (api, padId, family) {
     var st = api.state;
     if (st.gameOver) return false;
@@ -559,6 +621,10 @@ function buildScripts(): Record<string, string> {
       tier: '1',
       invested: spec.cost,
       cdTimer: 0.15,
+      targetMode: family === 'barracks' ? null : 'first',
+      recoilTimer: 0,
+      muzzleTimer: 0,
+      lastShotAngle: 0,
       rally: family === 'barracks' ? defaultRallyForPad(pad) : null,
       kills: 0,
     };
@@ -567,7 +633,7 @@ function buildScripts(): Record<string, string> {
     }
     api.spawnBurst(pad.x, pad.y, '#fde08a', 10);
     api.addFloatingText(pad.x, pad.y - 26, spec.name, '#ffe9b3', 0.85);
-    if (api.sfx && api.sfx.uiConfirm) api.sfx.uiConfirm();
+    playSfx(api, 'uiConfirm', 80);
     NS.syncHud(api);
     return true;
   };
@@ -606,7 +672,7 @@ function buildScripts(): Record<string, string> {
     }
     api.spawnBurst(pad.x, pad.y, '#fbbf24', 14);
     api.addFloatingText(pad.x, pad.y - 28, spec.name, '#fde08a', 0.95);
-    if (api.sfx && api.sfx.uiConfirm) api.sfx.uiConfirm();
+    playSfx(api, 'levelUp', 120);
     NS.syncHud(api);
     return true;
   };
@@ -618,13 +684,20 @@ function buildScripts(): Record<string, string> {
     if (!pad || !pad.tower) return false;
     var refund = Math.round(pad.tower.invested * 0.7);
     st.gold += refund;
+    var removedIds = [];
     st.soldiers = st.soldiers.filter(function (s) {
-      return s.padId !== pad.id;
+      if (s.padId === pad.id) {
+        removedIds.push(s.id);
+        return false;
+      }
+      return true;
     });
+    clearBlockedBySoldiers(st, removedIds);
     pad.tower = null;
     st.rallyMode = false;
     api.spawnBurst(pad.x, pad.y, '#f59e0b', 10);
     api.addFloatingText(pad.x, pad.y - 24, '+' + refund + 'g', '#fde08a', 0.95);
+    playSfx(api, 'gold', 100);
     NS.syncHud(api);
     return true;
   };
@@ -677,6 +750,9 @@ function buildScripts(): Record<string, string> {
       st.gold += bonus;
       st.totalGoldEarned += bonus;
       api.addFloatingText(NS.WORLD_W / 2, 130, 'Early Call +' + bonus + 'g!', '#fde08a', 1.15);
+      playSfx(api, 'gold', 120);
+    } else {
+      playSfx(api, 'uiConfirm', 120);
     }
 
     var waveGroups = stage.waves[st.waveIndex];
@@ -740,6 +816,11 @@ function buildScripts(): Record<string, string> {
       }
       api.spawnBurst(creep.x, creep.y, creep.isBoss ? '#fbbf24' : '#e4ba67', creep.isBoss ? 20 : 8);
       api.addFloatingText(creep.x, creep.y - 16, '+' + creep.bounty + 'g', '#fde08a', creep.isBoss ? 1.15 : 0.78);
+      if (creep.isBoss) {
+        playSfx(api, 'kill', 150);
+      } else {
+        playSfx(api, 'gold', 180);
+      }
     }
   }
 
@@ -811,6 +892,8 @@ function buildScripts(): Record<string, string> {
           c.dead = true;
           c.leaked = true;
           st.lives = Math.max(0, st.lives - c.lives);
+          st.gateFlashTimer = 0.55;
+          playSfx(api, 'impact', 120);
           api.spawnBurst(NS.GATE.x, NS.GATE.y, '#ef4444', 14);
           api.addFloatingText(NS.GATE.x - 16, NS.GATE.y - 36, '-' + c.lives + ' Life', '#f87171', 1.1);
           if (st.lives <= 0) {
@@ -889,6 +972,7 @@ function buildScripts(): Record<string, string> {
           s.anim += dt * 7;
         } else if (s.cdTimer <= 0) {
           s.cdTimer = s.cd;
+          playSfx(api, 'melee', 190);
           if (s.cleave > 0) {
             for (var cl = 0; cl < st.creeps.length; cl++) {
               var cc = st.creeps[cl];
@@ -919,12 +1003,13 @@ function buildScripts(): Record<string, string> {
       var pad = st.pads[i];
       var t = pad.tower;
       if (!t || t.family === 'barracks') continue;
+      if (t.recoilTimer > 0) t.recoilTimer = Math.max(0, t.recoilTimer - dt);
+      if (t.muzzleTimer > 0) t.muzzleTimer = Math.max(0, t.muzzleTimer - dt);
       if (t.cdTimer > 0) {
         t.cdTimer -= dt;
         continue;
       }
       var spec = NS.TOWERS[t.family].tiers[t.tier];
-      // Find creeps in range sorted by furthest progress along lane
       var inRange = [];
       for (var k = 0; k < st.creeps.length; k++) {
         var cr = st.creeps[k];
@@ -933,12 +1018,28 @@ function buildScripts(): Record<string, string> {
         }
       }
       if (inRange.length === 0) continue;
+      var mode = t.targetMode || 'first';
       inRange.sort(function (a, b) {
+        if (mode === 'strong') {
+          if (b.hp !== a.hp) return b.hp - a.hp;
+          return b.progress - a.progress;
+        }
+        if (mode === 'close') {
+          return dist(pad.x, pad.y, a.x, a.y) - dist(pad.x, pad.y, b.x, b.y);
+        }
+        if (mode === 'last') {
+          return a.progress - b.progress;
+        }
         return b.progress - a.progress;
       });
       t.cdTimer = spec.cd;
+      var primary = inRange[0];
+      t.lastShotAngle = Math.atan2(primary.y - (pad.y - 22), primary.x - pad.x);
+      t.recoilTimer = 0.14;
+      t.muzzleTimer = 0.16;
 
       if (t.family === 'arrow') {
+        playSfx(api, 'bow', 110);
         var shots = spec.multishot || 1;
         for (var sh = 0; sh < shots; sh++) {
           var tgt = inRange[sh % inRange.length];
@@ -957,9 +1058,21 @@ function buildScripts(): Record<string, string> {
             armorPierce: spec.armorPierce || 0,
             ownerPadId: pad.id,
           });
+          if (t.tier === '4b') {
+            st.fx.push({
+              kind: 'tracer',
+              sx: pad.x,
+              sy: pad.y - 22,
+              tx: tgt.x,
+              ty: tgt.y,
+              life: 0.16,
+              maxLife: 0.16,
+            });
+          }
         }
       } else if (t.family === 'cannon') {
-        var ctgt = inRange[0];
+        playSfx(api, 'tower', 180);
+        var ctgt = primary;
         var travel = Math.max(0.32, Math.min(0.68, dist(pad.x, pad.y, ctgt.x, ctgt.y) / 290));
         st.projectiles.push({
           kind: 'cannon',
@@ -981,7 +1094,8 @@ function buildScripts(): Record<string, string> {
           ownerPadId: pad.id,
         });
       } else if (t.family === 'ice') {
-        var itgt = inRange[0];
+        playSfx(api, 'spellBolt', 130);
+        var itgt = primary;
         st.projectiles.push({
           kind: t.tier === '4b' ? 'lance' : 'ice',
           sprite: t.tier === '4b' ? 'td_proj_lance' : 'td_proj_ice',
@@ -1121,6 +1235,7 @@ function buildScripts(): Record<string, string> {
       else stars = 1;
     }
     st.starsEarned = stars;
+    playSfx(api, victory ? 'victory' : 'defeat', 0);
     NS.syncHud(api);
     if (victory) {
       api.endMatch(
@@ -1173,6 +1288,18 @@ function buildScripts(): Record<string, string> {
       var tierLabel = tw.tier === '4a' ? 'IV-A' : tw.tier === '4b' ? 'IV-B' : 'Tier ' + tw.tier;
       var stats = [{ label: 'Kills', value: String(tw.kills || 0) }];
       if (tw.family === 'barracks') {
+        var aliveCnt = 0;
+        var minRespawn = Infinity;
+        for (var bi = 0; bi < st.soldiers.length; bi++) {
+          var sol = st.soldiers[bi];
+          if (sol.padId !== pad.id) continue;
+          if (!sol.dead) aliveCnt += 1;
+          else if (sol.respawnTimer < minRespawn) minRespawn = sol.respawnTimer;
+        }
+        stats.push({
+          label: 'Soldiers',
+          value: aliveCnt + '/3' + (minRespawn < Infinity ? ' (' + Math.ceil(minRespawn) + 's)' : ''),
+        });
         stats.push({ label: 'HP', value: String(spec.soldierHp) });
         stats.push({ label: 'DMG', value: String(spec.soldierDmg) });
       } else {
@@ -1182,10 +1309,26 @@ function buildScripts(): Record<string, string> {
       }
       selection = {
         title: spec.name,
-        subtitle: tierLabel + ' · ' + famDef.shortLabel,
+        subtitle: tierLabel + ' · ' + famDef.shortLabel + (tw.family !== 'barracks' ? ' · ' + TARGET_LABELS[tw.targetMode || 'first'] : ''),
         icon: spec.sprite,
         stats: stats,
       };
+
+      function deltaDesc(curSpec, nextSpec) {
+        var parts = [];
+        if (tw.family === 'barracks') {
+          if (nextSpec.soldierHp !== curSpec.soldierHp) parts.push('HP ' + curSpec.soldierHp + '→' + nextSpec.soldierHp);
+          if (nextSpec.soldierDmg !== curSpec.soldierDmg) parts.push('DMG ' + curSpec.soldierDmg + '→' + nextSpec.soldierDmg);
+          if (nextSpec.soldierArmor !== curSpec.soldierArmor) parts.push('ARM ' + curSpec.soldierArmor + '→' + nextSpec.soldierArmor);
+        } else {
+          if (nextSpec.dmg !== curSpec.dmg) parts.push('DMG ' + curSpec.dmg + '→' + nextSpec.dmg);
+          if (nextSpec.range !== curSpec.range) parts.push('RNG ' + curSpec.range + '→' + nextSpec.range);
+          if (nextSpec.slow && nextSpec.slow !== curSpec.slow) {
+            parts.push('SLW ' + Math.round((curSpec.slow || 0) * 100) + '→' + Math.round(nextSpec.slow * 100) + '%');
+          }
+        }
+        return nextSpec.name + ': ' + nextSpec.desc + (parts.length ? ' (' + parts.join(' · ') + ')' : '');
+      }
 
       if (tw.tier === '1' || tw.tier === '2') {
         var nxt = tw.tier === '1' ? '2' : '3';
@@ -1197,7 +1340,7 @@ function buildScripts(): Record<string, string> {
           icon: 'td_ico_upgrade',
           costGold: nSpec.cost,
           disabled: st.gold < nSpec.cost,
-          description: nSpec.name + ': ' + nSpec.desc,
+          description: deltaDesc(spec, nSpec),
         });
       } else if (tw.tier === '3') {
         var aSpec = famDef.tiers['4a'];
@@ -1209,7 +1352,7 @@ function buildScripts(): Record<string, string> {
           icon: aSpec.icon || 'td_ico_upgrade',
           costGold: aSpec.cost,
           disabled: st.gold < aSpec.cost,
-          description: aSpec.name + ': ' + aSpec.desc,
+          description: deltaDesc(spec, aSpec),
         });
         commands.push({
           id: 'upgrade_4b',
@@ -1218,7 +1361,7 @@ function buildScripts(): Record<string, string> {
           icon: bSpec.icon || 'td_ico_upgrade',
           costGold: bSpec.cost,
           disabled: st.gold < bSpec.cost,
-          description: bSpec.name + ': ' + bSpec.desc,
+          description: deltaDesc(spec, bSpec),
         });
       }
       if (tw.family === 'barracks') {
@@ -1229,6 +1372,16 @@ function buildScripts(): Record<string, string> {
           icon: 'td_ico_rally',
           active: st.rallyMode,
           description: 'Click on the road to reposition defenders.',
+        });
+      } else {
+        var tm = tw.targetMode || 'first';
+        commands.push({
+          id: 'cycle_target',
+          label: TARGET_LABELS[tm],
+          hotkey: 'T',
+          icon: 'td_ico_sniper',
+          badge: TARGET_BADGES[tm],
+          description: 'Cycle targeting priority (First, Strong, Close, Last).',
         });
       }
       var refund = Math.round(tw.invested * 0.7);
@@ -1339,6 +1492,16 @@ function buildScripts(): Record<string, string> {
       initTdState(api);
       return;
     }
+    var st = api.state;
+    st.rallyMode = false;
+    st.hoveredPortal = null;
+    if (typeof st.gateFlashTimer !== 'number') st.gateFlashTimer = 0;
+    if (!st.speedMult) st.speedMult = 1;
+    if (!st.waveCountdownMax) st.waveCountdownMax = 12.0;
+    for (var i = 0; i < st.pads.length; i++) {
+      var tw = st.pads[i].tower;
+      if (tw && tw.family !== 'barracks' && !tw.targetMode) tw.targetMode = 'first';
+    }
     api.setCamera(NS.WORLD_W / 2, NS.WORLD_H / 2);
     NS.syncHud(api);
   }
@@ -1354,6 +1517,7 @@ function buildScripts(): Record<string, string> {
     var dt = Math.min(0.05, rawDt) * (st.speedMult || 1);
     st.elapsed = (st.elapsed || 0) + dt;
     if (st.bannerTimer > 0) st.bannerTimer -= rawDt;
+    if (st.gateFlashTimer > 0) st.gateFlashTimer = Math.max(0, st.gateFlashTimer - rawDt);
 
     var stage = NS.getStage(st.stageId);
     var hpMult = NS.DIFF_HP_MULT[st.difficulty || 'champion'] || 1.0;
@@ -1433,10 +1597,12 @@ function buildScripts(): Record<string, string> {
       }
       st.betweenWaves = true;
       st.waveCountdown = 12.0;
+      st.waveCountdownMax = 12.0;
       var clearBonus = 20 + st.waveIndex * 6;
       st.gold += clearBonus;
       st.totalGoldEarned += clearBonus;
       api.addFloatingText(NS.WORLD_W / 2, 130, 'Wave Clear +' + clearBonus + 'g', '#86efac', 1.1);
+      playSfx(api, 'gold', 120);
     }
 
     api.setCamera(NS.WORLD_W / 2, NS.WORLD_H / 2);
@@ -1467,11 +1633,25 @@ function buildScripts(): Record<string, string> {
     return null;
   }
 
+  function findActivePortalAt(st, wx, wy) {
+    var active = st.activeLanes || [];
+    for (var i = 0; i < active.length; i++) {
+      var key = active[i];
+      var portal = NS.PORTALS[key];
+      if (!portal) continue;
+      if (Math.hypot(wx - portal.x, wy - portal.y) <= 36) {
+        return key;
+      }
+    }
+    return null;
+  }
+
   function onPointerMove(api, wx, wy) {
     var st = api.state;
     if (!st || !Array.isArray(st.pads)) return;
     var pad = findPadAt(st, wx, wy);
     st.hoveredPadId = pad ? pad.id : null;
+    st.hoveredPortal = pad ? null : findActivePortalAt(st, wx, wy);
   }
 
   function onGroundClick(api, wx, wy, button) {
@@ -1506,6 +1686,13 @@ function buildScripts(): Record<string, string> {
       return true;
     }
 
+    // Classic Kingdom Rush: click an active spawn portal between waves to call early!
+    var clickedPortal = findActivePortalAt(st, wx, wy);
+    if (clickedPortal && st.betweenWaves && st.waveIndex < st.totalWaves) {
+      NS.callNextWave(api, true);
+      return true;
+    }
+
     st.selectedPadId = null;
     st.rallyMode = false;
     NS.syncHud(api);
@@ -1524,6 +1711,9 @@ function buildScripts(): Record<string, string> {
     }
     if (cmdId.indexOf('upgrade_') === 0) {
       return NS.upgradeTower(api, padId, cmdId.slice(8));
+    }
+    if (cmdId === 'cycle_target') {
+      return NS.cycleTargetMode(api, padId);
     }
     if (cmdId === 'sell') {
       return NS.sellTower(api, padId);
@@ -1578,6 +1768,9 @@ function buildScripts(): Record<string, string> {
         return NS.upgradeTower(api, pad.id, '4b');
       }
       if (k === 'x') return NS.sellTower(api, pad.id);
+      if (k === 't' && pad.tower.family !== 'barracks') {
+        return NS.cycleTargetMode(api, pad.id);
+      }
       if (k === 'r' && pad.tower.family === 'barracks') {
         st.rallyMode = !st.rallyMode;
         NS.syncHud(api);
@@ -1601,6 +1794,13 @@ function buildScripts(): Record<string, string> {
   var root = typeof globalThis !== 'undefined' ? globalThis : window;
   var NS = (root.__tdKingdom = root.__tdKingdom || {});
 
+  function strokeLanePath(ctx, pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.stroke();
+  }
+
   function onRenderWorld(api, ctx) {
     var st = api.state;
     if (!st || !Array.isArray(st.pads)) return;
@@ -1610,39 +1810,134 @@ function buildScripts(): Record<string, string> {
       activeSet[st.activeLanes[al]] = true;
     }
 
-    // 1. Subtle lane chevrons on active paths to guide the player's eye
     var time = st.elapsed || 0;
-    var laneNames = ['center', 'north', 'south'];
+    var laneNames = ['north', 'south', 'center'];
+
+    // 1. Smooth sunlit stone roads (layered curb, limestone roadbed, paving center)
     ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Curb border
+    ctx.strokeStyle = '#624d33';
+    ctx.lineWidth = 58;
+    for (var ln1 = 0; ln1 < laneNames.length; ln1++) {
+      strokeLanePath(ctx, NS.LANES[laneNames[ln1]]);
+    }
+    // Base roadbed
+    ctx.strokeStyle = '#b9a27b';
+    ctx.lineWidth = 48;
+    for (var ln2 = 0; ln2 < laneNames.length; ln2++) {
+      strokeLanePath(ctx, NS.LANES[laneNames[ln2]]);
+    }
+    // Sunlit cobblestone center
+    ctx.strokeStyle = '#d8c7a6';
+    ctx.lineWidth = 34;
+    for (var ln3 = 0; ln3 < laneNames.length; ln3++) {
+      strokeLanePath(ctx, NS.LANES[laneNames[ln3]]);
+    }
+    // Subtle cobble seams
+    ctx.strokeStyle = 'rgba(138, 114, 78, 0.25)';
+    ctx.lineWidth = 24;
+    ctx.setLineDash([7, 20]);
+    for (var ln4 = 0; ln4 < laneNames.length; ln4++) {
+      strokeLanePath(ctx, NS.LANES[laneNames[ln4]]);
+    }
+    ctx.setLineDash([]);
+
+    // Dim inactive lanes subtly so active routes pop
+    ctx.strokeStyle = 'rgba(54, 74, 34, 0.34)';
+    ctx.lineWidth = 52;
+    for (var lni = 0; lni < laneNames.length; lni++) {
+      var lk = laneNames[lni];
+      if (!activeSet[lk]) strokeLanePath(ctx, NS.LANES[lk]);
+    }
+
+    // Animated directional chevrons on active paths
     for (var ln = 0; ln < laneNames.length; ln++) {
       var laneKey = laneNames[ln];
-      var pts = NS.LANES[laneKey];
       if (!activeSet[laneKey]) continue;
-      ctx.strokeStyle = 'rgba(255, 240, 195, 0.22)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 18]);
-      ctx.lineDashOffset = -time * 26;
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (var wp = 1; wp < pts.length; wp++) ctx.lineTo(pts[wp].x, pts[wp].y);
-      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 244, 205, 0.32)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 20]);
+      ctx.lineDashOffset = -time * 28;
+      strokeLanePath(ctx, NS.LANES[laneKey]);
     }
     ctx.setLineDash([]);
     ctx.restore();
 
     // 2. Spawn portals & wooden barricades on inactive lanes
+    var canCallEarly = Boolean(st.betweenWaves && st.waveIndex < st.totalWaves);
+    var cdRatio = st.waveCountdownMax > 0 ? Math.max(0, Math.min(1, st.waveCountdown / st.waveCountdownMax)) : 0;
     for (var pn = 0; pn < laneNames.length; pn++) {
       var pKey = laneNames[pn];
       var portal = NS.PORTALS[pKey];
       if (activeSet[pKey]) {
+        var isHovPortal = st.hoveredPortal === pKey;
+        // Pulsing arcane swirl ring under portal
+        ctx.save();
+        var pulse = 0.55 + 0.45 * Math.sin(time * 4.5 + pn);
+        ctx.fillStyle = isHovPortal
+          ? 'rgba(253, 224, 138, 0.32)'
+          : 'rgba(192, 132, 252, ' + (0.18 + pulse * 0.14).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.ellipse(portal.x, portal.y + 8, 28 + pulse * 4, 14 + pulse * 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (canCallEarly) {
+          ctx.strokeStyle = isHovPortal ? '#fde08a' : 'rgba(253, 224, 138, 0.85)';
+          ctx.lineWidth = isHovPortal ? 4 : 3;
+          ctx.beginPath();
+          ctx.arc(portal.x, portal.y - 4, 31, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - cdRatio));
+          ctx.stroke();
+        }
+        ctx.restore();
         api.drawSprite(ctx, 'td_portal_spawn', portal.x, portal.y - 6, 48, 56, true);
+        if (canCallEarly && isHovPortal) {
+          ctx.save();
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(24, 16, 12, 0.86)';
+          ctx.fillRect(portal.x - 28, portal.y - 48, 56, 16);
+          ctx.fillStyle = '#fde08a';
+          ctx.fillText('CALL WAVE', portal.x, portal.y - 36);
+          ctx.restore();
+        }
       } else {
         api.drawSprite(ctx, 'td_barricade', portal.x + 18, portal.y, 56, 44, true);
       }
     }
 
-    // 3. Kingdom Gate on east exit
+    // 3. Kingdom Gate on east exit + waving pennants + leak flash
+    if (st.gateFlashTimer > 0) {
+      ctx.save();
+      var ga = Math.min(1, st.gateFlashTimer / 0.55);
+      ctx.fillStyle = 'rgba(239, 68, 68, ' + (ga * 0.45).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(NS.GATE.x, NS.GATE.y - 6, 62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     api.drawSprite(ctx, 'td_gate_kingdom', NS.GATE.x, NS.GATE.y - 14, 84, 104, true);
+    // Waving royal banners atop gate turrets
+    var bannerWave = Math.sin(time * 5.2) * 3;
+    ctx.save();
+    var bxOffsets = [-22, 22];
+    for (var bf = 0; bf < bxOffsets.length; bf++) {
+      var fx0 = NS.GATE.x + bxOffsets[bf];
+      var fy0 = NS.GATE.y - 62;
+      ctx.fillStyle = '#5c4128';
+      ctx.fillRect(fx0 - 1, fy0 - 10, 2, 12);
+      ctx.fillStyle = '#2563eb';
+      ctx.beginPath();
+      ctx.moveTo(fx0 + 1, fy0 - 10);
+      ctx.lineTo(fx0 + 13, fy0 - 7 + bannerWave * 0.5);
+      ctx.lineTo(fx0 + 1, fy0 - 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fde08a';
+      ctx.fillRect(fx0 + 3, fy0 - 7, 3, 2);
+    }
+    ctx.restore();
 
     // 4. Concrete build pads + range preview ring
     var selPad = st.selectedPadId ? NS.getPadById(st, st.selectedPadId) : null;
@@ -1679,6 +1974,15 @@ function buildScripts(): Record<string, string> {
 
       api.drawSprite(ctx, 'td_pad_concrete', pad.x, pad.y, 56, 56, true);
 
+      if (!pad.tower) {
+        // Subtle buildable + emblem on empty stone pad
+        ctx.save();
+        ctx.fillStyle = isSel || isHov ? 'rgba(253, 224, 138, 0.92)' : 'rgba(255, 244, 214, 0.55)';
+        ctx.fillRect(pad.x - 8, pad.y - 2, 16, 4);
+        ctx.fillRect(pad.x - 2, pad.y - 8, 4, 16);
+        ctx.restore();
+      }
+
       if (isSel || isHov) {
         ctx.save();
         ctx.strokeStyle = isSel ? '#fbbf24' : 'rgba(255, 245, 219, 0.75)';
@@ -1690,19 +1994,81 @@ function buildScripts(): Record<string, string> {
       }
 
       if (pad.tower) {
-        var tSpec = NS.TOWERS[pad.tower.family].tiers[pad.tower.tier];
-        api.drawSprite(ctx, tSpec.sprite, pad.x, pad.y - 12, 56, 68, true);
+        var tw = pad.tower;
+        var tSpec = NS.TOWERS[tw.family].tiers[tw.tier];
+        var recoilLift = tw.recoilTimer > 0 ? Math.sin((tw.recoilTimer / 0.14) * Math.PI) * 3.5 : 0;
+        api.drawSprite(ctx, tSpec.sprite, pad.x, pad.y - 12 - recoilLift, 56, 68, true);
+
+        // Muzzle flash on recent fire
+        if (tw.muzzleTimer > 0 && tw.family !== 'barracks') {
+          var ma = Math.max(0, tw.muzzleTimer / 0.16);
+          var mx = pad.x + Math.cos(tw.lastShotAngle || 0) * 14;
+          var my = pad.y - 24 + Math.sin(tw.lastShotAngle || 0) * 10;
+          ctx.save();
+          ctx.fillStyle =
+            tw.family === 'ice'
+              ? 'rgba(125, 211, 252, ' + (ma * 0.85).toFixed(2) + ')'
+              : tw.family === 'cannon'
+                ? 'rgba(251, 146, 60, ' + (ma * 0.92).toFixed(2) + ')'
+                : 'rgba(254, 240, 138, ' + (ma * 0.85).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(mx, my, tw.family === 'cannon' ? 11 * ma + 3 : 6 * ma + 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         // Tier pips
-        var pipCount = pad.tower.tier === '4a' || pad.tower.tier === '4b' ? 4 : Number(pad.tower.tier) || 1;
+        var pipCount = tw.tier === '4a' || tw.tier === '4b' ? 4 : Number(tw.tier) || 1;
         for (var pi = 0; pi < pipCount; pi++) {
           ctx.fillStyle = pipCount === 4 ? '#38bdf8' : '#fbbf24';
           ctx.fillRect(pad.x - (pipCount * 7) / 2 + pi * 7 + 1, pad.y + 20, 5, 4);
         }
 
+        // Barracks respawn arc when any soldier is dead
+        if (tw.family === 'barracks') {
+          var bestRespawn = 0;
+          var bestMax = 0;
+          for (var rs = 0; rs < st.soldiers.length; rs++) {
+            var rSol = st.soldiers[rs];
+            if (rSol.padId === pad.id && rSol.dead) {
+              if (!bestMax || rSol.respawnTimer < bestRespawn) {
+                bestRespawn = rSol.respawnTimer;
+                bestMax = rSol.respawnTime || 7;
+              }
+            }
+          }
+          if (bestMax > 0) {
+            var frac = Math.max(0, Math.min(1, 1 - bestRespawn / bestMax));
+            ctx.save();
+            ctx.strokeStyle = 'rgba(20, 16, 12, 0.7)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(pad.x, pad.y, 26, -Math.PI / 2, Math.PI * 1.5);
+            ctx.stroke();
+            ctx.strokeStyle = '#4ade80';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(pad.x, pad.y, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Selected tower target priority badge
+        if (isSel && tw.family !== 'barracks' && tw.targetMode && tw.targetMode !== 'first') {
+          ctx.save();
+          ctx.font = 'bold 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(18, 12, 10, 0.85)';
+          ctx.fillRect(pad.x - 18, pad.y - 49, 36, 13);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillText(tw.targetMode.toUpperCase(), pad.x, pad.y - 39);
+          ctx.restore();
+        }
+
         // Barracks rally flag
-        if (isSel && pad.tower.family === 'barracks' && pad.tower.rally) {
-          var rf = pad.tower.rally;
+        if (isSel && tw.family === 'barracks' && tw.rally) {
+          var rf = tw.rally;
           ctx.save();
           ctx.strokeStyle = 'rgba(134, 239, 172, 0.7)';
           ctx.setLineDash([4, 4]);
@@ -1769,27 +2135,63 @@ function buildScripts(): Record<string, string> {
       } else {
         api.drawSprite(ctx, frameKey, c.x, c.y - 4, sz, sz, true);
       }
+      ctx.restore();
+
       if (c.freezeTimer > 0) {
+        ctx.save();
         ctx.fillStyle = 'rgba(125, 211, 252, 0.45)';
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.9)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(c.x, c.y - 4, c.radius + 4, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y - 4, c.radius + 3, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       } else if (c.slowTimer > 0) {
-        ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)';
+        ctx.save();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.82)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(c.x, c.y + 6, c.radius * 0.9, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
       }
-      ctx.restore();
 
-      // HP bar
-      var bw = c.isBoss ? 48 : 26;
+      // Stun stars orbiting above head
+      if (c.stunTimer > 0) {
+        ctx.save();
+        ctx.fillStyle = '#fde08a';
+        for (var stn = 0; stn < 3; stn++) {
+          var sa = time * 8 + (stn * Math.PI * 2) / 3;
+          ctx.beginPath();
+          ctx.arc(c.x + Math.cos(sa) * 10, c.y - sz * 0.52 - 11 + Math.sin(sa) * 3, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // HP bar + armor shield badge for heavily armored creeps
+      var bw = c.isBoss ? 52 : 26;
+      var bhY = Math.round(c.y - sz * 0.58 - 6);
       var pct = Math.max(0, Math.min(1, c.hp / c.maxHp));
       ctx.fillStyle = '#140f0c';
-      ctx.fillRect(Math.round(c.x - bw / 2), Math.round(c.y - sz * 0.58 - 6), bw, 5);
+      ctx.fillRect(Math.round(c.x - bw / 2), bhY, bw, 5);
       ctx.fillStyle = pct > 0.55 ? '#4ade80' : pct > 0.25 ? '#facc15' : '#f87171';
-      ctx.fillRect(Math.round(c.x - bw / 2 + 1), Math.round(c.y - sz * 0.58 - 5), Math.round((bw - 2) * pct), 3);
+      ctx.fillRect(Math.round(c.x - bw / 2 + 1), bhY + 1, Math.round((bw - 2) * pct), 3);
+      if ((c.armor || 0) >= 8) {
+        var shx = Math.round(c.x - bw / 2 - 5);
+        var shy = bhY + 2;
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.moveTo(shx, shy - 4);
+        ctx.lineTo(shx + 4, shy - 2);
+        ctx.lineTo(shx + 3, shy + 3);
+        ctx.lineTo(shx, shy + 5);
+        ctx.lineTo(shx - 3, shy + 3);
+        ctx.lineTo(shx - 4, shy - 2);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
     // 7. Projectiles
@@ -1831,31 +2233,222 @@ function buildScripts(): Record<string, string> {
         ctx.beginPath();
         ctx.arc(fx.x, fx.y, fx.r * (0.7 + (1 - a) * 0.3), 0, Math.PI * 2);
         ctx.stroke();
+      } else if (fx.kind === 'tracer') {
+        ctx.strokeStyle = 'rgba(254, 249, 195, ' + (a * 0.92).toFixed(2) + ')';
+        ctx.lineWidth = 2.5 * a + 0.8;
+        ctx.beginPath();
+        ctx.moveTo(fx.sx, fx.sy);
+        ctx.lineTo(fx.tx, fx.ty);
+        ctx.stroke();
       }
       ctx.restore();
     }
   }
 
-  function onRenderScreen(api, ctx, viewW) {
+  function onRenderScreen(api, ctx, viewW, viewH) {
     var st = api.state;
-    if (!st || !st.bannerTimer || st.bannerTimer <= 0 || !st.bannerText) return;
-    var alpha = Math.min(1, st.bannerTimer * 1.4);
+    if (!st) return;
+
+    var bannerVisible = Boolean(st.bannerTimer && st.bannerTimer > 0 && st.bannerText);
+    if (bannerVisible) {
+      var alpha = Math.min(1, st.bannerTimer * 1.4);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = 'bold 18px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(18, 12, 10, 0.78)';
+      ctx.fillRect(viewW / 2 - 150, 18, 300, 36);
+      ctx.strokeStyle = '#d5b470';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(viewW / 2 - 150, 18, 300, 36);
+      ctx.fillStyle = '#ffe9b3';
+      ctx.fillText(st.bannerText, viewW / 2, 42);
+      ctx.restore();
+    }
+
+    // Siege Golem Boss HP Bar centered near top
+    var bosses = [];
+    for (var i = 0; i < (st.creeps || []).length; i++) {
+      if (st.creeps[i].isBoss && !st.creeps[i].dead) bosses.push(st.creeps[i]);
+    }
+    if (bosses.length > 0) {
+      var totalHp = 0;
+      var totalMax = 0;
+      for (var b = 0; b < bosses.length; b++) {
+        totalHp += Math.max(0, bosses[b].hp);
+        totalMax += Math.max(1, bosses[b].maxHp);
+      }
+      var barW = 280;
+      var bx = Math.round(viewW / 2 - barW / 2);
+      var by = bannerVisible ? 64 : 18;
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 14, 12, 0.88)';
+      ctx.fillRect(bx - 10, by - 4, barW + 20, 36);
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx - 10, by - 4, barW + 20, 36);
+      ctx.font = 'bold 11px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(
+        bosses.length > 1 ? 'Siege Golems x' + bosses.length + ' (' + Math.ceil(totalHp) + '/' + totalMax + ')' : 'Siege Golem (' + Math.ceil(totalHp) + '/' + totalMax + ')',
+        viewW / 2,
+        by + 9
+      );
+      ctx.fillStyle = '#1f1614';
+      ctx.fillRect(bx, by + 15, barW, 10);
+      var bPct = Math.max(0, Math.min(1, totalHp / totalMax));
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(bx + 1, by + 16, Math.round((barW - 2) * bPct), 8);
+      ctx.restore();
+    }
+
+    // Next-wave preview tooltip when hovering an active spawn portal between waves
+    if (st.hoveredPortal && st.betweenWaves && st.waveIndex < st.totalWaves) {
+      var stage = NS.getStage(st.stageId);
+      var waveGroups = stage.waves[st.waveIndex] || [];
+      var counts = {};
+      var anyForLane = false;
+      for (var wg = 0; wg < waveGroups.length; wg++) {
+        var grp = waveGroups[wg];
+        if (grp.lane === st.hoveredPortal) {
+          counts[grp.type] = (counts[grp.type] || 0) + grp.count;
+          anyForLane = true;
+        }
+      }
+      if (!anyForLane) {
+        for (var wg2 = 0; wg2 < waveGroups.length; wg2++) {
+          var grp2 = waveGroups[wg2];
+          counts[grp2.type] = (counts[grp2.type] || 0) + grp2.count;
+        }
+      }
+      var lines = [];
+      var keys = Object.keys(counts);
+      for (var ki = 0; ki < keys.length; ki++) {
+        var def = NS.CREEPS[keys[ki]];
+        lines.push((def ? def.name : keys[ki]) + ' x' + counts[keys[ki]]);
+      }
+      var earlyBonus = st.waveIndex > 0 ? Math.max(5, Math.round(st.waveCountdown * 3)) : 0;
+      var portal = NS.PORTALS[st.hoveredPortal] || { x: 100, y: 200 };
+      var scaleX = viewW / NS.WORLD_W;
+      var scaleY = viewH / NS.WORLD_H;
+      var tx = Math.min(viewW - 190, Math.max(12, Math.round(portal.x * scaleX + 36)));
+      var ty = Math.min(viewH - 120, Math.max(54, Math.round(portal.y * scaleY - 36)));
+      var th = 34 + lines.length * 14 + (earlyBonus > 0 ? 15 : 0);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 14, 12, 0.92)';
+      ctx.fillRect(tx, ty, 178, th);
+      ctx.strokeStyle = '#d5b470';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(tx, ty, 178, th);
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 11px Georgia, serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText('Wave ' + (st.waveIndex + 1) + ' (' + portal.label + ')', tx + 8, ty + 16);
+      ctx.font = '10px sans-serif';
+      ctx.fillStyle = '#f5ebd1';
+      for (var li = 0; li < lines.length; li++) {
+        ctx.fillText(lines[li], tx + 8, ty + 32 + li * 14);
+      }
+      if (earlyBonus > 0) {
+        ctx.fillStyle = '#86efac';
+        ctx.fillText('Click portal: +' + earlyBonus + 'g early', tx + 8, ty + 32 + lines.length * 14 + 2);
+      }
+      ctx.restore();
+    }
+  }
+
+  function onRenderMinimap(api, ctx, width, height, worldW, worldH) {
+    var st = api.state;
+    if (!st) return;
+    var ww = worldW || NS.WORLD_W || 1280;
+    var wh = worldH || NS.WORLD_H || 720;
+    var sx = width / ww;
+    var sy = height / wh;
+
+    // 1. Meadow background
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.font = 'bold 18px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(18, 12, 10, 0.78)';
-    ctx.fillRect(viewW / 2 - 150, 18, 300, 36);
-    ctx.strokeStyle = '#d5b470';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(viewW / 2 - 150, 18, 300, 36);
-    ctx.fillStyle = '#ffe9b3';
-    ctx.fillText(st.bannerText, viewW / 2, 42);
+    ctx.fillStyle = '#3d6628';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#30521f';
+    ctx.fillRect(0, 0, width, 10);
+    ctx.fillRect(0, height - 10, width, 10);
+
+    // 2. Curved stone lanes
+    var activeSet = {};
+    for (var al = 0; al < (st.activeLanes || []).length; al++) {
+      activeSet[st.activeLanes[al]] = true;
+    }
+    var laneNames = ['north', 'south', 'center'];
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (var ln = 0; ln < laneNames.length; ln++) {
+      var lk = laneNames[ln];
+      var pts = NS.LANES[lk];
+      ctx.strokeStyle = activeSet[lk] ? '#c8b48e' : '#6c6854';
+      ctx.lineWidth = Math.max(4, Math.round(42 * sy));
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * sx, pts[0].y * sy);
+      for (var wp = 1; wp < pts.length; wp++) ctx.lineTo(pts[wp].x * sx, pts[wp].y * sy);
+      ctx.stroke();
+
+      var portal = NS.PORTALS[lk];
+      if (activeSet[lk]) {
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.arc(portal.x * sx, portal.y * sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect((portal.x + 12) * sx - 2, portal.y * sy - 4, 4, 8);
+      }
+    }
+
+    // 3. Kingdom Gate
+    ctx.fillStyle = st.gateFlashTimer > 0 ? '#ef4444' : '#fbbf24';
+    ctx.fillRect(NS.GATE.x * sx - 4, NS.GATE.y * sy - 6, 8, 12);
+    ctx.strokeStyle = '#1c140e';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(NS.GATE.x * sx - 4, NS.GATE.y * sy - 6, 8, 12);
+
+    // 4. Pads & Towers colored by family
+    var famColor = {
+      arrow: '#facc15',
+      cannon: '#fb923c',
+      ice: '#38bdf8',
+      barracks: '#4ade80',
+    };
+    for (var i = 0; i < (st.pads || []).length; i++) {
+      var pad = st.pads[i];
+      var px = pad.x * sx;
+      var py = pad.y * sy;
+      ctx.fillStyle = pad.tower ? famColor[pad.tower.family] || '#fde08a' : '#9ca3af';
+      ctx.fillRect(px - 2.5, py - 2.5, 5, 5);
+      if (pad.id === st.selectedPadId) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(px - 4, py - 4, 8, 8);
+      }
+    }
+
+    // 5. Creeps & Siege Golem bosses
+    var pulse = 0.5 + 0.5 * Math.sin((st.elapsed || 0) * 6);
+    for (var ci = 0; ci < (st.creeps || []).length; ci++) {
+      var cr = st.creeps[ci];
+      if (cr.dead) continue;
+      ctx.fillStyle = cr.isBoss ? '#f97316' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(cr.x * sx, cr.y * sy, cr.isBoss ? 3.5 + pulse : 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.restore();
   }
 
   exports.onRenderWorld = onRenderWorld;
   exports.onRenderScreen = onRenderScreen;
+  exports.onRenderMinimap = onRenderMinimap;
 })();
 `;
 

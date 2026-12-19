@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MapData } from '../game/constants';
 import { getSpriteDataUrl } from '../game/sprites';
-import { loadStageProgress } from '../game/tdStageStorage';
+import { clearStageProgress, loadStageProgress, StageProgressMap } from '../game/tdStageStorage';
 import { Difficulty } from '../game/types';
 import { UiScreenNodeDef } from '../game/uiFlow';
+import { MapPreviewSvg } from './MapPreviewSvg';
 
 export interface StageDefinitionMeta {
   id: number;
@@ -13,7 +14,14 @@ export interface StageDefinitionMeta {
   waves: number;
   startingGold: number;
   summary: string;
-  creepIcons: Array<{ key: string; name: string; isNew?: boolean }>;
+  creepIcons: Array<{
+    key: string;
+    name: string;
+    hp: number;
+    armor: number;
+    isNew?: boolean;
+    isBoss?: boolean;
+  }>;
   isBoss?: boolean;
   /** Normalized SVG coordinates on the 640x380 winding valley map */
   x: number;
@@ -30,8 +38,8 @@ export const TD_STAGES: StageDefinitionMeta[] = [
     startingGold: 240,
     summary: 'Hold the main limestone road against early Goblin scouts and Bandit raiders.',
     creepIcons: [
-      { key: 'td_creep_goblin', name: 'Goblin Scout', isNew: true },
-      { key: 'td_creep_bandit', name: 'Bandit Footman', isNew: true },
+      { key: 'td_creep_goblin', name: 'Goblin Scout', hp: 60, armor: 0, isNew: true },
+      { key: 'td_creep_bandit', name: 'Bandit Footman', hp: 125, armor: 2, isNew: true },
     ],
     x: 112,
     y: 286,
@@ -45,9 +53,9 @@ export const TD_STAGES: StageDefinitionMeta[] = [
     startingGold: 280,
     summary: 'The northern forest pass opens as heavy Orc Brutes join the column.',
     creepIcons: [
-      { key: 'td_creep_goblin', name: 'Goblin Scout' },
-      { key: 'td_creep_bandit', name: 'Bandit Footman' },
-      { key: 'td_creep_orc', name: 'Orc Brute', isNew: true },
+      { key: 'td_creep_goblin', name: 'Goblin Scout', hp: 60, armor: 0 },
+      { key: 'td_creep_bandit', name: 'Bandit Footman', hp: 125, armor: 2 },
+      { key: 'td_creep_orc', name: 'Orc Brute', hp: 280, armor: 4, isNew: true },
     ],
     x: 208,
     y: 132,
@@ -61,10 +69,10 @@ export const TD_STAGES: StageDefinitionMeta[] = [
     startingGold: 320,
     summary: 'Armored Ironclad Knights press from the south. Counter steel with Ice Mage or Cannon.',
     creepIcons: [
-      { key: 'td_creep_goblin', name: 'Goblin Scout' },
-      { key: 'td_creep_bandit', name: 'Bandit Footman' },
-      { key: 'td_creep_orc', name: 'Orc Brute' },
-      { key: 'td_creep_knight', name: 'Ironclad Knight', isNew: true },
+      { key: 'td_creep_goblin', name: 'Goblin Scout', hp: 60, armor: 0 },
+      { key: 'td_creep_bandit', name: 'Bandit Footman', hp: 125, armor: 2 },
+      { key: 'td_creep_orc', name: 'Orc Brute', hp: 280, armor: 4 },
+      { key: 'td_creep_knight', name: 'Ironclad Knight', hp: 520, armor: 12, isNew: true },
     ],
     x: 344,
     y: 108,
@@ -78,10 +86,10 @@ export const TD_STAGES: StageDefinitionMeta[] = [
     startingGold: 380,
     summary: 'All three valley passes strike together. Overlap ranges at the central bends.',
     creepIcons: [
-      { key: 'td_creep_goblin', name: 'Goblin Scout' },
-      { key: 'td_creep_bandit', name: 'Bandit Footman' },
-      { key: 'td_creep_orc', name: 'Orc Brute' },
-      { key: 'td_creep_knight', name: 'Ironclad Knight' },
+      { key: 'td_creep_goblin', name: 'Goblin Scout', hp: 60, armor: 0 },
+      { key: 'td_creep_bandit', name: 'Bandit Footman', hp: 125, armor: 2 },
+      { key: 'td_creep_orc', name: 'Orc Brute', hp: 280, armor: 4 },
+      { key: 'td_creep_knight', name: 'Ironclad Knight', hp: 520, armor: 12 },
     ],
     x: 454,
     y: 236,
@@ -95,11 +103,11 @@ export const TD_STAGES: StageDefinitionMeta[] = [
     startingGold: 450,
     summary: 'Colossal Siege Golems march down every lane. Upgrade to Tier 4 specialties to hold the Gate.',
     creepIcons: [
-      { key: 'td_creep_goblin', name: 'Goblin Scout' },
-      { key: 'td_creep_bandit', name: 'Bandit Footman' },
-      { key: 'td_creep_orc', name: 'Orc Brute' },
-      { key: 'td_creep_knight', name: 'Ironclad Knight' },
-      { key: 'td_creep_golem', name: 'Siege Golem', isNew: true },
+      { key: 'td_creep_goblin', name: 'Goblin Scout', hp: 60, armor: 0 },
+      { key: 'td_creep_bandit', name: 'Bandit Footman', hp: 125, armor: 2 },
+      { key: 'td_creep_orc', name: 'Orc Brute', hp: 280, armor: 4 },
+      { key: 'td_creep_knight', name: 'Ironclad Knight', hp: 520, armor: 12 },
+      { key: 'td_creep_golem', name: 'Siege Golem', hp: 1450, armor: 14, isNew: true, isBoss: true },
     ],
     isBoss: true,
     x: 544,
@@ -144,12 +152,61 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
   onBack,
   onStartStage,
 }) => {
-  const progress = useMemo(() => loadStageProgress(mapData.id), [mapData.id]);
+  const [progress, setProgress] = useState<StageProgressMap>(() => loadStageProgress(mapData.id));
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    setProgress(loadStageProgress(mapData.id));
+    setConfirmReset(false);
+  }, [mapData.id]);
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (ev.key >= '1' && ev.key <= '5') {
+        ev.preventDefault();
+        onSelectStage(Number(ev.key));
+      } else if (ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        onSelectStage(selectedStage >= TD_STAGES.length ? 1 : selectedStage + 1);
+      } else if (ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        onSelectStage(selectedStage <= 1 ? TD_STAGES.length : selectedStage - 1);
+      } else if (ev.key === 'Enter' && tag !== 'button') {
+        ev.preventDefault();
+        onStartStage();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        if (confirmReset) {
+          setConfirmReset(false);
+        } else {
+          onBack();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedStage, confirmReset, onSelectStage, onStartStage, onBack]);
+
   const activeStage = TD_STAGES.find((s) => s.id === selectedStage) ?? TD_STAGES[0];
   const activeProgress = progress[String(activeStage.id)];
   const totalStars = TD_STAGES.reduce((acc, s) => acc + (progress[String(s.id)]?.bestStars ?? 0), 0);
+  const diffHpMult = selectedDifficulty === 'acolyte' ? 0.8 : selectedDifficulty === 'titan' ? 1.35 : 1.0;
   const gateIconUrl = getSpriteDataUrl('td_gate_kingdom');
   const goldIconUrl = getSpriteDataUrl('td_ico_gold');
+
+  const handleResetProgress = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setProgress(clearStageProgress(mapData.id));
+    setConfirmReset(false);
+  };
 
   return (
     <div
@@ -163,10 +220,21 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
             <h1 className="font-rpg-title text-[20px] sm:text-[24px] text-[#fff5db] m-0">
               Choose Stage
             </h1>
-            <div className="flex items-center gap-2 text-[11px] text-[#cbbda4] font-rpg-num tabular-nums whitespace-nowrap">
+            <div className="flex items-center gap-2.5 text-[11px] text-[#cbbda4] font-rpg-num tabular-nums whitespace-nowrap">
               <span>{mapData.name}</span>
               <span aria-hidden="true">·</span>
               <span className="text-[#fde08a]">Stars {totalStars}/15</span>
+              {totalStars > 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetProgress}
+                  className={`rpg-btn px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 ${
+                    confirmReset ? 'text-[#fca5a5] border-[#ef4444]' : 'text-[#cbbda4]'
+                  }`}
+                >
+                  {confirmReset ? 'Confirm Reset' : 'Reset Progress'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -346,8 +414,12 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
           </div>
 
           {/* Right Stage Briefing Panel */}
-          <aside className="rpg-panel p-4 flex flex-col justify-between gap-4">
-            <div className="flex flex-col gap-3">
+          <aside className="rpg-panel p-3.5 sm:p-4 flex flex-col justify-between gap-3 overflow-y-auto">
+            <div className="flex flex-col gap-2.5">
+              <MapPreviewSvg
+                mapData={mapData}
+                className="w-full h-[96px] rounded-sm border border-[#4d3c2b] bg-[#1e1712] shrink-0"
+              />
               <div>
                 <div className="text-[11px] text-[#cbbda4] font-rpg-num tabular-nums">
                   Stage {activeStage.id} of 5
@@ -356,7 +428,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                 <h2 className="font-rpg-title text-[19px] text-[#ffe9b3] m-0 mt-0.5">
                   {activeStage.name}
                 </h2>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#d6c8b2] font-rpg-num tabular-nums mt-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#d6c8b2] font-rpg-num tabular-nums mt-1">
                   <span>
                     {activeStage.laneCount} {activeStage.laneCount === 1 ? 'Lane' : 'Lanes'} ({activeStage.lanesLabel})
                   </span>
@@ -367,23 +439,24 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                     {goldIconUrl && (
                       <img src={goldIconUrl} alt="" className="pixel-img w-3.5 h-3.5" />
                     )}
-                    {activeStage.startingGold}g
+                    {activeStage.startingGold + (selectedDifficulty === 'acolyte' ? 40 : 0)}g
                   </span>
                 </div>
               </div>
 
-              <p className="text-[12px] leading-relaxed text-[#e3d7c3] m-0 border-t border-[#4d3c2b] pt-3">
+              <p className="text-[12px] leading-relaxed text-[#e3d7c3] m-0 border-t border-[#4d3c2b] pt-2.5">
                 {activeStage.summary}
               </p>
 
               {/* Enemy Roster */}
-              <div className="border-t border-[#4d3c2b] pt-3">
-                <div className="text-[11px] font-semibold text-[#cbbda4] mb-2">
+              <div className="border-t border-[#4d3c2b] pt-2.5">
+                <div className="text-[11px] font-semibold text-[#cbbda4] mb-1.5">
                   Invading Creeps
                 </div>
                 <div className="flex flex-col gap-1.5">
                   {activeStage.creepIcons.map((c) => {
                     const src = getSpriteDataUrl(c.key);
+                    const scaledHp = Math.round(c.hp * diffHpMult);
                     return (
                       <div
                         key={c.key}
@@ -399,13 +472,19 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                               />
                             )}
                           </span>
-                          <span className="truncate">{c.name}</span>
-                        </div>
-                        {c.isNew && (
-                          <span className="text-[10px] text-[#fde08a] font-rpg-num shrink-0">
-                            New
+                          <span className="truncate">
+                            {c.name}
+                            {c.isNew && (
+                              <span className="text-[10px] text-[#fde08a] font-rpg-num ml-1.5">
+                                New
+                              </span>
+                            )}
                           </span>
-                        )}
+                        </div>
+                        <span className="text-[10px] text-[#cbbda4] font-rpg-num tabular-nums whitespace-nowrap shrink-0">
+                          {scaledHp} HP{c.armor > 0 ? ` · ${c.armor} ARM` : ''}
+                          {c.isBoss ? ' · Boss' : ''}
+                        </span>
                       </div>
                     );
                   })}
