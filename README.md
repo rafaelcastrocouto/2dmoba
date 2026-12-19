@@ -1,6 +1,6 @@
 # 🎮 [2DMOBA][1]
 
-[![pixel-art sprite collection](assets/2DMOBA_banner.jpg)][1]
+[![pixel-art sprite collection](assets/banner.jpg)][1]
 
 A 90s-inspired pixel-art, open source game editor. 
 
@@ -64,7 +64,7 @@ See [`documentation.md`](documentation.md) for full map-content schemas, custom 
 ```text
 index.html        Standalone root singleton (automatically generated)
 assets/           Exported sprite atlas assets and favicon.ico
-maps/             Built-in map JSON definitions (map.json and emptyMap.json)
+maps/             Built-in map JSON definitions (mobaMap.json, rtsMap.json, and emptyMap.json)
 src/
 ├── components/   Menus, options, save/load screen, map editor, and the in-game HUD
 ├── game/         Game engine, rendering, pathfinding, gamepad, saves, and sprites
@@ -77,7 +77,7 @@ The production build bundles the game into the root `index.html` for standalone 
 
 ## 🎨 Artwork
 
-![pixel-art sprite collection](assets/sprite-collection.png)
+![pixel-art sprite collection](assets/moba-sprite-collection.png)
 
 The sprite sheet above contains the game's visual assets for the map that are not defined in CSS, including characters, terrain, structures, icons, and UI frames.
 

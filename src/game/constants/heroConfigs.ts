@@ -1,4 +1,4 @@
-import rawMapData from '../../../maps/map.json';
+import rawMapData from '../../../maps/mobaMap.json';
 import type { HeroConfig, HeroId } from '../types';
 import type { MapData } from './types';
 

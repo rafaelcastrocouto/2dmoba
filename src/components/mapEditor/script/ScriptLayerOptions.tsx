@@ -71,7 +71,7 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
           <button
             type="button"
             onClick={onSyncActiveMapJson}
-            title="Write current Map Editor state into maps/map.json inside the zip"
+            title="Write current Map Editor state into maps/mobaMap.json inside the zip"
             className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
           >
             <RefreshCw size={10} />

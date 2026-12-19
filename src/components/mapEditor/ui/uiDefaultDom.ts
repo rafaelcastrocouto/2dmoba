@@ -394,6 +394,145 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
         }),
       ];
 
+    case 'choose_faction':
+      return [
+        el('el_faction_backdrop', 'div', 'fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto', {
+          label: 'Faction Select Backdrop',
+          children: [
+            el('el_faction_window', 'section', 'rpg-window hero-select-window p-5 flex flex-col overflow-hidden', {
+              label: 'Choose Faction Window',
+              children: [
+                el('el_faction_header', 'header', 'menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5', {
+                  label: 'Sticky Header',
+                  children: [
+                    el('el_faction_header_top', 'div', 'flex flex-wrap items-baseline justify-between gap-2', {
+                      label: 'Title Row',
+                      children: [
+                        el('el_faction_title', 'h1', 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0', {
+                          label: 'Screen Title',
+                          text: 'CHOOSE YOUR FACTION',
+                        }),
+                        el('el_faction_map_label', 'span', 'text-[10px] text-[#e4ba67] truncate max-w-full', {
+                          label: 'Active Map Label',
+                          text: 'Map: Crown & Crypt RTS',
+                        }),
+                      ],
+                    }),
+                    el('el_faction_controls', 'div', 'flex flex-wrap items-center justify-between gap-2.5 mt-3', {
+                      label: 'Controls Row',
+                      children: [
+                        el('el_faction_diff_row', 'div', 'flex items-center gap-1.5 flex-wrap', {
+                          label: 'Difficulty Row',
+                          children: [
+                            el('el_faction_diff_label', 'span', 'text-[10px] text-[#c7baaa] mr-0.5', {
+                              text: 'AI:',
+                            }),
+                            el('el_faction_diff_acolyte', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Acolyte',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                            el('el_faction_diff_champion', 'button', 'rpg-btn rpg-btn-active px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Champion',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                            el('el_faction_diff_titan', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Titan',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                          ],
+                        }),
+                        el('el_faction_nav_row', 'div', 'flex items-center gap-2', {
+                          label: 'Nav Actions',
+                          children: [
+                            el('el_faction_btn_fullscreen', 'button', 'hero-select-fullscreen-toggle rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Fullscreen',
+                            }),
+                            el('el_faction_btn_back', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Back',
+                              onClickSignal: 'back_pressed',
+                            }),
+                            el('el_faction_btn_start', 'button', 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0', {
+                              text: 'Start Match',
+                              onClickSignal: 'start_match_pressed',
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                el('el_faction_body', 'div', 'flex-1 min-h-0 overflow-y-auto pt-4 pr-1', {
+                  label: 'Scrollable Faction Body',
+                  children: [
+                    el('el_faction_map_summary', 'div', 'rpg-panel p-2.5 mb-3 flex items-center gap-3', {
+                      label: 'Map Summary Card',
+                      children: [
+                        el('el_faction_map_thumb', 'img', 'rpg-well w-24 h-[72px] sm:w-32 sm:h-20 shrink-0 bg-[#4f7328] object-contain pixel-img p-1', {
+                          label: 'Map Preview',
+                          spriteKey: 'bld_castle_hall',
+                        }),
+                        el('el_faction_map_meta', 'div', 'min-w-0 flex-1', {
+                          children: [
+                            el('el_faction_map_name', 'h2', 'text-[13px] text-[#ffe9b3] m-0 truncate', {
+                              text: 'Crown & Crypt RTS',
+                            }),
+                            el('el_faction_map_desc', 'p', 'text-[10px] text-[#c7baaa] my-1', {
+                              text: 'Human City vs. Undead Necropolis RTS skirmish.',
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                    el('el_faction_quick_grid', 'div', 'grid grid-cols-2 gap-2 mb-3', {
+                      label: 'Quick Faction Strip',
+                      children: [
+                        el('el_faction_quick_human', 'button', 'rpg-btn rpg-btn-active p-2 flex flex-col items-center gap-1.5 text-center', {
+                          text: 'Human City',
+                          spriteKey: 'bld_castle_hall',
+                          onClickSignal: 'faction_selected',
+                        }),
+                        el('el_faction_quick_undead', 'button', 'rpg-btn p-2 flex flex-col items-center gap-1.5 text-center', {
+                          text: 'Undead Necropolis',
+                          spriteKey: 'bld_necro_hall',
+                          onClickSignal: 'faction_selected',
+                        }),
+                      ],
+                    }),
+                    el('el_faction_cards', 'div', 'grid grid-cols-1 md:grid-cols-2 gap-4', {
+                      label: 'Faction Detail Cards',
+                      children: [
+                        el('el_faction_card_human', 'div', 'hero-card selected p-3.5 text-left flex flex-col gap-3', {
+                          label: 'Human City Card',
+                          children: [
+                            el('el_faction_card_human_name', 'div', 'text-[16px] text-[#ffe9b3] font-bold', {
+                              text: 'Human City',
+                            }),
+                            el('el_faction_card_human_desc', 'div', 'rpg-well px-2.5 py-2 text-[11px] leading-snug text-[#d6cab7]', {
+                              text: 'Disciplined kingdom of Pikemen, Marksmen, and Crusader Knights.',
+                            }),
+                          ],
+                        }),
+                        el('el_faction_card_undead', 'div', 'hero-card p-3.5 text-left flex flex-col gap-3', {
+                          label: 'Undead Necropolis Card',
+                          children: [
+                            el('el_faction_card_undead_name', 'div', 'text-[16px] text-[#ffe9b3] font-bold', {
+                              text: 'Undead Necropolis',
+                            }),
+                            el('el_faction_card_undead_desc', 'div', 'rpg-well px-2.5 py-2 text-[11px] leading-snug text-[#d6cab7]', {
+                              text: 'Relentless legion of Skeleton Warriors, Bone Liches, and Dread Knights.',
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ];
+
     case 'load_menu':
       return [
         el('el_load_window', 'section', 'rpg-window w-[720px] max-w-full p-5 flex flex-col gap-4 mx-auto', {

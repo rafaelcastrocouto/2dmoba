@@ -418,12 +418,13 @@ export class MobaEngine implements EngineInternals {
     playerHeroId: HeroId,
     difficulty: Difficulty,
     phase: GamePhase = 'PLAYING',
-    mapId: string = MAP_DATA.id
+    mapId: string = MAP_DATA.id,
+    initialScriptState?: Record<string, unknown>
   ) {
     this.liveTileWalkability = {};
     this.actionTimerState = {};
     this.actionRegionOccupancy = {};
-    this.scriptState = {};
+    this.scriptState = initialScriptState ? { ...initialScriptState } : {};
     this.heroGrounded.clear();
     this.rebuildMap();
     this.compileMapScripts();

@@ -20,11 +20,19 @@ import { SoftwareCanvas } from './softwareCanvas';
 
 export const DEFAULT_COLLECTION_PNG = path.resolve(
   process.cwd(),
-  'assets/sprite-collection.png'
+  'assets/moba-sprite-collection.png'
 );
 export const DEFAULT_COLLECTION_JSON = path.resolve(
   process.cwd(),
-  'assets/sprite-collection.json'
+  'assets/moba-sprite-collection.json'
+);
+export const DEFAULT_RTS_COLLECTION_PNG = path.resolve(
+  process.cwd(),
+  'assets/rts-sprite-collection.png'
+);
+export const DEFAULT_RTS_COLLECTION_JSON = path.resolve(
+  process.cwd(),
+  'assets/rts-sprite-collection.json'
 );
 export const DEFAULT_GAME_COLLECTION_PNG = path.resolve(
   process.cwd(),
@@ -591,7 +599,7 @@ export function bundleMapJsonSpriteCollections(
   const pngBytes = fs.readFileSync(mapImagePath);
   const dataUrl = `data:image/png;base64,${pngBytes.toString('base64')}`;
 
-  for (const relPath of ['maps/emptyMap.json', 'maps/map.json']) {
+  for (const relPath of ['maps/emptyMap.json', 'maps/mobaMap.json']) {
     const absPath = path.resolve(process.cwd(), relPath);
     if (!fs.existsSync(absPath)) continue;
     const rawMap = JSON.parse(fs.readFileSync(absPath, 'utf8')) as Record<string, unknown>;
@@ -599,6 +607,24 @@ export function bundleMapJsonSpriteCollections(
     rawMap.atlasImageDataUrl = dataUrl;
     fs.writeFileSync(absPath, JSON.stringify(rawMap, null, 2) + '\n', 'utf8');
     console.log(`Bundled map sprite collection (${manifest.sprites.length} sprites, ${Math.round(dataUrl.length / 1024)}KB base64) -> ${relPath}`);
+  }
+
+  const rtsMapPath = path.resolve(process.cwd(), 'maps/rtsMap.json');
+  if (
+    fs.existsSync(rtsMapPath) &&
+    fs.existsSync(DEFAULT_RTS_COLLECTION_PNG) &&
+    fs.existsSync(DEFAULT_RTS_COLLECTION_JSON)
+  ) {
+    const rtsManifest = JSON.parse(
+      fs.readFileSync(DEFAULT_RTS_COLLECTION_JSON, 'utf8')
+    ) as SpriteCollectionManifest;
+    const rtsPngBytes = fs.readFileSync(DEFAULT_RTS_COLLECTION_PNG);
+    const rtsDataUrl = `data:image/png;base64,${rtsPngBytes.toString('base64')}`;
+    const rawRtsMap = JSON.parse(fs.readFileSync(rtsMapPath, 'utf8')) as Record<string, unknown>;
+    rawRtsMap.atlasLayout = rtsManifest;
+    rawRtsMap.atlasImageDataUrl = rtsDataUrl;
+    fs.writeFileSync(rtsMapPath, JSON.stringify(rawRtsMap, null, 2) + '\n', 'utf8');
+    console.log(`Bundled RTS sprite collection (${rtsManifest.sprites.length} sprites, ${Math.round(rtsDataUrl.length / 1024)}KB base64) -> maps/rtsMap.json`);
   }
 }
 

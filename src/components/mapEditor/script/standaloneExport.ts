@@ -173,13 +173,13 @@ export async function generateStandaloneIndexHtml(
     }
   }
 
-  // 3. Apply edited maps/map.json, maps/emptyMap.json, or active editor map override
+  // 3. Apply edited maps/mobaMap.json, maps/emptyMap.json, or active editor map override
   const mapOverrides: { defaultMap?: MapData; emptyMap?: MapData } = {};
-  if (store.isModified('maps/map.json')) {
-    const parsed = parseJsonSafe<MapData>(store.getFileContent('maps/map.json'));
+  if (store.isModified('maps/mobaMap.json')) {
+    const parsed = parseJsonSafe<MapData>(store.getFileContent('maps/mobaMap.json'));
     if (parsed) {
       mapOverrides.defaultMap = parsed;
-      appliedOverrides.push('maps/map.json');
+      appliedOverrides.push('maps/mobaMap.json');
     }
   } else if (activeEditedMap && activeEditedMap.id === DEFAULT_MAP_DATA.id) {
     mapOverrides.defaultMap = activeEditedMap;

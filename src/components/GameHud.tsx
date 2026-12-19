@@ -160,6 +160,11 @@ export const GameHud: React.FC<GameHudProps> = ({
   const skillFrameSrc = getSpriteDataUrl('ui_skill_frame');
   const badgeHpSrc = getSpriteDataUrl('ui_badge_hp');
   const badgeMpSrc = getSpriteDataUrl('ui_badge_mp');
+  const lumberIconSrc = getSpriteDataUrl('ico_lumber');
+  const supplyIconSrc = getSpriteDataUrl('ico_supply');
+  const selectionIconSrc = hud.scriptHud?.selection?.icon
+    ? getSpriteDataUrl(hud.scriptHud.selection.icon)
+    : '';
 
   const recallKeyHint = formatKeyShort(keyBindings.recall);
   const attackKeyHint = formatKeyShort(keyBindings.attackMove);
@@ -422,8 +427,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               </div>
               <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
-                {getSpriteDataUrl('ico_lumber') ? (
-                  <img src={getSpriteDataUrl('ico_lumber')} alt="Lumber" className="pixel-img w-3.5 h-3.5 shrink-0" />
+                {lumberIconSrc ? (
+                  <img src={lumberIconSrc} alt="Lumber" className="pixel-img w-3.5 h-3.5 shrink-0" />
                 ) : (
                   <span className="text-[10px] text-[#86efac] font-bold">L</span>
                 )}
@@ -432,8 +437,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               </div>
               <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
-                {getSpriteDataUrl('ico_supply') ? (
-                  <img src={getSpriteDataUrl('ico_supply')} alt="Supply" className="pixel-img w-3.5 h-3.5 shrink-0" />
+                {supplyIconSrc ? (
+                  <img src={supplyIconSrc} alt="Supply" className="pixel-img w-3.5 h-3.5 shrink-0" />
                 ) : (
                   <span className="text-[10px] text-[#93c5fd] font-bold">F</span>
                 )}
@@ -899,9 +904,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                 ) : (
                   <div className="flex items-center gap-2.5 flex-1 min-h-0">
                     <div className="rpg-panel w-[58px] h-[58px] flex items-center justify-center shrink-0">
-                      {hud.scriptHud.selection.icon && getSpriteDataUrl(hud.scriptHud.selection.icon) ? (
+                      {selectionIconSrc ? (
                         <img
-                          src={getSpriteDataUrl(hud.scriptHud.selection.icon)}
+                          src={selectionIconSrc}
                           alt={hud.scriptHud.selection.title}
                           className="pixel-img w-[48px] h-[48px]"
                         />

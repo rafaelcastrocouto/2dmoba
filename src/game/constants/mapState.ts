@@ -1,6 +1,6 @@
 import rawEmptyMapData from '../../../maps/emptyMap.json';
-import rawMapData from '../../../maps/map.json';
-import rawRtsHommMapData from '../../../maps/rtsHommMap.json';
+import rawMapData from '../../../maps/mobaMap.json';
+import rawRtsMapData from '../../../maps/rtsMap.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import {
   actionRulesRequireRegionCheck,
@@ -178,7 +178,7 @@ export const DEFAULT_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(initialDefaultMapSource)
 ) as MapData;
 export const RTS_HOMM_MAP_DATA: MapData = JSON.parse(
-  JSON.stringify(rawRtsHommMapData)
+  JSON.stringify(rawRtsMapData)
 ) as MapData;
 export const EMPTY_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(initialEmptyMapSource)

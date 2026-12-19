@@ -382,6 +382,7 @@ export const UI_FLOW_STORAGE_KEY = '2dmoba_ui_json_v1';
 
 export const MAP_UI_SCREEN_IDS = new Set<string>([
   'choose_hero',
+  'choose_faction',
   'in_game',
   'shop_drawer',
   'buyback_banner',

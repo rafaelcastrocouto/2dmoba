@@ -12,7 +12,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import SPRITE_COLLECTION from '../../../../assets/sprite-collection.json';
+import SPRITE_COLLECTION from '../../../../assets/moba-sprite-collection.json';
 import {
   DEFAULT_AUTOTILE_SETS,
   SpriteCollectionManifest,
@@ -4832,7 +4832,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
     });
-    const targetPath = 'maps/map.json';
+    const targetPath = 'maps/mobaMap.json';
     scriptStore.writeFile(targetPath, `${JSON.stringify(serialized, null, 2)}\n`);
     setScriptRevision((r) => r + 1);
     setOpenScriptTabs((prev) => (prev.includes(targetPath) ? prev : [...prev, targetPath]));

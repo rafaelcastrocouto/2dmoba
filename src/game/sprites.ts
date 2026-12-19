@@ -1,5 +1,5 @@
 import GAME_SPRITE_COLLECTION from '../../assets/game-sprite-collection.json';
-import SPRITE_COLLECTION from '../../assets/sprite-collection.json';
+import SPRITE_COLLECTION from '../../assets/moba-sprite-collection.json';
 import {
   normalizeSpriteCategory,
   normalizeSpriteCollectionManifest,
@@ -52,10 +52,12 @@ export const GAME_ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
 export const MAP_ATLAS_ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
 const DATA_URL_CACHE: Record<string, string> = {};
 const MAP_CUSTOM_ASSET_CACHE: Record<string, HTMLCanvasElement> = {};
+const MAP_CUSTOM_DATA_URL_CACHE: Record<string, string> = {};
+const MAP_ATLAS_DATA_URL_CACHE: Record<string, string> = {};
 const UPDATE_LISTENERS = new Set<() => void>();
 let mapCustomSpriteGeneration = 0;
 let mapAtlasSheetGeneration = 0;
-let defaultSpriteCollectionUrl = './assets/sprite-collection.png';
+let defaultSpriteCollectionUrl = './assets/moba-sprite-collection.png';
 let defaultGameSpriteCollectionUrl = './assets/game-sprite-collection.png';
 let spritesSheetLoaded = false;
 let gameSpritesSheetLoaded = false;
@@ -124,10 +126,18 @@ export function getSpriteCanvas(key: string): HTMLCanvasElement | undefined {
 export function clearSpriteDataUrlCacheKey(key?: string): void {
   if (key) {
     delete DATA_URL_CACHE[key];
+    delete MAP_CUSTOM_DATA_URL_CACHE[key];
+    delete MAP_ATLAS_DATA_URL_CACHE[key];
     return;
   }
   for (const existing of Object.keys(DATA_URL_CACHE)) {
     delete DATA_URL_CACHE[existing];
+  }
+  for (const existing of Object.keys(MAP_CUSTOM_DATA_URL_CACHE)) {
+    delete MAP_CUSTOM_DATA_URL_CACHE[existing];
+  }
+  for (const existing of Object.keys(MAP_ATLAS_DATA_URL_CACHE)) {
+    delete MAP_ATLAS_DATA_URL_CACHE[existing];
   }
 }
 
@@ -138,7 +148,9 @@ export function setMapAtlasSheet(
   const generation = ++mapAtlasSheetGeneration;
   for (const key of Object.keys(MAP_ATLAS_ASSET_CACHE)) {
     delete MAP_ATLAS_ASSET_CACHE[key];
-    delete DATA_URL_CACHE[key];
+  }
+  for (const key of Object.keys(MAP_ATLAS_DATA_URL_CACHE)) {
+    delete MAP_ATLAS_DATA_URL_CACHE[key];
   }
   if (
     !atlasImageDataUrl ||
@@ -167,8 +179,9 @@ export function setMapAtlasSheet(
       },
       (key, _category, cv) => {
         MAP_ATLAS_ASSET_CACHE[key] = cv as unknown as HTMLCanvasElement;
-        delete DATA_URL_CACHE[key];
-      }
+        delete MAP_ATLAS_DATA_URL_CACHE[key];
+      },
+      false
     );
     syncCssUiSprites();
     notifySpritesUpdated();
@@ -185,7 +198,9 @@ export function setMapCustomSprites(sprites?: Record<string, string>): void {
   const generation = ++mapCustomSpriteGeneration;
   for (const key of Object.keys(MAP_CUSTOM_ASSET_CACHE)) {
     delete MAP_CUSTOM_ASSET_CACHE[key];
-    delete DATA_URL_CACHE[key];
+  }
+  for (const key of Object.keys(MAP_CUSTOM_DATA_URL_CACHE)) {
+    delete MAP_CUSTOM_DATA_URL_CACHE[key];
   }
   syncCssUiSprites();
   if (!sprites || typeof Image === 'undefined' || typeof document === 'undefined') return;
@@ -210,7 +225,7 @@ export function setMapCustomSprites(sprites?: Record<string, string>): void {
       context.imageSmoothingEnabled = false;
       context.drawImage(image, 0, 0);
       MAP_CUSTOM_ASSET_CACHE[key] = canvas;
-      delete DATA_URL_CACHE[key];
+      MAP_CUSTOM_DATA_URL_CACHE[key] = dataUrl;
       syncCssUiSprites();
       notifySpritesUpdated();
     };
@@ -240,7 +255,8 @@ function sliceSpritesFromImage<TCanvas extends SpriteCanvasLike>(
   entries: SpriteSheetEntry[],
   image: CanvasImageSource,
   createCanvas: (w: number, h: number) => TCanvas,
-  onRegister?: (key: string, category: SpriteCategory, canvas: TCanvas) => void
+  onRegister?: (key: string, category: SpriteCategory, canvas: TCanvas) => void,
+  invalidateDefaultDataUrlCache = true
 ): void {
   for (const entry of entries) {
     const category = normalizeSpriteCategory(
@@ -257,13 +273,15 @@ function sliceSpritesFromImage<TCanvas extends SpriteCanvasLike>(
       cx.clearRect(0, 0, entry.w, entry.h);
       cx.drawImage(image, entry.x, entry.y, entry.w, entry.h, 0, 0, entry.w, entry.h);
     }
-    delete DATA_URL_CACHE[entry.key];
+    if (invalidateDefaultDataUrlCache) {
+      delete DATA_URL_CACHE[entry.key];
+    }
     onRegister?.(entry.key, category, cv);
   }
 }
 
 /**
- * Registers sprites declared in `assets/sprite-collection.json` (map sprites)
+ * Registers sprites declared in `assets/moba-sprite-collection.json` (map sprites)
  * and `assets/game-sprite-collection.json` (game UI/icons), slicing them from
  * their respective PNG sheets.
  */
@@ -389,9 +407,19 @@ export function syncCssUiSprites(): void {
 
 function getSpriteDataUrlRaw(key: string): string {
   const mapCustomSprite = MAP_CUSTOM_ASSET_CACHE[key];
-  if (mapCustomSprite) return mapCustomSprite.toDataURL();
+  if (mapCustomSprite) {
+    if (MAP_CUSTOM_DATA_URL_CACHE[key]) return MAP_CUSTOM_DATA_URL_CACHE[key];
+    const encoded = mapCustomSprite.toDataURL();
+    MAP_CUSTOM_DATA_URL_CACHE[key] = encoded;
+    return encoded;
+  }
   const mapAtlasSprite = MAP_ATLAS_ASSET_CACHE[key];
-  if (mapAtlasSprite) return mapAtlasSprite.toDataURL();
+  if (mapAtlasSprite) {
+    if (MAP_ATLAS_DATA_URL_CACHE[key]) return MAP_ATLAS_DATA_URL_CACHE[key];
+    const encoded = mapAtlasSprite.toDataURL();
+    MAP_ATLAS_DATA_URL_CACHE[key] = encoded;
+    return encoded;
+  }
   if (DATA_URL_CACHE[key]) return DATA_URL_CACHE[key];
   if (GAME_ASSET_CACHE[key] && gameSpritesSheetLoaded) {
     DATA_URL_CACHE[key] = GAME_ASSET_CACHE[key].toDataURL();

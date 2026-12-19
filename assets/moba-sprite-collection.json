@@ -1,7 +1,7 @@
 {
   "version": 2,
   "sheetWidth": 746,
-  "sheetHeight": 1272,
+  "sheetHeight": 1452,
   "grid": {
     "cols": 16,
     "cellW": 32,
@@ -1761,6 +1761,18 @@
       "row": 19,
       "spanCols": 1,
       "spanRows": 1
+    },
+    {
+      "key": "moba-thumb",
+      "category": "ui",
+      "x": 116,
+      "y": 1242,
+      "w": 330,
+      "h": 184,
+      "col": 2,
+      "row": 20,
+      "spanCols": 8,
+      "spanRows": 4
     }
   ]
 }

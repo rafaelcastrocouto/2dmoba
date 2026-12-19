@@ -6,12 +6,14 @@ export type UnitLane = 'mid' | 'top' | 'bot' | (string & {});
 export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus';
 export type AbilityKey = 'Q' | 'W' | 'E' | 'R';
 export type Difficulty = 'acolyte' | 'champion' | 'titan';
+export type RtsFactionId = 'human' | 'undead';
 export type GamePhase =
   | 'START_MENU'
   | 'LOAD_MENU'
   | 'MAP_SELECT'
   | 'MAP_EDITOR'
   | 'HERO_SELECT'
+  | 'FACTION_SELECT'
   | 'PLAYING'
   | 'PAUSED'
   | 'GAME_OVER';

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BUILT_IN_MAPS,
   CELL_SIZE,
@@ -11,6 +11,7 @@ import {
 import { getSpriteDataUrl } from '../game/sprites';
 
 const BUILT_IN_MAP_IDS = new Set(BUILT_IN_MAPS.map((m) => m.id));
+const ATLAS_THUMB_CACHE = new Map<string, string>();
 
 export function isBuiltInMapId(mapId: string): boolean {
   return BUILT_IN_MAP_IDS.has(mapId);
@@ -22,10 +23,55 @@ interface MapPreviewSvgProps {
 }
 
 export const MapPreviewSvg: React.FC<MapPreviewSvgProps> = ({ mapData, className = '' }) => {
-  const thumbKey = mapData.thumbSprite?.trim();
-  const thumbUrl = thumbKey
+  const thumbKey = mapData.thumbSprite?.trim() ?? '';
+  const directThumbUrl = thumbKey
     ? (mapData.customSprites?.[thumbKey] ?? getSpriteDataUrl(thumbKey))
     : '';
+  const atlasCacheKey =
+    !directThumbUrl && thumbKey && mapData.atlasImageDataUrl
+      ? `${mapData.id}:${thumbKey}:${mapData.atlasImageDataUrl.length}`
+      : '';
+  const [atlasThumbUrl, setAtlasThumbUrl] = useState<string>(() =>
+    atlasCacheKey ? ATLAS_THUMB_CACHE.get(atlasCacheKey) ?? '' : ''
+  );
+
+  useEffect(() => {
+    if (!atlasCacheKey || !thumbKey || !mapData.atlasImageDataUrl) {
+      setAtlasThumbUrl('');
+      return;
+    }
+    const cached = ATLAS_THUMB_CACHE.get(atlasCacheKey);
+    if (cached) {
+      setAtlasThumbUrl(cached);
+      return;
+    }
+    const entry = mapData.atlasLayout?.sprites?.find((s) => s.key === thumbKey);
+    if (!entry || typeof Image === 'undefined' || typeof document === 'undefined') {
+      setAtlasThumbUrl('');
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      const cv = document.createElement('canvas');
+      cv.width = entry.w;
+      cv.height = entry.h;
+      const cx = cv.getContext('2d');
+      if (!cx) return;
+      cx.imageSmoothingEnabled = false;
+      cx.drawImage(img, entry.x, entry.y, entry.w, entry.h, 0, 0, entry.w, entry.h);
+      const url = cv.toDataURL();
+      ATLAS_THUMB_CACHE.set(atlasCacheKey, url);
+      setAtlasThumbUrl(url);
+    };
+    img.src = mapData.atlasImageDataUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [atlasCacheKey, thumbKey, mapData.atlasImageDataUrl, mapData.atlasLayout]);
+
+  const thumbUrl = directThumbUrl || atlasThumbUrl;
 
   if (thumbUrl) {
     return (

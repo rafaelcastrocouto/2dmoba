@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FactionSelectMenu } from './components/FactionSelectMenu';
 import { GamepadSimulatorOverlay } from './components/GamepadSimulatorOverlay';
 import { GameHud, HudSnapshot } from './components/GameHud';
 import { HeroSelectMenu } from './components/HeroSelectMenu';
@@ -56,7 +57,7 @@ import {
 } from './game/saveStorage';
 import backgroundUrl from '../assets/background.jpg';
 import gameSpriteCollectionUrl from '../assets/game-sprite-collection.png';
-import spriteCollectionUrl from '../assets/sprite-collection.png';
+import spriteCollectionUrl from '../assets/moba-sprite-collection.png';
 import { sfx } from './game/sound';
 import {
   ensureSpritesInitialized,
@@ -80,6 +81,7 @@ import {
   GamePhase,
   HeroId,
   KeyBindings,
+  RtsFactionId,
   SavedMatchRecord,
 } from './game/types';
 
@@ -140,6 +142,7 @@ export default function App() {
   const startMenuNode = getUiScreenNode(effectiveUiFlow, 'start_menu');
   const chooseMapNode = getUiScreenNode(effectiveUiFlow, 'choose_map');
   const chooseHeroNode = getUiScreenNode(effectiveUiFlow, 'choose_hero');
+  const chooseFactionNode = getUiScreenNode(effectiveUiFlow, 'choose_faction');
   const loadMenuNode = getUiScreenNode(effectiveUiFlow, 'load_menu');
   const inGameNode = getUiScreenNode(effectiveUiFlow, 'in_game');
   const shopDrawerNode = getUiScreenNode(effectiveUiFlow, 'shop_drawer');
@@ -154,6 +157,10 @@ export default function App() {
     return raw === 'heracles' || raw === 'artemis' || raw === 'hades' || raw === 'dionysus'
       ? raw
       : 'heracles';
+  });
+  const [selectedFaction, setSelectedFaction] = useState<RtsFactionId>(() => {
+    const raw = getUiScreenNode(getLiveUiFlowGraph(), 'choose_faction')?.params?.defaultFaction;
+    return raw === 'undead' ? 'undead' : 'human';
   });
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>(() => {
     const raw = getUiScreenNode(getLiveUiFlowGraph(), 'choose_hero')?.params?.defaultDifficulty;
@@ -247,6 +254,8 @@ export default function App() {
   shopOpenRef.current = shopOpen;
   const selectedHeroRef = useRef<HeroId>(selectedHero);
   selectedHeroRef.current = selectedHero;
+  const selectedFactionRef = useRef<RtsFactionId>(selectedFaction);
+  selectedFactionRef.current = selectedFaction;
   const selectedDifficultyRef = useRef<Difficulty>(selectedDifficulty);
   selectedDifficultyRef.current = selectedDifficulty;
   const hudSyncIntervalSecRef = useRef<number>(0.08);
@@ -356,7 +365,12 @@ export default function App() {
   }, []);
 
   const handleStartMatch = useCallback(
-    (heroId: HeroId = selectedHero, diff: Difficulty = selectedDifficulty, customMap?: MapData) => {
+    (
+      heroId: HeroId = selectedHero,
+      diff: Difficulty = selectedDifficulty,
+      customMap?: MapData,
+      faction?: RtsFactionId
+    ) => {
       const engine = engineRef.current!;
       const fallbackMap =
         activeMapData.id === selectedMapId ? activeMapData : getInGameMapById(selectedMapId);
@@ -369,7 +383,14 @@ export default function App() {
       setShopOpen(false);
       setOptionsOpen(false);
       setSaveNotice(null);
-      engine.startNewMatch(heroId, diff, 'PLAYING', mapToUse.id);
+      const hasFactionScreen = Boolean(
+        mapToUse.uiFlow?.screens?.some((s) => s.id === 'choose_faction')
+      );
+      const initialScriptState =
+        faction || hasFactionScreen
+          ? { playerFaction: faction ?? selectedFactionRef.current }
+          : undefined;
+      engine.startNewMatch(heroId, diff, 'PLAYING', mapToUse.id, initialScriptState);
       engine.updateCamera(0, viewSizeRef.current.w, viewSizeRef.current.h);
       syncUiFromEngine();
     },
@@ -447,6 +468,27 @@ export default function App() {
     setOptionsOpen(false);
     syncUiFromEngine();
   }, [activateMap, selectedMapId, syncUiFromEngine]);
+
+  const handleOpenFactionSelect = useCallback(() => {
+    const engine = engineRef.current!;
+    const resolvedMap = customTestMapRef.current
+      ? customTestMapRef.current
+      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
+        ? getInGameMapById(selectedMapId)
+        : cloneMapData(MAP_DATA);
+    activateMap(resolvedMap);
+    const defaultFactionRaw = getUiScreenNode(
+      mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow),
+      'choose_faction'
+    )?.params?.defaultFaction;
+    if (defaultFactionRaw === 'human' || defaultFactionRaw === 'undead') {
+      setSelectedFaction(defaultFactionRaw);
+    }
+    engine.phase = 'FACTION_SELECT';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
 
   const handleBackToMapSelect = useCallback(() => {
     const engine = engineRef.current!;
@@ -602,7 +644,10 @@ export default function App() {
         },
         choose_map: {
           open_screen: () => {
-            if (engineRef.current?.phase === 'HERO_SELECT') {
+            if (
+              engineRef.current?.phase === 'HERO_SELECT' ||
+              engineRef.current?.phase === 'FACTION_SELECT'
+            ) {
               handleBackToMapSelect();
             } else {
               handleOpenMapSelect();
@@ -619,6 +664,21 @@ export default function App() {
             }
           },
         },
+        choose_faction: {
+          open_screen: () => handleOpenFactionSelect(),
+          set_faction: (payload) => {
+            const fac = (payload as { faction?: RtsFactionId } | undefined)?.faction;
+            if (fac === 'human' || fac === 'undead') {
+              setSelectedFaction(fac);
+            }
+          },
+          set_difficulty: (payload) => {
+            const diff = (payload as { difficulty?: Difficulty } | undefined)?.difficulty;
+            if (diff === 'acolyte' || diff === 'champion' || diff === 'titan') {
+              setSelectedDifficulty(diff);
+            }
+          },
+        },
         load_menu: {
           open_screen: () => handleOpenLoadMenu(),
           refresh_saves: () => setSavedMatches(loadSavedMatches()),
@@ -626,14 +686,21 @@ export default function App() {
         in_game: {
           start_match: (payload) => {
             const p = payload as
-              | { heroId?: HeroId; difficulty?: Difficulty; customMap?: MapData }
+              | {
+                  heroId?: HeroId;
+                  faction?: RtsFactionId;
+                  difficulty?: Difficulty;
+                  customMap?: MapData;
+                }
               | undefined;
             if (p?.customMap) {
               handleTestEditorMap(p.customMap);
             } else {
               handleStartMatch(
                 p?.heroId ?? selectedHeroRef.current,
-                p?.difficulty ?? selectedDifficultyRef.current
+                p?.difficulty ?? selectedDifficultyRef.current,
+                undefined,
+                p?.faction
               );
             }
           },
@@ -738,6 +805,7 @@ export default function App() {
     handleBackToMapSelect,
     handleBackToStart,
     handleLoadSavedMatch,
+    handleOpenFactionSelect,
     handleOpenHeroSelect,
     handleOpenLoadMenu,
     handleOpenMapEditor,
@@ -1680,6 +1748,42 @@ export default function App() {
           onStartMatch={() => {
             uiSignalBus.emit('choose_hero', 'start_match_pressed', {
               heroId: selectedHero,
+              difficulty: selectedDifficulty,
+            });
+          }}
+        />
+      )}
+
+      {phase === 'FACTION_SELECT' && (
+        <FactionSelectMenu
+          screenNode={chooseFactionNode}
+          mapData={activeMapData}
+          isEditorTest={Boolean(customTestMapRef.current)}
+          selectedFaction={selectedFaction}
+          selectedDifficulty={selectedDifficulty}
+          isFullscreen={optionsPrefs.fullscreen}
+          fullscreenError={fullscreenError}
+          onSelectFaction={(faction) => {
+            setSelectedFaction(faction);
+            uiSignalBus.emit('choose_faction', 'faction_selected', { faction });
+          }}
+          onSelectDifficulty={(diff) => {
+            setSelectedDifficulty(diff);
+            uiSignalBus.emit('choose_faction', 'difficulty_changed', { difficulty: diff });
+          }}
+          onToggleFullscreen={() =>
+            handleUpdateOptions({
+              ...optionsPrefs,
+              fullscreen: !optionsPrefs.fullscreen,
+            })
+          }
+          onBack={() => {
+            const isTest = Boolean(customTestMapRef.current);
+            uiSignalBus.emit('choose_faction', 'back_pressed', { isEditorTest: isTest });
+          }}
+          onStartMatch={() => {
+            uiSignalBus.emit('choose_faction', 'start_match_pressed', {
+              faction: selectedFaction,
               difficulty: selectedDifficulty,
             });
           }}

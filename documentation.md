@@ -8,7 +8,7 @@ For a high-level architectural overview and the multi-genre **Maps to Build** ro
 
 # Part I — Map Content & Data Architecture
 
-Map content lives declaratively in JSON (`maps/map.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
+Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
 
 ## 1. `MapData` Schema Overview (`maps/*.json`)
 
@@ -115,8 +115,8 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
 ├── documentation.md                  # Complete schema, scripting API & codebase docs (this file)
 ├── ui.JSON                           # Authoritative UI screen graph & signal connections
 ├── vite.config.ts                    # Single-file IIFE build + dev HTML middleware
-├── assets/                           # sprite-collection.png/.json, background.jpg, banner & favicon
-├── maps/                             # Built-in JSON maps (`map.json`, `emptyMap.json`)
+├── assets/                           # moba/rts/game-sprite-collection.png/.json, background.jpg, banner & favicon
+├── maps/                             # Built-in JSON maps (`mobaMap.json`, `rtsMap.json`, `emptyMap.json`)
 └── src/
     ├── ARCHITECTURE.md               # Concise architecture guide + Multi-Genre Maps to Build roadmap
     ├── index.html / index.css        # Vite entry + Tailwind + 9-slice pixel-art RPG CSS
@@ -166,7 +166,7 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
         ├── camera.ts                 # Area-normalized viewport scaling (`getMapScale`) & screen<->world math
         ├── renderer/                 # 2D canvas world, tiles, entities, FOV fog pass & minimap renderer
         ├── atlas.ts                  # Sprite categories & atlas layout types/normalizers
-        ├── sprites.ts                # Static sprite-collection sheet loader/slicer, custom PNG overrides & CSS vars
+        ├── sprites.ts                # Static sprite-collection sheet loader/slicer, cached data URLs, custom PNG overrides & CSS vars
         ├── sound.ts                  # `SoundFX` Web Audio synth singleton (`sfx`)
         ├── keybindings.ts            # Keyboard/gamepad bindings & user prefs (`localStorage` + migration)
         ├── gamepadInput.ts           # HTML5 Gamepad API polling, radial deadzone, D-pad action guard
@@ -192,7 +192,7 @@ MobaEngine.update(dt)  ──► MapActionRules & MapScriptRuntime hooks (`onUpd
 ### B. Editor Pipeline (`src/components/mapEditor/`)
 - **10 Editor Modes:** `image` (`paint/`), `atlas` (`atlas/`), `tiles` (`tiles/`), `paths` (`path/`), `objects` (`object/`), `actions` (`actions/`), `sample` (`sample/`), `midi` (`midi/`), `ui` (`ui/`), `script` (`script/`).
 - Each mode preserves its own zoom (up to `500%`) and scroll offset; middle-mouse pans everywhere; `mirrorSymmetry` mirrors along `mirrorAxis`.
-- `Script Mode` mounts both workspace files and the active map's unpacked custom scripts (`map-scripts/*`) inside `ProjectZipStore`, packing/syncing edits back into `MapData.scriptsZip`, `maps/map.json`, `ui.JSON`, `.zip` exports, and standalone `index.html`.
+- `Script Mode` mounts both workspace files and the active map's unpacked custom scripts (`map-scripts/*`) inside `ProjectZipStore`, packing/syncing edits back into `MapData.scriptsZip`, `maps/mobaMap.json`, `ui.JSON`, `.zip` exports, and standalone `index.html`.
 
 ## 9. Classes, Singletons & Entities Reference
 

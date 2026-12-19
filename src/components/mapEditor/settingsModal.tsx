@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { RotateCcw, Sliders, X } from 'lucide-react';
-import SPRITE_COLLECTION from '../../../assets/sprite-collection.json';
+import SPRITE_COLLECTION from '../../../assets/moba-sprite-collection.json';
 import {
   AUTOTILE_SLOT_ORDER,
   AutotileSetDef,
