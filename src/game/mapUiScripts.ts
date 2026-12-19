@@ -32,7 +32,7 @@ export function serializeMapUiFlowToScript(graph: UiFlowGraph): string {
 
   return `// Map Gameplay UI Screens & Signal Handlers (${MAP_UI_SCRIPT_FILENAME})
 // Auto-synced with UI Mode for map-specific gameplay screens:
-//   - choose_hero, choose_faction, in_game, shop_drawer, buyback_banner, pause_modal, game_over_modal
+//   - choose_hero, choose_faction, choose_stage, in_game, shop_drawer, buyback_banner, pause_modal, game_over_modal
 // Edit classes, element order, text, or custom signal hooks below.
 
 ${FLOW_MARKER_START}

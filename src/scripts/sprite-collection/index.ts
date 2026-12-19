@@ -34,6 +34,14 @@ export const DEFAULT_RTS_COLLECTION_JSON = path.resolve(
   process.cwd(),
   'assets/rts-sprite-collection.json'
 );
+export const DEFAULT_TD_COLLECTION_PNG = path.resolve(
+  process.cwd(),
+  'assets/td-sprite-collection.png'
+);
+export const DEFAULT_TD_COLLECTION_JSON = path.resolve(
+  process.cwd(),
+  'assets/td-sprite-collection.json'
+);
 export const DEFAULT_GAME_COLLECTION_PNG = path.resolve(
   process.cwd(),
   'assets/game-sprite-collection.png'
@@ -625,6 +633,24 @@ export function bundleMapJsonSpriteCollections(
     rawRtsMap.atlasImageDataUrl = rtsDataUrl;
     fs.writeFileSync(rtsMapPath, JSON.stringify(rawRtsMap, null, 2) + '\n', 'utf8');
     console.log(`Bundled RTS sprite collection (${rtsManifest.sprites.length} sprites, ${Math.round(rtsDataUrl.length / 1024)}KB base64) -> maps/rtsMap.json`);
+  }
+
+  const tdMapPath = path.resolve(process.cwd(), 'maps/tdMap.json');
+  if (
+    fs.existsSync(tdMapPath) &&
+    fs.existsSync(DEFAULT_TD_COLLECTION_PNG) &&
+    fs.existsSync(DEFAULT_TD_COLLECTION_JSON)
+  ) {
+    const tdManifest = JSON.parse(
+      fs.readFileSync(DEFAULT_TD_COLLECTION_JSON, 'utf8')
+    ) as SpriteCollectionManifest;
+    const tdPngBytes = fs.readFileSync(DEFAULT_TD_COLLECTION_PNG);
+    const tdDataUrl = `data:image/png;base64,${tdPngBytes.toString('base64')}`;
+    const rawTdMap = JSON.parse(fs.readFileSync(tdMapPath, 'utf8')) as Record<string, unknown>;
+    rawTdMap.atlasLayout = tdManifest;
+    rawTdMap.atlasImageDataUrl = tdDataUrl;
+    fs.writeFileSync(tdMapPath, JSON.stringify(rawTdMap, null, 2) + '\n', 'utf8');
+    console.log(`Bundled TD sprite collection (${tdManifest.sprites.length} sprites, ${Math.round(tdDataUrl.length / 1024)}KB base64) -> maps/tdMap.json`);
   }
 }
 

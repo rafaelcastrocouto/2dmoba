@@ -160,8 +160,10 @@ export const GameHud: React.FC<GameHudProps> = ({
   const skillFrameSrc = getSpriteDataUrl('ui_skill_frame');
   const badgeHpSrc = getSpriteDataUrl('ui_badge_hp');
   const badgeMpSrc = getSpriteDataUrl('ui_badge_mp');
-  const lumberIconSrc = getSpriteDataUrl('ico_lumber');
-  const supplyIconSrc = getSpriteDataUrl('ico_supply');
+  const secondResourceIconKey = hud.scriptHud?.resourceLabels?.secondIcon || 'ico_lumber';
+  const thirdResourceIconKey = hud.scriptHud?.resourceLabels?.thirdIcon || 'ico_supply';
+  const lumberIconSrc = getSpriteDataUrl(secondResourceIconKey);
+  const supplyIconSrc = getSpriteDataUrl(thirdResourceIconKey);
   const selectionIconSrc = hud.scriptHud?.selection?.icon
     ? getSpriteDataUrl(hud.scriptHud.selection.icon)
     : '';
@@ -420,27 +422,40 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
 
             <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
-              <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
-                {goldCoinSrc && <img src={goldCoinSrc} alt="Gold" className="pixel-img w-3.5 h-3.5 shrink-0" />}
+              <div
+                className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0"
+                title={hud.scriptHud.resourceLabels?.gold || 'Gold'}
+              >
+                {goldCoinSrc && <img src={goldCoinSrc} alt={hud.scriptHud.resourceLabels?.gold || 'Gold'} className="pixel-img w-3.5 h-3.5 shrink-0" />}
                 <span className="font-rpg-num text-[11px] text-[#fde08a] font-bold">
                   {Math.floor(hud.scriptHud.resources?.gold ?? hud.gold)}
                 </span>
               </div>
-              <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
+              <div
+                className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0"
+                title={hud.scriptHud.resourceLabels?.second || 'Lumber'}
+              >
                 {lumberIconSrc ? (
-                  <img src={lumberIconSrc} alt="Lumber" className="pixel-img w-3.5 h-3.5 shrink-0" />
+                  <img src={lumberIconSrc} alt={hud.scriptHud.resourceLabels?.second || 'Lumber'} className="pixel-img w-3.5 h-3.5 shrink-0" />
                 ) : (
-                  <span className="text-[10px] text-[#86efac] font-bold">L</span>
+                  <span className="text-[10px] text-[#86efac] font-bold">
+                    {(hud.scriptHud.resourceLabels?.second || 'L').slice(0, 1)}
+                  </span>
                 )}
                 <span className="font-rpg-num text-[11px] text-[#86efac] font-bold">
                   {Math.floor(hud.scriptHud.resources?.lumber ?? 0)}
                 </span>
               </div>
-              <div className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0">
+              <div
+                className="rpg-well flex-1 px-2 py-1 flex items-center gap-1.5 min-w-0"
+                title={hud.scriptHud.resourceLabels?.third || 'Supply'}
+              >
                 {supplyIconSrc ? (
-                  <img src={supplyIconSrc} alt="Supply" className="pixel-img w-3.5 h-3.5 shrink-0" />
+                  <img src={supplyIconSrc} alt={hud.scriptHud.resourceLabels?.third || 'Supply'} className="pixel-img w-3.5 h-3.5 shrink-0" />
                 ) : (
-                  <span className="text-[10px] text-[#93c5fd] font-bold">F</span>
+                  <span className="text-[10px] text-[#93c5fd] font-bold">
+                    {(hud.scriptHud.resourceLabels?.third || 'F').slice(0, 1)}
+                  </span>
                 )}
                 <span className="font-rpg-num text-[11px] text-[#f5ebd1] font-bold">
                   {hud.scriptHud.resources?.supplyUsed ?? 0}/{hud.scriptHud.resources?.supplyMax ?? 0}
@@ -457,6 +472,35 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
               )}
             </div>
+
+            {hud.scriptHud.topActions && hud.scriptHud.topActions.length > 0 && (
+              <div className="flex items-center gap-1.5 pt-0.5 border-t border-[#4d3c2b]/70">
+                {hud.scriptHud.topActions.map((act) => {
+                  const actIcon = act.icon ? getSpriteDataUrl(act.icon) : '';
+                  return (
+                    <button
+                      key={act.id}
+                      type="button"
+                      disabled={act.disabled}
+                      onClick={() => onScriptHudAction?.('top_action', act.id)}
+                      title={act.title || act.label}
+                      className={`rpg-btn inline-flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-rpg-num whitespace-nowrap flex-1 min-w-0 ${
+                        act.active ? 'rpg-btn-gold' : ''
+                      }`}
+                    >
+                      {actIcon && <img src={actIcon} alt="" className="pixel-img w-3.5 h-3.5 shrink-0" />}
+                      <span className="truncate">
+                        {act.hotkey ? `[${act.hotkey}] ` : ''}
+                        {act.label}
+                      </span>
+                      {act.badge && (
+                        <span className="text-[#86efac] font-bold shrink-0">{act.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ) : (
         <div
@@ -1435,6 +1479,32 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {hud.endTitle || gameOverTitleCtrl.text}
               </h2>
             )}
+            {typeof hud.scriptHud?.starsEarned === 'number' && hud.scriptHud.starsEarned > 0 && (
+              <div
+                className="flex items-center justify-center gap-2 mt-3"
+                aria-label={`${hud.scriptHud.starsEarned} of 3 stars`}
+              >
+                {[1, 2, 3].map((idx) => {
+                  const filled = idx <= (hud.scriptHud?.starsEarned ?? 0);
+                  return (
+                    <svg
+                      key={idx}
+                      viewBox="0 0 24 24"
+                      className={`w-7 h-7 ${filled ? 'text-[#fbbf24]' : 'text-[#4d3c2b]'}`}
+                      fill={filled ? 'currentColor' : 'none'}
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3 6.2 20.4l1.1-6.5L2.6 9.3l6.5-.9L12 2.5z" />
+                    </svg>
+                  );
+                })}
+                <span className="font-rpg-num text-[12px] text-[#fde08a] font-bold">
+                  {hud.scriptHud.starsEarned}/3 Stars
+                </span>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2.5 mt-4 text-left">
               {!hud.hasHero && hud.scriptHud?.summaryStats && hud.scriptHud.summaryStats.length > 0 ? (
                 hud.scriptHud.summaryStats.slice(0, 4).map((stat) => (
@@ -1473,25 +1543,44 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
             </div>
             <div className="flex flex-wrap gap-2.5 mt-5">
-              {gameOverAgainCtrl.visible && (
-                <button
-                  type="button"
-                  onClick={gameOverAgainCtrl.onClick}
-                  data-gamepad-default="true"
-                  data-gamepad-start="true"
-                  className={gameOverAgainCtrl.className}
-                >
-                  {gameOverAgainCtrl.text}
-                </button>
-              )}
-              {hud.hasHero && gameOverHeroCtrl.visible && (
-                <button
-                  type="button"
-                  onClick={gameOverHeroCtrl.onClick}
-                  className={gameOverHeroCtrl.className}
-                >
-                  {gameOverHeroCtrl.text}
-                </button>
+              {!hud.hasHero && hud.scriptHud?.gameOverActions && hud.scriptHud.gameOverActions.length > 0 ? (
+                hud.scriptHud.gameOverActions.map((act, idx) => (
+                  <button
+                    key={act.id}
+                    type="button"
+                    onClick={() => onScriptHudAction?.('game_over_action', act.id)}
+                    data-gamepad-default={idx === 0 ? 'true' : undefined}
+                    data-gamepad-start={idx === 0 ? 'true' : undefined}
+                    className={`rpg-btn flex-1 py-2.5 text-[12px] whitespace-nowrap ${
+                      act.gold ? 'rpg-btn-gold' : ''
+                    }`}
+                  >
+                    {act.label}
+                  </button>
+                ))
+              ) : (
+                <>
+                  {gameOverAgainCtrl.visible && (
+                    <button
+                      type="button"
+                      onClick={gameOverAgainCtrl.onClick}
+                      data-gamepad-default="true"
+                      data-gamepad-start="true"
+                      className={gameOverAgainCtrl.className}
+                    >
+                      {gameOverAgainCtrl.text}
+                    </button>
+                  )}
+                  {hud.hasHero && gameOverHeroCtrl.visible && (
+                    <button
+                      type="button"
+                      onClick={gameOverHeroCtrl.onClick}
+                      className={gameOverHeroCtrl.className}
+                    >
+                      {gameOverHeroCtrl.text}
+                    </button>
+                  )}
+                </>
               )}
               {gameOverMenuCtrl.visible && (
                 <button

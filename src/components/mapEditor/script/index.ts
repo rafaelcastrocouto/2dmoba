@@ -17,3 +17,4 @@ export { ScriptLayerOptions } from './ScriptLayerOptions';
 export { ScriptOpenTabsPanel } from './ScriptOpenTabsPanel';
 export { ScriptPropertiesSection } from './ScriptPropertiesSection';
 export { generateStandaloneIndexHtml, type StandaloneExportResult } from './standaloneExport';
+export { STARTER_MAP_SCRIPT_TEMPLATE } from './starterCustomScript';

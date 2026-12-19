@@ -1,6 +1,7 @@
 import rawEmptyMapData from '../../../maps/emptyMap.json';
 import rawMapData from '../../../maps/mobaMap.json';
 import rawRtsMapData from '../../../maps/rtsMap.json';
+import rawTdMapData from '../../../maps/tdMap.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import {
   actionRulesRequireRegionCheck,
@@ -180,10 +181,18 @@ export const DEFAULT_MAP_DATA: MapData = JSON.parse(
 export const RTS_HOMM_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(rawRtsMapData)
 ) as MapData;
+export const TD_MAP_DATA: MapData = JSON.parse(
+  JSON.stringify(rawTdMapData)
+) as MapData;
 export const EMPTY_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(initialEmptyMapSource)
 ) as MapData;
-export const BUILT_IN_MAPS: MapData[] = [DEFAULT_MAP_DATA, RTS_HOMM_MAP_DATA, EMPTY_MAP_DATA];
+export const BUILT_IN_MAPS: MapData[] = [
+  DEFAULT_MAP_DATA,
+  RTS_HOMM_MAP_DATA,
+  TD_MAP_DATA,
+  EMPTY_MAP_DATA,
+];
 export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
 
 export let HAS_CLOSED_REGIONS = false;

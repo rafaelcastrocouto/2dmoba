@@ -64,7 +64,7 @@ See [`documentation.md`](documentation.md) for full map-content schemas, custom 
 ```text
 index.html        Standalone root singleton (automatically generated)
 assets/           Exported sprite atlas assets and favicon.ico
-maps/             Built-in map JSON definitions (mobaMap.json, rtsMap.json, and emptyMap.json)
+maps/             Built-in map JSON definitions (mobaMap.json, rtsMap.json, tdMap.json, and emptyMap.json)
 src/
 ├── components/   Menus, options, save/load screen, map editor, and the in-game HUD
 ├── game/         Game engine, rendering, pathfinding, gamepad, saves, and sprites

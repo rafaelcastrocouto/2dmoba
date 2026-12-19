@@ -14,6 +14,7 @@ export type GamePhase =
   | 'MAP_EDITOR'
   | 'HERO_SELECT'
   | 'FACTION_SELECT'
+  | 'STAGE_SELECT'
   | 'PLAYING'
   | 'PAUSED'
   | 'GAME_OVER';
@@ -384,6 +385,29 @@ export interface ScriptHudState {
   controlGroups?: ScriptHudGroup[];
   commands?: ScriptHudCommand[];
   summaryStats?: ScriptHudStatBadge[];
+  resourceLabels?: {
+    gold?: string;
+    second?: string;
+    secondIcon?: string;
+    third?: string;
+    thirdIcon?: string;
+  };
+  topActions?: Array<{
+    id: string;
+    label: string;
+    hotkey?: string;
+    icon?: string;
+    badge?: string;
+    active?: boolean;
+    disabled?: boolean;
+    title?: string;
+  }>;
+  gameOverActions?: Array<{
+    id: string;
+    label: string;
+    gold?: boolean;
+  }>;
+  starsEarned?: number;
 }
 
 export type CombatEntity = HeroEntity | MinionEntity | JungleCreepEntity | TowerEntity;

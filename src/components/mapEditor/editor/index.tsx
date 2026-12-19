@@ -74,7 +74,6 @@ import {
   parseMapUiFlowFromScript,
   serializeMapUiFlowToScript,
 } from '../../../game/mapUiScripts';
-import { STARTER_MAP_SCRIPT_TEMPLATE } from '../../../game/mobaDefaultScripts';
 import {
   getInGameMaps,
   ImportedMapCandidate,
@@ -176,6 +175,7 @@ import {
   MAP_SCRIPTS_FOLDER_PREFIX,
   normalizeProjectPath,
   ProjectZipStore,
+  STARTER_MAP_SCRIPT_TEMPLATE,
 } from '../script';
 import { TileArea } from '../tiles';
 import {

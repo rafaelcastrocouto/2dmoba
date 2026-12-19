@@ -7,6 +7,7 @@ const RAW_PROJECT_FILES = import.meta.glob<string>(
     '/ui.JSON',
     '/assets/moba-sprite-collection.json',
     '/assets/rts-sprite-collection.json',
+    '/assets/td-sprite-collection.json',
     '/assets/game-sprite-collection.json',
     '/package.json',
     '/tsconfig.json',

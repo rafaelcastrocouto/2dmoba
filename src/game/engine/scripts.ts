@@ -16,6 +16,7 @@ import {
 import type { MapTriggerType } from '../mapActions';
 import { clamp, dist } from '../pathfinding';
 import { sfx } from '../sound';
+import { getSpriteCanvas } from '../sprites';
 import type {
   AbilityKey,
   CombatEntity,
@@ -222,6 +223,16 @@ export interface MapScriptApi {
   sfx: typeof sfx;
   worldToScreen: (wx: number, wy: number, viewW: number, viewH: number) => Point;
   screenToWorld: (sx: number, sy: number, viewW: number, viewH: number) => Point;
+  getSprite: (key: string) => HTMLCanvasElement | undefined;
+  drawSprite: (
+    ctx: CanvasRenderingContext2D,
+    key: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    centered?: boolean
+  ) => void;
   isHero: typeof isHero;
   isMinion: typeof isMinion;
   isCreep: typeof isCreep;
@@ -305,6 +316,14 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
       worldToScreen(wx, wy, engine.camX, engine.camY, viewW, viewH),
     screenToWorld: (sx, sy, viewW, viewH) =>
       screenToWorld(sx, sy, engine.camX, engine.camY, viewW, viewH),
+    getSprite: (key) => getSpriteCanvas(key),
+    drawSprite: (ctx, key, x, y, w, h, centered = true) => {
+      const sp = getSpriteCanvas(key);
+      if (!sp) return;
+      ctx.imageSmoothingEnabled = false;
+      if (centered) ctx.drawImage(sp, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+      else ctx.drawImage(sp, Math.round(x), Math.round(y), w, h);
+    },
     isHero,
     isMinion,
     isCreep,

@@ -8,7 +8,7 @@ For a high-level architectural overview and the multi-genre **Maps to Build** ro
 
 # Part I — Map Content & Data Architecture
 
-Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
+Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`, `maps/tdMap.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
 
 ## 1. `MapData` Schema Overview (`maps/*.json`)
 
@@ -116,7 +116,7 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
 ├── ui.JSON                           # Authoritative UI screen graph & signal connections
 ├── vite.config.ts                    # Single-file IIFE build + dev HTML middleware
 ├── assets/                           # moba/rts/game-sprite-collection.png/.json, background.jpg, banner & favicon
-├── maps/                             # Built-in JSON maps (`mobaMap.json`, `rtsMap.json`, `emptyMap.json`)
+├── maps/                             # Built-in JSON maps (`mobaMap.json`, `rtsMap.json`, `tdMap.json`, `emptyMap.json`)
 └── src/
     ├── ARCHITECTURE.md               # Concise architecture guide + Multi-Genre Maps to Build roadmap
     ├── index.html / index.css        # Vite entry + Tailwind + 9-slice pixel-art RPG CSS
@@ -149,13 +149,12 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
     │       ├── sample/               # Sample mode: multi-oscillator synth, spectrogram, mic/custom recording & WebM base64 codec
     │       ├── midi/                 # MIDI mode: Mario Paint sheet music editor, SNES '85 presets, sprite note icons, Web MIDI & quantization
     │       ├── ui/                   # UI mode: screen flowchart canvas, maximized WYSIWYG DOM editor & `ui.JSON` sync
-    │       └── script/               # Script mode: CodeMirror IDE, file tree, map script sync, JSZip & standalone HTML
+    │       └── script/               # Script mode: CodeMirror IDE, file tree, `starterCustomScript.ts`, map script sync, JSZip & standalone HTML
     └── game/
         ├── types.ts                  # Runtime entity interfaces, ability/item/HUD/save schemas
         ├── palette.ts                # Shared 16-bit dark fantasy color palette (`PAL`)
         ├── constants/                # MapData/MapGameSettings, ASCII tile codecs, HERO_CONFIGS, SHOP_ITEMS
         ├── mapScriptsZip.ts          # Synchronous/JSZip base64 ZIP codec (`scriptsZip`) & `resolveMapScripts`
-        ├── mobaDefaultScripts.ts     # Generic `STARTER_MAP_SCRIPT_TEMPLATE` for new custom scripts
         ├── mapActions.ts             # MapActionRule schema, trigger/condition/action factories, default 6 rules
         ├── uiFlow.ts                 # UI flowchart schema backed by `/ui.JSON`, auto-layout & `UiSignalBus`
         ├── mapStorage.ts             # Built-in + localStorage map registry, strict JSON validation & migration

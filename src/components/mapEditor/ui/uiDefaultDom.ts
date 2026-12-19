@@ -533,6 +533,70 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
         }),
       ];
 
+    case 'choose_stage':
+      return [
+        el('el_stage_backdrop', 'div', 'fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/40 p-4 overflow-y-auto', {
+          label: 'Stage Select Backdrop',
+          children: [
+            el('el_stage_window', 'section', 'rpg-window hero-select-window p-5 flex flex-col overflow-hidden', {
+              label: 'Choose Stage Window',
+              children: [
+                el('el_stage_header', 'header', 'menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5', {
+                  label: 'Sticky Header',
+                  children: [
+                    el('el_stage_header_top', 'div', 'flex flex-wrap items-baseline justify-between gap-2', {
+                      children: [
+                        el('el_stage_title', 'h1', 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0', {
+                          text: 'CHOOSE STAGE',
+                        }),
+                        el('el_stage_map_label', 'span', 'text-[10px] text-[#e4ba67] truncate max-w-full', {
+                          text: 'Map: Sunlit Kingdom Pass',
+                        }),
+                      ],
+                    }),
+                    el('el_stage_controls', 'div', 'flex flex-wrap items-center justify-between gap-2.5 mt-3', {
+                      children: [
+                        el('el_stage_diff_row', 'div', 'flex items-center gap-1.5 flex-wrap', {
+                          children: [
+                            el('el_stage_diff_acolyte', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Acolyte',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                            el('el_stage_diff_champion', 'button', 'rpg-btn rpg-btn-active px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Champion',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                            el('el_stage_diff_titan', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Titan',
+                              onClickSignal: 'difficulty_changed',
+                            }),
+                          ],
+                        }),
+                        el('el_stage_nav_row', 'div', 'flex items-center gap-2', {
+                          children: [
+                            el('el_stage_btn_back', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                              text: 'Back',
+                              onClickSignal: 'back_pressed',
+                            }),
+                            el('el_stage_btn_start', 'button', 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0', {
+                              text: 'Defend Stage',
+                              onClickSignal: 'start_match_pressed',
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                el('el_stage_body', 'div', 'rpg-well p-4 mt-4 text-center text-[11px] text-[#d4c3a2]', {
+                  text: 'Winding 5-Stage Kingdom Valley Map',
+                }),
+              ],
+            }),
+          ],
+        }),
+      ];
+
     case 'load_menu':
       return [
         el('el_load_window', 'section', 'rpg-window w-[720px] max-w-full p-5 flex flex-col gap-4 mx-auto', {

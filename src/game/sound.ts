@@ -90,7 +90,7 @@ class SoundFX {
 
   registerMapSamples(samples?: MapAudioSample[]): void {
     this.mapSamples.clear();
-    if (!samples) return;
+    if (!Array.isArray(samples)) return;
     for (const sample of samples) {
       if (sample?.id) {
         this.mapSamples.set(sample.id, sample);

@@ -8,7 +8,9 @@ import { MapEditorMenu } from './components/mapEditor/MapEditorMenu';
 import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
 import { ScreenTransitionOverlay } from './components/ScreenTransitionOverlay';
+import { StageSelectMenu, TD_STAGES } from './components/StageSelectMenu';
 import { StartMenu } from './components/StartMenu';
+import { saveStageVictory } from './game/tdStageStorage';
 import {
   applyMapData,
   cloneMapData,
@@ -143,6 +145,7 @@ export default function App() {
   const chooseMapNode = getUiScreenNode(effectiveUiFlow, 'choose_map');
   const chooseHeroNode = getUiScreenNode(effectiveUiFlow, 'choose_hero');
   const chooseFactionNode = getUiScreenNode(effectiveUiFlow, 'choose_faction');
+  const chooseStageNode = getUiScreenNode(effectiveUiFlow, 'choose_stage');
   const loadMenuNode = getUiScreenNode(effectiveUiFlow, 'load_menu');
   const inGameNode = getUiScreenNode(effectiveUiFlow, 'in_game');
   const shopDrawerNode = getUiScreenNode(effectiveUiFlow, 'shop_drawer');
@@ -161,6 +164,10 @@ export default function App() {
   const [selectedFaction, setSelectedFaction] = useState<RtsFactionId>(() => {
     const raw = getUiScreenNode(getLiveUiFlowGraph(), 'choose_faction')?.params?.defaultFaction;
     return raw === 'undead' ? 'undead' : 'human';
+  });
+  const [selectedStage, setSelectedStage] = useState<number>(() => {
+    const raw = Number(getUiScreenNode(getLiveUiFlowGraph(), 'choose_stage')?.params?.defaultStage);
+    return Number.isFinite(raw) && raw >= 1 && raw <= TD_STAGES.length ? Math.round(raw) : 1;
   });
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>(() => {
     const raw = getUiScreenNode(getLiveUiFlowGraph(), 'choose_hero')?.params?.defaultDifficulty;
@@ -256,6 +263,8 @@ export default function App() {
   selectedHeroRef.current = selectedHero;
   const selectedFactionRef = useRef<RtsFactionId>(selectedFaction);
   selectedFactionRef.current = selectedFaction;
+  const selectedStageRef = useRef<number>(selectedStage);
+  selectedStageRef.current = selectedStage;
   const selectedDifficultyRef = useRef<Difficulty>(selectedDifficulty);
   selectedDifficultyRef.current = selectedDifficulty;
   const hudSyncIntervalSecRef = useRef<number>(0.08);
@@ -369,7 +378,8 @@ export default function App() {
       heroId: HeroId = selectedHero,
       diff: Difficulty = selectedDifficulty,
       customMap?: MapData,
-      faction?: RtsFactionId
+      faction?: RtsFactionId,
+      stageId?: number
     ) => {
       const engine = engineRef.current!;
       const fallbackMap =
@@ -386,10 +396,23 @@ export default function App() {
       const hasFactionScreen = Boolean(
         mapToUse.uiFlow?.screens?.some((s) => s.id === 'choose_faction')
       );
-      const initialScriptState =
-        faction || hasFactionScreen
-          ? { playerFaction: faction ?? selectedFactionRef.current }
-          : undefined;
+      const hasStageScreen = Boolean(
+        mapToUse.uiFlow?.screens?.some((s) => s.id === 'choose_stage')
+      );
+      const scriptInit: Record<string, unknown> = {};
+      if (faction || hasFactionScreen) {
+        scriptInit.playerFaction = faction ?? selectedFactionRef.current;
+      }
+      if (stageId !== undefined || hasStageScreen) {
+        const resolvedStage = Math.max(
+          1,
+          Math.min(TD_STAGES.length, Math.round(stageId ?? selectedStageRef.current))
+        );
+        scriptInit.stageId = resolvedStage;
+        selectedStageRef.current = resolvedStage;
+        setSelectedStage(resolvedStage);
+      }
+      const initialScriptState = Object.keys(scriptInit).length > 0 ? scriptInit : undefined;
       engine.startNewMatch(heroId, diff, 'PLAYING', mapToUse.id, initialScriptState);
       engine.updateCamera(0, viewSizeRef.current.w, viewSizeRef.current.h);
       syncUiFromEngine();
@@ -485,6 +508,27 @@ export default function App() {
       setSelectedFaction(defaultFactionRaw);
     }
     engine.phase = 'FACTION_SELECT';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
+
+  const handleOpenStageSelect = useCallback(() => {
+    const engine = engineRef.current!;
+    const resolvedMap = customTestMapRef.current
+      ? customTestMapRef.current
+      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
+        ? getInGameMapById(selectedMapId)
+        : cloneMapData(MAP_DATA);
+    activateMap(resolvedMap);
+    const defaultStageRaw = Number(
+      getUiScreenNode(mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow), 'choose_stage')
+        ?.params?.defaultStage
+    );
+    if (Number.isFinite(defaultStageRaw) && defaultStageRaw >= 1 && defaultStageRaw <= TD_STAGES.length) {
+      setSelectedStage(Math.round(defaultStageRaw));
+    }
+    engine.phase = 'STAGE_SELECT';
     setShopOpen(false);
     setOptionsOpen(false);
     syncUiFromEngine();
@@ -646,7 +690,8 @@ export default function App() {
           open_screen: () => {
             if (
               engineRef.current?.phase === 'HERO_SELECT' ||
-              engineRef.current?.phase === 'FACTION_SELECT'
+              engineRef.current?.phase === 'FACTION_SELECT' ||
+              engineRef.current?.phase === 'STAGE_SELECT'
             ) {
               handleBackToMapSelect();
             } else {
@@ -679,6 +724,21 @@ export default function App() {
             }
           },
         },
+        choose_stage: {
+          open_screen: () => handleOpenStageSelect(),
+          set_stage: (payload) => {
+            const raw = Number((payload as { stageId?: number } | undefined)?.stageId);
+            if (Number.isFinite(raw) && raw >= 1 && raw <= TD_STAGES.length) {
+              setSelectedStage(Math.round(raw));
+            }
+          },
+          set_difficulty: (payload) => {
+            const diff = (payload as { difficulty?: Difficulty } | undefined)?.difficulty;
+            if (diff === 'acolyte' || diff === 'champion' || diff === 'titan') {
+              setSelectedDifficulty(diff);
+            }
+          },
+        },
         load_menu: {
           open_screen: () => handleOpenLoadMenu(),
           refresh_saves: () => setSavedMatches(loadSavedMatches()),
@@ -689,6 +749,7 @@ export default function App() {
               | {
                   heroId?: HeroId;
                   faction?: RtsFactionId;
+                  stageId?: number;
                   difficulty?: Difficulty;
                   customMap?: MapData;
                 }
@@ -700,7 +761,8 @@ export default function App() {
                 p?.heroId ?? selectedHeroRef.current,
                 p?.difficulty ?? selectedDifficultyRef.current,
                 undefined,
-                p?.faction
+                p?.faction,
+                p?.stageId
               );
             }
           },
@@ -810,6 +872,7 @@ export default function App() {
     handleOpenLoadMenu,
     handleOpenMapEditor,
     handleOpenMapSelect,
+    handleOpenStageSelect,
     handleStartMatch,
     handleTestEditorMap,
     handleUpdateOptions,
@@ -826,10 +889,19 @@ export default function App() {
 
   useEffect(() => {
     if (phase === 'GAME_OVER' && prevPhaseRef.current !== 'GAME_OVER') {
+      const stars = hud.scriptHud?.starsEarned;
+      if (typeof stars === 'number' && stars > 0) {
+        saveStageVictory(
+          activeMapData.id,
+          selectedStageRef.current,
+          stars,
+          selectedDifficultyRef.current
+        );
+      }
       uiSignalBus.emit('in_game', 'match_ended');
     }
     prevPhaseRef.current = phase;
-  }, [phase]);
+  }, [phase, activeMapData.id, hud.scriptHud?.starsEarned]);
 
   const musicPhaseRef = useRef<GamePhase>(phase);
   const musicMapIdRef = useRef<string>(activeMapData.id);
@@ -994,11 +1066,38 @@ export default function App() {
 
   const handleScriptHudAction = useCallback((actionId: string, payload?: unknown) => {
     const engine = engineRef.current!;
+    if (actionId === 'game_over_action' && typeof payload === 'string') {
+      if (payload === 'td_next_stage') {
+        const nextStage = Math.min(TD_STAGES.length, selectedStageRef.current + 1);
+        handleStartMatch(
+          selectedHeroRef.current,
+          selectedDifficultyRef.current,
+          undefined,
+          undefined,
+          nextStage
+        );
+        return;
+      }
+      if (payload === 'td_retry_stage') {
+        handleStartMatch(
+          selectedHeroRef.current,
+          selectedDifficultyRef.current,
+          undefined,
+          undefined,
+          selectedStageRef.current
+        );
+        return;
+      }
+      if (payload === 'td_choose_stage') {
+        handleOpenStageSelect();
+        return;
+      }
+    }
     if (engine.phase !== 'PLAYING') return;
     if (engine.handleScriptHudAction(actionId, payload)) {
       syncUiFromEngine();
     }
-  }, [syncUiFromEngine]);
+  }, [handleOpenStageSelect, handleStartMatch, syncUiFromEngine]);
 
   const handleTouchMove = useCallback((vec: { dx: number; dy: number } | null) => {
     engineRef.current!.touchMove = vec;
@@ -1497,6 +1596,8 @@ export default function App() {
       scriptCapturedPointerRef.current = false;
       if (!engine.handleScriptGroundClick(target.x, target.y, e.button, isAtkMove)) {
         engine.handleGroundOrAttackClick(target.x, target.y, isAtkMove);
+      } else {
+        syncUiFromEngine();
       }
       mouseHoldRef.current = {
         button: e.button,
@@ -1784,6 +1885,42 @@ export default function App() {
           onStartMatch={() => {
             uiSignalBus.emit('choose_faction', 'start_match_pressed', {
               faction: selectedFaction,
+              difficulty: selectedDifficulty,
+            });
+          }}
+        />
+      )}
+
+      {phase === 'STAGE_SELECT' && (
+        <StageSelectMenu
+          screenNode={chooseStageNode}
+          mapData={activeMapData}
+          isEditorTest={Boolean(customTestMapRef.current)}
+          selectedStage={selectedStage}
+          selectedDifficulty={selectedDifficulty}
+          isFullscreen={optionsPrefs.fullscreen}
+          fullscreenError={fullscreenError}
+          onSelectStage={(stageId) => {
+            setSelectedStage(stageId);
+            uiSignalBus.emit('choose_stage', 'stage_selected', { stageId });
+          }}
+          onSelectDifficulty={(diff) => {
+            setSelectedDifficulty(diff);
+            uiSignalBus.emit('choose_stage', 'difficulty_changed', { difficulty: diff });
+          }}
+          onToggleFullscreen={() =>
+            handleUpdateOptions({
+              ...optionsPrefs,
+              fullscreen: !optionsPrefs.fullscreen,
+            })
+          }
+          onBack={() => {
+            const isTest = Boolean(customTestMapRef.current);
+            uiSignalBus.emit('choose_stage', 'back_pressed', { isEditorTest: isTest });
+          }}
+          onStartStage={() => {
+            uiSignalBus.emit('choose_stage', 'start_match_pressed', {
+              stageId: selectedStage,
               difficulty: selectedDifficulty,
             });
           }}
