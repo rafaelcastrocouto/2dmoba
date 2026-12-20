@@ -52,12 +52,17 @@ function findMapUnitFrameAnimation(
   return null;
 }
 
-let cachedLegendRef: unknown = null;
+let cachedLegendSig = '';
 let cachedTerrainByChar = new Map<string, (typeof MAP_DATA.terrainLegend)[number]>();
 
 function getTerrainTypesByChar() {
-  if (MAP_DATA.terrainLegend !== cachedLegendRef) {
-    cachedLegendRef = MAP_DATA.terrainLegend;
+  const sig =
+    `${MAP_DATA.id}:` +
+    MAP_DATA.terrainLegend
+      .map((t) => `${t.character}=${t.id}:${t.pattern ?? ''}`)
+      .join('|');
+  if (sig !== cachedLegendSig) {
+    cachedLegendSig = sig;
     cachedTerrainByChar = new Map(
       MAP_DATA.terrainLegend.map((terrain) => [terrain.character, terrain] as const)
     );

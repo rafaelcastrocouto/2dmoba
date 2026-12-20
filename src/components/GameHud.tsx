@@ -638,7 +638,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                 e.preventDefault();
                 e.stopPropagation();
               }}
-              title={hud.hasHero ? 'Tap or click to move' : 'Left-click camera · Right-click command'}
+              title={
+                hud.hasHero
+                  ? 'Left-click or drag to move camera · Right-click to move hero'
+                  : 'Left-click or drag to move camera · Right-click command'
+              }
               className="hud-minimap-canvas block w-[136px] h-[100px] cursor-crosshair bg-[#2f5729]"
             />
           </div>

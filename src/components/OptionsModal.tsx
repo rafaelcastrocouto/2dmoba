@@ -19,7 +19,8 @@ import {
 import { sfx } from '../game/sound';
 import { getSpriteDataUrl } from '../game/sprites';
 import { resolveUiElementOverride } from '../game/uiDomRuntime';
-import { UiScreenNodeDef } from '../game/uiFlow';
+import { CustomMapOptionDef, UiScreenNodeDef } from '../game/uiFlow';
+import type { MapOptionValue, MapOptionValues } from '../game/mapOptionsStorage';
 import {
   BindableAction,
   GamepadAction,
@@ -36,10 +37,14 @@ interface OptionsModalProps {
   connectedGamepads: string[];
   fullscreenError: string;
   uiTheme?: ResolvedUiTheme;
+  customOptionDefs?: CustomMapOptionDef[];
+  customOptionValues?: MapOptionValues;
   onToggleUiTheme?: () => void;
   onUpdateBindings: (next: KeyBindings) => void;
   onUpdateGamepadBindings: (next: GamepadBindings) => void;
   onUpdateOptions: (next: UserOptionsPrefs) => void;
+  onUpdateCustomOption?: (id: string, value: MapOptionValue) => void;
+  onResetCustomOptions?: () => void;
   onClose: () => void;
 }
 
@@ -62,10 +67,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   connectedGamepads,
   fullscreenError,
   uiTheme,
+  customOptionDefs,
+  customOptionValues,
   onToggleUiTheme,
   onUpdateBindings,
   onUpdateGamepadBindings,
   onUpdateOptions,
+  onUpdateCustomOption,
+  onResetCustomOptions,
   onClose,
 }) => {
   const [listeningAction, setListeningAction] = useState<BindableAction | null>(null);
@@ -212,6 +221,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
     onUpdateBindings({ ...DEFAULT_KEYBINDINGS });
     onUpdateGamepadBindings({ ...DEFAULT_GAMEPAD_BINDINGS });
     onUpdateOptions({ ...DEFAULT_OPTIONS_PREFS });
+    onResetCustomOptions?.();
     setNotice('Restored default options, keybindings, and gamepad button map.');
     sfx.uiConfirm();
   };
@@ -680,6 +690,104 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               Left Stick or D-Pad moves your hero. Right Stick aims abilities and pans the camera.
             </p>
           </div>
+
+          {/* Custom Map Options */}
+          {customOptionDefs && customOptionDefs.length > 0 && (
+            <div className="rpg-well mt-3 p-3 flex flex-col gap-2">
+              <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5">
+                Map Options
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {customOptionDefs.map((opt) => {
+                  const rawVal =
+                    customOptionValues && Object.prototype.hasOwnProperty.call(customOptionValues, opt.id)
+                      ? customOptionValues[opt.id]
+                      : opt.defaultValue;
+                  if (opt.type === 'boolean') {
+                    const checked = Boolean(rawVal);
+                    return (
+                      <div
+                        key={opt.id}
+                        className="bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 flex flex-col gap-1"
+                      >
+                        <label className="flex items-center justify-between gap-2 text-[11px] text-[#e6dccb] cursor-pointer">
+                          <span className="font-semibold truncate">{opt.label || opt.id}</span>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => onUpdateCustomOption?.(opt.id, e.target.checked)}
+                            className="accent-[#e4ba67] shrink-0"
+                          />
+                        </label>
+                        {opt.description && (
+                          <span className="text-[9.5px] text-[#b7ab9a]">{opt.description}</span>
+                        )}
+                      </div>
+                    );
+                  }
+                  if (opt.type === 'number') {
+                    const min = typeof opt.min === 'number' ? opt.min : 0;
+                    const max = typeof opt.max === 'number' ? opt.max : 10;
+                    const step = typeof opt.step === 'number' && opt.step > 0 ? opt.step : 1;
+                    const num = Number.isFinite(Number(rawVal)) ? Number(rawVal) : Number(opt.defaultValue) || min;
+                    return (
+                      <div
+                        key={opt.id}
+                        className="bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 flex flex-col gap-1"
+                      >
+                        <div className="flex justify-between items-center text-[11px]">
+                          <span className="text-[#e6dccb] font-semibold truncate">
+                            {opt.label || opt.id}
+                          </span>
+                          <span className="font-rpg-num text-[#fde08a] shrink-0">{num}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={min}
+                          max={max}
+                          step={step}
+                          value={num}
+                          onChange={(e) => onUpdateCustomOption?.(opt.id, Number(e.target.value))}
+                          aria-label={opt.label || opt.id}
+                          className="rpg-slider"
+                        />
+                        {opt.description && (
+                          <span className="text-[9.5px] text-[#b7ab9a]">{opt.description}</span>
+                        )}
+                      </div>
+                    );
+                  }
+                  const choices = Array.isArray(opt.choices) ? opt.choices : [];
+                  return (
+                    <div
+                      key={opt.id}
+                      className="bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-[#e6dccb] font-semibold truncate">
+                          {opt.label || opt.id}
+                        </span>
+                        <select
+                          value={String(rawVal ?? choices[0] ?? '')}
+                          onChange={(e) => onUpdateCustomOption?.(opt.id, e.target.value)}
+                          className="rpg-well px-1.5 py-0.5 text-[10.5px] text-[#ffe9b3] shrink-0"
+                        >
+                          {choices.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {opt.description && (
+                        <span className="text-[9.5px] text-[#b7ab9a]">{opt.description}</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Input hint bar */}
           <div className="rpg-well mt-3 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">

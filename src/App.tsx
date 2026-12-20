@@ -57,12 +57,19 @@ import {
   loadSavedMatches,
   resolveImportConflict,
 } from './game/saveStorage';
-import backgroundUrl from '../assets/background.jpg';
+import {
+  getDefaultMapOptionValues,
+  loadMapOptionValues,
+  MapOptionValue,
+  MapOptionValues,
+  saveMapOptionValues,
+} from './game/mapOptionsStorage';
 import gameSpriteCollectionUrl from '../assets/game-sprite-collection.png';
 import spriteCollectionUrl from '../assets/moba-sprite-collection.png';
 import { sfx } from './game/sound';
 import {
   ensureSpritesInitialized,
+  getSpriteDataUrl,
   subscribeSpritesUpdated,
 } from './game/sprites';
 import {
@@ -131,6 +138,22 @@ export default function App() {
     lastX: 0,
     lastY: 0,
     moved: false,
+  });
+  const middleCamPanRef = useRef<{
+    active: boolean;
+    lastX: number;
+    lastY: number;
+  }>({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+  });
+  const minimapDragRef = useRef<{
+    active: boolean;
+    rect: DOMRect | null;
+  }>({
+    active: false,
+    rect: null,
   });
 
   const [phase, setPhase] = useState<GamePhase>('START_MENU');
@@ -236,6 +259,45 @@ export default function App() {
   useEffect(() => {
     return subscribeSpritesUpdated(() => setSpriteRevision((r) => r + 1));
   }, []);
+
+  const customOptionDefs = optionsModalNode?.customOptions ?? [];
+  const customOptionDefsKey = JSON.stringify(customOptionDefs);
+  const [customMapOptions, setCustomMapOptions] = useState<MapOptionValues>(() => {
+    const initial = loadMapOptionValues(DEFAULT_MAP_DATA.id, []);
+    return initial;
+  });
+
+  useEffect(() => {
+    const loaded = loadMapOptionValues(activeMapData.id, customOptionDefs);
+    setCustomMapOptions(loaded);
+    if (engineRef.current) {
+      engineRef.current.mapOptions = { ...loaded };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMapData.id, customOptionDefsKey]);
+
+  const handleUpdateCustomMapOption = useCallback(
+    (id: string, value: MapOptionValue) => {
+      setCustomMapOptions((prev) => {
+        const next: MapOptionValues = { ...prev, [id]: value };
+        saveMapOptionValues(activeMapData.id, next);
+        if (engineRef.current) {
+          engineRef.current.mapOptions = { ...next };
+        }
+        return next;
+      });
+    },
+    [activeMapData.id]
+  );
+
+  const handleResetCustomMapOptions = useCallback(() => {
+    const defaults = getDefaultMapOptionValues(optionsModalNode?.customOptions ?? []);
+    setCustomMapOptions(defaults);
+    saveMapOptionValues(activeMapData.id, defaults);
+    if (engineRef.current) {
+      engineRef.current.mapOptions = { ...defaults };
+    }
+  }, [activeMapData.id, optionsModalNode?.customOptions]);
 
   useEffect(() => {
     let title = '2DMOBA';
@@ -1020,34 +1082,50 @@ export default function App() {
     [syncUiFromEngine]
   );
 
+  const moveCameraToMinimapClient = useCallback(
+    (clientX: number, clientY: number, rect: DOMRect) => {
+      const engine = engineRef.current!;
+      const mx = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const my = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+      const wx = mx * WORLD_WIDTH;
+      const wy = my * WORLD_HEIGHT;
+      engine.cameraLocked = false;
+      engine.camLookOffsetX = 0;
+      engine.camLookOffsetY = 0;
+      const { w, h } = viewSizeRef.current;
+      engine.setCamera(wx, wy, w, h);
+    },
+    []
+  );
+
   const handleMinimapClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING') return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const mx = (e.clientX - rect.left) / rect.width;
-    const my = (e.clientY - rect.top) / rect.height;
+    const mx = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const my = (e.clientY - rect.top) / Math.max(1, rect.height);
     const wx = mx * WORLD_WIDTH;
     const wy = my * WORLD_HEIGHT;
     if (engine.handleScriptMinimapClick(wx, wy, e.button)) {
       syncUiFromEngine();
       return;
     }
-    if (!engine.getPlayer()) {
-      engine.setCamera(wx, wy);
+    if (e.button === 2 && engine.getPlayer()) {
+      const w = engine.clampWalkable(wx, wy);
+      engine.handleGroundOrAttackClick(w.x, w.y, false);
       return;
     }
-    const w = engine.clampWalkable(wx, wy);
-    engine.handleGroundOrAttackClick(w.x, w.y, false);
-  }, [syncUiFromEngine]);
+    moveCameraToMinimapClient(e.clientX, e.clientY, rect);
+  }, [moveCameraToMinimapClient, syncUiFromEngine]);
 
   const handleMinimapMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     e.stopPropagation();
-    if (e.button === 2) e.preventDefault();
+    if (e.button === 2 || e.button === 1) e.preventDefault();
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING') return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const mx = (e.clientX - rect.left) / rect.width;
-    const my = (e.clientY - rect.top) / rect.height;
+    const mx = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const my = (e.clientY - rect.top) / Math.max(1, rect.height);
     const wx = mx * WORLD_WIDTH;
     const wy = my * WORLD_HEIGHT;
     if (engine.handleScriptMinimapClick(wx, wy, e.button)) {
@@ -1055,14 +1133,13 @@ export default function App() {
       return;
     }
     if (e.button === 0) {
-      if (!engine.getPlayer()) {
-        engine.setCamera(wx, wy);
-      } else {
-        const w = engine.clampWalkable(wx, wy);
-        engine.handleGroundOrAttackClick(w.x, w.y, false);
-      }
+      minimapDragRef.current = { active: true, rect };
+      moveCameraToMinimapClient(e.clientX, e.clientY, rect);
+    } else if (e.button === 2 && engine.getPlayer()) {
+      const w = engine.clampWalkable(wx, wy);
+      engine.handleGroundOrAttackClick(w.x, w.y, false);
     }
-  }, [syncUiFromEngine]);
+  }, [moveCameraToMinimapClient, syncUiFromEngine]);
 
   const handleScriptHudAction = useCallback((actionId: string, payload?: unknown) => {
     const engine = engineRef.current!;
@@ -1346,6 +1423,41 @@ export default function App() {
           engine.camLookOffsetY *= Math.max(0, 1 - dt * 1.4);
         }
 
+        // Screen-edge camera pan
+        if (
+          engine.cameraPanEnabled &&
+          engine.pointerActive &&
+          !optionsOpenRef.current &&
+          !middleCamPanRef.current.active &&
+          !minimapDragRef.current.active &&
+          touchPanRef.current.id === null &&
+          document.hasFocus()
+        ) {
+          const edgeMargin = 24;
+          const px = mousePosRef.current.x;
+          const py = mousePosRef.current.y;
+          let ex = 0;
+          let ey = 0;
+          if (px <= edgeMargin) ex = -1;
+          else if (px >= w - edgeMargin) ex = 1;
+          if (py <= edgeMargin) ey = -1;
+          else if (py >= h - edgeMargin) ey = 1;
+          if (ex !== 0 || ey !== 0) {
+            const len = Math.hypot(ex, ey) || 1;
+            const mapScale = getMapScale(w, h);
+            const speed = (680 * Math.max(0.4, engine.cameraPanAmount)) / Math.max(0.5, mapScale);
+            engine.cameraLocked = false;
+            engine.camLookOffsetX = 0;
+            engine.camLookOffsetY = 0;
+            engine.setCamera(
+              engine.camX + (ex / len) * speed * dt,
+              engine.camY + (ey / len) * speed * dt,
+              w,
+              h
+            );
+          }
+        }
+
         engine.update(dt, w, h);
 
         // Throttle React HUD snapshot updates per ui.JSON in_game.params.hudSyncIntervalMs
@@ -1458,7 +1570,40 @@ export default function App() {
       keysDownRef.current[e.key.toLowerCase()] = false;
     };
 
+    const onMouseMove = (e: MouseEvent) => {
+      const engine = engineRef.current;
+      if (!engine || engine.phase !== 'PLAYING' || optionsOpenRef.current) return;
+      if (minimapDragRef.current.active && minimapDragRef.current.rect) {
+        moveCameraToMinimapClient(e.clientX, e.clientY, minimapDragRef.current.rect);
+        return;
+      }
+      if (middleCamPanRef.current.active) {
+        const dx = e.clientX - middleCamPanRef.current.lastX;
+        const dy = e.clientY - middleCamPanRef.current.lastY;
+        middleCamPanRef.current.lastX = e.clientX;
+        middleCamPanRef.current.lastY = e.clientY;
+        const { w, h } = viewSizeRef.current;
+        const mapScale = getMapScale(w, h);
+        engine.cameraLocked = false;
+        engine.camLookOffsetX = 0;
+        engine.camLookOffsetY = 0;
+        engine.setCamera(
+          engine.camX - dx / Math.max(0.25, mapScale),
+          engine.camY - dy / Math.max(0.25, mapScale),
+          w,
+          h
+        );
+      }
+    };
+
     const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 1) {
+        middleCamPanRef.current.active = false;
+      }
+      if (e.button === 0) {
+        minimapDragRef.current.active = false;
+        minimapDragRef.current.rect = null;
+      }
       const engine = engineRef.current;
       if (engine && engine.phase === 'PLAYING' && (scriptCapturedPointerRef.current || !engine.getPlayer())) {
         const { w, h } = viewSizeRef.current;
@@ -1492,6 +1637,9 @@ export default function App() {
     const onBlur = () => {
       keysDownRef.current = {};
       mouseHoldRef.current.button = null;
+      middleCamPanRef.current.active = false;
+      minimapDragRef.current.active = false;
+      minimapDragRef.current.rect = null;
       if (engineRef.current) {
         engineRef.current.touchMove = null;
         engineRef.current.gamepadMove = null;
@@ -1508,17 +1656,19 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [handlePause, syncUiFromEngine]);
+  }, [handlePause, moveCameraToMinimapClient, syncUiFromEngine]);
 
   // Mouse movement gently looks toward pointer while keeping leader centered on screen
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -1570,6 +1720,15 @@ export default function App() {
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING' || optionsOpen) return;
+    if (e.button === 1) {
+      e.preventDefault();
+      middleCamPanRef.current = {
+        active: true,
+        lastX: e.clientX,
+        lastY: e.clientY,
+      };
+      return;
+    }
     const { w, h } = viewSizeRef.current;
     const target = screenToWorld(e.clientX, e.clientY, engine.camX, engine.camY, w, h);
 
@@ -1645,23 +1804,33 @@ export default function App() {
       pan.moved = true;
     }
 
-    if (!engine.cameraPanEnabled || getMapSettings(MAP_DATA).cameraMode !== 'moba') {
-      engine.camLookOffsetX = 0;
-      engine.camLookOffsetY = 0;
-      return;
-    }
+    if (!pan.moved) return;
+
     const { w, h } = viewSizeRef.current;
     const mapScale = getMapScale(w, h);
-    const scale = engine.cameraPanAmount;
-    const maxOx = Math.max(30, Math.min(w * 0.4, Math.min(180, w * 0.22) * scale)) / mapScale;
-    const maxOy = Math.max(24, Math.min(h * 0.38, Math.min(130, h * 0.22) * scale)) / mapScale;
-    engine.camLookOffsetX = Math.max(
-      -maxOx,
-      Math.min(maxOx, engine.camLookOffsetX - (dx / mapScale) * 0.75)
-    );
-    engine.camLookOffsetY = Math.max(
-      -maxOy,
-      Math.min(maxOy, engine.camLookOffsetY - (dy / mapScale) * 0.75)
+    if (engine.getPlayer() && engine.cameraLocked && getMapSettings(MAP_DATA).cameraMode === 'moba' && engine.cameraPanEnabled) {
+      const scale = engine.cameraPanAmount;
+      const maxOx = Math.max(30, Math.min(w * 0.4, Math.min(180, w * 0.22) * scale)) / mapScale;
+      const maxOy = Math.max(24, Math.min(h * 0.38, Math.min(130, h * 0.22) * scale)) / mapScale;
+      engine.camLookOffsetX = Math.max(
+        -maxOx,
+        Math.min(maxOx, engine.camLookOffsetX - (dx / mapScale) * 0.75)
+      );
+      engine.camLookOffsetY = Math.max(
+        -maxOy,
+        Math.min(maxOy, engine.camLookOffsetY - (dy / mapScale) * 0.75)
+      );
+      return;
+    }
+
+    engine.cameraLocked = false;
+    engine.camLookOffsetX = 0;
+    engine.camLookOffsetY = 0;
+    engine.setCamera(
+      engine.camX - dx / Math.max(0.25, mapScale),
+      engine.camY - dy / Math.max(0.25, mapScale),
+      w,
+      h
     );
   };
 
@@ -1691,11 +1860,13 @@ export default function App() {
     phase !== 'GAME_OVER' &&
     backdropParam !== '';
   const menuBackdropUrl = showMenuBackdrop
-    ? typeof backdropParam === 'string' &&
-      backdropParam.trim().length > 0 &&
-      backdropParam.trim() !== 'assets/background.jpg'
-      ? backdropParam.trim()
-      : backgroundUrl
+    ? typeof backdropParam === 'string' && backdropParam.trim().length > 0
+      ? backdropParam.trim() === 'assets/background.jpg' || backdropParam.trim() === 'background'
+        ? getSpriteDataUrl('background')
+        : /^https?:|^data:|^blob:|\//.test(backdropParam.trim())
+          ? backdropParam.trim()
+          : getSpriteDataUrl(backdropParam.trim()) || getSpriteDataUrl('background')
+      : getSpriteDataUrl('background')
     : '';
 
   return (
@@ -2015,6 +2186,8 @@ export default function App() {
           connectedGamepads={connectedGamepads}
           fullscreenError={fullscreenError}
           uiTheme={resolvedUiTheme}
+          customOptionDefs={customOptionDefs}
+          customOptionValues={customMapOptions}
           onToggleUiTheme={handleCycleUiTheme}
           onUpdateBindings={(next) => {
             handleUpdateKeyBindings(next);
@@ -2028,6 +2201,8 @@ export default function App() {
             handleUpdateOptions(next);
             uiSignalBus.emit('options_modal', 'prefs_updated', next);
           }}
+          onUpdateCustomOption={handleUpdateCustomMapOption}
+          onResetCustomOptions={handleResetCustomMapOptions}
           onClose={() => {
             setOptionsOpen(false);
             uiSignalBus.emit('options_modal', 'close_pressed');

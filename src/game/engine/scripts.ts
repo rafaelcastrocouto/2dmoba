@@ -237,6 +237,7 @@ export interface MapScriptApi {
   isMinion: typeof isMinion;
   isCreep: typeof isCreep;
   isTower: typeof isTower;
+  mapOptions: Record<string, string | number | boolean>;
 }
 
 function buildScriptApi(engine: EngineInternals): MapScriptApi {
@@ -256,6 +257,9 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
       redTower: RED_TOWER_POS,
     },
     state: engine.scriptState,
+    get mapOptions() {
+      return engine.mapOptions;
+    },
     heroConfigs: HERO_CONFIGS,
     heroes: engine.heroes,
     minions: engine.minions,

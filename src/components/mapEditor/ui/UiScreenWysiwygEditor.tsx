@@ -12,7 +12,6 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import backgroundUrl from '../../../../assets/background.jpg';
 import { getSpriteDataUrl } from '../../../game/sprites';
 import {
   deleteDomElementById,
@@ -428,7 +427,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
       />
     ) : (
       <>
-        {overlayControls}
+        {!isInteractiveButton && overlayControls}
         {spriteUrl && (
           <img
             src={spriteUrl}
@@ -514,8 +513,8 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             {innerContent}
           </span>
         );
-      case 'button':
-        return (
+      case 'button': {
+        const buttonEl = (
           <button
             key={el.id}
             type="button"
@@ -526,8 +525,18 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             {innerContent}
           </button>
         );
-      case 'a':
-        return (
+        if (overlayControls) {
+          return (
+            <span key={el.id} className="relative inline-flex items-center shrink-0">
+              {overlayControls}
+              {buttonEl}
+            </span>
+          );
+        }
+        return buttonEl;
+      }
+      case 'a': {
+        const linkEl = (
           <a
             key={el.id}
             href={el.href ?? '#'}
@@ -538,6 +547,16 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             {innerContent}
           </a>
         );
+        if (overlayControls) {
+          return (
+            <span key={el.id} className="relative inline-flex items-center shrink-0">
+              {overlayControls}
+              {linkEl}
+            </span>
+          );
+        }
+        return linkEl;
+      }
       default:
         return (
           <div
@@ -722,7 +741,12 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             transform: 'translateZ(0)',
             backgroundImage:
               screen.category === 'menu' || screen.id === 'choose_hero'
-                ? `radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%), url(${backgroundUrl})`
+                ? (() => {
+                    const bgUrl = getSpriteDataUrl('background');
+                    return bgUrl
+                      ? `radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%), url(${bgUrl})`
+                      : 'radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%)';
+                  })()
                 : screen.category === 'gameplay' || screen.id === 'shop_drawer' || screen.id === 'buyback_banner'
                   ? 'radial-gradient(circle at center, #3b5e22 0%, #243b16 70%, #15210e 100%)'
                   : undefined,

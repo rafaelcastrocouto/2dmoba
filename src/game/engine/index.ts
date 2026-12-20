@@ -200,6 +200,7 @@ export class MobaEngine implements EngineInternals {
   gamepadMove: { dx: number; dy: number } | null = null;
   gamepadAim: { dx: number; dy: number } | null = null;
   heroGrounded = new Set<string>();
+  mapOptions: Record<string, string | number | boolean> = {};
   lastViewW = 1280;
   lastViewH = 720;
 

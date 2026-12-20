@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ArrowLeft, Code2, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
 import type { SpriteSheetEntry } from '../../../game/atlas';
 import {
+  CustomMapOptionDef,
+  CustomMapOptionType,
   DEFAULT_UI_FLOW_DATA,
   findDomElementById,
   getUiScreenScope,
@@ -1197,6 +1199,245 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Custom Map Options (options_modal only) */}
+        {selectedScreen.id === 'options_modal' && (
+          <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-1">
+              <div className="text-[8.5px] uppercase tracking-wider text-[#e4ba67]">
+                Custom Map Options ({selectedScreen.customOptions?.length ?? 0})
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateScreen(selectedScreen.id, (s) => {
+                    const existing = s.customOptions ?? [];
+                    let idx = existing.length + 1;
+                    while (existing.some((o) => o.id === `option_${idx}`)) idx++;
+                    const nextOpt: CustomMapOptionDef = {
+                      id: `option_${idx}`,
+                      label: `Custom Option ${idx}`,
+                      type: 'boolean',
+                      defaultValue: false,
+                    };
+                    return { ...s, customOptions: [...existing, nextOpt] };
+                  })
+                }
+                className="rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-0.5"
+              >
+                <Plus size={10} /> Add
+              </button>
+            </div>
+            {(selectedScreen.customOptions?.length ?? 0) === 0 ? (
+              <div className="text-[8px] text-[#9b8d79] leading-snug">
+                Expose map-specific toggles, sliders, or dropdowns inside the in-game Options modal.
+                Read them from scripts via <code className="text-[#fde68a]">api.mapOptions</code>.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5 max-h-60 overflow-y-auto pr-0.5">
+                {(selectedScreen.customOptions ?? []).map((opt, optIdx) => {
+                  const updateOpt = (patch: Partial<CustomMapOptionDef>) =>
+                    onUpdateScreen(selectedScreen.id, (s) => {
+                      const list = [...(s.customOptions ?? [])];
+                      const cur = list[optIdx];
+                      if (!cur) return s;
+                      list[optIdx] = { ...cur, ...patch };
+                      return { ...s, customOptions: list };
+                    });
+                  const removeOpt = () =>
+                    onUpdateScreen(selectedScreen.id, (s) => ({
+                      ...s,
+                      customOptions: (s.customOptions ?? []).filter((_, i) => i !== optIdx),
+                    }));
+
+                  return (
+                    <div
+                      key={`${optIdx}-${opt.id}`}
+                      className="rpg-panel p-1.5 flex flex-col gap-1"
+                    >
+                      <div className="grid grid-cols-[1fr_72px_auto] gap-1 items-center">
+                        <input
+                          type="text"
+                          value={opt.label}
+                          placeholder="Label"
+                          onChange={(e) => updateOpt({ label: e.target.value })}
+                          className="rpg-well min-w-0 px-1 py-0.5 text-[8.5px] text-[#fff5db]"
+                        />
+                        <select
+                          value={opt.type}
+                          onChange={(e) => {
+                            const nextType = e.target.value as CustomMapOptionType;
+                            if (nextType === 'boolean') {
+                              updateOpt({
+                                type: 'boolean',
+                                defaultValue: Boolean(opt.defaultValue),
+                                min: undefined,
+                                max: undefined,
+                                step: undefined,
+                                choices: undefined,
+                              });
+                            } else if (nextType === 'number') {
+                              updateOpt({
+                                type: 'number',
+                                defaultValue: Number.isFinite(Number(opt.defaultValue))
+                                  ? Number(opt.defaultValue)
+                                  : 1,
+                                min: opt.min ?? 0,
+                                max: opt.max ?? 10,
+                                step: opt.step ?? 1,
+                                choices: undefined,
+                              });
+                            } else {
+                              const choices =
+                                opt.choices && opt.choices.length > 0
+                                  ? opt.choices
+                                  : ['Normal', 'Hard'];
+                              updateOpt({
+                                type: 'select',
+                                choices,
+                                defaultValue: choices[0],
+                                min: undefined,
+                                max: undefined,
+                                step: undefined,
+                              });
+                            }
+                          }}
+                          className="rpg-well px-1 py-0.5 text-[8px] text-[#ffe9b3]"
+                        >
+                          <option value="boolean">Toggle</option>
+                          <option value="number">Slider</option>
+                          <option value="select">Select</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={removeOpt}
+                          className="text-[#fca5a5] px-0.5"
+                          aria-label={`Delete custom option ${opt.label || opt.id}`}
+                        >
+                          <Trash2 size={10} />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-[1fr_auto] gap-1 items-center">
+                        <input
+                          type="text"
+                          value={opt.id}
+                          placeholder="option_id"
+                          onChange={(e) =>
+                            updateOpt({
+                              id: e.target.value.replace(/[^a-zA-Z0-9_]/g, ''),
+                            })
+                          }
+                          className="rpg-well min-w-0 px-1 py-0.5 font-mono text-[8px] text-[#c7a76b]"
+                        />
+                        {opt.type === 'boolean' && (
+                          <label className="flex items-center gap-1 text-[8px] text-[#d4c3a2] cursor-pointer whitespace-nowrap">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(opt.defaultValue)}
+                              onChange={(e) => updateOpt({ defaultValue: e.target.checked })}
+                            />
+                            Default
+                          </label>
+                        )}
+                      </div>
+
+                      {opt.type === 'number' && (
+                        <div className="grid grid-cols-4 gap-1">
+                          <label className="flex flex-col gap-0.5 text-[7px] text-[#9b8d79]">
+                            Default
+                            <input
+                              type="number"
+                              value={Number(opt.defaultValue) || 0}
+                              onChange={(e) => updateOpt({ defaultValue: Number(e.target.value) })}
+                              className="rpg-well px-1 py-0.5 font-mono text-[8px] text-[#ffe9b3] w-full"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[7px] text-[#9b8d79]">
+                            Min
+                            <input
+                              type="number"
+                              value={opt.min ?? 0}
+                              onChange={(e) => updateOpt({ min: Number(e.target.value) })}
+                              className="rpg-well px-1 py-0.5 font-mono text-[8px] text-[#ffe9b3] w-full"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[7px] text-[#9b8d79]">
+                            Max
+                            <input
+                              type="number"
+                              value={opt.max ?? 10}
+                              onChange={(e) => updateOpt({ max: Number(e.target.value) })}
+                              className="rpg-well px-1 py-0.5 font-mono text-[8px] text-[#ffe9b3] w-full"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[7px] text-[#9b8d79]">
+                            Step
+                            <input
+                              type="number"
+                              value={opt.step ?? 1}
+                              onChange={(e) =>
+                                updateOpt({ step: Math.max(0.01, Number(e.target.value) || 1) })
+                              }
+                              className="rpg-well px-1 py-0.5 font-mono text-[8px] text-[#ffe9b3] w-full"
+                            />
+                          </label>
+                        </div>
+                      )}
+
+                      {opt.type === 'select' && (
+                        <div className="flex flex-col gap-1">
+                          <input
+                            type="text"
+                            value={(opt.choices ?? []).join(', ')}
+                            placeholder="Choice 1, Choice 2, Choice 3"
+                            onChange={(e) => {
+                              const choices = e.target.value
+                                .split(',')
+                                .map((c) => c.trim())
+                                .filter(Boolean);
+                              const curDefault = String(opt.defaultValue ?? '');
+                              updateOpt({
+                                choices,
+                                defaultValue: choices.includes(curDefault)
+                                  ? curDefault
+                                  : (choices[0] ?? ''),
+                              });
+                            }}
+                            className="rpg-well px-1 py-0.5 text-[8px] text-[#ffe9b3]"
+                          />
+                          {(opt.choices ?? []).length > 0 && (
+                            <select
+                              value={String(opt.defaultValue ?? '')}
+                              onChange={(e) => updateOpt({ defaultValue: e.target.value })}
+                              className="rpg-well px-1 py-0.5 text-[8px] text-[#d4c3a2]"
+                            >
+                              {(opt.choices ?? []).map((c) => (
+                                <option key={c} value={c}>
+                                  Default: {c}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      )}
+
+                      <input
+                        type="text"
+                        value={opt.description ?? ''}
+                        placeholder="Optional helper text"
+                        onChange={(e) =>
+                          updateOpt({ description: e.target.value || undefined })
+                        }
+                        className="rpg-well px-1 py-0.5 text-[7.5px] text-[#c7baaa]"
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Linked Edges */}
         {(outgoing.length > 0 || incoming.length > 0) && (

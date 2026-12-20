@@ -37,11 +37,11 @@ export function updateCamera(
   const maxCamY = Math.max(WORLD_HEIGHT - worldViewH / 2, WORLD_HEIGHT / 2);
 
   const p = engine.getPlayer();
-  if (!p) {
+  if (!p || !engine.cameraLocked) {
     const panSpeed = 760 / Math.max(0.5, mapScale);
-    const km = engine.keyboardMove;
-    const tm = engine.touchMove;
-    const gm = engine.gamepadMove;
+    const km = !p ? engine.keyboardMove : null;
+    const tm = !p ? engine.touchMove : null;
+    const gm = !p ? engine.gamepadMove : null;
     const dx =
       (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) +
       (tm ? tm.dx : 0) +

@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "sheetWidth": 562,
-  "sheetHeight": 432,
+  "sheetWidth": 696,
+  "sheetHeight": 834,
   "grid": {
     "cols": 12,
     "cellW": 32,
@@ -794,6 +794,18 @@
       "row": 6,
       "spanCols": 1,
       "spanRows": 1
+    },
+    {
+      "key": "background",
+      "category": "ui",
+      "x": 12,
+      "y": 444,
+      "w": 672,
+      "h": 378,
+      "col": 0,
+      "row": 7,
+      "spanCols": 12,
+      "spanRows": 9
     }
   ]
 }

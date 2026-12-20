@@ -222,6 +222,33 @@ import { useMapPersistence } from './useMapPersistence';
 
 export type { MapEditorMenuProps } from './types';
 
+const LAST_EDITOR_MODE_KEY = '2dmoba_last_editor_mode_v1';
+const VALID_EDITOR_MODES = new Set<EditorMode>([
+  'image',
+  'atlas',
+  'frame',
+  'tiles',
+  'paths',
+  'objects',
+  'actions',
+  'sample',
+  'midi',
+  'ui',
+  'script',
+]);
+
+function loadLastEditorMode(): EditorMode {
+  try {
+    const raw = window.localStorage.getItem(LAST_EDITOR_MODE_KEY);
+    if (raw && VALID_EDITOR_MODES.has(raw as EditorMode)) {
+      return raw as EditorMode;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'tiles';
+}
+
 export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   uiTheme,
   onToggleUiTheme,
@@ -255,7 +282,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [showPathRegions, setShowPathRegions] = useState(true);
   const [showFlowArrows, setShowFlowArrows] = useState(false);
   const [selectedLayerMode, setSelectedLayerMode] = useState<EditorLayerMode>('tiles');
-  const [editorMode, setEditorMode] = useState<EditorMode>('tiles');
+  const [editorMode, setEditorMode] = useState<EditorMode>(() => loadLastEditorMode());
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAST_EDITOR_MODE_KEY, editorMode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [editorMode]);
   const [editorPanel, setEditorPanel] = useState<EditorPanel>(null);
   const [pendingImportFile, setPendingImportFile] = useState<{
     fileName: string;

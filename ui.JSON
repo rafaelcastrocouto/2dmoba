@@ -28,7 +28,7 @@
       ],
       "params": {
         "gamepadScope": "screen",
-        "backdrop": "assets/background.jpg",
+        "backdrop": "background",
         "titleBanner": true
       }
     },
@@ -279,7 +279,7 @@
       "id": "options_modal",
       "label": "Options Modal",
       "category": "modal",
-      "scope": "game",
+      "scope": "map",
       "componentName": "OptionsModal.tsx",
       "visible": true,
       "x": 40,

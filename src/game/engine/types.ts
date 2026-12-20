@@ -45,6 +45,7 @@ export interface EngineInternals {
   actionRegionOccupancy: Record<string, string[]>;
   liveTileWalkability: Record<string, 'walkable' | 'blocked'>;
   scriptState: Record<string, unknown>;
+  mapOptions: Record<string, string | number | boolean>;
   scriptRuntime: MapScriptRuntime;
   fogGrid: Uint8Array;
   fogCols: number;

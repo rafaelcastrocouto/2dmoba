@@ -32,6 +32,20 @@ export interface UiDomElementDef {
   children?: UiDomElementDef[];
 }
 
+export type CustomMapOptionType = 'boolean' | 'number' | 'select';
+
+export interface CustomMapOptionDef {
+  id: string;
+  label: string;
+  type: CustomMapOptionType;
+  defaultValue: UiScreenParamValue;
+  min?: number;
+  max?: number;
+  step?: number;
+  choices?: string[];
+  description?: string;
+}
+
 export interface UiScreenNodeDef {
   id: string;
   label: string;
@@ -48,6 +62,7 @@ export interface UiScreenNodeDef {
   methods: string[];
   params: Record<string, UiScreenParamValue>;
   elements?: UiDomElementDef[];
+  customOptions?: CustomMapOptionDef[];
 }
 
 export type UiScreenTransitionType =
@@ -389,6 +404,7 @@ export const MAP_UI_SCREEN_IDS = new Set<string>([
   'buyback_banner',
   'pause_modal',
   'game_over_modal',
+  'options_modal',
 ]);
 
 export const MAP_EDITOR_UI_SCREEN_ID = 'map_editor';
@@ -396,6 +412,9 @@ export const MAP_EDITOR_UI_SCREEN_ID = 'map_editor';
 export function getUiScreenScope(
   screen: Pick<UiScreenNodeDef, 'id' | 'scope'>
 ): UiScreenScope {
+  if (screen.id === 'options_modal') {
+    return 'map';
+  }
   if (screen.scope === 'map' || screen.scope === 'game') {
     return screen.scope;
   }
@@ -584,6 +603,12 @@ export function mergeGameAndMapUiFlow(
   }
   for (const s of mapPart.screens) {
     screenById.set(s.id, { ...s, scope: 'map' });
+  }
+  if (!screenById.has('options_modal')) {
+    const fallbackOpts = fallback.screens.find((s) => s.id === 'options_modal');
+    if (fallbackOpts) {
+      screenById.set('options_modal', { ...fallbackOpts, scope: 'map' });
+    }
   }
   const screens = Array.from(screenById.values());
   const validScreenIds = new Set(screens.map((s) => s.id));
@@ -823,9 +848,18 @@ export function cloneUiFlowGraph(graph?: UiFlowGraph | null): UiFlowGraph {
       );
       const dedupedSignals =
         s.id === 'choose_map' ? Array.from(new Set(signals)) : [...s.signals];
+      const customOptions = Array.isArray(s.customOptions)
+        ? s.customOptions.map((opt) => ({
+            ...opt,
+            ...(Array.isArray(opt.choices) ? { choices: [...opt.choices] } : {}),
+          }))
+        : undefined;
       return {
         ...s,
-        scope: s.scope ?? (MAP_UI_SCREEN_IDS.has(s.id) ? 'map' : 'game'),
+        scope:
+          s.id === 'options_modal'
+            ? 'map'
+            : (s.scope ?? (MAP_UI_SCREEN_IDS.has(s.id) ? 'map' : 'game')),
         signals: dedupedSignals,
         methods: [...s.methods],
         params: { ...s.params },
@@ -833,6 +867,7 @@ export function cloneUiFlowGraph(graph?: UiFlowGraph | null): UiFlowGraph {
           s.id === 'choose_map' && baseElements
             ? migrateChooseMapElements(baseElements)
             : baseElements,
+        ...(customOptions ? { customOptions } : {}),
       };
     }),
     connections: source.connections.map((c) => ({
