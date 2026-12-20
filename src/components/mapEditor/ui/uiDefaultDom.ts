@@ -157,9 +157,9 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 el('el_map_header_actions', 'div', 'flex items-center gap-2', {
                   label: 'Header Buttons',
                   children: [
-                    el('el_map_btn_load', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap', {
+                    el('el_map_btn_load', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap inline-flex items-center gap-1.5', {
                       label: 'Load Map Button',
-                      text: 'Load Map',
+                      text: 'Load',
                       onClickSignal: 'import_pressed',
                     }),
                     el('el_map_btn_back', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap', {
@@ -189,9 +189,9 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
             el('el_map_footer', 'div', 'flex items-center justify-end gap-2 pt-2 border-t border-[#4d3c2b]', {
               label: 'Footer',
               children: [
-                el('el_map_btn_continue', 'button', 'rpg-btn rpg-btn-gold px-5 py-2.5 text-[12px] whitespace-nowrap', {
+                el('el_map_btn_continue', 'button', 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50', {
                   label: 'Continue Button',
-                  text: 'Continue to Heroes',
+                  text: 'Load Map',
                   onClickSignal: 'map_load',
                 }),
               ],
@@ -535,52 +535,67 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'choose_stage':
       return [
-        el('el_stage_backdrop', 'div', 'fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/40 p-4 overflow-y-auto', {
+        el('el_stage_backdrop', 'div', 'fixed inset-0 z-20 flex items-start sm:items-center justify-center bg-[#0c0910]/45 p-2.5 sm:p-5 overflow-y-auto', {
           label: 'Stage Select Backdrop',
           children: [
-            el('el_stage_window', 'section', 'rpg-window hero-select-window p-5 flex flex-col overflow-hidden', {
+            el('el_stage_window', 'section', 'rpg-window w-full max-w-[1060px] max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-32px)] p-3 sm:p-5 flex flex-col gap-3 sm:gap-4 overflow-hidden', {
               label: 'Choose Stage Window',
               children: [
-                el('el_stage_header', 'header', 'menu-sticky-header shrink-0 sticky top-0 z-10 border-b-2 border-[#4d3c2b] pb-3.5', {
+                el('el_stage_header', 'header', 'shrink-0 border-b border-[#4d3c2b] pb-2.5 sm:pb-3 flex flex-col gap-2', {
                   label: 'Sticky Header',
                   children: [
                     el('el_stage_header_top', 'div', 'flex flex-wrap items-baseline justify-between gap-2', {
                       children: [
-                        el('el_stage_title', 'h1', 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0', {
-                          text: 'CHOOSE STAGE',
+                        el('el_stage_title', 'h1', 'font-rpg-title text-[19px] sm:text-[24px] text-[#fff5db] m-0', {
+                          label: 'Screen Title',
+                          text: 'Choose Stage',
                         }),
-                        el('el_stage_map_label', 'span', 'text-[10px] text-[#e4ba67] truncate max-w-full', {
-                          text: 'Map: Sunlit Kingdom Pass',
+                        el('el_stage_header_meta', 'div', 'flex flex-wrap items-center gap-2 text-[11px] text-[#cbbda4] font-rpg-num tabular-nums', {
+                          children: [
+                            el('el_stage_map_label', 'span', 'text-[#cbbda4]', {
+                              label: 'Map Name',
+                              text: 'Sunlit Kingdom Pass',
+                            }),
+                            el('el_stage_stars_label', 'span', 'text-[#fde08a]', {
+                              label: 'Total Stars',
+                              text: 'Stars 0/15',
+                            }),
+                            el('el_stage_btn_reset', 'button', 'rpg-btn px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 text-[#cbbda4]', {
+                              label: 'Reset Progress Button',
+                              text: 'Reset Progress',
+                            }),
+                          ],
                         }),
                       ],
                     }),
-                    el('el_stage_controls', 'div', 'flex flex-wrap items-center justify-between gap-2.5 mt-3', {
+                    el('el_stage_controls', 'div', 'flex flex-wrap items-center justify-between gap-2', {
                       children: [
                         el('el_stage_diff_row', 'div', 'flex items-center gap-1.5 flex-wrap', {
                           children: [
-                            el('el_stage_diff_acolyte', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                            el('el_stage_diff_acolyte', 'button', 'rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
                               text: 'Acolyte',
                               onClickSignal: 'difficulty_changed',
                             }),
-                            el('el_stage_diff_champion', 'button', 'rpg-btn rpg-btn-active px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                            el('el_stage_diff_champion', 'button', 'rpg-btn rpg-btn-active px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
                               text: 'Champion',
                               onClickSignal: 'difficulty_changed',
                             }),
-                            el('el_stage_diff_titan', 'button', 'rpg-btn px-2.5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                            el('el_stage_diff_titan', 'button', 'rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
                               text: 'Titan',
                               onClickSignal: 'difficulty_changed',
                             }),
                           ],
                         }),
-                        el('el_stage_nav_row', 'div', 'flex items-center gap-2', {
+                        el('el_stage_nav_row', 'div', 'flex items-center gap-2 shrink-0', {
                           children: [
-                            el('el_stage_btn_back', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                            el('el_stage_btn_fullscreen', 'button', 'rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              label: 'Fullscreen Button',
+                              text: 'Fullscreen',
+                            }),
+                            el('el_stage_btn_back', 'button', 'rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              label: 'Back Button',
                               text: 'Back',
                               onClickSignal: 'back_pressed',
-                            }),
-                            el('el_stage_btn_start', 'button', 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] whitespace-nowrap shrink-0', {
-                              text: 'Defend Stage',
-                              onClickSignal: 'start_match_pressed',
                             }),
                           ],
                         }),
@@ -588,8 +603,77 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                     }),
                   ],
                 }),
-                el('el_stage_body', 'div', 'rpg-well p-4 mt-4 text-center text-[11px] text-[#d4c3a2]', {
-                  text: 'Winding 5-Stage Kingdom Valley Map',
+                el('el_stage_body', 'div', 'flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,1fr)] gap-3 sm:gap-4 overflow-y-auto pr-0.5', {
+                  label: 'Stage Select Body',
+                  children: [
+                    el('el_stage_map_canvas', 'div', 'relative shrink-0 rounded-sm border border-[#4d3c2b] bg-[#365f29] p-4 flex flex-wrap items-center justify-around gap-3 min-h-[210px] sm:min-h-[280px] lg:min-h-[340px]', {
+                      label: 'Winding Valley Stage Map',
+                      children: [
+                        el('el_stage_node_1', 'button', 'rpg-btn rpg-btn-gold w-10 h-10 rounded-full p-0 text-[13px] font-rpg-title', {
+                          label: 'Stage 1 Node',
+                          text: '1',
+                          onClickSignal: 'stage_selected',
+                        }),
+                        el('el_stage_node_2', 'button', 'rpg-btn w-10 h-10 rounded-full p-0 text-[13px] font-rpg-title', {
+                          label: 'Stage 2 Node',
+                          text: '2',
+                          onClickSignal: 'stage_selected',
+                        }),
+                        el('el_stage_node_3', 'button', 'rpg-btn w-10 h-10 rounded-full p-0 text-[13px] font-rpg-title', {
+                          label: 'Stage 3 Node',
+                          text: '3',
+                          onClickSignal: 'stage_selected',
+                        }),
+                        el('el_stage_node_4', 'button', 'rpg-btn w-10 h-10 rounded-full p-0 text-[13px] font-rpg-title', {
+                          label: 'Stage 4 Node',
+                          text: '4',
+                          onClickSignal: 'stage_selected',
+                        }),
+                        el('el_stage_node_5', 'button', 'rpg-btn w-10 h-10 rounded-full p-0 text-[13px] font-rpg-title border-[#e4ba67] bg-[#8f2923]', {
+                          label: 'Stage 5 Boss Node',
+                          text: '5',
+                          onClickSignal: 'stage_selected',
+                        }),
+                      ],
+                    }),
+                    el('el_stage_briefing', 'div', 'rpg-panel shrink-0 lg:shrink lg:min-h-0 p-3.5 sm:p-4 flex flex-col justify-between gap-3', {
+                      label: 'Stage Briefing Panel',
+                      children: [
+                        el('el_stage_briefing_header', 'div', 'flex flex-col gap-1', {
+                          children: [
+                            el('el_stage_briefing_kicker', 'span', 'text-[11px] text-[#cbbda4] font-rpg-num', {
+                              text: 'Stage 1 of 5',
+                            }),
+                            el('el_stage_briefing_title', 'h2', 'font-rpg-title text-[19px] text-[#ffe9b3] m-0', {
+                              text: 'Outpost Road',
+                            }),
+                            el('el_stage_briefing_meta', 'span', 'text-[11px] text-[#d6c8b2] font-rpg-num', {
+                              text: '1 Lane (Center) · 5 Waves · 240g',
+                            }),
+                            el('el_stage_briefing_summary', 'p', 'text-[12px] leading-relaxed text-[#e3d7c3] m-0 pt-2 border-t border-[#4d3c2b]', {
+                              text: 'Hold the main limestone road against early Goblin scouts and Bandit raiders.',
+                            }),
+                          ],
+                        }),
+                        el('el_stage_creeps_list', 'div', 'border-t border-[#4d3c2b] pt-2 text-[11px] text-[#f5ebd1]', {
+                          label: 'Invading Creeps Roster',
+                          text: 'Goblin Scout (60 HP) · Bandit Footman (125 HP)',
+                        }),
+                        el('el_stage_briefing_footer', 'div', 'flex flex-col gap-2 border-t border-[#4d3c2b] pt-2.5', {
+                          children: [
+                            el('el_stage_best_record', 'span', 'text-[11px] font-rpg-num text-[#fde08a]', {
+                              text: 'Best Record: Not cleared',
+                            }),
+                            el('el_stage_btn_start', 'button', 'rpg-btn rpg-btn-gold w-full py-2.5 px-4 text-[13px] whitespace-nowrap', {
+                              label: 'Start Stage Button',
+                              text: 'Start Stage 1',
+                              onClickSignal: 'start_match_pressed',
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
                 }),
               ],
             }),
@@ -599,21 +683,21 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'load_menu':
       return [
-        el('el_load_window', 'section', 'rpg-window w-[720px] max-w-full p-5 flex flex-col gap-4 mx-auto', {
+        el('el_load_window', 'section', 'rpg-window w-[860px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col gap-4 mx-auto', {
           label: 'Load Game Window',
           children: [
             el('el_load_header', 'header', 'flex items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3', {
               label: 'Header',
               children: [
-                el('el_load_title', 'h1', 'font-rpg-title text-[20px] text-[#fff5db] m-0', {
-                  text: 'LOAD SAVED MATCH',
+                el('el_load_title', 'h1', 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0', {
+                  text: 'LOAD GAME',
                 }),
                 el('el_load_header_btns', 'div', 'flex items-center gap-2', {
                   children: [
-                    el('el_load_btn_import', 'button', 'rpg-btn px-3 py-1.5 text-[11px]', {
-                      text: 'Import JSON',
+                    el('el_load_btn_import', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                      text: 'Import (.json)',
                     }),
-                    el('el_load_btn_back', 'button', 'rpg-btn px-3 py-1.5 text-[11px]', {
+                    el('el_load_btn_back', 'button', 'rpg-btn px-3.5 py-2 text-[11px] whitespace-nowrap shrink-0', {
                       text: 'Back',
                       onClickSignal: 'back_pressed',
                     }),
@@ -673,13 +757,15 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                             }),
                             el('el_hud_top_buttons', 'div', 'flex items-center gap-1 shrink-0', {
                               children: [
-                                el('el_hud_btn_pause', 'button', 'rpg-btn hud-icon-btn w-6 h-6 p-0 flex items-center justify-center shrink-0', {
+                                el('el_hud_btn_pause', 'button', 'rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0', {
                                   label: 'Pause Button',
+                                  text: 'Pause',
                                   spriteKey: 'ui_icon_pause',
                                   onClickSignal: 'pause_pressed',
                                 }),
-                                el('el_hud_btn_shop', 'button', 'rpg-btn hud-icon-btn w-6 h-6 p-0 flex items-center justify-center shrink-0', {
+                                el('el_hud_btn_shop', 'button', 'rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0', {
                                   label: 'Shop Button',
+                                  text: 'Shop (B)',
                                   spriteKey: 'ui_icon_shop',
                                   onClickSignal: 'shop_toggled',
                                 }),
@@ -820,6 +906,27 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 }),
               ],
             }),
+            el('el_hud_script_region', 'div', 'rpg-window pointer-events-auto absolute top-[134px] left-2 w-[348px] max-w-[calc(100%-16px)] px-3 py-2 flex flex-col gap-1.5 opacity-90', {
+              label: 'Script HUD Strip (RTS/TD Preview)',
+              children: [
+                el('el_hud_script_header', 'div', 'flex items-center justify-between text-[10px] text-[#ffe9b3] font-rpg-title', {
+                  text: 'Stage / Faction Script HUD · 01:20',
+                }),
+                el('el_hud_script_resources', 'div', 'flex items-center gap-1.5 text-[10px] font-rpg-num', {
+                  children: [
+                    el('el_hud_script_gold', 'span', 'rpg-well flex-1 px-2 py-0.5 text-[#fde08a]', { text: 'Gold 240' }),
+                    el('el_hud_script_second', 'span', 'rpg-well flex-1 px-2 py-0.5 text-[#86efac]', { text: 'Lives 20' }),
+                    el('el_hud_script_third', 'span', 'rpg-well flex-1 px-2 py-0.5 text-[#f5ebd1]', { text: 'Wave 1/5' }),
+                  ],
+                }),
+                el('el_hud_script_actions', 'div', 'flex items-center gap-1', {
+                  children: [
+                    el('el_hud_script_action_1', 'button', 'rpg-btn flex-1 px-2 py-1 text-[9.5px]', { text: 'Send Wave' }),
+                    el('el_hud_script_action_2', 'button', 'rpg-btn flex-1 px-2 py-1 text-[9.5px]', { text: '1x / 2x' }),
+                  ],
+                }),
+              ],
+            }),
           ],
         }),
       ];
@@ -831,10 +938,10 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
           children: [
             el('el_shop_header', 'header', 'flex items-center justify-between border-b-2 border-[#4c3d32] pb-2 shrink-0', {
               children: [
-                el('el_shop_title', 'h2', 'text-[13px] text-[#ffe9b3] font-bold m-0', {
+                el('el_shop_title', 'h2', 'text-[12px] text-[#ffe9b3] font-bold', {
                   text: 'Olympian Forge',
                 }),
-                el('el_shop_btn_close', 'button', 'rpg-btn px-2 py-0.5 text-[10px]', {
+                el('el_shop_btn_close', 'button', 'rpg-btn px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0', {
                   text: 'Close',
                   onClickSignal: 'close_pressed',
                 }),
@@ -904,13 +1011,13 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
             el('el_buyback_box', 'section', 'rpg-window px-5 py-2.5 text-center flex flex-col items-center gap-2 min-w-[220px]', {
               label: 'Buyback Banner',
               children: [
-                el('el_buyback_title', 'h2', 'font-rpg-title text-[12px] text-[#fca5a5] m-0', {
-                  text: 'YOU DIED',
+                el('el_buyback_title', 'h2', 'font-rpg-title text-[12px] text-[#fca5a5]', {
+                  text: 'FALLEN IN BATTLE',
                 }),
                 el('el_buyback_timer', 'p', 'font-rpg-num text-[11px] text-[#f3ead3] m-0', {
                   text: 'Respawning in 12s',
                 }),
-                el('el_buyback_btn', 'button', 'rpg-btn rpg-btn-gold px-4 py-1.5 text-[11px] font-rpg-num inline-flex items-center gap-1.5', {
+                el('el_buyback_btn', 'button', 'rpg-btn rpg-btn-gold inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[11px] font-rpg-num whitespace-nowrap', {
                   text: 'Buyback (135g)',
                   spriteKey: 'goldCoin',
                   onClickSignal: 'buyback_pressed',
@@ -929,7 +1036,7 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
             el('el_pause_window', 'section', 'rpg-window pause-menu-window w-[420px] max-w-full p-6 text-center', {
               label: 'Pause Modal',
               children: [
-                el('el_pause_title', 'h2', 'font-rpg-title text-[20px] text-[#fff5db] m-0', {
+                el('el_pause_title', 'h2', 'font-rpg-title text-[16px] text-[#ffe9b3] m-0', {
                   text: 'MATCH PAUSED',
                 }),
                 el('el_pause_subtitle', 'p', 'text-[10px] text-[#c7baaa] mt-2', {
@@ -938,31 +1045,31 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 el('el_pause_actions', 'div', 'flex flex-col gap-2.5 mt-5', {
                   label: 'Pause Buttons',
                   children: [
-                    el('el_pause_btn_resume', 'button', 'rpg-btn rpg-btn-gold w-full py-2.5 text-[12px]', {
+                    el('el_pause_btn_resume', 'button', 'rpg-btn rpg-btn-gold py-2.5 text-[12px]', {
                       text: 'Resume Match',
                       onClickSignal: 'resume_pressed',
                     }),
-                    el('el_pause_btn_save', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
-                      text: 'Save Match',
+                    el('el_pause_btn_save', 'button', 'rpg-btn py-2.5 text-[12px]', {
+                      text: 'Save Game',
                       onClickSignal: 'save_pressed',
                     }),
-                    el('el_pause_btn_options', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                    el('el_pause_btn_options', 'button', 'rpg-btn py-2.5 text-[12px]', {
                       text: 'Options',
                       onClickSignal: 'options_pressed',
                     }),
-                    el('el_pause_btn_restart', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                    el('el_pause_btn_restart', 'button', 'rpg-btn py-2.5 text-[12px]', {
                       text: 'Restart Match',
                       onClickSignal: 'restart_pressed',
                     }),
-                    el('el_pause_btn_hero', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                    el('el_pause_btn_hero', 'button', 'rpg-btn py-2.5 text-[12px]', {
                       text: 'Hero Selection',
                       onClickSignal: 'change_hero_pressed',
                     }),
-                    el('el_pause_btn_editor', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                    el('el_pause_btn_editor', 'button', 'rpg-btn py-2.5 text-[12px]', {
                       text: 'Back to Editor',
                       onClickSignal: 'back_to_editor_pressed',
                     }),
-                    el('el_pause_btn_menu', 'button', 'rpg-btn w-full py-2.5 text-[12px]', {
+                    el('el_pause_btn_menu', 'button', 'rpg-btn py-2.5 text-[12px]', {
                       text: 'Main Menu',
                       onClickSignal: 'main_menu_pressed',
                     }),
@@ -979,13 +1086,13 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
         el('el_gameover_backdrop', 'div', 'fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4', {
           label: 'Game Over Backdrop',
           children: [
-            el('el_gameover_window', 'section', 'rpg-window w-[440px] max-w-full p-6 text-center', {
+            el('el_gameover_window', 'section', 'rpg-window w-[440px] p-6 text-center', {
               label: 'Game Over Modal',
               children: [
-                el('el_gameover_reason', 'p', 'text-[10px] text-[#e4ba67] uppercase tracking-wider m-0', {
+                el('el_gameover_reason', 'p', 'text-[11px] text-[#e4ba67] m-0', {
                   text: 'Enemy Ancient Fortress Destroyed!',
                 }),
-                el('el_gameover_title', 'h2', 'font-rpg-title text-[26px] text-[#7ae582] mt-2 mb-0', {
+                el('el_gameover_title', 'h2', 'font-rpg-title text-[22px] mt-2.5 mb-0 text-[#fff5db]', {
                   text: 'VICTORY',
                 }),
                 el('el_gameover_stats', 'div', 'grid grid-cols-2 gap-2.5 mt-4 text-left font-rpg-num text-[10px]', {
@@ -1000,15 +1107,15 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 el('el_gameover_actions', 'div', 'flex flex-wrap gap-2.5 mt-5', {
                   label: 'Result Actions',
                   children: [
-                    el('el_gameover_btn_again', 'button', 'rpg-btn rpg-btn-gold flex-1 py-2.5 text-[11px] whitespace-nowrap', {
+                    el('el_gameover_btn_again', 'button', 'rpg-btn rpg-btn-gold flex-1 py-2.5 text-[12px] whitespace-nowrap', {
                       text: 'Play Again',
                       onClickSignal: 'play_again_pressed',
                     }),
-                    el('el_gameover_btn_hero', 'button', 'rpg-btn flex-1 py-2.5 text-[11px] whitespace-nowrap', {
+                    el('el_gameover_btn_hero', 'button', 'rpg-btn flex-1 py-2.5 text-[12px] whitespace-nowrap', {
                       text: 'Change Hero',
                       onClickSignal: 'change_hero_pressed',
                     }),
-                    el('el_gameover_btn_menu', 'button', 'rpg-btn flex-1 py-2.5 text-[11px] whitespace-nowrap', {
+                    el('el_gameover_btn_menu', 'button', 'rpg-btn w-full py-2 text-[11px] whitespace-nowrap', {
                       text: 'Main Menu',
                       onClickSignal: 'main_menu_pressed',
                     }),
@@ -1020,19 +1127,52 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
         }),
       ];
 
-    case 'options_modal':
+    case 'options_modal': {
+      const customOpts = Array.isArray(screen.customOptions) ? screen.customOptions : [];
+      const customOptionNodes: UiDomElementDef[] =
+        customOpts.length > 0
+          ? customOpts.map((opt) =>
+              el(`el_options_custom_${opt.id}`, 'div', 'rpg-btn px-2.5 py-2 flex items-center justify-between gap-2 text-[10px]', {
+                label: `Map Option: ${opt.label}`,
+                text: `${opt.label}: ${String(opt.defaultValue ?? '')}`,
+              })
+            )
+          : [
+              el('el_options_custom_empty', 'p', 'text-[10px] text-[#9b8f7e] m-0', {
+                text: 'Add custom map options in the inspector to display them here.',
+              }),
+            ];
       return [
-        el('el_options_window', 'section', 'rpg-window w-[680px] max-w-full p-5 flex flex-col gap-3.5 mx-auto', {
+        el('el_options_window', 'section', 'rpg-window w-[820px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col gap-3.5 mx-auto', {
           label: 'Options Modal',
           children: [
-            el('el_options_header', 'header', 'flex items-center justify-between border-b-2 border-[#4d3c2b] pb-3', {
+            el('el_options_header', 'header', 'menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3', {
               children: [
-                el('el_options_title', 'h2', 'font-rpg-title text-[18px] text-[#fff5db] m-0', {
-                  text: 'OPTIONS',
+                el('el_options_header_titles', 'div', 'flex flex-col', {
+                  children: [
+                    el('el_options_subtitle', 'p', 'text-[10px] tracking-widest text-[#c7a76b] m-0', {
+                      text: 'THEME · AUDIO · LAYOUT · KEYBOARD · JOYSTICK',
+                    }),
+                    el('el_options_title', 'h2', 'font-rpg-title text-[18px] text-[#fff5db] mt-1 mb-0', {
+                      text: 'OPTIONS',
+                    }),
+                  ],
                 }),
-                el('el_options_btn_done', 'button', 'rpg-btn rpg-btn-gold px-4 py-2 text-[11px]', {
-                  text: 'Done',
-                  onClickSignal: 'close_pressed',
+                el('el_options_header_btns', 'div', 'flex items-center gap-2', {
+                  children: [
+                    el('el_options_btn_theme', 'button', 'rpg-btn px-2.5 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                      label: 'Theme Toggle',
+                      text: 'Theme',
+                    }),
+                    el('el_options_btn_reset', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                      label: 'Reset Defaults',
+                      text: 'Reset',
+                    }),
+                    el('el_options_btn_done', 'button', 'rpg-btn rpg-btn-gold px-4 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                      text: 'Done',
+                      onClickSignal: 'close_pressed',
+                    }),
+                  ],
                 }),
               ],
             }),
@@ -1050,9 +1190,41 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 }),
               ],
             }),
+            el('el_options_layout_well', 'div', 'rpg-well p-3 flex flex-col gap-1.5', {
+              label: 'HUD Layout Section',
+              children: [
+                el('el_options_layout_lbl', 'span', 'text-[11px] font-bold text-[#e4ba67]', {
+                  text: 'HUD Layout & Controls',
+                }),
+                el('el_options_layout_desc', 'p', 'text-[10px] text-[#c7baaa] m-0', {
+                  text: 'Swap Top/Bottom Corners · Camera Pan Speed · Screen Edge Pan',
+                }),
+              ],
+            }),
+            el('el_options_custom_well', 'div', 'rpg-well p-3 flex flex-col gap-1.5', {
+              label: 'Map Options Section',
+              children: [
+                el('el_options_custom_lbl', 'span', 'text-[11px] font-bold text-[#e4ba67]', {
+                  text: `Map Options (${customOpts.length})`,
+                }),
+                ...customOptionNodes,
+              ],
+            }),
+            el('el_options_keys_well', 'div', 'rpg-well p-3 flex flex-col gap-1', {
+              label: 'Keyboard & Gamepad Bindings',
+              children: [
+                el('el_options_keys_lbl', 'span', 'text-[11px] font-bold text-[#e4ba67]', {
+                  text: 'Keyboard & Joystick Bindings',
+                }),
+                el('el_options_keys_desc', 'p', 'text-[10px] text-[#c7baaa] m-0', {
+                  text: 'Click any action slot in-game to rebind keys or controller buttons.',
+                }),
+              ],
+            }),
           ],
         }),
       ];
+    }
 
     case 'gamepad_simulator':
       return [
@@ -1158,6 +1330,95 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
         }),
       ];
   }
+}
+
+function collectElementIds(list: UiDomElementDef[], ids: Set<string>): void {
+  for (const item of list) {
+    ids.add(item.id);
+    if (item.children && item.children.length > 0) {
+      collectElementIds(item.children, ids);
+    }
+  }
+}
+
+function collectMissingElementsRecursive(
+  defaults: UiDomElementDef[],
+  existingIds: Set<string>,
+  currentTree: UiDomElementDef[],
+  insertUnderParent: (parentId: string | null, node: UiDomElementDef) => void,
+  parentId: string | null
+): number {
+  let added = 0;
+  for (const def of defaults) {
+    if (!existingIds.has(def.id)) {
+      const copy = cloneDomElements([def])?.[0];
+      if (copy) {
+        insertUnderParent(existingIds.has(parentId ?? '') ? parentId : null, copy);
+        collectElementIds([copy], existingIds);
+        added += 1;
+      }
+      continue;
+    }
+    if (def.children && def.children.length > 0) {
+      added += collectMissingElementsRecursive(
+        def.children,
+        existingIds,
+        currentTree,
+        insertUnderParent,
+        def.id
+      );
+    }
+  }
+  return added;
+}
+
+function appendChildById(
+  list: UiDomElementDef[],
+  parentId: string,
+  child: UiDomElementDef
+): boolean {
+  for (const item of list) {
+    if (item.id === parentId) {
+      item.children = [...(item.children ?? []), child];
+      return true;
+    }
+    if (item.children && appendChildById(item.children, parentId, child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function mergeMissingDefaultDomElements(
+  screen: UiScreenNodeDef
+): { elements: UiDomElementDef[]; addedCount: number } {
+  const defaults = createDefaultScreenDomElements(screen);
+  if (!screen.elements || screen.elements.length === 0) {
+    return { elements: defaults, addedCount: 0 };
+  }
+  const current = cloneDomElements(screen.elements) ?? [];
+  const existingIds = new Set<string>();
+  collectElementIds(current, existingIds);
+  const addedCount = collectMissingElementsRecursive(
+    defaults,
+    existingIds,
+    current,
+    (parentId, node) => {
+      if (parentId && appendChildById(current, parentId, node)) return;
+      if (current[0] && ['div', 'section', 'header'].includes(current[0].tag)) {
+        current[0].children = [...(current[0].children ?? []), node];
+      } else {
+        current.push(node);
+      }
+    },
+    null
+  );
+  return { elements: current, addedCount };
+}
+
+export function countMissingDefaultDomElements(screen: UiScreenNodeDef): number {
+  if (!screen.elements || screen.elements.length === 0) return 0;
+  return mergeMissingDefaultDomElements(screen).addedCount;
 }
 
 export function getEffectiveScreenDomElements(screen: UiScreenNodeDef): UiDomElementDef[] {

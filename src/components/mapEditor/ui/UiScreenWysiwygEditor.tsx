@@ -8,6 +8,7 @@ import {
   EyeOff,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   Zap,
@@ -23,7 +24,11 @@ import {
   updateDomElementById,
 } from '../../../game/uiFlow';
 import { CATEGORY_THEME } from './UiFlowViewport';
-import { getEffectiveScreenDomElements } from './uiDefaultDom';
+import {
+  countMissingDefaultDomElements,
+  getEffectiveScreenDomElements,
+  mergeMissingDefaultDomElements,
+} from './uiDefaultDom';
 
 interface UiScreenWysiwygEditorProps {
   screen: UiScreenNodeDef;
@@ -687,6 +692,30 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
               <Play size={11} />
               {previewMode ? 'Live Test On' : 'Test Events'}
             </button>
+
+            {(() => {
+              const missingCount = countMissingDefaultDomElements(screen);
+              if (missingCount <= 0) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { elements: merged, addedCount } = mergeMissingDefaultDomElements(screen);
+                    if (addedCount > 0) {
+                      onUpdateScreenElements(
+                        merged,
+                        `Synced ${addedCount} missing DOM element${addedCount === 1 ? '' : 's'} into "${screen.label}".`
+                      );
+                    }
+                  }}
+                  title="Append newly available runtime/dynamic DOM elements without overwriting your edits"
+                  className="rpg-btn rpg-btn-gold px-2 py-1 text-[9.5px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                >
+                  <RefreshCw size={11} />
+                  Sync +{missingCount}
+                </button>
+              );
+            })()}
 
             <button
               type="button"

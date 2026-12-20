@@ -1847,7 +1847,9 @@ export default function App() {
     if (wasTap && engine.phase === 'PLAYING' && !optionsOpen) {
       const { w, h } = viewSizeRef.current;
       const target = screenToWorld(touch.clientX, touch.clientY, engine.camX, engine.camY, w, h);
-      if (!engine.handleScriptGroundClick(target.x, target.y, 0, engine.attackMovePending)) {
+      if (engine.handleScriptGroundClick(target.x, target.y, 0, engine.attackMovePending)) {
+        syncUiFromEngine();
+      } else {
         engine.handleGroundOrAttackClick(target.x, target.y, engine.attackMovePending);
       }
     }

@@ -4,6 +4,8 @@ import { getSpriteDataUrl } from '../game/sprites';
 import { clearStageProgress, loadStageProgress, StageProgressMap } from '../game/tdStageStorage';
 import { Difficulty } from '../game/types';
 import { UiScreenNodeDef } from '../game/uiFlow';
+import { resolveUiElementOverride } from '../game/uiDomRuntime';
+import { CustomUiElements } from './CustomUiElements';
 import { MapPreviewSvg } from './MapPreviewSvg';
 
 export interface StageDefinitionMeta {
@@ -140,6 +142,7 @@ const TRAIL_PATH =
   'M 64 316 C 92 310, 102 296, 112 286 C 148 250, 152 178, 208 132 C 254 94, 294 102, 344 108 C 402 116, 408 206, 454 236 C 492 260, 520 212, 544 152 C 562 108, 578 96, 594 92';
 
 export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
+  screenNode,
   mapData,
   isEditorTest = false,
   selectedStage,
@@ -208,19 +211,38 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
     setConfirmReset(false);
   };
 
+  const windowCtrl = resolveUiElementOverride(screenNode, 'el_stage_window', {
+    className:
+      'rpg-window w-full max-w-[1060px] max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-32px)] p-3 sm:p-5 flex flex-col gap-3 sm:gap-4 overflow-hidden',
+  });
+  const titleCtrl = resolveUiElementOverride(screenNode, 'el_stage_title', {
+    className: 'font-rpg-title text-[19px] sm:text-[24px] text-[#fff5db] m-0',
+    text: 'Choose Stage',
+  });
+  const backBtnCtrl = resolveUiElementOverride(screenNode, 'el_stage_btn_back', {
+    className: 'rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0',
+    text: isEditorTest ? 'Editor' : 'Back',
+    signal: 'back_pressed',
+    defaultAction: onBack,
+  });
+  const startBtnCtrl = resolveUiElementOverride(screenNode, 'el_stage_btn_start', {
+    className: 'rpg-btn rpg-btn-gold w-full py-2.5 px-4 text-[13px] whitespace-nowrap',
+    text: `Start Stage ${activeStage.id}`,
+    signal: 'start_match_pressed',
+    defaultAction: onStartStage,
+  });
+
   return (
     <div
       data-gamepad-scope="stage-select"
-      className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/45 p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-20 flex items-start sm:items-center justify-center bg-[#0c0910]/45 p-2.5 sm:p-5 overflow-y-auto"
     >
-      <section className="rpg-window w-full max-w-[1060px] max-h-[calc(100vh-24px)] p-4 sm:p-5 flex flex-col gap-4 overflow-hidden">
+      <section className={windowCtrl.className}>
         {/* Sticky Header */}
-        <header className="shrink-0 border-b border-[#4d3c2b] pb-3 flex flex-col gap-2.5">
+        <header className="shrink-0 border-b border-[#4d3c2b] pb-2.5 sm:pb-3 flex flex-col gap-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="font-rpg-title text-[20px] sm:text-[24px] text-[#fff5db] m-0">
-              Choose Stage
-            </h1>
-            <div className="flex items-center gap-2.5 text-[11px] text-[#cbbda4] font-rpg-num tabular-nums whitespace-nowrap">
+            {titleCtrl.visible && <h1 className={titleCtrl.className}>{titleCtrl.text}</h1>}
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#cbbda4] font-rpg-num tabular-nums">
               <span>{mapData.name}</span>
               <span aria-hidden="true">·</span>
               <span className="text-[#fde08a]">Stars {totalStars}/15</span>
@@ -238,7 +260,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[11px] text-[#cbbda4] mr-1">Difficulty:</span>
               {DIFFICULTIES.map((diff) => {
@@ -249,7 +271,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                     type="button"
                     onClick={() => onSelectDifficulty(diff.id)}
                     title={diff.mult}
-                    className={`rpg-btn px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0 ${
+                    className={`rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0 ${
                       isActive ? 'rpg-btn-active' : ''
                     }`}
                   >
@@ -263,27 +285,29 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
               <button
                 type="button"
                 onClick={onToggleFullscreen}
-                className="rpg-btn px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0"
+                className="rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0"
                 title={fullscreenError || undefined}
               >
                 {isFullscreen ? 'Windowed' : 'Fullscreen'}
               </button>
-              <button
-                type="button"
-                data-gamepad-back="true"
-                onClick={onBack}
-                className="rpg-btn px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0"
-              >
-                {isEditorTest ? 'Editor' : 'Back'}
-              </button>
+              {backBtnCtrl.visible && (
+                <button
+                  type="button"
+                  data-gamepad-back="true"
+                  onClick={backBtnCtrl.onClick}
+                  className={backBtnCtrl.className}
+                >
+                  {backBtnCtrl.text}
+                </button>
+              )}
             </div>
           </div>
         </header>
 
-        {/* Main 2-Column Content: Winding Valley Map + Stage Briefing */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,1fr)] gap-4 overflow-y-auto items-stretch">
+        {/* Main 2-Column Content: stacked cleanly on mobile so briefing never squishes */}
+        <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,1fr)] gap-3 sm:gap-4 overflow-y-auto pr-0.5">
           {/* Winding Stage-Node Overland Map */}
-          <div className="relative rounded-sm border border-[#4d3c2b] bg-[#365f29] overflow-hidden min-h-[290px] sm:min-h-[340px]">
+          <div className="relative shrink-0 rounded-sm border border-[#4d3c2b] bg-[#365f29] overflow-hidden aspect-[640/380] min-h-[210px] sm:min-h-[280px] lg:min-h-[340px] lg:aspect-auto">
             <svg
               viewBox="0 0 640 380"
               className="w-full h-full block select-none"
@@ -380,7 +404,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                   }}
                 >
                   <span
-                    className={`w-11 h-11 rounded-full flex items-center justify-center font-rpg-title text-[15px] font-bold border-2 shadow-md transition-colors ${
+                    className={`w-9 h-9 text-[13px] sm:w-11 sm:h-11 sm:text-[15px] rounded-full flex items-center justify-center font-rpg-title font-bold border-2 shadow-md transition-colors ${
                       isSelected
                         ? 'bg-[#e4ba67] text-[#1c140e] border-[#fff5db] scale-110'
                         : stage.isBoss
@@ -392,11 +416,11 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                   >
                     {stage.id}
                   </span>
-                  <span className="flex items-center gap-0.5 leading-none bg-[#1c140e]/85 px-1.5 py-0.5 rounded-sm">
+                  <span className="flex items-center gap-0.5 leading-none bg-[#1c140e]/85 px-1 sm:px-1.5 py-0.5 rounded-sm">
                     {[1, 2, 3].map((idx) => (
                       <span
                         key={idx}
-                        className={`text-[10px] ${
+                        className={`text-[8.5px] sm:text-[10px] ${
                           idx <= stars ? 'text-[#fde08a]' : 'text-[#5b4d3e]'
                         }`}
                         aria-hidden="true"
@@ -405,7 +429,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                       </span>
                     ))}
                   </span>
-                  <span className="text-[10px] font-bold text-[#fff8e6] bg-[#1c140e]/80 px-1.5 py-0.5 rounded-sm whitespace-nowrap">
+                  <span className="text-[9px] sm:text-[10px] font-bold text-[#fff8e6] bg-[#1c140e]/80 px-1 sm:px-1.5 py-0.5 rounded-sm whitespace-nowrap max-w-[92px] sm:max-w-none truncate">
                     {stage.name}
                   </span>
                 </button>
@@ -414,7 +438,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
           </div>
 
           {/* Right Stage Briefing Panel */}
-          <aside className="rpg-panel p-3.5 sm:p-4 flex flex-col justify-between gap-3 overflow-y-auto">
+          <aside className="rpg-panel shrink-0 lg:shrink lg:min-h-0 p-3.5 sm:p-4 flex flex-col justify-between gap-3 lg:overflow-y-auto">
             <div className="flex flex-col gap-2.5">
               <MapPreviewSvg
                 mapData={mapData}
@@ -501,16 +525,19 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                     : 'Not cleared'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={onStartStage}
-                className="rpg-btn rpg-btn-gold w-full py-2.5 px-4 text-[13px] whitespace-nowrap"
-              >
-                Start Stage {activeStage.id}
-              </button>
+              {startBtnCtrl.visible && (
+                <button
+                  type="button"
+                  onClick={startBtnCtrl.onClick}
+                  className={startBtnCtrl.className}
+                >
+                  {startBtnCtrl.text}
+                </button>
+              )}
             </div>
           </aside>
         </div>
+        <CustomUiElements screen={screenNode} />
       </section>
     </div>
   );

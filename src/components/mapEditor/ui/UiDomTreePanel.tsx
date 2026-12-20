@@ -5,6 +5,7 @@ import {
   Code2,
   Eye,
   EyeOff,
+  RefreshCw,
   Trash2,
   Zap,
 } from 'lucide-react';
@@ -15,7 +16,11 @@ import {
   UiScreenNodeDef,
   updateDomElementById,
 } from '../../../game/uiFlow';
-import { getEffectiveScreenDomElements } from './uiDefaultDom';
+import {
+  countMissingDefaultDomElements,
+  getEffectiveScreenDomElements,
+  mergeMissingDefaultDomElements,
+} from './uiDefaultDom';
 
 interface UiDomTreePanelProps {
   screen: UiScreenNodeDef;
@@ -134,10 +139,33 @@ export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
   return (
     <section className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] text-[#ffe9b3] tracking-wider inline-flex items-center gap-1">
-          <Code2 size={11} className="text-[#7dd3fc]" />
+        <span className="text-[10px] text-[#ffe9b3] tracking-wider inline-flex items-center gap-1 truncate">
+          <Code2 size={11} className="text-[#7dd3fc] shrink-0" />
           DOM ELEMENTS ({screen.label})
         </span>
+        {(() => {
+          const missingCount = countMissingDefaultDomElements(screen);
+          if (missingCount <= 0) return null;
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                const { elements: merged, addedCount } = mergeMissingDefaultDomElements(screen);
+                if (addedCount > 0) {
+                  onUpdateScreenElements(
+                    merged,
+                    `Synced ${addedCount} missing DOM element${addedCount === 1 ? '' : 's'} into "${screen.label}".`
+                  );
+                }
+              }}
+              title="Merge missing default/dynamic elements into this screen"
+              className="rpg-btn rpg-btn-gold px-1.5 py-0.5 text-[8.5px] inline-flex items-center gap-0.5 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw size={9} />
+              Sync +{missingCount}
+            </button>
+          );
+        })()}
       </div>
       <div className="rpg-well p-1 flex flex-col gap-0.5 max-h-60 overflow-y-auto">
         {renderTree(elements, 0)}

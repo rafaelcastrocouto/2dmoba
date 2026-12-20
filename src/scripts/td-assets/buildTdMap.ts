@@ -8,12 +8,16 @@ interface Pt {
 }
 
 const CELL_SIZE = 40;
-const TILES_X = 32;
-const TILES_Y = 18;
-const WORLD_W = TILES_X * CELL_SIZE; // 1280
-const WORLD_H = TILES_Y * CELL_SIZE; // 720
+const TILES_X = 40;
+const TILES_Y = 24;
+const WORLD_W = TILES_X * CELL_SIZE; // 1600
+const WORLD_H = TILES_Y * CELL_SIZE; // 960
+const OX = 160;
+const OY = 120;
 
-const KINGDOM_GATE: Pt = { x: 1188, y: 360 };
+const shiftPt = (p: Pt): Pt => ({ x: p.x + OX, y: p.y + OY });
+
+const KINGDOM_GATE: Pt = shiftPt({ x: 1188, y: 360 });
 
 const LANES: Record<'center' | 'north' | 'south', Pt[]> = {
   center: [
@@ -27,7 +31,7 @@ const LANES: Record<'center' | 'north' | 'south', Pt[]> = {
     { x: 980, y: 330 },
     { x: 1032, y: 360 },
     { x: 1188, y: 360 },
-  ],
+  ].map(shiftPt),
   north: [
     { x: 88, y: 176 },
     { x: 290, y: 176 },
@@ -39,7 +43,7 @@ const LANES: Record<'center' | 'north' | 'south', Pt[]> = {
     { x: 992, y: 304 },
     { x: 1032, y: 360 },
     { x: 1188, y: 360 },
-  ],
+  ].map(shiftPt),
   south: [
     { x: 88, y: 516 },
     { x: 304, y: 516 },
@@ -51,26 +55,26 @@ const LANES: Record<'center' | 'north' | 'south', Pt[]> = {
     { x: 1004, y: 396 },
     { x: 1032, y: 360 },
     { x: 1188, y: 360 },
-  ],
+  ].map(shiftPt),
 };
 
 const PADS: Array<{ id: string; x: number; y: number; laneHint: string }> = [
-  { id: 'p01', x: 186, y: 280, laneHint: 'west-north' },
-  { id: 'p02', x: 186, y: 438, laneHint: 'west-south' },
-  { id: 'p03', x: 336, y: 230, laneHint: 'north-bend' },
-  { id: 'p04', x: 416, y: 356, laneHint: 'mid-west' },
-  { id: 'p05', x: 412, y: 444, laneHint: 'south-west' },
-  { id: 'p06', x: 572, y: 158, laneHint: 'north-ridge' },
-  { id: 'p07', x: 586, y: 292, laneHint: 'center-cross' },
-  { id: 'p08', x: 598, y: 562, laneHint: 'south-valley' },
-  { id: 'p09', x: 676, y: 332, laneHint: 'center-heart' },
-  { id: 'p10', x: 774, y: 258, laneHint: 'north-mid' },
-  { id: 'p11', x: 848, y: 418, laneHint: 'center-south' },
-  { id: 'p12', x: 828, y: 120, laneHint: 'north-high' },
-  { id: 'p13', x: 904, y: 262, laneHint: 'north-east' },
-  { id: 'p14', x: 896, y: 556, laneHint: 'south-flank' },
-  { id: 'p15', x: 1068, y: 280, laneHint: 'gate-north' },
-  { id: 'p16', x: 1068, y: 440, laneHint: 'gate-south' },
+  { id: 'p01', x: 186 + OX, y: 280 + OY, laneHint: 'west-north' },
+  { id: 'p02', x: 186 + OX, y: 438 + OY, laneHint: 'west-south' },
+  { id: 'p03', x: 336 + OX, y: 230 + OY, laneHint: 'north-bend' },
+  { id: 'p04', x: 416 + OX, y: 356 + OY, laneHint: 'mid-west' },
+  { id: 'p05', x: 412 + OX, y: 444 + OY, laneHint: 'south-west' },
+  { id: 'p06', x: 572 + OX, y: 158 + OY, laneHint: 'north-ridge' },
+  { id: 'p07', x: 586 + OX, y: 292 + OY, laneHint: 'center-cross' },
+  { id: 'p08', x: 598 + OX, y: 562 + OY, laneHint: 'south-valley' },
+  { id: 'p09', x: 676 + OX, y: 332 + OY, laneHint: 'center-heart' },
+  { id: 'p10', x: 774 + OX, y: 258 + OY, laneHint: 'north-mid' },
+  { id: 'p11', x: 848 + OX, y: 418 + OY, laneHint: 'center-south' },
+  { id: 'p12', x: 828 + OX, y: 120 + OY, laneHint: 'north-high' },
+  { id: 'p13', x: 904 + OX, y: 262 + OY, laneHint: 'north-east' },
+  { id: 'p14', x: 896 + OX, y: 556 + OY, laneHint: 'south-flank' },
+  { id: 'p15', x: 1068 + OX, y: 280 + OY, laneHint: 'gate-north' },
+  { id: 'p16', x: 1068 + OX, y: 440 + OY, laneHint: 'gate-south' },
 ];
 
 function pointToSegDist(px: number, py: number, a: Pt, b: Pt): number {
@@ -177,9 +181,9 @@ function buildScripts(): Record<string, string> {
   NS.PAD_RADIUS = 30;
 
   NS.PORTALS = {
-    center: { x: 64, y: 360, label: 'Center Pass' },
-    north: { x: 88, y: 176, label: 'North Pass' },
-    south: { x: 88, y: 516, label: 'South Pass' },
+    center: { x: ${LANES.center[0].x}, y: ${LANES.center[0].y}, label: 'Center Pass' },
+    north: { x: ${LANES.north[0].x}, y: ${LANES.north[0].y}, label: 'North Pass' },
+    south: { x: ${LANES.south[0].x}, y: ${LANES.south[0].y}, label: 'South Pass' },
   };
 
   NS.DIFF_HP_MULT = {
@@ -1502,7 +1506,6 @@ function buildScripts(): Record<string, string> {
       var tw = st.pads[i].tower;
       if (tw && tw.family !== 'barracks' && !tw.targetMode) tw.targetMode = 'first';
     }
-    api.setCamera(NS.WORLD_W / 2, NS.WORLD_H / 2);
     NS.syncHud(api);
   }
 
@@ -1605,7 +1608,6 @@ function buildScripts(): Record<string, string> {
       playSfx(api, 'gold', 120);
     }
 
-    api.setCamera(NS.WORLD_W / 2, NS.WORLD_H / 2);
     NS.syncHud(api);
     return { skipDefaultUpdate: true };
   }
@@ -1646,9 +1648,141 @@ function buildScripts(): Record<string, string> {
     return null;
   }
 
-  function onPointerMove(api, wx, wy) {
+  function getRadialButtons(st, pad) {
+    if (!pad) return [];
+    var R = 64;
+    var btnR = 23;
+    var btns = [];
+    function clampBtn(ox, oy, spec) {
+      var bx = Math.max(btnR + 8, Math.min(NS.WORLD_W - btnR - 8, pad.x + ox));
+      var by = Math.max(btnR + 8, Math.min(NS.WORLD_H - btnR - 8, pad.y + oy));
+      btns.push({
+        cmd: spec.cmd,
+        x: bx,
+        y: by,
+        r: btnR,
+        icon: spec.icon,
+        label: spec.label,
+        badge: spec.badge || '',
+        affordable: spec.affordable !== false,
+        ringColor: spec.ringColor || '#d5b470',
+      });
+    }
+    if (!pad.tower) {
+      var defs = [
+        { fam: 'arrow', ox: -48, oy: -46, ring: '#facc15' },
+        { fam: 'cannon', ox: 48, oy: -46, ring: '#fb923c' },
+        { fam: 'ice', ox: -48, oy: 46, ring: '#38bdf8' },
+        { fam: 'barracks', ox: 48, oy: 46, ring: '#4ade80' },
+      ];
+      for (var i = 0; i < defs.length; i++) {
+        var d = defs[i];
+        var fam = NS.TOWERS[d.fam];
+        var t1 = fam.tiers['1'];
+        clampBtn(d.ox, d.oy, {
+          cmd: 'build_' + d.fam,
+          icon: fam.icon,
+          label: fam.shortLabel,
+          badge: t1.cost + 'g',
+          affordable: st.gold >= t1.cost,
+          ringColor: d.ring,
+        });
+      }
+      return btns;
+    }
+
+    var tw = pad.tower;
+    var fDef = NS.TOWERS[tw.family];
+    if (tw.tier === '1' || tw.tier === '2') {
+      var nxt = tw.tier === '1' ? '2' : '3';
+      var nSpec = fDef.tiers[nxt];
+      clampBtn(0, -R, {
+        cmd: 'upgrade_' + nxt,
+        icon: 'td_ico_upgrade',
+        label: 'Up ' + nxt,
+        badge: nSpec.cost + 'g',
+        affordable: st.gold >= nSpec.cost,
+        ringColor: '#fde08a',
+      });
+    } else if (tw.tier === '3') {
+      var aSpec = fDef.tiers['4a'];
+      var bSpec = fDef.tiers['4b'];
+      clampBtn(-44, -52, {
+        cmd: 'upgrade_4a',
+        icon: aSpec.icon || 'td_ico_upgrade',
+        label: aSpec.name.split(' ')[0],
+        badge: aSpec.cost + 'g',
+        affordable: st.gold >= aSpec.cost,
+        ringColor: '#38bdf8',
+      });
+      clampBtn(44, -52, {
+        cmd: 'upgrade_4b',
+        icon: bSpec.icon || 'td_ico_upgrade',
+        label: bSpec.name.split(' ')[0],
+        badge: bSpec.cost + 'g',
+        affordable: st.gold >= bSpec.cost,
+        ringColor: '#c084fc',
+      });
+    }
+    if (tw.family === 'barracks') {
+      clampBtn(-R, 0, {
+        cmd: 'rally',
+        icon: 'td_ico_rally',
+        label: st.rallyMode ? 'Road!' : 'Rally',
+        badge: '',
+        affordable: true,
+        ringColor: st.rallyMode ? '#fde08a' : '#4ade80',
+      });
+    } else {
+      clampBtn(-R, 0, {
+        cmd: 'cycle_target',
+        icon: 'td_ico_sniper',
+        label: 'Aim',
+        badge: (tw.targetMode || 'first').slice(0, 3).toUpperCase(),
+        affordable: true,
+        ringColor: '#94a3b8',
+      });
+    }
+    var refund = Math.round((tw.invested || 0) * 0.7);
+    clampBtn(0, R, {
+      cmd: 'sell',
+      icon: 'td_ico_sell',
+      label: 'Sell',
+      badge: '+' + refund + 'g',
+      affordable: true,
+      ringColor: '#f87171',
+    });
+    return btns;
+  }
+
+  function findRadialButtonAt(st, pad, wx, wy) {
+    var btns = getRadialButtons(st, pad);
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (Math.hypot(wx - b.x, wy - b.y) <= b.r + 4) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  NS.getRadialButtons = getRadialButtons;
+
+  function onPointerMove(api, evOrWx, maybeWy) {
     var st = api.state;
     if (!st || !Array.isArray(st.pads)) return;
+    var wx = typeof evOrWx === 'object' && evOrWx !== null ? evOrWx.wx : evOrWx;
+    var wy = typeof evOrWx === 'object' && evOrWx !== null ? evOrWx.wy : maybeWy;
+    if (!Number.isFinite(wx) || !Number.isFinite(wy)) return;
+    st.pointerWorldX = wx;
+    st.pointerWorldY = wy;
+    var selPad = st.selectedPadId ? NS.getPadById(st, st.selectedPadId) : null;
+    if (selPad && !st.rallyMode) {
+      var rb = findRadialButtonAt(st, selPad, wx, wy);
+      st.hoveredRadialCmd = rb ? rb.cmd : null;
+    } else {
+      st.hoveredRadialCmd = null;
+    }
     var pad = findPadAt(st, wx, wy);
     st.hoveredPadId = pad ? pad.id : null;
     st.hoveredPortal = pad ? null : findActivePortalAt(st, wx, wy);
@@ -1669,6 +1803,7 @@ function buildScripts(): Record<string, string> {
       }
       st.rallyMode = false;
       st.selectedPadId = null;
+      st.hoveredRadialCmd = null;
       NS.syncHud(api);
       return true;
     }
@@ -1678,10 +1813,23 @@ function buildScripts(): Record<string, string> {
       return true;
     }
 
+    // Check Kingdom Rush radial ring buttons around currently selected pad first
+    if (st.selectedPadId) {
+      var selPad = NS.getPadById(st, st.selectedPadId);
+      if (selPad) {
+        var hitBtn = findRadialButtonAt(st, selPad, wx, wy);
+        if (hitBtn) {
+          executeCommand(api, hitBtn.cmd);
+          return true;
+        }
+      }
+    }
+
     var clicked = findPadAt(st, wx, wy);
     if (clicked) {
       st.selectedPadId = clicked.id;
       st.rallyMode = false;
+      st.hoveredRadialCmd = null;
       NS.syncHud(api);
       return true;
     }
@@ -1695,6 +1843,7 @@ function buildScripts(): Record<string, string> {
 
     st.selectedPadId = null;
     st.rallyMode = false;
+    st.hoveredRadialCmd = null;
     NS.syncHud(api);
     return true;
   }
@@ -2243,6 +2392,62 @@ function buildScripts(): Record<string, string> {
       }
       ctx.restore();
     }
+
+    // 9. Kingdom Rush-style radial tower build / upgrade / sell ring on selected pad
+    if (selPad && !st.rallyMode && !st.gameOver && typeof NS.getRadialButtons === 'function') {
+      var radialBtns = NS.getRadialButtons(st, selPad);
+      if (radialBtns.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(253, 224, 138, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(selPad.x, selPad.y, 56, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        for (var rbi = 0; rbi < radialBtns.length; rbi++) {
+          var rb = radialBtns[rbi];
+          var isRbHov = st.hoveredRadialCmd === rb.cmd;
+          ctx.save();
+          ctx.globalAlpha = rb.affordable ? 1 : 0.62;
+          ctx.fillStyle = isRbHov ? 'rgba(54, 40, 26, 0.96)' : 'rgba(26, 19, 14, 0.92)';
+          ctx.beginPath();
+          ctx.arc(rb.x, rb.y, rb.r + (isRbHov ? 2 : 0), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = !rb.affordable ? '#7f1d1d' : isRbHov ? '#fff5db' : rb.ringColor;
+          ctx.lineWidth = isRbHov ? 3 : 2;
+          ctx.stroke();
+
+          if (rb.icon) {
+            api.drawSprite(ctx, rb.icon, rb.x, rb.y - 3, 26, 26, true);
+          }
+
+          if (rb.badge) {
+            ctx.fillStyle = 'rgba(18, 12, 10, 0.95)';
+            ctx.fillRect(rb.x - 20, rb.y + rb.r - 9, 40, 14);
+            ctx.strokeStyle = !rb.affordable ? '#ef4444' : '#a98b5b';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(rb.x - 20, rb.y + rb.r - 9, 40, 14);
+            ctx.font = 'bold 9.5px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = !rb.affordable ? '#fca5a5' : rb.cmd === 'sell' ? '#86efac' : '#fde08a';
+            ctx.fillText(rb.badge, rb.x, rb.y + rb.r + 1.5);
+          }
+
+          if (isRbHov && rb.label) {
+            ctx.font = 'bold 9.5px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = 'rgba(18, 12, 10, 0.94)';
+            ctx.fillRect(rb.x - 28, rb.y - rb.r - 17, 56, 14);
+            ctx.fillStyle = '#fff5db';
+            ctx.fillText(rb.label, rb.x, rb.y - rb.r - 6.5);
+          }
+          ctx.restore();
+        }
+      }
+    }
   }
 
   function onRenderScreen(api, ctx, viewW, viewH) {
@@ -2330,10 +2535,12 @@ function buildScripts(): Record<string, string> {
       }
       var earlyBonus = st.waveIndex > 0 ? Math.max(5, Math.round(st.waveCountdown * 3)) : 0;
       var portal = NS.PORTALS[st.hoveredPortal] || { x: 100, y: 200 };
-      var scaleX = viewW / NS.WORLD_W;
-      var scaleY = viewH / NS.WORLD_H;
-      var tx = Math.min(viewW - 190, Math.max(12, Math.round(portal.x * scaleX + 36)));
-      var ty = Math.min(viewH - 120, Math.max(54, Math.round(portal.y * scaleY - 36)));
+      var screenPt =
+        api && typeof api.worldToScreen === 'function'
+          ? api.worldToScreen(portal.x, portal.y, viewW, viewH)
+          : { x: portal.x * (viewW / NS.WORLD_W), y: portal.y * (viewH / NS.WORLD_H) };
+      var tx = Math.min(viewW - 190, Math.max(12, Math.round(screenPt.x + 36)));
+      var ty = Math.min(viewH - 120, Math.max(54, Math.round(screenPt.y - 36)));
       var th = 34 + lines.length * 14 + (earlyBonus > 0 ? 15 : 0);
 
       ctx.save();
@@ -2362,8 +2569,8 @@ function buildScripts(): Record<string, string> {
   function onRenderMinimap(api, ctx, width, height, worldW, worldH) {
     var st = api.state;
     if (!st) return;
-    var ww = worldW || NS.WORLD_W || 1280;
-    var wh = worldH || NS.WORLD_H || 720;
+    var ww = worldW || NS.WORLD_W || 1600;
+    var wh = worldH || NS.WORLD_H || 960;
     var sx = width / ww;
     var sy = height / wh;
 
@@ -2650,7 +2857,7 @@ async function main() {
           methods: ['start_match', 'resume_match', 'restore_match', 'restart_match'],
           params: {
             hudSyncIntervalMs: 80,
-            minimapInteractive: false,
+            minimapInteractive: true,
             autoPauseOnBlur: true,
           },
         },
