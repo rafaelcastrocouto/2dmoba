@@ -1950,9 +1950,18 @@ function buildScripts(): Record<string, string> {
     ctx.stroke();
   }
 
-  function onRenderWorld(api, ctx) {
+  function onRenderWorld(api, ctx, viewW, viewH) {
     var st = api.state;
     if (!st || !Array.isArray(st.pads)) return;
+
+    var camX = api.engine && typeof api.engine.camX === 'number' ? api.engine.camX : NS.WORLD_W / 2;
+    var camY = api.engine && typeof api.engine.camY === 'number' ? api.engine.camY : NS.WORLD_H / 2;
+    var vW = typeof viewW === 'number' && viewW > 0 ? viewW : NS.WORLD_W;
+    var vH = typeof viewH === 'number' && viewH > 0 ? viewH : NS.WORLD_H;
+
+    ctx.save();
+    ctx.translate(vW / 2 - camX, vH / 2 - camY);
+    try {
 
     var activeSet = {};
     for (var al = 0; al < (st.activeLanes || []).length; al++) {
@@ -2447,6 +2456,9 @@ function buildScripts(): Record<string, string> {
           ctx.restore();
         }
       }
+    }
+    } finally {
+      ctx.restore();
     }
   }
 
