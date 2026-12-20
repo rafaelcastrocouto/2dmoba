@@ -31,7 +31,7 @@ Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`
 | `scriptsZip` | **Custom Map Scripts (ZIP Base64)** | `"data:application/zip;base64,..."` bundling per-map JS scripts (e.g. `moba_rules.js`, `moba_heroes.js`, `moba_ai.js`), unpacked by `MapScriptRuntime` (legacy `scripts` map also supported). |
 | `heroConfigs`, `shopItems`, `creepTemplates`, `minionTemplates` | Per-map roster, shop & unit templates | Genre/map-specific champion stats, items, neutral creeps, and lane minion stats synced on map load (`syncHeroConfigsFromMapData`, `syncShopItemsFromMapData`). |
 | `audioSamples` | Custom Map Audio Samples | `MapAudioSample[]` carrying `"data:audio/webm;base64,..."` payloads and multi-oscillator / filter / ADSR recipes edited in Sample Mode and playable via `sfx.playSample()`. |
-| `soundtrack` | Custom MIDI / Sheet Soundtrack | `MapSoundtrack` storing Mario Paint–style songs (`MapMidiSong[]`), instrument sample links + sprite icons (`MapMidiInstrument[]`), note events, BPM, and auto-play flag edited in MIDI Mode and played by `sfx.startMusic()`. |
+| `soundtrack` | Custom MIDI / Sheet Soundtrack | `MapSoundtrack` storing stamp-based sheet-music songs (`MapMidiSong[]`), instrument sample links + sprite icons (`MapMidiInstrument[]`), note events, BPM, and auto-play flag edited in MIDI Mode and played by `sfx.startMusic()`. |
 | `uiFlow` | Optional map-scoped UI flow override | Mirrors `/ui.JSON` screen graph & signal links when customized per map. |
 
 ## 2. ASCII Tile-Grid Data Convention
@@ -60,7 +60,7 @@ Maps execute declarative event-driven logic via `MapActionRule[]`:
 
 ## 5. Custom Map Scripts (`MapData.scriptsZip`)
 
-Maps bundle custom, non-shared genre JavaScript modules inside `MapData.scriptsZip` as a base64-encoded ZIP data URL (`"data:application/zip;base64,..."`, decoded synchronously via `src/game/mapScriptsZip.ts` and packed with `JSZip` DEFLATE in Map Editor). This keeps genre-specific code (MOBA rules/heroes/AI, Chess, Sudoku, Tetris, RTS, Card games, etc.) strictly inside the proper map JSON rather than mixed into `src/`.
+Maps bundle custom, non-shared genre JavaScript modules inside `MapData.scriptsZip` as a base64-encoded ZIP data URL (`"data:application/zip;base64,..."`, decoded synchronously via `src/game/mapScriptsZip.ts` and packed with `JSZip` DEFLATE in Map Editor). This keeps genre-specific code (MOBA rules/heroes/AI, RTS, Tower Defense, board/puzzle games, card games, etc.) strictly inside the proper map JSON rather than mixed into `src/`.
 
 ### Module Format & Lifecycle Hooks
 Scripts execute in `MapScriptRuntime` (`src/game/engine/scripts.ts`) with `export function` / `export default` syntax supported:
@@ -90,7 +90,7 @@ Scripts execute in `MapScriptRuntime` (`src/game/engine/scripts.ts`) with `expor
 | `onGroundClick` | `(api, wx, wy, button, isAttackMove)` | Handle canvas clicks for board/puzzle/RTS commands. Return `true` to consume click. |
 | `onKeyDown` | `(api, key, event)` | Handle keyboard presses in `PLAYING` phase. Return `true` to consume key. |
 | `onRenderWorld` | `(api, ctx, viewW, viewH)` | World-space Canvas 2D hook inside `renderGame` (after world tiles/entities, before fog/reticle). |
-| `onRenderScreen` | `(api, ctx, canvasW, canvasH)` | Screen-space Canvas 2D hook above world/fog for board overlays, scores, Tetris previews, etc. |
+| `onRenderScreen` | `(api, ctx, canvasW, canvasH)` | Screen-space Canvas 2D hook above world/fog for board overlays, scores, next-piece previews, etc. |
 
 ### `api` Context & Persistence (`engine.scriptState`)
 - `api.state`: Persistent JSON-serializable object (`engine.scriptState`), automatically saved/restored in `exportMatchState()` / `restoreMatchState()`.
@@ -147,7 +147,7 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
     │       ├── object/               # Objects mode: palette placement, properties & unified unit/custom-unit editor
     │       ├── actions/              # Actions mode: trigger/condition/action rule builder + Open/Save modals
     │       ├── sample/               # Sample mode: multi-oscillator synth, spectrogram, mic/custom recording & WebM base64 codec
-    │       ├── midi/                 # MIDI mode: Mario Paint sheet music editor, SNES '85 presets, sprite note icons, Web MIDI & quantization
+    │       ├── midi/                 # MIDI mode: stamp-based sheet music editor, SNES '85 presets, sprite note icons, Web MIDI & quantization
     │       ├── ui/                   # UI mode: screen flowchart canvas, maximized WYSIWYG DOM editor & `ui.JSON` sync
     │       └── script/               # Script mode: CodeMirror IDE, file tree, `starterCustomScript.ts`, map script sync, JSZip & standalone HTML
     └── game/

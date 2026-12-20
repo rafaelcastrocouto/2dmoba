@@ -309,7 +309,7 @@ function buildKondoInspiredMarchNotes(): MapMidiNote[] {
     [30, 69, 2], // A4
     // Bar 3 (F -> Dm7 -> G syncopation)
     [32, 71, 2], // B4
-    [35, 70, 2], // Bb4 chromatic Mario-esque wink
+    [35, 70, 2], // Bb4 playful chromatic wink
     [37, 69, 3], // A4
     [40, 67, 2], // G4
     [42, 76, 2], // E5
@@ -1082,7 +1082,7 @@ function buildDungeonNecropolisNotes(): MapMidiNote[] {
     });
   };
 
-  // HOMM-style A Harmonic Minor Necropolis theme (A, B, C, D, E, F, G#)
+  // Baroque A Harmonic Minor Necropolis theme (A, B, C, D, E, F, G#)
   // Gothic Harpsichord plays an intricate 16th/8th baroque counterpoint Ostinato
   const harpsiBars: Array<number[]> = [
     // Am (A3=57, C4=60, E4=64, A4=69)

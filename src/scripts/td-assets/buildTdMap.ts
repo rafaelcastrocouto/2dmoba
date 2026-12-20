@@ -1813,7 +1813,7 @@ function buildScripts(): Record<string, string> {
       return true;
     }
 
-    // Check Kingdom Rush radial ring buttons around currently selected pad first
+    // Check radial ring buttons around currently selected pad first
     if (st.selectedPadId) {
       var selPad = NS.getPadById(st, st.selectedPadId);
       if (selPad) {
@@ -1834,7 +1834,7 @@ function buildScripts(): Record<string, string> {
       return true;
     }
 
-    // Classic Kingdom Rush: click an active spawn portal between waves to call early!
+    // Click an active spawn portal between waves to call early!
     var clickedPortal = findActivePortalAt(st, wx, wy);
     if (clickedPortal && st.betweenWaves && st.waveIndex < st.totalWaves) {
       NS.callNextWave(api, true);
@@ -2393,7 +2393,7 @@ function buildScripts(): Record<string, string> {
       ctx.restore();
     }
 
-    // 9. Kingdom Rush-style radial tower build / upgrade / sell ring on selected pad
+    // 9. Radial tower build / upgrade / sell ring on selected pad
     if (selPad && !st.rallyMode && !st.gameOver && typeof NS.getRadialButtons === 'function') {
       var radialBtns = NS.getRadialButtons(st, selPad);
       if (radialBtns.length > 0) {
@@ -2710,7 +2710,7 @@ async function main() {
     id: 'sunlit-kingdom-pass',
     name: 'Sunlit Kingdom Pass',
     description:
-      'Kingdom Rush-inspired 5-stage valley defense with 4 upgradable towers (Arrow, Cannon, Ice Mage, Barracks), branching Tier 4 specialties, and 3 converging lanes.',
+      '5-stage valley tower defense with 4 upgradable towers (Arrow, Cannon, Ice Mage, Barracks), branching Tier 4 specialties, and 3 converging lanes.',
     thumbSprite: 'td-thumb',
     closedRegions: false,
     closedRegionsCheck: false,

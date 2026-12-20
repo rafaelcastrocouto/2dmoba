@@ -1,7 +1,7 @@
 export { cloneMapScripts } from '../../../game/mapScriptsZip';
 
 export const STARTER_MAP_SCRIPT_TEMPLATE = `// Custom Map Script — Runs inside this map only!
-// Return { skipDefaultUpdate: true } from onUpdate(api, dt) to run completely custom game genres (Chess, Sudoku, Tetris, etc.).
+// Return { skipDefaultUpdate: true } from onUpdate(api, dt) to run completely custom game genres (board games, puzzles, arcade shooters, etc.).
 
 export function onMapStart(api) {
   api.state.score = 0;

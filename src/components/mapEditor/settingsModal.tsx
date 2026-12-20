@@ -605,7 +605,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       onChange={(e) => updateSetting('fogOfWar', e.target.checked)}
                       className="rpg-checkbox"
                     />
-                    Enable StarCraft-style Fog of War (unexplored shroud &amp; explored half-fog hiding enemy units)
+                    Enable Fog of War (unexplored shroud &amp; explored half-fog hiding enemy units)
                   </label>
                   <label className="flex flex-col gap-1 text-[9px] text-[#d4c3a2]">
                     <span>Fog 3×3 Sprite Set</span>

@@ -1,6 +1,7 @@
 # 2DMOBA Architecture & Roadmap Guide
 
 High-level architectural principles and the multi-genre roadmap for **2DMOBA**.
+This file is the **only** place in the repository that tracks external reference titles for the multi-genre roadmap; map JSONs, UI copy, scripts, and editor labels stay genre-neutral.
 For full module inventories, JSON schemas, Custom Map Script API specs, Action Mode recipes, and serialization checklists, see [`documentation.md`](../documentation.md). For mandatory workflow and build rules, see [`AGENTS.md`](../AGENTS.md).
 
 ---
@@ -9,7 +10,7 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
 
 1. **Clear Separation: Map Content vs. Engine & Editor Code**
    - **Map Content (`maps/*.json`, `ui.JSON`, user custom maps):** Owns worlds, terrain/props/debris/fog ASCII grids, buildings, `heroConfigs`/`shopItems`/`creepTemplates`/`minionTemplates`, unit overrides & custom units, paths/regions, declarative `actions`, custom sprites/atlases, UI screen flow, and **per-map custom JavaScript bundled as base64 ZIP (`MapData.scriptsZip`: `"data:application/zip;base64,..."`)**.
-   - **Game Engine & Editor Code (`src/`):** Provides reusable 2D simulation primitives (grid JPS pathfinding, vector flow fields, spatial Quadtree, Fog of War, collisions, projectiles, zones, traps, input/gamepad routing, Canvas 2D renderer, and the 8-mode visual + IDE editor). Genre-specific mechanics (including MOBA-only rules, heroes, buffs, armor shreds, and tower/fountain AI) live strictly inside each map's `scriptsZip` bundle rather than being hardcoded into core simulation loops or `src/`.
+   - **Game Engine & Editor Code (`src/`):** Provides reusable 2D simulation primitives (grid JPS pathfinding, vector flow fields, spatial Quadtree, Fog of War, collisions, projectiles, zones, traps, input/gamepad routing, Canvas 2D renderer, and the 11-mode visual + IDE editor). Genre-specific mechanics (including MOBA-only rules, heroes, buffs, armor shreds, and tower/fountain AI) live strictly inside each map's `scriptsZip` bundle rather than being hardcoded into core simulation loops or `src/`.
 2. **Single-File Portable Build (`src/` -> `index.html`)**
    - Editable source lives under `src/`, static artwork in `assets/`, built-in maps in `maps/`, and UI flow in `ui.JSON`.
    - `vite.config.ts` bundles JS, CSS, and assets into root `index.html` via `npm run build`. Never hand-edit root `index.html`.
@@ -29,104 +30,133 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
 MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scriptsZip, customSprites)
    │
    ├──► Map Editor (`src/components/mapEditor/`)
-   │      8 Modes: Image | Atlas | Tiles | Paths | Objects | Actions | UI Flow (`ui.JSON`) | Script IDE (`ProjectZipStore`)
+   │      11 Modes: Image | Atlas | Frame | Tiles | Paths | Objects | Actions | Sample | MIDI | UI Flow (`ui.JSON`) | Script IDE (`ProjectZipStore`)
    │      └─► Edits live map content + `map-scripts/*.js` (packed into `scriptsZip` via JSZip) -> Test / Save / Export JSON / Export Zip / Export index.html
    │
    └──► Runtime (`MobaEngine` + `MapScriptRuntime` + `renderer/` + `App.tsx`)
-          ├─► `MapScriptRuntime` unpacks `MapData.scriptsZip` and runs hooks (`onMapStart`, `onUpdate`, `onRenderWorld`, `onRenderScreen`, `onGroundClick`, `onKeyDown`, combat/armor/AI hooks)
+          ├─► `MapScriptRuntime` unpacks `MapData.scriptsZip` and runs hooks (`onMapStart`, `onUpdate`, `onRenderWorld`, `onRenderScreen`, `onRenderMinimap`, `onGroundClick`, `onPointerMove`, `onHudAction`, `onKeyDown`, combat/armor/AI hooks)
           └─► Core engine handles generic JPS/flowfields, fog of war, collisions, projectiles, zones, and state serialization
 ```
 
 ---
 
-## 3. Maps to Build (Multi-Genre Roadmap)
+## 3. Maps to Build (Multi-Genre Roadmap, Progress & Implementation Analysis)
 
-Each entry below is designed to be authored as **self-contained map content** (map JSON + sprites/tiles + paths/objects + `actions` + custom `scriptsZip` editable in **Script Mode**) on top of the shared engine:
+**Overall Progress:** **3 / 31** genres playable as built-in maps (**2 complete**, **1 playable baseline with planned expansion**, **28 planned**), plus the blank sandbox template (`maps/emptyMap.json`).
 
-1. **RTS — Warcraft 2**
-   - Resource harvesting (`goldMine` / lumber props), worker/combat unit spawning via `customUnits`, fog of war exploration, group command & attack-move scripts, building construction, and tech upgrades.
-2. **Tower Defense — Kingdom Rush**
-   - Multi-waypoint enemy waves along `MapPaths` (`VectorFlowField`), tower build plots & upgrade trees via custom `scripts` + `onGroundClick`, gold bounties, and leaked-lives win/loss conditions.
-3. **MOBA — Dota vs LoL Generic Heroes**
-   - *Dire/Dota roster:* Yunero, Lina, Drow, Pudge, Earthshaker vs. *LoL roster:* Vi, Heimerdinger, Jinx, Braum, Ekko.
-   - Implemented through custom hero definitions, ability/passive scripts (`onCastAbility`, `onAutoAttack`, `onUnitDeath`), fountain healing, jungle camps, minion waves, shop items, and lane tower/fountain AI.
-4. **Space Ship — Comet Bursters, Asteroids**
-   - `onUpdate` `{ skipDefaultUpdate: true }` inertia thrust, screen-wrap physics, destructible splitting asteroids, laser projectiles, wave progression, and custom score HUD via `onRenderScreen`.
-5. **War Planes — Aero Fighters**
-   - Vertical scrolling / follow-camera bullet-hell shmup script, enemy formation spawners, weapon power-ups, bomb charges, and boss patterns.
-6. **Dungeon Crawler — Diablo 2**
-   - Fog of war dungeon crawl (`fogOfWar: true`), room triggers (`entity_in_region`), loot drops, elite mob packs, shrines, and boss encounters.
-7. **Mini Race — Super Off Road**
-   - Top-down arcade drift/steering physics (`onKeyDown` / `onUpdate`), closed spline track `MapPath` checkpoints, lap counters, nitro pickups, and AI racers.
-8. **Dating Sim — Doki Doki**
-   - Dialogue state machine stored in `engine.scriptState`, branching choices (`onKeyDown` / `onGroundClick`), relationship meters, and portrait/text-box rendering via `onRenderScreen`.
-9. **Side Scroller — Mega Man**
-   - Built-in `cameraMode: 'side_scroller'` + `gravityEnabled: true` + `jumpImpulse`, platform tile collision layers (`blocksPathfinding`), ladder/hazard triggers, charged shots, and boss arenas.
-10. **Action Puzzle — NES Tetris**
-    - Pure board grid state inside `engine.scriptState`, `onKeyDown` rotation/drop/DAS input, line-clear scoring, level speed curves, and crisp `onRenderScreen` tetromino playfield & next-piece preview.
-11. **Logic — Sudoku, Chess**
-    - Turn-based board state in `engine.scriptState`, `onGroundClick` / `onKeyDown` move validation, Sudoku constraint/pencil-mark helpers, Chess legal move & AI opponent evaluation, rendered directly via `onRenderWorld` / `onRenderScreen`.
-12. **Snake 2D (`.io` style with AI)**
-    - Smooth gridless/segment trails, food orb spawns, boost mechanics, head-to-body collision elimination, and steering AI snakes (`onTickAI` / `onUpdate`).
-13. **Turn-Based RPG — Chrono Trigger, Pokemon, HOMM2**
-    - Exploration triggers transitioning into ATB/turn-based battle states in `engine.scriptState`, party/creature movesets, type effectiveness, XP leveling, and battle menu rendering.
-14. **Fighter Game — Mortal Kombat vs Street Fighter**
-    - Side-view dual-fighter physics (`gravityEnabled`), hitbox/hurtbox frame data, directional blocking, special move inputs, super meter, round timer, and KO banners.
-15. **Farming Game — Stardew Valley**
-    - Interactive tile mutations (`api.engine` / custom tile grids), day/night clock, crop growth stages, watering/harvesting tools, stamina, and shipping gold economy.
-16. **Life Sim — Toca Life, Avatar World**
-    - Interactive sandbox rooms, draggable props/characters (`onGroundClick`), emote/outfit states, and playful object interactions.
-17. **Tycoon — Sim City**
-    - Tile-based zoning (residential/commercial/industrial/roads), budget & tax simulation ticks, population growth, power/service coverage, and city HUD telemetry.
-18. **Survival — Don't Starve, Terraria, 99 Nights in the Forest**
-    - Day/night cycle with expanding/shrinking Fog of War (`fogOfWar`), campfire fuel/light radius, resource gathering, hunger/warmth meters, crafting, and nocturnal enemy raids.
-19. **Card — Hearthstone**
-    - Deck/hand/board state in `engine.scriptState`, mana crystal ramp, drag/click card play & minion combat targeting (`onGroundClick`), taunt/battlecry effects, and hero HP win condition.
-20. **Rhythm — Guitar Hero, Friday Night Funkin**
-    - Players hit timed inputs on beat with scrolling notes on screen.
-21. **Pinball — Sonic Spinball, Pinball Fantasies**
-    - Classic 2D arcade pinball with basic physics simulation, flippers and nudging.
-22. **Artillery Strategy — Worms**
-    - Destructible terrain using explosive weapons and mobility tools.
-23. **Puzzle Platformer — Lemmings**
-    - Guide groups of AI creatures from an entrance hatch to an exit before time runs out.
-24. **Tactical Shooter — Desert Strike**
-    - Pilot a helicopter in a open environment, in multi-directional scrolling levels viewed from an isometric perspective.
-25. **Billiards, Golf — Lunar Pool**
-    - Stages feature non-standard table shapes, angled pockets, and obstacles along with a a traditional rectangular pool table.
-26. **Arcade Block — Arkanoid, Super Breakout**
-    - Block-breaker game from Atari where you use a paddle to bounce a ball into rows of bricks and clear the screen.
-27. **Puzzle Grid — Minesweeper**
-    - Clear a grid of hidden tiles without detonating any mines.
-28. **Click Puzzle — Six Cats Under, TSMI, The Dig Full Throttle**
-    - Classic point-and-click puzzle solving where the player observes and manipulates the environment with interactions and inventory icon menu
-29. **Idle Clicker — Soda dungeon, Clicker heroes**
-    - Loop of automated combat, loot collection, upgrades and prestige resets
-30. **Action Arcade — Pacman, Devil World**
-    - Clear mazes, dodge enemies, and grab power-ups
-31. **Bullet Hell — Vampire survivor, Warrior next**
-    - Attacks automatically while you dodge waves of monsters, collect XP gems, evolve weapons, and buy permanent upgrades between runs
+**Status Legend:**
+- **Implemented** — Built-in map ships with custom sprites, UI flow, and playable `scriptsZip` loop.
+- **In Progress** — Playable built-in map exists, with further roster/content expansion planned.
+- **Planned** — Not yet authored as a built-in map; analysis below evaluates fit against current engine primitives and gaps.
 
-## 4. todo list
+1. **RTS — Warcraft 2** — **Status: Implemented (`maps/rtsMap.json`, "Crown & Crypt RTS")** · *Complexity: High*
+   - *Progress:* 68×50 world (`cellSize: 64`), `fogOfWar: true`, dedicated RTS sprite collection & map thumbnail, `8` custom units, custom `choose_faction` screen (`FactionSelectMenu.tsx`), and 5 modular scripts (`01_rts_config.js`–`05_rts_ai.js`) powering gold/lumber harvesting, base building, training queues, combat, Fog of War, and skirmish AI.
+   - *Analysis:* Proves the engine can host full script-driven non-hero RTS matches via `onUpdate { skipDefaultUpdate: true }`, script HUD strips/command cards, interactive minimap panning, and selection/control-group input. Remaining polish areas are deeper multi-building pathfinding around dynamic footprints, richer formation steering, and optional multi-map RTS campaigns.
 
-### particle fx support
- 
-add pixelart Firefly Dust particle sprite to sprite colletion.
+2. **Tower Defense — Kingdom Rush** — **Status: Implemented (`maps/tdMap.json`, "Sunlit Kingdom Pass")** · *Complexity: Medium*
+   - *Progress:* 40×24 sunlit valley world (`cellSize: 40`, `1600×960` with full camera pan margins), dedicated TD sprite collection & map thumbnail, 5-stage `choose_stage` overland map screen (`StageSelectMenu.tsx` with responsive mobile layout and `localStorage` star progress), and 4 scripts (`01_td_data.js`–`04_td_render.js`) implementing 3 converging lanes, 5 escalating creep types (including bosses), 16 concrete build pads, 4 upgradable towers (Arrow, Cannon, Ice Mage, Barracks) with branching Tier 4 specialties, radial build/upgrade/sell picker on pads, Barracks rally points, target-priority cycling, early wave calling, 2× speed toggle, and interactive minimap.
+   - *Analysis:* Cleanly decouples wave progression, radial pad interaction, and custom rendering inside `scriptsZip`, proving that `onPointerMove`, `onGroundClick`, `onHudAction`, `worldToScreen`, and `onRenderMinimap` cover mouse and touch TD loops without engine hacks. Future enhancements could add hero units on the lane, active spell cooldowns (reinforcements/meteor), and custom TD audio samples.
 
-map editor particle support in path mode, paths and points have an emit particle toggle and a particle configuration box for changing the relevant particle parameters for point and line emission and to choose particle sprite.
+3. **MOBA — Dota vs LoL Generic Heroes** — **Status: In Progress (`maps/mobaMap.json`, "2D MOBA" — baseline complete)** · *Complexity: High*
+   - *Progress:* Flagship 68×50 single-lane map (`cellSize: 48`, `fogOfWar: true`), dedicated MOBA sprite collection & RTS/MOBA thumbnails, `4` mythic heroes (`heroConfigs`), `8` shop items, `6` declarative Action Mode rules, full `choose_hero` / `shop_drawer` / `buyback_banner` / `in_game` UI flow, and 4 scripts (`moba_ai.js`, `moba_heroes.js`, `moba_rules.js`, `ui_screens.js`).
+   - *Analysis:* The core MOBA loop is production-ready and serves as the reference implementation for ability casting, buffs, armor shred, turret targeting, jungle camps, buyback, and AI bots. The roadmap's expanded 10-hero roster (*Yunero, Lina, Drow, Pudge, Earthshaker* vs. *Vi, Heimerdinger, Jinx, Braum, Ekko*) has **not** yet been built; adding it requires per-hero sprite sheets, custom `onCastAbility`/`onAutoAttack`/`onUnitDeath` scripts, and multi-lane/3v3 map balancing rather than engine changes.
 
-map editor particle support in object mode, objects have an emit particle toggle and a box for configurating the relevant particle parameters for object emission and choose particle sprite.
+4. **Space Ship — Comet Bursters, Asteroids** — **Status: Planned** · *Complexity: Low*
+   - *Analysis:* Ideal early custom-script map. `onUpdate { skipDefaultUpdate: true }` replaces unit movement with velocity/angular inertia and screen-wrap math; `onRenderScreen` draws crisp vector or sprite ships, splitting asteroids, lasers, and score/lives counters. `onKeyDown` handles rotate/thrust/fire cleanly; touch controls need an optional virtual D-pad/fire trigger mapping.
 
-map editor particle support in action mode, allow to check particle emission on or off in conditions and toggle emission as action. 
+5. **War Planes — Aero Fighters** — **Status: Planned** · *Complexity: Medium*
+   - *Analysis:* Straightforward scrolling shmup using `onUpdate { skipDefaultUpdate: true }` with fixed vertical scroll coordinates, parametric enemy wave formations, bullet arrays, power-up drops, bomb charges, and boss patterns. The renderer handles hundreds of simple projectiles easily; adding a lightweight script-side bullet pool avoids GC spikes at high wave density.
 
-map editor particle support in screen mode, screens and screen sub elements (like buttons or panels) will have particle toggle and a box for configurating the relevant particle parameters for screens and elements and choose particle sprite. 
+6. **Dungeon Crawler — Diablo 2** — **Status: Planned** · *Complexity: High*
+   - *Analysis:* Strong fit for existing engine strengths: `fogOfWar: true`, JPS click-to-move, closed-polygon `entity_in_region` triggers, `spawnBurst`, floating damage numbers, and `heroConfigs`/`shopItems`. Main new work lives in map scripts: procedural or multi-room dungeon layout, loot rarity/affix drops, inventory/equipment drawer overrides via `uiFlow`, and boss phase AI.
 
-for our pixel art special effects, add explosions electricity and other special effects from ansimuz.itch.io sprites to collection and at game end add a small timeout before ending to show the building destruction animation.
+7. **Mini Race — Super Off Road** — **Status: Planned** · *Complexity: Medium*
+   - *Analysis:* Good fit for `MapPath` splines (closed track + ordered checkpoints) paired with arcade drift/traction physics in `onUpdate { skipDefaultUpdate: true }`. Core gaps are tire-friction/wall-bounce response against off-track tile masks and waypoint-following AI racers with rubber-banding.
 
-add floating Firefly Dust particle system to main menu screen.
+8. **Dating Sim — Doki Doki** — **Status: Planned** · *Complexity: Low–Medium*
+   - *Analysis:* Very lightweight simulation: dialogue graph, flags, and affection counters live cleanly in JSON-serializable `api.state`, with portrait framing and choice boxes rendered via `onRenderScreen` or custom `uiFlow` screens. Biggest effort is authoring branching story scripts, character expressions, and mood audio (`soundtrack` / MIDI presets).
 
+9. **Side Scroller — Mega Man** — **Status: Planned** · *Complexity: Medium*
+   - *Analysis:* Engine already ships `cameraMode: 'side_scroller'`, `gravityEnabled: true`, and `jumpImpulse`, plus `blocksPathfinding` tile layers. Map scripts still need tight platformer feel (coyote time, jump buffering, ladder climbing, knockback invulnerability frames, charged shots) and multi-room boss doors/health bars.
 
-### share panel 
+10. **Action Puzzle — NES Tetris** — **Status: Planned** · *Complexity: Low*
+    - *Analysis:* Pure state-machine game in `api.state` (10×20 grid, active piece, hold/next queue, SRS/wall-kick table, DAS/ARR key repeat) with `onRenderScreen` rendering crisp blocks and preview panels. Zero reliance on pathfinding or world entities; `audioSamples`/`soundtrack` provide line-clear stingers and chiptune loops.
 
+11. **Logic — Sudoku, Chess** — **Status: Planned** · *Complexity: Low (Sudoku) / Medium (Chess)*
+    - *Analysis:* Ideal showcase for `onGroundClick` + `onKeyDown` + `onRenderScreen` turn-based board rendering with full JSON save/restore support in `api.state`. Sudoku needs constraint checking and a puzzle generator/bank; Chess needs complete legal-move rules (castling, en passant, promotion, check/checkmate) plus a depth-limited minimax/alpha-beta AI script running without blocking the frame loop.
 
-add button before test button in map editor. shows list of commits, integration with git services for source control (github gitlab) guide for github pages, publishing sites (itchio codepen) with publish guides to make easy for the user to upload and get their games bundles public accessible online.
+12. **Snake 2D (`.io` style with AI)** — **Status: Planned** · *Complexity: Low*
+    - *Analysis:* Smooth polyline segment trails, orb food spawning, speed-boost length drain, and head-to-body collision checks run cleanly in `onUpdate { skipDefaultUpdate: true }` with `onRenderWorld`. AI steering snakes only need obstacle-avoidance rays and orb-seeking heuristics; spatial grid bucketing keeps collision checks fast when many snakes are active.
+
+13. **Turn-Based RPG — Chrono Trigger, Pokemon, HOMM2** — **Status: Planned** · *Complexity: High*
+    - *Analysis:* Combines two distinct modes inside one `scriptsZip`: overworld exploration (reusing JPS/WASD movement and `entity_in_region` encounter triggers) and a scripted battle state machine (`api.state.mode = 'battle'`) rendered via `onRenderScreen` or custom `uiFlow` overlays. Party/creature data tables, status effects, elemental multipliers, and save-safe nested menus make content authoring the primary effort.
+
+14. **Fighter Game — Mortal Kombat vs Street Fighter** — **Status: Planned** · *Complexity: High*
+    - *Analysis:* Uses `gravityEnabled` in a side-view locked arena, but requires custom frame-accurate hitbox/hurtbox collision, pushboxes, input motion buffers (quarter-circle/charge detection), blocking/chip damage, hitstop, and sprite frame animations (`frame` mode). Viable at 60 FPS with a dedicated `onUpdate` fighter state machine and custom input history ring buffer.
+
+15. **Farming Game — Stardew Valley** — **Status: Planned** · *Complexity: Medium–High*
+    - *Analysis:* Fits the ASCII tile engine well by maintaining mutable crop/soil/watered state maps in `api.state` and rendering stage sprites in `onRenderWorld`, paired with a day/season clock, stamina meter, tool hotbar (`onHudAction`), NPC schedules, and shipping-bin economy. Persistent JSON serialization (`exportMatchState`) makes multi-day saves reliable out of the box.
+
+16. **Life Sim — Toca Life, Avatar World** — **Status: Planned** · *Complexity: Medium*
+    - *Analysis:* Mostly an interaction sandbox driven by `onPointerMove`/`onGroundClick` drag-and-drop props, room switching, layered character outfit sprites, and playful emote triggers (`spawnBurst` + `audioSamples`). Minimal combat/AI needed; main effort is rich pixel-art interior sets, drag z-ordering, and touch-friendly hit targets.
+
+17. **Tycoon — Sim City** — **Status: Planned** · *Complexity: High*
+    - *Analysis:* Tile-based zoning (R/C/I/road/power/water) maps cleanly onto ASCII/grid arrays in `api.state`, using BFS flood-fill for utility connectivity and periodic economic simulation ticks (taxes, upkeep, demand, happiness). Needs an intuitive toolbar/overlay mode in the script HUD strip (`onHudAction`) and multi-layer heatmaps rendered in `onRenderWorld`.
+
+18. **Survival — Don't Starve, Terraria, 99 Nights in the Forest** — **Status: Planned** · *Complexity: High*
+    - *Analysis:* Leverages `fogOfWar: true` dynamically for day/night cycles and campfire light radii, plus gatherable prop tiles, crafting recipes, hunger/sanity/warmth meters, and nocturnal raids. Requires a script-managed inventory/crafting panel and world-chunk regrowth timers; high art and balancing scope.
+
+19. **Card — Hearthstone** — **Status: Planned** · *Complexity: Medium–High*
+    - *Analysis:* Completely decoupled from world physics—`api.state` holds deck, hand, board, mana crystals, and combat stack, while `onRenderScreen` (or custom `uiFlow`) renders cards, hover zooms, targeting arrows, and battlecry animations. Writing a clean effect-resolution queue and a competent heuristic AI opponent are the main technical challenges.
+
+20. **Rhythm — Guitar Hero, Friday Night Funkin** — **Status: Planned** · *Complexity: Medium*
+    - *Analysis:* Depends heavily on the existing MIDI/Sample stack (`soundtrack` songs + `sfx.startMusic()`), driving note charts from `AudioContext.currentTime` rather than raw frame `dt` so timing stays drift-free. Input judgment windows (`onKeyDown` + touch lanes), combo multipliers, and hold notes are straightforward; audio-visual latency calibration UI is the key polish item.
+
+21. **Pinball — Sonic Spinball, Pinball Fantasies** — **Status: Planned** · *Complexity: High*
+    - *Analysis:* Current engine lacks a continuous rigid-body physics solver. Implementing believable flippers, bumpers, ramps, sloped gravity, and fast-ball anti-tunneling requires substepped circle-vs-capsule/segment collision math inside `onUpdate { skipDefaultUpdate: true }` plus tilt/nudge handling.
+
+22. **Artillery Strategy — Worms** — **Status: Planned** · *Complexity: High*
+    - *Analysis:* Signature feature is pixel-level destructible terrain—not native to the ASCII tile grid. Best implemented via a script-owned offscreen `HTMLCanvasElement` collision/visual bitmap (carving circles on explosion via `destination-out`), paired with turn timers, wind-affected ballistic arcs, and rope/jetpack mobility.
+
+23. **Puzzle Platformer — Lemmings** — **Status: Planned** · *Complexity: Medium*
+    - *Analysis:* Combines a destructible/mutable pixel-or-subtile mask with simple finite-state walkers (walk, fall, dig, bash, build stairs, block, explode) assigned via `onGroundClick` and a command-card skill bar (`onHudAction`). Existing `onRenderMinimap` and spawn/exit timers map nicely to classic level-goal counters.
+
+24. **Tactical Shooter — Desert Strike** — **Status: Planned** · *Complexity: Medium–High*
+    - *Analysis:* Multi-directional scrolling world fits `MobaEngine`'s camera panning and `fogOfWar` / minimap well, with a helicopter entity using inertia-damped movement, limited fuel/ammo, hostage winches, and destructible enemy installations. Requires custom mission-objective tracking and layered altitude shadows in `onRenderWorld`.
+
+25. **Billiards, Golf — Lunar Pool** — **Status: Planned** · *Complexity: Medium*
+    - *Analysis:* Uses a 2D elastic-collision + friction solver with substepping inside `onUpdate { skipDefaultUpdate: true }`, aim-line drag controls via `onPointerMove`/`onGroundClick`, and polygon table boundaries stored per stage in `api.state`. Adding non-rectangular tables and bumpers only requires line-segment reflection math.
+
+26. **Arcade Block — Arkanoid, Super Breakout** — **Status: Planned** · *Complexity: Low*
+    - *Analysis:* Very quick build: paddle tracking (`onPointerMove` / `onKeyDown` / touch), ball-vs-brick AABB bounces with angle control based on hit offset, falling power-ups (multiball, wide paddle, laser), and stage grid definitions inside `api.state`. Can reuse `spawnBurst` and `audioSamples` for crisp arcade feedback.
+
+27. **Puzzle Grid — Minesweeper** — **Status: Planned** · *Complexity: Low*
+    - *Analysis:* Pure grid state in `api.state` with first-click safe mine generation, BFS zero-tile flood-reveal, right-click/long-press flagging, chord-reveal, and timer/mine counters rendered in `onRenderScreen`. Great minimal benchmark for touch + mouse + gamepad grid cursor usability.
+
+28. **Click Puzzle — Six Cats Under, TSMI, The Dig Full Throttle** — **Status: Planned** · *Complexity: Medium*
+    - *Analysis:* Fits `onGroundClick` + `onPointerMove` hotspot inspection, multi-room scene backgrounds, inventory item combination logic (`onHudAction`), and branching dialog/flag state in `api.state`. Technical complexity is modest; effort goes primarily into handcrafted scene art, clear affordances, and puzzle writing.
+
+29. **Idle Clicker — Soda dungeon, Clicker heroes** — **Status: Planned** · *Complexity: Low*
+    - *Analysis:* Simple loop driven by `onUpdate` DPS ticks, tap bonuses (`onGroundClick`), upgrade cost scaling curves, enemy waves, and prestige reset multipliers persisted via `api.state` + `localStorage`. Big-number formatting and snappy `addFloatingText`/`spawnBurst` juice carry the experience.
+
+30. **Action Arcade — Pacman, Devil World** — **Status: Planned** · *Complexity: Low–Medium*
+    - *Analysis:* Maps cleanly onto an ASCII maze grid (`terrain` + wall walkability), buffered corner-turning input (`onKeyDown`), pellet/power-pellet counters, wrap-around side tunnels, and classic target-tile enemy personalities (chase, ambush, flank, random). `onRenderWorld` draws smooth interpolated movement along grid corridors.
+
+31. **Bullet Hell — Vampire survivor, Warrior next** — **Status: Planned** · *Complexity: Medium*
+    - *Analysis:* Strong match for the existing engine: infinite/large scrolling map, WASD/joystick movement, auto-firing weapon timers, XP gem drops with magnet pickup, level-up choice modal (`uiFlow` or `onRenderScreen`), and persistent meta-upgrades in `localStorage`. Needs a lightweight spatial hash grid and pooled enemy/gem arrays to sustain 200+ active enemies smoothly.
+
+---
+
+## 4. Engine & Editor Todo List
+
+### Particle FX Support
+- Add pixel-art Firefly Dust particle sprite to the sprite collection.
+- Map editor particle support in Path mode: paths and points get an emit-particle toggle, particle parameter configuration for point/line emission, and sprite picker.
+- Map editor particle support in Object mode: objects get an emit-particle toggle, parameter configuration, and sprite picker.
+- Map editor particle support in Action mode: check particle emission on/off in conditions and toggle emission as an action.
+- Map editor particle support in UI/Screen mode: screens and sub-elements (buttons, panels) get a particle toggle, parameter configuration, and sprite picker.
+- Add explosion, electricity, and impact pixel-art VFX sprites to the collection, with a brief destruction delay before match end.
+- Add a floating Firefly Dust particle system to the main menu screen.
+
+### Share Panel
+- Add a Share button before the Test button in the Map Editor showing commit history, source-control integration guides (GitHub/GitLab), and publishing guides for static hosts and web game portals so users can easily publish bundled games online.

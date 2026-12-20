@@ -178,7 +178,7 @@ const initialEmptyMapSource = standaloneOverrideMaps?.emptyMap ?? rawEmptyMapDat
 export const DEFAULT_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(initialDefaultMapSource)
 ) as MapData;
-export const RTS_HOMM_MAP_DATA: MapData = JSON.parse(
+export const RTS_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(rawRtsMapData)
 ) as MapData;
 export const TD_MAP_DATA: MapData = JSON.parse(
@@ -189,7 +189,7 @@ export const EMPTY_MAP_DATA: MapData = JSON.parse(
 ) as MapData;
 export const BUILT_IN_MAPS: MapData[] = [
   DEFAULT_MAP_DATA,
-  RTS_HOMM_MAP_DATA,
+  RTS_MAP_DATA,
   TD_MAP_DATA,
   EMPTY_MAP_DATA,
 ];

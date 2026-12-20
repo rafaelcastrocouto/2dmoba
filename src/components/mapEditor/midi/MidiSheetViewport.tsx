@@ -1166,7 +1166,7 @@ export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
 
   return (
     <div className="h-full w-full flex flex-col bg-[#140f19] overflow-hidden select-none">
-      {/* Row 1: Mario Paint Transport, Tempo, Quantize & Song Generator */}
+      {/* Row 1: Sheet Music Transport, Tempo, Quantize & Song Generator */}
       <div className="px-2.5 py-1.5 bg-[#1b1421] border-b border-[#4d3c2b] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -1294,7 +1294,7 @@ export const MidiSheetViewport: React.FC<MidiSheetViewportProps> = ({
 
       {/* Row 2: Stamp Palette (Sprite Icons x Samples) + MIDI Device & Record Strip */}
       <div className="px-2.5 py-1.5 bg-[#17111c] border-b border-[#4d3c2b] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        {/* Stamp Icons Palette (Mario Paint style) */}
+        {/* Stamp Icons Palette */}
         <div className="flex items-center gap-1 overflow-x-auto max-w-full py-0.5">
           <span className="text-[9px] uppercase tracking-wider text-[#c7a76b] mr-1 shrink-0">
             Stamps:
