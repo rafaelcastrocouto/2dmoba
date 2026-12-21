@@ -533,6 +533,38 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
         }),
       ];
 
+    case 'choose_chess_mode':
+      return [
+        el('el_chess_backdrop', 'div', 'fixed inset-0 z-20 flex items-center justify-center bg-[#140c07]/75 p-4', {
+          label: 'Chess Setup Backdrop',
+          children: [
+            el('el_chess_window', 'section', 'w-full max-w-[740px] rounded-lg border-2 border-[#b8893c] bg-[#2a1a11] p-6 flex flex-col gap-5', {
+              label: 'Chess Setup Window',
+              children: [
+                el('el_chess_header', 'header', 'flex items-start justify-between gap-3 border-b border-[#6e4c2e] pb-3', {
+                  children: [
+                    el('el_chess_title', 'h1', 'font-rpg-title text-[24px] text-[#f5e7cb] m-0', {
+                      label: 'Screen Title',
+                      text: 'Carved Oak Chess',
+                    }),
+                    el('el_chess_btn_back', 'button', 'rpg-btn px-3.5 py-2 text-[12px] whitespace-nowrap shrink-0', {
+                      label: 'Back Button',
+                      text: 'Back',
+                      onClickSignal: 'back_pressed',
+                    }),
+                  ],
+                }),
+                el('el_chess_start', 'button', 'rpg-btn rpg-btn-gold w-full py-3 text-[13px] whitespace-nowrap', {
+                  label: 'Start Match Button',
+                  text: 'Start Match',
+                  onClickSignal: 'start_match_pressed',
+                }),
+              ],
+            }),
+          ],
+        }),
+      ];
+
     case 'choose_stage':
       return [
         el('el_stage_backdrop', 'div', 'fixed inset-0 z-20 flex items-start sm:items-center justify-center bg-[#0c0910]/45 p-2.5 sm:p-5 overflow-y-auto', {
@@ -588,14 +620,15 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                         }),
                         el('el_stage_nav_row', 'div', 'flex items-center gap-2 shrink-0', {
                           children: [
-                            el('el_stage_btn_fullscreen', 'button', 'rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
-                              label: 'Fullscreen Button',
-                              text: 'Fullscreen',
-                            }),
                             el('el_stage_btn_back', 'button', 'rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
                               label: 'Back Button',
                               text: 'Back',
                               onClickSignal: 'back_pressed',
+                            }),
+                            el('el_stage_btn_start', 'button', 'rpg-btn rpg-btn-gold px-3.5 sm:px-5 py-1.5 text-[11px] whitespace-nowrap shrink-0', {
+                              label: 'Start Stage Button',
+                              text: 'Start Stage 1',
+                              onClickSignal: 'start_match_pressed',
                             }),
                           ],
                         }),
@@ -659,15 +692,10 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                           label: 'Invading Creeps Roster',
                           text: 'Goblin Scout (60 HP) · Bandit Footman (125 HP)',
                         }),
-                        el('el_stage_briefing_footer', 'div', 'flex flex-col gap-2 border-t border-[#4d3c2b] pt-2.5', {
+                        el('el_stage_briefing_footer', 'div', 'flex items-center justify-between border-t border-[#4d3c2b] pt-2.5', {
                           children: [
                             el('el_stage_best_record', 'span', 'text-[11px] font-rpg-num text-[#fde08a]', {
                               text: 'Best Record: Not cleared',
-                            }),
-                            el('el_stage_btn_start', 'button', 'rpg-btn rpg-btn-gold w-full py-2.5 px-4 text-[13px] whitespace-nowrap', {
-                              label: 'Start Stage Button',
-                              text: 'Start Stage 1',
-                              onClickSignal: 'start_match_pressed',
                             }),
                           ],
                         }),

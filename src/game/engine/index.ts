@@ -1120,7 +1120,9 @@ export class MobaEngine implements EngineInternals {
         updateCreep(this, c, dt);
         if (trackRegions) trackEntityInActionRegions(c);
       }
-      resolveUnitCollisions(this);
+      if (getMapSettings(MAP_DATA).physicsEnabled) {
+        resolveUnitCollisions(this);
+      }
       for (const t of this.towers) {
         updateTower(this, t, dt);
         if (trackRegions) trackEntityInActionRegions(t);

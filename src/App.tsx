@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ChessSetupMenu } from './components/ChessSetupMenu';
 import { FactionSelectMenu } from './components/FactionSelectMenu';
 import { GamepadSimulatorOverlay } from './components/GamepadSimulatorOverlay';
 import { GameHud, HudSnapshot } from './components/GameHud';
@@ -85,6 +86,9 @@ import { screenTransitionBus } from './game/screenTransition';
 import { buildHudSnapshot, syncAudioPrefs } from './app/hudSnapshot';
 import {
   AbilityKey,
+  ChessColor,
+  ChessDifficulty,
+  ChessMode,
   Difficulty,
   GamepadBindings,
   GamePhase,
@@ -169,6 +173,7 @@ export default function App() {
   const chooseHeroNode = getUiScreenNode(effectiveUiFlow, 'choose_hero');
   const chooseFactionNode = getUiScreenNode(effectiveUiFlow, 'choose_faction');
   const chooseStageNode = getUiScreenNode(effectiveUiFlow, 'choose_stage');
+  const chooseChessNode = getUiScreenNode(effectiveUiFlow, 'choose_chess_mode');
   const loadMenuNode = getUiScreenNode(effectiveUiFlow, 'load_menu');
   const inGameNode = getUiScreenNode(effectiveUiFlow, 'in_game');
   const shopDrawerNode = getUiScreenNode(effectiveUiFlow, 'shop_drawer');
@@ -192,6 +197,9 @@ export default function App() {
     const raw = Number(getUiScreenNode(getLiveUiFlowGraph(), 'choose_stage')?.params?.defaultStage);
     return Number.isFinite(raw) && raw >= 1 && raw <= TD_STAGES.length ? Math.round(raw) : 1;
   });
+  const [selectedChessMode, setSelectedChessMode] = useState<ChessMode>('ai');
+  const [selectedChessDifficulty, setSelectedChessDifficulty] = useState<ChessDifficulty>('club');
+  const [selectedChessColor, setSelectedChessColor] = useState<ChessColor>('w');
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>(() => {
     const raw = getUiScreenNode(getLiveUiFlowGraph(), 'choose_hero')?.params?.defaultDifficulty;
     return raw === 'acolyte' || raw === 'champion' || raw === 'titan' ? raw : 'champion';
@@ -327,6 +335,12 @@ export default function App() {
   selectedFactionRef.current = selectedFaction;
   const selectedStageRef = useRef<number>(selectedStage);
   selectedStageRef.current = selectedStage;
+  const selectedChessModeRef = useRef<ChessMode>(selectedChessMode);
+  selectedChessModeRef.current = selectedChessMode;
+  const selectedChessDifficultyRef = useRef<ChessDifficulty>(selectedChessDifficulty);
+  selectedChessDifficultyRef.current = selectedChessDifficulty;
+  const selectedChessColorRef = useRef<ChessColor>(selectedChessColor);
+  selectedChessColorRef.current = selectedChessColor;
   const selectedDifficultyRef = useRef<Difficulty>(selectedDifficulty);
   selectedDifficultyRef.current = selectedDifficulty;
   const hudSyncIntervalSecRef = useRef<number>(0.08);
@@ -441,7 +455,12 @@ export default function App() {
       diff: Difficulty = selectedDifficulty,
       customMap?: MapData,
       faction?: RtsFactionId,
-      stageId?: number
+      stageId?: number,
+      chessConfig?: {
+        chessMode?: ChessMode;
+        chessDifficulty?: ChessDifficulty;
+        chessPlayerColor?: ChessColor;
+      }
     ) => {
       const engine = engineRef.current!;
       const fallbackMap =
@@ -461,6 +480,9 @@ export default function App() {
       const hasStageScreen = Boolean(
         mapToUse.uiFlow?.screens?.some((s) => s.id === 'choose_stage')
       );
+      const hasChessScreen = Boolean(
+        mapToUse.uiFlow?.screens?.some((s) => s.id === 'choose_chess_mode')
+      );
       const scriptInit: Record<string, unknown> = {};
       if (faction || hasFactionScreen) {
         scriptInit.playerFaction = faction ?? selectedFactionRef.current;
@@ -473,6 +495,20 @@ export default function App() {
         scriptInit.stageId = resolvedStage;
         selectedStageRef.current = resolvedStage;
         setSelectedStage(resolvedStage);
+      }
+      if (chessConfig || hasChessScreen) {
+        const resolvedMode = chessConfig?.chessMode ?? selectedChessModeRef.current;
+        const resolvedDiff = chessConfig?.chessDifficulty ?? selectedChessDifficultyRef.current;
+        const resolvedColor = chessConfig?.chessPlayerColor ?? selectedChessColorRef.current;
+        scriptInit.chessMode = resolvedMode;
+        scriptInit.chessDifficulty = resolvedDiff;
+        scriptInit.chessPlayerColor = resolvedColor;
+        selectedChessModeRef.current = resolvedMode;
+        selectedChessDifficultyRef.current = resolvedDiff;
+        selectedChessColorRef.current = resolvedColor;
+        setSelectedChessMode(resolvedMode);
+        setSelectedChessDifficulty(resolvedDiff);
+        setSelectedChessColor(resolvedColor);
       }
       const initialScriptState = Object.keys(scriptInit).length > 0 ? scriptInit : undefined;
       engine.startNewMatch(heroId, diff, 'PLAYING', mapToUse.id, initialScriptState);
@@ -591,6 +627,37 @@ export default function App() {
       setSelectedStage(Math.round(defaultStageRaw));
     }
     engine.phase = 'STAGE_SELECT';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
+
+  const handleOpenChessSetup = useCallback(() => {
+    const engine = engineRef.current!;
+    const resolvedMap = customTestMapRef.current
+      ? customTestMapRef.current
+      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
+        ? getInGameMapById(selectedMapId)
+        : cloneMapData(MAP_DATA);
+    activateMap(resolvedMap);
+    const params = getUiScreenNode(
+      mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow),
+      'choose_chess_mode'
+    )?.params;
+    if (params?.defaultMode === 'ai' || params?.defaultMode === 'local') {
+      setSelectedChessMode(params.defaultMode);
+    }
+    if (
+      params?.defaultDifficulty === 'novice' ||
+      params?.defaultDifficulty === 'club' ||
+      params?.defaultDifficulty === 'master'
+    ) {
+      setSelectedChessDifficulty(params.defaultDifficulty);
+    }
+    if (params?.defaultColor === 'w' || params?.defaultColor === 'b') {
+      setSelectedChessColor(params.defaultColor);
+    }
+    engine.phase = 'CHESS_SETUP';
     setShopOpen(false);
     setOptionsOpen(false);
     syncUiFromEngine();
@@ -753,7 +820,8 @@ export default function App() {
             if (
               engineRef.current?.phase === 'HERO_SELECT' ||
               engineRef.current?.phase === 'FACTION_SELECT' ||
-              engineRef.current?.phase === 'STAGE_SELECT'
+              engineRef.current?.phase === 'STAGE_SELECT' ||
+              engineRef.current?.phase === 'CHESS_SETUP'
             ) {
               handleBackToMapSelect();
             } else {
@@ -801,6 +869,29 @@ export default function App() {
             }
           },
         },
+        choose_chess_mode: {
+          open_screen: () => handleOpenChessSetup(),
+          set_mode: (payload) => {
+            const mode = (payload as { chessMode?: ChessMode } | undefined)?.chessMode;
+            if (mode === 'ai' || mode === 'local') {
+              setSelectedChessMode(mode);
+            }
+          },
+          set_difficulty: (payload) => {
+            const diff = (payload as { chessDifficulty?: ChessDifficulty } | undefined)
+              ?.chessDifficulty;
+            if (diff === 'novice' || diff === 'club' || diff === 'master') {
+              setSelectedChessDifficulty(diff);
+            }
+          },
+          set_color: (payload) => {
+            const color = (payload as { chessPlayerColor?: ChessColor } | undefined)
+              ?.chessPlayerColor;
+            if (color === 'w' || color === 'b') {
+              setSelectedChessColor(color);
+            }
+          },
+        },
         load_menu: {
           open_screen: () => handleOpenLoadMenu(),
           refresh_saves: () => setSavedMatches(loadSavedMatches()),
@@ -813,18 +904,32 @@ export default function App() {
                   faction?: RtsFactionId;
                   stageId?: number;
                   difficulty?: Difficulty;
+                  chessMode?: ChessMode;
+                  chessDifficulty?: ChessDifficulty;
+                  chessPlayerColor?: ChessColor;
                   customMap?: MapData;
                 }
               | undefined;
             if (p?.customMap) {
               handleTestEditorMap(p.customMap);
             } else {
+              const chessCfg =
+                p?.chessMode !== undefined ||
+                p?.chessDifficulty !== undefined ||
+                p?.chessPlayerColor !== undefined
+                  ? {
+                      chessMode: p.chessMode,
+                      chessDifficulty: p.chessDifficulty,
+                      chessPlayerColor: p.chessPlayerColor,
+                    }
+                  : undefined;
               handleStartMatch(
                 p?.heroId ?? selectedHeroRef.current,
                 p?.difficulty ?? selectedDifficultyRef.current,
                 undefined,
                 p?.faction,
-                p?.stageId
+                p?.stageId,
+                chessCfg
               );
             }
           },
@@ -929,6 +1034,7 @@ export default function App() {
     handleBackToMapSelect,
     handleBackToStart,
     handleLoadSavedMatch,
+    handleOpenChessSetup,
     handleOpenFactionSelect,
     handleOpenHeroSelect,
     handleOpenLoadMenu,
@@ -1169,12 +1275,38 @@ export default function App() {
         handleOpenStageSelect();
         return;
       }
+      if (payload === 'chess_play_again') {
+        handleStartMatch(
+          selectedHeroRef.current,
+          selectedDifficultyRef.current,
+          undefined,
+          undefined,
+          undefined,
+          {
+            chessMode: selectedChessModeRef.current,
+            chessDifficulty: selectedChessDifficultyRef.current,
+            chessPlayerColor: selectedChessColorRef.current,
+          }
+        );
+        return;
+      }
+      if (payload === 'chess_change_mode') {
+        handleOpenChessSetup();
+        return;
+      }
+    }
+    if (
+      actionId === 'chess_open_setup' ||
+      (actionId === 'top_action' && payload === 'chess_open_setup')
+    ) {
+      handleOpenChessSetup();
+      return;
     }
     if (engine.phase !== 'PLAYING') return;
     if (engine.handleScriptHudAction(actionId, payload)) {
       syncUiFromEngine();
     }
-  }, [handleOpenStageSelect, handleStartMatch, syncUiFromEngine]);
+  }, [handleOpenChessSetup, handleOpenStageSelect, handleStartMatch, syncUiFromEngine]);
 
   const handleTouchMove = useCallback((vec: { dx: number; dy: number } | null) => {
     engineRef.current!.touchMove = vec;
@@ -2071,8 +2203,6 @@ export default function App() {
           isEditorTest={Boolean(customTestMapRef.current)}
           selectedStage={selectedStage}
           selectedDifficulty={selectedDifficulty}
-          isFullscreen={optionsPrefs.fullscreen}
-          fullscreenError={fullscreenError}
           onSelectStage={(stageId) => {
             setSelectedStage(stageId);
             uiSignalBus.emit('choose_stage', 'stage_selected', { stageId });
@@ -2081,12 +2211,6 @@ export default function App() {
             setSelectedDifficulty(diff);
             uiSignalBus.emit('choose_stage', 'difficulty_changed', { difficulty: diff });
           }}
-          onToggleFullscreen={() =>
-            handleUpdateOptions({
-              ...optionsPrefs,
-              fullscreen: !optionsPrefs.fullscreen,
-            })
-          }
           onBack={() => {
             const isTest = Boolean(customTestMapRef.current);
             uiSignalBus.emit('choose_stage', 'back_pressed', { isEditorTest: isTest });
@@ -2095,6 +2219,44 @@ export default function App() {
             uiSignalBus.emit('choose_stage', 'start_match_pressed', {
               stageId: selectedStage,
               difficulty: selectedDifficulty,
+            });
+          }}
+        />
+      )}
+
+      {phase === 'CHESS_SETUP' && (
+        <ChessSetupMenu
+          screenNode={chooseChessNode}
+          mapData={activeMapData}
+          isEditorTest={Boolean(customTestMapRef.current)}
+          selectedMode={selectedChessMode}
+          selectedDifficulty={selectedChessDifficulty}
+          selectedColor={selectedChessColor}
+          onSelectMode={(mode) => {
+            setSelectedChessMode(mode);
+            uiSignalBus.emit('choose_chess_mode', 'mode_changed', { chessMode: mode });
+          }}
+          onSelectDifficulty={(diff) => {
+            setSelectedChessDifficulty(diff);
+            uiSignalBus.emit('choose_chess_mode', 'difficulty_changed', {
+              chessDifficulty: diff,
+            });
+          }}
+          onSelectColor={(color) => {
+            setSelectedChessColor(color);
+            uiSignalBus.emit('choose_chess_mode', 'color_changed', {
+              chessPlayerColor: color,
+            });
+          }}
+          onBack={() => {
+            const isTest = Boolean(customTestMapRef.current);
+            uiSignalBus.emit('choose_chess_mode', 'back_pressed', { isEditorTest: isTest });
+          }}
+          onStartMatch={() => {
+            uiSignalBus.emit('choose_chess_mode', 'start_match_pressed', {
+              chessMode: selectedChessMode,
+              chessDifficulty: selectedChessDifficulty,
+              chessPlayerColor: selectedChessColor,
             });
           }}
         />

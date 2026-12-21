@@ -847,22 +847,24 @@ export function renderGame(
         const isHovered = engine.hoveredTargetId === m.id;
         const isPredicted = engine.predictedTargetId === m.id;
         const p = engine.getPlayer();
-        drawTargetHudHighlight(
-          ctx,
-          sp.x,
-          sp.y,
-          sp.x - mw / 2 - 2,
-          sp.y - mh / 2 - 1,
-          mw + 4,
-          mh + 2,
-          mh * 0.4,
-          mw * 0.68,
-          7,
-          isHovered,
-          isPredicted,
-          m.team !== (p?.team ?? 'blue'),
-          engine.matchTime
-        );
+        if (!m.hideHpBar) {
+          drawTargetHudHighlight(
+            ctx,
+            sp.x,
+            sp.y,
+            sp.x - mw / 2 - 2,
+            sp.y - mh / 2 - 1,
+            mw + 4,
+            mh + 2,
+            mh * 0.4,
+            mw * 0.68,
+            7,
+            isHovered,
+            isPredicted,
+            m.team !== (p?.team ?? 'blue'),
+            engine.matchTime
+          );
+        }
         ctx.save();
         if (m.isSummon) {
           ctx.strokeStyle = '#c084fc';
@@ -886,12 +888,14 @@ export function renderGame(
           ctx.fillRect(sp.x - mw * 0.45, sp.y - mh * 0.45, mw * 0.9, mh * 0.86);
           ctx.globalAlpha = 1;
         }
-        const bw = Math.max(24, Math.min(36, Math.round(mw * 0.9)));
-        const barY = sp.y - mh * 0.5 - 4;
-        ctx.fillStyle = '#2b2a33';
-        ctx.fillRect(sp.x - bw / 2, barY, bw, 4);
-        ctx.fillStyle = m.isSummon ? '#c084fc' : m.team === 'blue' ? '#60a5fa' : '#f87171';
-        ctx.fillRect(sp.x - bw / 2, barY, bw * (m.hp / m.maxHp), 4);
+        if (!m.hideHpBar) {
+          const bw = Math.max(24, Math.min(36, Math.round(mw * 0.9)));
+          const barY = sp.y - mh * 0.5 - 4;
+          ctx.fillStyle = '#2b2a33';
+          ctx.fillRect(sp.x - bw / 2, barY, bw, 4);
+          ctx.fillStyle = m.isSummon ? '#c084fc' : m.team === 'blue' ? '#60a5fa' : '#f87171';
+          ctx.fillRect(sp.x - bw / 2, barY, bw * (m.hp / m.maxHp), 4);
+        }
       },
     });
   }

@@ -247,7 +247,9 @@ export function updateCreep(engine: EngineInternals, c: JungleCreepEntity, dt: n
     }
   }
 
-  engine.resolveWorldCollisions(c);
+  if (getMapSettings(MAP_DATA).physicsEnabled) {
+    engine.resolveWorldCollisions(c);
+  }
 }
 
 export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): void {
@@ -288,6 +290,8 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
   }
 
   const settings = getMapSettings(MAP_DATA);
+  const physicsEnabled = settings.physicsEnabled;
+  const gravityActive = physicsEnabled && settings.gravityEnabled;
   const st = engine.getEffectiveStats(h);
   const km = h.isPlayer && settings.allowWasdMove ? engine.keyboardMove : null;
   const tm = h.isPlayer ? engine.touchMove : null;
@@ -299,12 +303,12 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
   const gpDx = gm ? gm.dx : 0;
   const gpDy = gm ? gm.dy : 0;
   const rawMoveDx = kbDx + touchDx + gpDx;
-  const rawMoveDy = settings.gravityEnabled ? 0 : kbDy + touchDy + gpDy;
-  const isDirectMoving = settings.gravityEnabled
+  const rawMoveDy = gravityActive ? 0 : kbDy + touchDy + gpDy;
+  const isDirectMoving = gravityActive
     ? Math.abs(rawMoveDx) > 0.08
     : Math.hypot(rawMoveDx, rawMoveDy) > 0.08;
 
-  if (settings.gravityEnabled) {
+  if (gravityActive) {
     if (h.rootTimer <= 0 && !h.dash) {
       const horizMag = clamp(rawMoveDx, -1, 1);
       if (Math.abs(horizMag) > 0.08) {
@@ -434,7 +438,7 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
     }
   }
 
-  if (settings.gravityEnabled && !h.dash) {
+  if (gravityActive && !h.dash) {
     h.vy = Math.min(1400, h.vy + settings.gravityStrength * dt);
     const predictedY = h.y + h.vy * dt;
     h.y = predictedY;
@@ -448,7 +452,7 @@ export function updateHero(engine: EngineInternals, h: HeroEntity, dt: number): 
     } else {
       engine.heroGrounded.delete(h.id);
     }
-  } else {
+  } else if (physicsEnabled) {
     engine.resolveWorldCollisions(h);
   }
 
@@ -649,7 +653,9 @@ export function updateMinion(engine: EngineInternals, m: MinionEntity, dt: numbe
     }
   }
 
-  engine.resolveWorldCollisions(m);
+  if (getMapSettings(MAP_DATA).physicsEnabled) {
+    engine.resolveWorldCollisions(m);
+  }
 }
 
 export function updateTower(engine: EngineInternals, t: TowerEntity, dt: number): void {

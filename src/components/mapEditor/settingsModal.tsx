@@ -571,25 +571,43 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                     <label className="flex items-center gap-2 text-[9px] text-[#ffe9b3]">
                       <input
                         type="checkbox"
-                        checked={settings.gravityEnabled}
-                        onChange={(e) => updateSetting('gravityEnabled', e.target.checked)}
+                        checked={settings.physicsEnabled}
+                        onChange={(e) => updateSetting('physicsEnabled', e.target.checked)}
                         className="rpg-checkbox"
                       />
-                      Enable 2D Platformer Gravity &amp; Jump (W / Up jumps off solid tile floors)
+                      Enable Physics (unit collisions, world walls &amp; gravity)
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {numInput(
-                        'Gravity Strength (px/s²)',
-                        settings.gravityStrength,
-                        (v) => updateSetting('gravityStrength', v),
-                        { min: 50, max: 4000, step: 20 }
-                      )}
-                      {numInput(
-                        'Jump Impulse (px/s)',
-                        settings.jumpImpulse,
-                        (v) => updateSetting('jumpImpulse', v),
-                        { min: 50, max: 2000, step: 10 }
-                      )}
+                    <div
+                      className={
+                        settings.physicsEnabled
+                          ? 'flex flex-col gap-2'
+                          : 'flex flex-col gap-2 opacity-45 pointer-events-none'
+                      }
+                    >
+                      <label className="flex items-center gap-2 text-[9px] text-[#ffe9b3]">
+                        <input
+                          type="checkbox"
+                          checked={settings.gravityEnabled}
+                          disabled={!settings.physicsEnabled}
+                          onChange={(e) => updateSetting('gravityEnabled', e.target.checked)}
+                          className="rpg-checkbox"
+                        />
+                        Enable 2D Platformer Gravity &amp; Jump (W / Up jumps off solid tile floors)
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {numInput(
+                          'Gravity Strength (px/s²)',
+                          settings.gravityStrength,
+                          (v) => updateSetting('gravityStrength', v),
+                          { min: 50, max: 4000, step: 20 }
+                        )}
+                        {numInput(
+                          'Jump Impulse (px/s)',
+                          settings.jumpImpulse,
+                          (v) => updateSetting('jumpImpulse', v),
+                          { min: 50, max: 2000, step: 10 }
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

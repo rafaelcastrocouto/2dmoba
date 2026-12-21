@@ -1,3 +1,4 @@
+import rawChessMapData from '../../../maps/chessMap.json';
 import rawEmptyMapData from '../../../maps/emptyMap.json';
 import rawMapData from '../../../maps/mobaMap.json';
 import rawRtsMapData from '../../../maps/rtsMap.json';
@@ -41,6 +42,7 @@ export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
   mirrorAxis: 'diagonal_point',
   allowMouseMove: true,
   allowWasdMove: true,
+  physicsEnabled: true,
   gravityEnabled: false,
   gravityStrength: 980,
   jumpImpulse: 420,
@@ -145,6 +147,10 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
         : DEFAULT_MAP_SETTINGS.mirrorAxis,
     allowMouseMove: raw.allowMouseMove ?? DEFAULT_MAP_SETTINGS.allowMouseMove,
     allowWasdMove: raw.allowWasdMove ?? DEFAULT_MAP_SETTINGS.allowWasdMove,
+    physicsEnabled:
+      typeof raw.physicsEnabled === 'boolean'
+        ? raw.physicsEnabled
+        : DEFAULT_MAP_SETTINGS.physicsEnabled,
     gravityEnabled: raw.gravityEnabled ?? DEFAULT_MAP_SETTINGS.gravityEnabled,
     gravityStrength:
       typeof raw.gravityStrength === 'number' && Number.isFinite(raw.gravityStrength)
@@ -184,6 +190,9 @@ export const RTS_MAP_DATA: MapData = JSON.parse(
 export const TD_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(rawTdMapData)
 ) as MapData;
+export const CHESS_MAP_DATA: MapData = JSON.parse(
+  JSON.stringify(rawChessMapData)
+) as MapData;
 export const EMPTY_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(initialEmptyMapSource)
 ) as MapData;
@@ -191,6 +200,7 @@ export const BUILT_IN_MAPS: MapData[] = [
   DEFAULT_MAP_DATA,
   RTS_MAP_DATA,
   TD_MAP_DATA,
+  CHESS_MAP_DATA,
   EMPTY_MAP_DATA,
 ];
 export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
@@ -295,10 +305,12 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.world = { ...next.world };
   MAP_DATA.goldMine = { ...next.goldMine };
   MAP_DATA.settings = next.settings ? { ...next.settings } : undefined;
-  MAP_DATA.propDrawSizes = JSON.parse(JSON.stringify(next.propDrawSizes)) as Record<
-    string,
-    { width: number; height: number }
-  >;
+  MAP_DATA.propDrawSizes = next.propDrawSizes
+    ? (JSON.parse(JSON.stringify(next.propDrawSizes)) as Record<
+        string,
+        { width: number; height: number }
+      >)
+    : {};
 
   CELL_SIZE = next.world.cellSize;
   WORLD_TILES_X = next.world.tilesX;
@@ -335,7 +347,10 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.terrainLegend.splice(
     0,
     MAP_DATA.terrainLegend.length,
-    ...next.terrainLegend.map((entry) => ({ ...entry, variants: [...entry.variants] }))
+    ...next.terrainLegend.map((entry) => ({
+      ...entry,
+      variants: Array.isArray(entry.variants) ? [...entry.variants] : [],
+    }))
   );
   MAP_DATA.props = next.props ? [...next.props] : undefined;
   MAP_DATA.propsLegend = next.propsLegend
@@ -347,12 +362,18 @@ export function applyMapData(next: MapData): void {
     : undefined;
   MAP_DATA.obstacles = next.obstacles ? next.obstacles.map((o) => ({ ...o })) : undefined;
   MAP_DATA.floorDebris = next.floorDebris ? next.floorDebris.map((d) => ({ ...d })) : undefined;
-  MAP_DATA.buildings.landmarks = next.buildings.landmarks.map((building) => ({ ...building }));
+  MAP_DATA.buildings.landmarks = Array.isArray(next.buildings.landmarks)
+    ? next.buildings.landmarks.map((building) => ({ ...building }))
+    : [];
   MAP_DATA.editorLayers = next.editorLayers
     ? (JSON.parse(JSON.stringify(next.editorLayers)) as MapEditorLayerSettings)
     : undefined;
   MAP_DATA.proceduralObjects = next.proceduralObjects?.map((item) => ({ ...item }));
-  MAP_DATA.camps.splice(0, MAP_DATA.camps.length, ...next.camps.map((c) => ({ ...c })));
+  MAP_DATA.camps.splice(
+    0,
+    MAP_DATA.camps.length,
+    ...(Array.isArray(next.camps) ? next.camps.map((c) => ({ ...c })) : [])
+  );
   const syncBuildingPoint = <T extends { deleted?: boolean }>(target: T, source: T) => {
     Object.assign(target, source);
     if (source.deleted) target.deleted = true;

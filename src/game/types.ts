@@ -7,6 +7,9 @@ export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus';
 export type AbilityKey = 'Q' | 'W' | 'E' | 'R';
 export type Difficulty = 'acolyte' | 'champion' | 'titan';
 export type RtsFactionId = 'human' | 'undead';
+export type ChessMode = 'ai' | 'local';
+export type ChessDifficulty = 'novice' | 'club' | 'master';
+export type ChessColor = 'w' | 'b';
 export type GamePhase =
   | 'START_MENU'
   | 'LOAD_MENU'
@@ -15,6 +18,7 @@ export type GamePhase =
   | 'HERO_SELECT'
   | 'FACTION_SELECT'
   | 'STAGE_SELECT'
+  | 'CHESS_SETUP'
   | 'PLAYING'
   | 'PAUSED'
   | 'GAME_OVER';
@@ -245,6 +249,7 @@ export interface MinionEntity {
   drawHeight?: number;
   projectileType?: Projectile['type'];
   disableAutoAggro?: boolean;
+  hideHpBar?: boolean;
   hidden?: boolean;
   _chainHit?: boolean;
 }
@@ -408,6 +413,17 @@ export interface ScriptHudState {
     gold?: boolean;
   }>;
   starsEarned?: number;
+  minimalHud?: boolean;
+  statusText?: string;
+  statusTone?: 'normal' | 'warning' | 'active';
+  hideMinimap?: boolean;
+  hideBottomHud?: boolean;
+  modalPicker?: {
+    title: string;
+    subtitle?: string;
+    actionId: string;
+    items: Array<{ id: string; label: string; icon?: string }>;
+  };
 }
 
 export type CombatEntity = HeroEntity | MinionEntity | JungleCreepEntity | TowerEntity;

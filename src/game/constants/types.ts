@@ -75,6 +75,7 @@ export interface MapGameSettings {
   mirrorAxis: MapMirrorAxis;
   allowMouseMove: boolean;
   allowWasdMove: boolean;
+  physicsEnabled: boolean;
   gravityEnabled: boolean;
   gravityStrength: number;
   jumpImpulse: number;

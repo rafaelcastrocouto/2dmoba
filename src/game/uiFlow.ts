@@ -399,6 +399,7 @@ export const MAP_UI_SCREEN_IDS = new Set<string>([
   'choose_hero',
   'choose_faction',
   'choose_stage',
+  'choose_chess_mode',
   'in_game',
   'shop_drawer',
   'buyback_banner',
@@ -628,6 +629,22 @@ export function mergeGameAndMapUiFlow(
   for (const c of mapPart.connections) {
     if (validScreenIds.has(c.sourceId) && validScreenIds.has(c.targetId)) {
       connById.set(c.id, c);
+    }
+  }
+  if (hasCustomMapFlow) {
+    const mapScreenIds = new Set(mapPart.screens.map((s) => s.id));
+    for (const c of mapSource.connections) {
+      if (connById.has(c.id)) continue;
+      if (
+        mapScreenIds.has(c.sourceId) &&
+        validScreenIds.has(c.targetId) &&
+        !MAP_UI_SCREEN_IDS.has(c.targetId)
+      ) {
+        connById.set(c.id, {
+          ...c,
+          ...(c.transition ? { transition: cloneUiScreenTransition(c.transition) } : {}),
+        });
+      }
     }
   }
   return {

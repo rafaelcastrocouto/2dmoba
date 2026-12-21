@@ -42,7 +42,7 @@ MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scr
 
 ## 3. Maps to Build (Multi-Genre Roadmap, Progress & Implementation Analysis)
 
-**Overall Progress:** **3 / 31** genres playable as built-in maps (**2 complete**, **1 playable baseline with planned expansion**, **28 planned**), plus the blank sandbox template (`maps/emptyMap.json`).
+**Overall Progress:** **4 / 31** genres playable as built-in maps (**3 complete**, **1 playable baseline with planned expansion**, **27 planned**), plus the blank sandbox template (`maps/emptyMap.json`).
 
 **Status Legend:**
 - **Implemented** — Built-in map ships with custom sprites, UI flow, and playable `scriptsZip` loop.
@@ -82,8 +82,8 @@ MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scr
 10. **Action Puzzle — NES Tetris** — **Status: Planned** · *Complexity: Low*
     - *Analysis:* Pure state-machine game in `api.state` (10×20 grid, active piece, hold/next queue, SRS/wall-kick table, DAS/ARR key repeat) with `onRenderScreen` rendering crisp blocks and preview panels. Zero reliance on pathfinding or world entities; `audioSamples`/`soundtrack` provide line-clear stingers and chiptune loops.
 
-11. **Logic — Sudoku, Chess** — **Status: Planned** · *Complexity: Low (Sudoku) / Medium (Chess)*
-    - *Analysis:* Ideal showcase for `onGroundClick` + `onKeyDown` + `onRenderScreen` turn-based board rendering with full JSON save/restore support in `api.state`. Sudoku needs constraint checking and a puzzle generator/bank; Chess needs complete legal-move rules (castling, en passant, promotion, check/checkmate) plus a depth-limited minimax/alpha-beta AI script running without blocking the frame loop.
+11. **Logic — Sudoku, Chess** — **Status: Chess Implemented (`maps/chessMap.json`) · Sudoku Planned** · *Complexity: Low (Sudoku) / Medium (Chess)*
+    - *Analysis:* **Chess ("Carved Oak Chess")** is implemented as a built-in tabletop map (`12×10`, `cellSize: 64`) with `settings.physicsEnabled: false`, a dedicated carved oak & ivory sprite collection (`assets/chess-sprite-collection.png` + `.json`), embedded `chess-thumb` art, and a custom `choose_chess_mode` setup screen supporting **Player vs AI (Novice / Club / Master)** and **Local 2-Player**. All 12 piece types render as real `minions` with `hideHpBar: true`, smooth `190ms` cubic slide interpolation (including knight lift arcs and castling rook slides), legal move dots vs. capture corner brackets, check rings, brass coordinates, and wood-tap procedural SFX. The 4-module script suite enforces full standard rules (castling, en passant pin safety, pawn promotion picker modal, check/checkmate/stalemate, 50-move, threefold repetition, and insufficient material draws) with JSON-serializable save/restore and a depth-limited alpha-beta AI (quiescence search on Master). **Sudoku** remains planned and can reuse the same board coordinate, minimal HUD, and `onGroundClick`/`onKeyDown` interaction pattern.
 
 12. **Snake 2D (`.io` style with AI)** — **Status: Planned** · *Complexity: Low*
     - *Analysis:* Smooth polyline segment trails, orb food spawning, speed-boost length drain, and head-to-body collision checks run cleanly in `onUpdate { skipDefaultUpdate: true }` with `onRenderWorld`. AI steering snakes only need obstacle-avoidance rays and orb-seeking heuristics; spatial grid bucketing keeps collision checks fast when many snakes are active.

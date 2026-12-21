@@ -129,11 +129,8 @@ interface StageSelectMenuProps {
   isEditorTest?: boolean;
   selectedStage: number;
   selectedDifficulty: Difficulty;
-  isFullscreen: boolean;
-  fullscreenError: string;
   onSelectStage: (stageId: number) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
-  onToggleFullscreen: () => void;
   onBack: () => void;
   onStartStage: () => void;
 }
@@ -147,11 +144,8 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
   isEditorTest = false,
   selectedStage,
   selectedDifficulty,
-  isFullscreen,
-  fullscreenError,
   onSelectStage,
   onSelectDifficulty,
-  onToggleFullscreen,
   onBack,
   onStartStage,
 }) => {
@@ -226,7 +220,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
     defaultAction: onBack,
   });
   const startBtnCtrl = resolveUiElementOverride(screenNode, 'el_stage_btn_start', {
-    className: 'rpg-btn rpg-btn-gold w-full py-2.5 px-4 text-[13px] whitespace-nowrap',
+    className: 'rpg-btn rpg-btn-gold px-3.5 sm:px-5 py-1.5 text-[11px] whitespace-nowrap shrink-0',
     text: `Start Stage ${activeStage.id}`,
     signal: 'start_match_pressed',
     defaultAction: onStartStage,
@@ -282,14 +276,6 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onToggleFullscreen}
-                className="rpg-btn px-2.5 sm:px-3 py-1.5 text-[11px] whitespace-nowrap shrink-0"
-                title={fullscreenError || undefined}
-              >
-                {isFullscreen ? 'Windowed' : 'Fullscreen'}
-              </button>
               {backBtnCtrl.visible && (
                 <button
                   type="button"
@@ -298,6 +284,17 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                   className={backBtnCtrl.className}
                 >
                   {backBtnCtrl.text}
+                </button>
+              )}
+              {startBtnCtrl.visible && (
+                <button
+                  type="button"
+                  data-gamepad-default="true"
+                  data-gamepad-start="true"
+                  onClick={startBtnCtrl.onClick}
+                  className={startBtnCtrl.className}
+                >
+                  {startBtnCtrl.text}
                 </button>
               )}
             </div>
@@ -516,24 +513,13 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col gap-2.5 border-t border-[#4d3c2b] pt-3">
-              <div className="flex items-center justify-between text-[11px] font-rpg-num tabular-nums">
-                <span className="text-[#cbbda4]">Best Record</span>
-                <span className="text-[#fde08a]">
-                  {activeProgress?.cleared
-                    ? `${activeProgress.bestStars}/3 Stars${activeProgress.bestDifficulty ? ` · ${activeProgress.bestDifficulty}` : ''}`
-                    : 'Not cleared'}
-                </span>
-              </div>
-              {startBtnCtrl.visible && (
-                <button
-                  type="button"
-                  onClick={startBtnCtrl.onClick}
-                  className={startBtnCtrl.className}
-                >
-                  {startBtnCtrl.text}
-                </button>
-              )}
+            <div className="flex items-center justify-between border-t border-[#4d3c2b] pt-2.5 text-[11px] font-rpg-num tabular-nums">
+              <span className="text-[#cbbda4]">Best Record</span>
+              <span className="text-[#fde08a]">
+                {activeProgress?.cleared
+                  ? `${activeProgress.bestStars}/3 Stars${activeProgress.bestDifficulty ? ` · ${activeProgress.bestDifficulty}` : ''}`
+                  : 'Not cleared'}
+              </span>
             </div>
           </aside>
         </div>

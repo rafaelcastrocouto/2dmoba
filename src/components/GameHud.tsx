@@ -381,7 +381,67 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Top HUD boxes stay pinned to opposite corners at every viewport size. */}
       <div className="fixed top-0 left-0 right-0 z-10 pointer-events-none">
         {/* TOP STATUS BOX: MOBA hero panel OR script-driven RTS Resource & Supply Strip */}
-        {!hud.hasHero && hud.scriptHud ? (
+        {!hud.hasHero && hud.scriptHud?.minimalHud ? (
+          <div
+            data-gamepad-scope="hud-top"
+            className="pointer-events-auto absolute top-2.5 left-1/2 -translate-x-1/2 w-fit max-w-[calc(100vw-20px)] rounded border border-[#b8893c]/85 bg-[#261810]/94 shadow-[0_8px_24px_rgba(0,0,0,0.48)] px-2.5 sm:px-3.5 py-1.5 flex items-center gap-2.5 sm:gap-3.5 whitespace-nowrap overflow-x-auto"
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+          >
+            {hudPauseBtn.visible && (
+              <button
+                type="button"
+                onClick={hudPauseBtn.onClick}
+                title="Pause Match (Esc)"
+                className="rpg-btn min-h-[32px] px-2.5 py-1 text-[10px] inline-flex items-center gap-1 shrink-0"
+              >
+                {pauseIconSrc && <img src={pauseIconSrc} alt="Pause" className="pixel-img w-3 h-3" />}
+                <span>{hudPauseBtn.text}</span>
+              </button>
+            )}
+            <div className="flex items-center gap-2 text-[11px] sm:text-[12px] min-w-0">
+              {hud.scriptHud.modeTitle && (
+                <span className="font-rpg-title text-[11px] text-[#e8c882] shrink-0 hidden sm:inline">
+                  {hud.scriptHud.modeTitle}
+                </span>
+              )}
+              {hud.scriptHud.modeTitle && hud.scriptHud.statusText && (
+                <span className="text-[#6e4c2e] hidden sm:inline">·</span>
+              )}
+              {hud.scriptHud.statusText && (
+                <span
+                  className={`font-rpg-num font-bold shrink-0 ${
+                    hud.scriptHud.statusTone === 'warning'
+                      ? 'text-[#fca5a5]'
+                      : hud.scriptHud.statusTone === 'active'
+                        ? 'text-[#fde68a]'
+                        : 'text-[#f5ebd6]'
+                  }`}
+                >
+                  {hud.scriptHud.statusText}
+                </span>
+              )}
+            </div>
+            {hud.scriptHud.topActions && hud.scriptHud.topActions.length > 0 && (
+              <div className="flex items-center gap-1.5 pl-1 border-l border-[#6e4c2e]/70 shrink-0">
+                {hud.scriptHud.topActions.map((act) => (
+                  <button
+                    key={act.id}
+                    type="button"
+                    disabled={act.disabled}
+                    onClick={() => onScriptHudAction?.('top_action', act.id)}
+                    title={act.title || act.label}
+                    className={`rpg-btn min-h-[32px] px-2.5 py-1 text-[10px] whitespace-nowrap shrink-0 ${
+                      act.active ? 'rpg-btn-gold' : ''
+                    }`}
+                  >
+                    {act.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : !hud.hasHero && hud.scriptHud ? (
           <div
             data-gamepad-scope="hud-top"
             className={`rpg-window pointer-events-auto absolute px-3 py-2 flex flex-col gap-1.5 w-[348px] max-w-[calc(100vw-164px)] shrink-0 ${
@@ -618,40 +678,42 @@ export const GameHud: React.FC<GameHudProps> = ({
         )}
 
         {/* MINIMAP BOX (independent from kill feed logs so position never shifts) */}
-        <div
-          className={`hud-minimap-wrapper absolute flex flex-col items-center ${
-            topSwapped ? 'hud-corner-top-left' : 'hud-corner-top-right'
-          }`}
-        >
+        {!hud.scriptHud?.hideMinimap && (
           <div
-            className="rpg-window hud-minimap-box pointer-events-auto h-[124px] p-1 flex items-center justify-center shrink-0"
-            onMouseDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
+            className={`hud-minimap-wrapper absolute flex flex-col items-center ${
+              topSwapped ? 'hud-corner-top-left' : 'hud-corner-top-right'
+            }`}
           >
-            <canvas
-              ref={minimapRef}
-              width={192}
-              height={141}
-              onMouseDown={onMinimapMouseDown}
-              onClick={onMinimapMouseDown ? undefined : onMinimapClick}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-              title={
-                hud.hasHero
-                  ? 'Left-click or drag to move camera · Right-click to move hero'
-                  : 'Left-click or drag to move camera · Right-click command'
-              }
-              className="hud-minimap-canvas block w-[136px] h-[100px] cursor-crosshair bg-[#2f5729]"
-            />
-          </div>
-          {showFps && (
-            <div className="hud-fps font-rpg-num text-[9px] text-[#fde08a]">
-              {fps} FPS
+            <div
+              className="rpg-window hud-minimap-box pointer-events-auto h-[124px] p-1 flex items-center justify-center shrink-0"
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+            >
+              <canvas
+                ref={minimapRef}
+                width={192}
+                height={141}
+                onMouseDown={onMinimapMouseDown}
+                onClick={onMinimapMouseDown ? undefined : onMinimapClick}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                title={
+                  hud.hasHero
+                    ? 'Left-click or drag to move camera · Right-click to move hero'
+                    : 'Left-click or drag to move camera · Right-click command'
+                }
+                className="hud-minimap-canvas block w-[136px] h-[100px] cursor-crosshair bg-[#2f5729]"
+              />
             </div>
-          )}
-        </div>
+            {showFps && (
+              <div className="hud-fps font-rpg-num text-[9px] text-[#fde08a]">
+                {fps} FPS
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Independent Centered Top Logs Overlay */}
@@ -857,7 +919,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Bottom HUD boxes stay pinned to opposite corners at every viewport size. */}
       <div className="fixed bottom-0 left-0 right-0 z-10 pointer-events-none">
-        {!hud.hasHero && hud.scriptHud ? (
+        {hud.scriptHud?.hideBottomHud ? null : !hud.hasHero && hud.scriptHud ? (
           <>
             {/* RTS Bottom-Left: Control Groups + Selected Unit/Building Inspector + Training Queue */}
             <div
@@ -1597,6 +1659,50 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
             </div>
             <CustomUiElements screen={gameOverModalNode} />
+          </div>
+        </div>
+      )}
+      {hud.phase === 'PLAYING' && hud.scriptHud?.modalPicker && (
+        <div
+          data-gamepad-scope="modal"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-[#140c07]/72 p-4"
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          <div className="w-full max-w-[360px] rounded-lg border-2 border-[#b8893c] bg-[#2a1a11] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.72)] flex flex-col gap-3">
+            <div className="text-center border-b border-[#6e4c2e] pb-2.5">
+              <div className="font-rpg-title text-[18px] text-[#f5e7cb]">
+                {hud.scriptHud.modalPicker.title}
+              </div>
+              {hud.scriptHud.modalPicker.subtitle && (
+                <div className="text-[12px] text-[#cbb391] mt-0.5">
+                  {hud.scriptHud.modalPicker.subtitle}
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {hud.scriptHud.modalPicker.items.map((item, idx) => {
+                const iconSrc = item.icon ? getSpriteDataUrl(item.icon) : '';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-gamepad-default={idx === 0 ? 'true' : undefined}
+                    onClick={() =>
+                      onScriptHudAction?.(hud.scriptHud!.modalPicker!.actionId, item.id)
+                    }
+                    className="rpg-btn min-h-[68px] p-2.5 flex flex-col items-center justify-center gap-1.5"
+                  >
+                    {iconSrc && (
+                      <img src={iconSrc} alt={item.label} className="pixel-img w-10 h-10" />
+                    )}
+                    <span className="text-[12px] font-rpg-title text-[#f5e7cb]">
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
