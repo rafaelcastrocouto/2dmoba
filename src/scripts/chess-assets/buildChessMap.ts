@@ -1714,6 +1714,33 @@ async function main() {
     soundtrack: { activeSongId: null, autoPlayInGame: false, songs: [] },
     atlasLayout,
     atlasImageDataUrl,
+    controlBindings: {
+      keyboard: [
+        { action: 'moveUp', label: 'Move Cursor Up', group: 'Character Movement', defaultKey: 'arrowup' },
+        { action: 'moveDown', label: 'Move Cursor Down', group: 'Character Movement', defaultKey: 'arrowdown' },
+        { action: 'moveLeft', label: 'Move Cursor Left', group: 'Character Movement', defaultKey: 'arrowleft' },
+        { action: 'moveRight', label: 'Move Cursor Right', group: 'Character Movement', defaultKey: 'arrowright' },
+        { action: 'stop', label: 'Deselect Piece', group: 'Character Movement', defaultKey: 's' },
+        { action: 'attackMove', label: 'Select / Move Piece', group: 'Combat & Abilities', defaultKey: ' ' },
+        { action: 'abilityQ', label: 'Cycle Piece', group: 'Combat & Abilities', defaultKey: 'q' },
+        { action: 'abilityW', label: 'Show Legal Moves', group: 'Combat & Abilities', defaultKey: 'w' },
+        { action: 'abilityE', label: 'Flip Board', group: 'Combat & Abilities', defaultKey: 'e' },
+        { action: 'abilityR', label: 'Special / Castle Hint', group: 'Combat & Abilities', defaultKey: 'r' },
+        { action: 'recall', label: 'New Match', group: 'Interface', defaultKey: 'b' },
+        { action: 'shop', label: 'Mode Menu', group: 'Interface', defaultKey: 'i' },
+      ],
+      gamepad: [
+        { action: 'attackMove', label: 'Select / Move Piece', group: 'Combat & Abilities', defaultButton: 0 },
+        { action: 'abilityQ', label: 'Cycle Piece', group: 'Combat & Abilities', defaultButton: 2 },
+        { action: 'abilityW', label: 'Show Legal Moves', group: 'Combat & Abilities', defaultButton: 3 },
+        { action: 'abilityE', label: 'Flip Board', group: 'Combat & Abilities', defaultButton: 1 },
+        { action: 'abilityR', label: 'Special / Castle Hint', group: 'Combat & Abilities', defaultButton: 5 },
+        { action: 'stop', label: 'Deselect Piece', group: 'Combat & Abilities', defaultButton: 4 },
+        { action: 'recall', label: 'New Match', group: 'Interface & Utility', defaultButton: 7 },
+        { action: 'shop', label: 'Mode Menu', group: 'Interface & Utility', defaultButton: 6 },
+        { action: 'pause', label: 'Pause Match', group: 'Interface & Utility', defaultButton: 9 },
+      ],
+    },
     uiFlow: {
       screens: [
         {
@@ -1809,6 +1836,25 @@ async function main() {
             closeOnEsc: false,
           },
         },
+        {
+          id: 'options_modal',
+          label: 'Options Modal',
+          category: 'modal',
+          scope: 'map',
+          componentName: 'OptionsModal.tsx',
+          visible: true,
+          x: 1185,
+          y: 540,
+          width: 196,
+          height: 86,
+          signals: ['prefs_updated', 'bindings_updated', 'close_pressed'],
+          methods: ['open_options', 'close_options'],
+          params: {
+            gamepadScope: 'options',
+            closeOnEsc: true,
+            defaultTab: 'graphics',
+          },
+        },
       ],
       connections: [
         {
@@ -1858,6 +1904,14 @@ async function main() {
           signal: 'pause_pressed',
           targetId: 'pause_modal',
           method: 'open_modal',
+          enabled: true,
+        },
+        {
+          id: 'conn-ingame-options',
+          sourceId: 'in_game',
+          signal: 'options_pressed',
+          targetId: 'options_modal',
+          method: 'open_options',
           enabled: true,
         },
         {

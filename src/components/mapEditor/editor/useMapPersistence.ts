@@ -6,6 +6,7 @@ import {
   decodeCustomLayerTiles,
   getMapSettings,
   MapAudioSample,
+  MapControlBindings,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -20,6 +21,7 @@ import {
   cloneFrameAnimationLibrary,
   createStarterFrameAnimationLibrary,
 } from '../../../game/frameAnimations';
+import { cloneControlBindings } from '../../../game/keybindings';
 import { cloneMapActionRules, MapActionRule } from '../../../game/mapActions';
 import { resolveMapScripts } from '../../../game/mapScriptsZip';
 import {
@@ -84,6 +86,7 @@ interface UseMapPersistenceParams {
   mapScripts: Record<string, string>;
   getPackedScriptsZip?: (scripts: Record<string, string>) => string | undefined;
   uiFlow: UiFlowGraph;
+  controlBindings?: MapControlBindings;
   imagePaletteColors: string[];
   snapshot: EditorSnapshot;
   mirrorSymmetry: boolean;
@@ -145,6 +148,7 @@ interface UseMapPersistenceParams {
   setSelectedRuleId: React.Dispatch<React.SetStateAction<string | null>>;
   setPickTarget: React.Dispatch<React.SetStateAction<ActionPickTarget>>;
   setUiFlow: React.Dispatch<React.SetStateAction<UiFlowGraph>>;
+  setControlBindings?: React.Dispatch<React.SetStateAction<MapControlBindings>>;
   setUiUndoStack: React.Dispatch<React.SetStateAction<UiFlowGraph[]>>;
   setUiRedoStack: React.Dispatch<React.SetStateAction<UiFlowGraph[]>>;
   setSelectedUiScreenId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -181,6 +185,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
+    controlBindings,
     imagePaletteColors,
     snapshot,
     mirrorSymmetry,
@@ -240,6 +245,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setSelectedRuleId,
     setPickTarget,
     setUiFlow,
+    setControlBindings,
     setUiUndoStack,
     setUiRedoStack,
     setSelectedUiScreenId,
@@ -275,6 +281,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip?.(mapScripts),
       uiFlow,
+      controlBindings,
       colorPalette: imagePaletteColors,
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -386,6 +393,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     setSelectedRuleId(loadedActions[0]?.id ?? null);
     setPickTarget(null);
     setUiFlow(loadedUiFlow);
+    setControlBindings?.(cloneControlBindings(hydrated.controlBindings));
     setUiUndoStack([]);
     setUiRedoStack([]);
     const visibleUi = filterUiFlowGraphForEditor(loadedUiFlow, loadedEditGame);

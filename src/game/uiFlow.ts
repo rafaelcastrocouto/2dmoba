@@ -410,6 +410,26 @@ export const MAP_UI_SCREEN_IDS = new Set<string>([
 
 export const MAP_EDITOR_UI_SCREEN_ID = 'map_editor';
 
+export const LOCKED_MAP_UI_ELEMENT_IDS: Record<string, ReadonlySet<string>> = {
+  pause_modal: new Set(['el_pause_btn_resume', 'el_pause_btn_menu']),
+  options_modal: new Set([
+    'el_options_btn_theme',
+    'el_options_btn_reset',
+    'el_options_btn_done',
+  ]),
+};
+
+const LOCKED_PAUSE_BUTTON_SIGNALS = new Set(['resume_pressed', 'main_menu_pressed']);
+
+export function isUiDomElementLocked(
+  screenId: string,
+  elementId: string,
+  editGame: boolean
+): boolean {
+  if (editGame) return false;
+  return Boolean(LOCKED_MAP_UI_ELEMENT_IDS[screenId]?.has(elementId));
+}
+
 export function getUiScreenScope(
   screen: Pick<UiScreenNodeDef, 'id' | 'scope'>
 ): UiScreenScope {
@@ -467,7 +487,8 @@ export function isMapBoundaryUiConnection(
     (conn.sourceId === 'pause_modal' ||
       conn.sourceId === 'game_over_modal' ||
       conn.targetId === 'start_menu' ||
-      conn.targetId === 'options_modal')
+      conn.targetId === 'options_modal' ||
+      (conn.targetId === 'choose_map' && conn.signal === 'back_pressed'))
   ) {
     return true;
   }
@@ -489,7 +510,11 @@ export function isUiConnectionOriginLocked(
   editGame: boolean
 ): boolean {
   if (editGame) return false;
-  return isChooseMapLoadConnection(conn);
+  if (isChooseMapLoadConnection(conn)) return true;
+  if (conn.sourceId === 'pause_modal' && LOCKED_PAUSE_BUTTON_SIGNALS.has(conn.signal)) {
+    return true;
+  }
+  return false;
 }
 
 export function isUiConnectionDestinationLocked(
@@ -498,7 +523,10 @@ export function isUiConnectionDestinationLocked(
   scopeById?: Map<string, UiScreenScope>
 ): boolean {
   if (editGame) return false;
-  if (conn.sourceId === 'game_over_modal' || conn.sourceId === 'pause_modal') {
+  if (conn.sourceId === 'pause_modal' && LOCKED_PAUSE_BUTTON_SIGNALS.has(conn.signal)) {
+    return true;
+  }
+  if (conn.sourceId === 'game_over_modal' && conn.signal === 'main_menu_pressed') {
     return true;
   }
   const tgtScope =
@@ -513,6 +541,12 @@ export function isUiBoundaryConnectionLockedFromDelete(
 ): boolean {
   if (editGame) return false;
   if (isChooseMapLoadConnection(conn)) return true;
+  if (conn.sourceId === 'pause_modal' && LOCKED_PAUSE_BUTTON_SIGNALS.has(conn.signal)) {
+    return true;
+  }
+  if (conn.sourceId === 'game_over_modal' && conn.signal === 'main_menu_pressed') {
+    return true;
+  }
   const tgtScope =
     scopeById?.get(conn.targetId) ?? (MAP_UI_SCREEN_IDS.has(conn.targetId) ? 'map' : 'game');
   return tgtScope === 'game';
@@ -538,8 +572,10 @@ export function extractMapUiFlow(graph: UiFlowGraph): UiFlowGraph {
       const srcValid = srcScope === 'map' ? mapIds.has(c.sourceId) : isChooseMapLoadConnection(c);
       const tgtValid =
         tgtScope === 'map'
-          ? mapIds.has(c.targetId)
-          : c.targetId === 'start_menu' || c.targetId === 'options_modal';
+          ? mapIds.has(c.targetId) || c.targetId === 'options_modal'
+          : c.targetId === 'start_menu' ||
+            c.targetId === 'options_modal' ||
+            (c.targetId === 'choose_map' && c.signal === 'back_pressed');
       return srcValid && tgtValid;
     })
     .map((c) => ({

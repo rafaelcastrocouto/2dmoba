@@ -12,6 +12,7 @@ import {
   FrameKeyframe,
   MapAudioSample,
   MapAudioSampleSynthParams,
+  MapControlBindings,
   MapData,
   MapEditorLayerSettings,
   MapFrameAnimation,
@@ -346,6 +347,8 @@ interface EditorSidebarProps {
   onCreateStarterMapScript: () => void;
   uiFlow: UiFlowGraph;
   allUiScreens?: UiScreenNodeDef[];
+  controlBindings?: MapControlBindings;
+  onUpdateControlBindings?: (next: MapControlBindings) => void;
   selectedUiScreenId: string | null;
   editingUiScreenId: string | null;
   selectedUiDomElementId: string | null;
@@ -652,6 +655,8 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   onCreateStarterMapScript,
   uiFlow,
   allUiScreens,
+  controlBindings,
+  onUpdateControlBindings,
   selectedUiScreenId,
   editingUiScreenId,
   selectedUiDomElementId,
@@ -825,6 +830,8 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             selectedDomElementId={selectedUiDomElementId}
             atlasSprites={scopedAtlasSprites}
             editGame={editGame}
+            controlBindings={controlBindings}
+            onUpdateControlBindings={onUpdateControlBindings}
             onUpdateScreen={onUpdateUiScreen}
             onEditScreen={onEditUiScreen}
             onOpenScreenFile={onOpenUiScreenFile}
@@ -1430,6 +1437,8 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             <UiDomTreePanel
               screen={editingUiScreen}
               selectedElementId={selectedUiDomElementId}
+              editGame={editGame}
+              controlBindings={controlBindings}
               onSelectElement={onSelectUiDomElement}
               onUpdateScreenElements={onUpdateEditingScreenElements}
             />

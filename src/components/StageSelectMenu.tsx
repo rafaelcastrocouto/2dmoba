@@ -135,8 +135,89 @@ interface StageSelectMenuProps {
   onStartStage: () => void;
 }
 
-const TRAIL_PATH =
-  'M 64 316 C 92 310, 102 296, 112 286 C 148 250, 152 178, 208 132 C 254 94, 294 102, 344 108 C 402 116, 408 206, 454 236 C 492 260, 520 212, 544 152 C 562 108, 578 96, 594 92';
+const DEFAULT_GATE_LANDMARK = { x: 604, y: 74 };
+
+function resolveStageSelectConfig(mapData: MapData): {
+  bgSpriteKey: string;
+  gateLandmark: { x: number; y: number };
+  difficulties: Array<{ id: Difficulty; label: string; mult: string }>;
+  stages: StageDefinitionMeta[];
+  diffHpMult: Record<Difficulty, number>;
+  diffGoldBonus: Record<Difficulty, number>;
+} {
+  const data = (mapData.data ?? {}) as Record<string, unknown>;
+  const ss = (data.STAGE_SELECT ?? {}) as Record<string, unknown>;
+  const creeps = (data.CREEPS ?? {}) as Record<
+    string,
+    { sprite?: string; name?: string; hp?: number; armor?: number; isBoss?: boolean }
+  >;
+  const rawHpMult = (data.DIFF_HP_MULT ?? {}) as Record<string, number>;
+  const rawGoldBonus = (data.DIFF_GOLD_BONUS ?? {}) as Record<string, number>;
+
+  const difficulties =
+    Array.isArray(ss.difficulties) && ss.difficulties.length > 0
+      ? (ss.difficulties as Array<{ id: Difficulty; label: string; mult: string }>)
+      : DIFFICULTIES;
+
+  const rawStages = Array.isArray(ss.stages) ? (ss.stages as Array<Record<string, unknown>>) : [];
+  const stages: StageDefinitionMeta[] =
+    rawStages.length > 0
+      ? rawStages.map((s, idx) => {
+          const fallback = TD_STAGES[idx] ?? TD_STAGES[0];
+          const creepKeys = Array.isArray(s.creepKeys)
+            ? (s.creepKeys as Array<{ key: string; isNew?: boolean; isBoss?: boolean }>)
+            : [];
+          const creepIcons =
+            creepKeys.length > 0
+              ? creepKeys.map((ck) => {
+                  const spec = creeps[ck.key];
+                  return {
+                    key: spec?.sprite ?? `td_creep_${ck.key}`,
+                    name: spec?.name ?? ck.key,
+                    hp: typeof spec?.hp === 'number' ? spec.hp : 0,
+                    armor: typeof spec?.armor === 'number' ? spec.armor : 0,
+                    ...(ck.isNew ? { isNew: true } : {}),
+                    ...(ck.isBoss || spec?.isBoss ? { isBoss: true } : {}),
+                  };
+                })
+              : fallback.creepIcons;
+          return {
+            id: typeof s.id === 'number' ? s.id : fallback.id,
+            name: typeof s.name === 'string' ? s.name : fallback.name,
+            lanesLabel: typeof s.lanesLabel === 'string' ? s.lanesLabel : fallback.lanesLabel,
+            laneCount: typeof s.laneCount === 'number' ? s.laneCount : fallback.laneCount,
+            waves: typeof s.waves === 'number' ? s.waves : fallback.waves,
+            startingGold: typeof s.startingGold === 'number' ? s.startingGold : fallback.startingGold,
+            summary: typeof s.summary === 'string' ? s.summary : fallback.summary,
+            creepIcons,
+            ...(s.isBoss ? { isBoss: true } : {}),
+            x: typeof s.x === 'number' ? s.x : fallback.x,
+            y: typeof s.y === 'number' ? s.y : fallback.y,
+          };
+        })
+      : TD_STAGES;
+
+  const rawGate = ss.gateLandmark as { x?: number; y?: number } | undefined;
+  return {
+    bgSpriteKey: typeof ss.bgSpriteKey === 'string' && ss.bgSpriteKey ? ss.bgSpriteKey : 'td_stage_bg',
+    gateLandmark: {
+      x: typeof rawGate?.x === 'number' ? rawGate.x : DEFAULT_GATE_LANDMARK.x,
+      y: typeof rawGate?.y === 'number' ? rawGate.y : DEFAULT_GATE_LANDMARK.y,
+    },
+    difficulties,
+    stages,
+    diffHpMult: {
+      acolyte: typeof rawHpMult.acolyte === 'number' ? rawHpMult.acolyte : 0.8,
+      champion: typeof rawHpMult.champion === 'number' ? rawHpMult.champion : 1.0,
+      titan: typeof rawHpMult.titan === 'number' ? rawHpMult.titan : 1.35,
+    },
+    diffGoldBonus: {
+      acolyte: typeof rawGoldBonus.acolyte === 'number' ? rawGoldBonus.acolyte : 40,
+      champion: typeof rawGoldBonus.champion === 'number' ? rawGoldBonus.champion : 0,
+      titan: typeof rawGoldBonus.titan === 'number' ? rawGoldBonus.titan : 0,
+    },
+  };
+}
 
 export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
   screenNode,
@@ -152,6 +233,9 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
   const [progress, setProgress] = useState<StageProgressMap>(() => loadStageProgress(mapData.id));
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const stageCfg = resolveStageSelectConfig(mapData);
+  const stagesList = stageCfg.stages;
+
   useEffect(() => {
     setProgress(loadStageProgress(mapData.id));
     setConfirmReset(false);
@@ -164,15 +248,15 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
         return;
       }
-      if (ev.key >= '1' && ev.key <= '5') {
+      if (ev.key >= '1' && ev.key <= String(Math.min(9, stagesList.length))) {
         ev.preventDefault();
         onSelectStage(Number(ev.key));
       } else if (ev.key === 'ArrowRight') {
         ev.preventDefault();
-        onSelectStage(selectedStage >= TD_STAGES.length ? 1 : selectedStage + 1);
+        onSelectStage(selectedStage >= stagesList.length ? 1 : selectedStage + 1);
       } else if (ev.key === 'ArrowLeft') {
         ev.preventDefault();
-        onSelectStage(selectedStage <= 1 ? TD_STAGES.length : selectedStage - 1);
+        onSelectStage(selectedStage <= 1 ? stagesList.length : selectedStage - 1);
       } else if (ev.key === 'Enter' && tag !== 'button') {
         ev.preventDefault();
         onStartStage();
@@ -187,12 +271,15 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedStage, confirmReset, onSelectStage, onStartStage, onBack]);
+  }, [selectedStage, stagesList.length, confirmReset, onSelectStage, onStartStage, onBack]);
 
-  const activeStage = TD_STAGES.find((s) => s.id === selectedStage) ?? TD_STAGES[0];
+  const activeStage = stagesList.find((s) => s.id === selectedStage) ?? stagesList[0];
   const activeProgress = progress[String(activeStage.id)];
-  const totalStars = TD_STAGES.reduce((acc, s) => acc + (progress[String(s.id)]?.bestStars ?? 0), 0);
-  const diffHpMult = selectedDifficulty === 'acolyte' ? 0.8 : selectedDifficulty === 'titan' ? 1.35 : 1.0;
+  const totalStars = stagesList.reduce((acc, s) => acc + (progress[String(s.id)]?.bestStars ?? 0), 0);
+  const maxStars = stagesList.length * 3;
+  const diffHpMult = stageCfg.diffHpMult[selectedDifficulty] ?? 1.0;
+  const diffGoldBonus = stageCfg.diffGoldBonus[selectedDifficulty] ?? 0;
+  const stageBgUrl = getSpriteDataUrl(stageCfg.bgSpriteKey);
   const gateIconUrl = getSpriteDataUrl('td_gate_kingdom');
   const goldIconUrl = getSpriteDataUrl('td_ico_gold');
 
@@ -239,7 +326,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#cbbda4] font-rpg-num tabular-nums">
               <span>{mapData.name}</span>
               <span aria-hidden="true">·</span>
-              <span className="text-[#fde08a]">Stars {totalStars}/15</span>
+              <span className="text-[#fde08a]">Stars {totalStars}/{maxStars}</span>
               {totalStars > 0 && (
                 <button
                   type="button"
@@ -257,7 +344,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[11px] text-[#cbbda4] mr-1">Difficulty:</span>
-              {DIFFICULTIES.map((diff) => {
+              {stageCfg.difficulties.map((diff) => {
                 const isActive = selectedDifficulty === diff.id;
                 return (
                   <button
@@ -303,87 +390,34 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
 
         {/* Main 2-Column Content: stacked cleanly on mobile so briefing never squishes */}
         <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,1fr)] gap-3 sm:gap-4 overflow-y-auto pr-0.5">
-          {/* Winding Stage-Node Overland Map */}
-          <div className="relative shrink-0 rounded-sm border border-[#4d3c2b] bg-[#365f29] overflow-hidden aspect-[640/380] min-h-[210px] sm:min-h-[280px] lg:min-h-[340px] lg:aspect-auto">
-            <svg
-              viewBox="0 0 640 380"
-              className="w-full h-full block select-none"
-              preserveAspectRatio="xMidYMid slice"
-              aria-label="Sunlit Kingdom Pass stage map"
-            >
-              <defs>
-                <linearGradient id="tdSkyGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#6ba3d4" />
-                  <stop offset="55%" stopColor="#9ec8e6" />
-                  <stop offset="100%" stopColor="#cbe1c8" />
-                </linearGradient>
-                <linearGradient id="tdValleyGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#558d3b" />
-                  <stop offset="100%" stopColor="#355c24" />
-                </linearGradient>
-              </defs>
-
-              {/* Sky */}
-              <rect x="0" y="0" width="640" height="84" fill="url(#tdSkyGrad)" />
-              {/* Distant hills */}
-              <path d="M0,92 Q120,38 250,74 T520,62 L640,80 L640,140 L0,140 Z" fill="#4f7c54" />
-              <path d="M0,108 Q160,64 310,92 T640,78 L640,380 L0,380 Z" fill="url(#tdValleyGrad)" />
-
-              {/* Rolling sunlit meadows */}
-              <ellipse cx="145" cy="245" rx="140" ry="72" fill="#5e9b41" opacity="0.55" />
-              <ellipse cx="420" cy="190" rx="150" ry="78" fill="#63a145" opacity="0.45" />
-              <ellipse cx="290" cy="312" rx="170" ry="62" fill="#4a7d33" opacity="0.65" />
-
-              {/* Winding stone valley road */}
-              <path
-                d={TRAIL_PATH}
-                fill="none"
-                stroke="#6b5a40"
-                strokeWidth="22"
-                strokeLinecap="round"
+          {/* Pixel-Art Stage-Node Overland Map */}
+          <div className="relative shrink-0 rounded-sm border border-[#4d3c2b] bg-[#365f29] overflow-hidden aspect-[330/186] min-h-[210px] sm:min-h-[280px] lg:min-h-[340px] lg:aspect-auto">
+            {stageBgUrl && (
+              <img
+                src={stageBgUrl}
+                alt={`${mapData.name} stage map`}
+                referrerPolicy="no-referrer"
+                className="pixel-img w-full h-full object-cover select-none block"
               />
-              <path
-                d={TRAIL_PATH}
-                fill="none"
-                stroke="#c9b896"
-                strokeWidth="15"
-                strokeLinecap="round"
-              />
-              <path
-                d={TRAIL_PATH}
-                fill="none"
-                stroke="#efe2c4"
-                strokeWidth="2.5"
-                strokeDasharray="10 10"
-                strokeLinecap="round"
-                opacity="0.7"
-              />
-
-              {/* Subtle pine silhouettes */}
-              {[
-                [46, 178], [76, 198], [164, 214], [258, 196], [288, 224],
-                [382, 276], [420, 304], [528, 276], [584, 224], [608, 246],
-              ].map(([tx, ty], i) => (
-                <g key={i} transform={`translate(${tx},${ty})`}>
-                  <rect x="-3" y="4" width="6" height="9" fill="#563820" />
-                  <polygon points="0,-24 -14,6 14,6" fill="#274c23" />
-                  <polygon points="0,-28 -11,-4 11,-4" fill="#35662d" />
-                </g>
-              ))}
-            </svg>
+            )}
 
             {/* Kingdom Gate Landmark at East End */}
             {gateIconUrl && (
               <img
                 src={gateIconUrl}
                 alt="Kingdom Gate"
-                className="pixel-img absolute w-12 h-14 pointer-events-none"
-                style={{ left: '91%', top: '12%', transform: 'translate(-50%, -25%)' }}
+                referrerPolicy="no-referrer"
+                className="pixel-img absolute w-12 h-14 pointer-events-none drop-shadow-[0_2px_2px_rgba(12,9,16,0.75)]"
+                style={{
+                  left: `${(stageCfg.gateLandmark.x / 640) * 100}%`,
+                  top: `${(stageCfg.gateLandmark.y / 380) * 100}%`,
+                  transform: 'translate(-50%, -60%)',
+                }}
               />
             )}
 
             {/* Clickable Stage Nodes */}
-            {TD_STAGES.map((stage) => {
+            {stagesList.map((stage) => {
               const isSelected = stage.id === selectedStage;
               const entry = progress[String(stage.id)];
               const stars = entry?.bestStars ?? 0;
@@ -443,7 +477,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
               />
               <div>
                 <div className="text-[11px] text-[#cbbda4] font-rpg-num tabular-nums">
-                  Stage {activeStage.id} of 5
+                  Stage {activeStage.id} of {stagesList.length}
                   {activeStage.isBoss ? ' · Boss Assault' : ''}
                 </div>
                 <h2 className="font-rpg-title text-[19px] text-[#ffe9b3] m-0 mt-0.5">
@@ -460,7 +494,7 @@ export const StageSelectMenu: React.FC<StageSelectMenuProps> = ({
                     {goldIconUrl && (
                       <img src={goldIconUrl} alt="" className="pixel-img w-3.5 h-3.5" />
                     )}
-                    {activeStage.startingGold + (selectedDifficulty === 'acolyte' ? 40 : 0)}g
+                    {activeStage.startingGold + diffGoldBonus}g
                   </span>
                 </div>
               </div>

@@ -5,12 +5,15 @@ import {
   Code2,
   Eye,
   EyeOff,
+  Lock,
   RefreshCw,
   Trash2,
   Zap,
 } from 'lucide-react';
+import type { MapControlBindings } from '../../../game/constants/types';
 import {
   deleteDomElementById,
+  isUiDomElementLocked,
   moveDomElementOrder,
   UiDomElementDef,
   UiScreenNodeDef,
@@ -24,6 +27,8 @@ import {
 
 interface UiDomTreePanelProps {
   screen: UiScreenNodeDef;
+  editGame?: boolean;
+  controlBindings?: MapControlBindings;
   selectedElementId: string | null;
   onSelectElement: (elementId: string | null) => void;
   onUpdateScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
@@ -31,17 +36,20 @@ interface UiDomTreePanelProps {
 
 export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
   screen,
+  editGame = false,
+  controlBindings,
   selectedElementId,
   onSelectElement,
   onUpdateScreenElements,
 }) => {
-  const elements = getEffectiveScreenDomElements(screen);
+  const elements = getEffectiveScreenDomElements(screen, controlBindings);
 
   const renderTree = (list: UiDomElementDef[], depth: number): React.ReactNode =>
     list.map((el) => {
       const isSelected = selectedElementId === el.id;
       const isHidden = el.visible === false;
-      const canDelete = !(elements.length === 1 && elements[0].id === el.id);
+      const isLocked = isUiDomElementLocked(screen.id, el.id, editGame);
+      const canDelete = !isLocked && !(elements.length === 1 && elements[0].id === el.id);
 
       return (
         <React.Fragment key={el.id}>
@@ -61,22 +69,31 @@ export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
             } ${isHidden ? 'opacity-50' : ''}`}
           >
             <div className="flex items-center gap-1 min-w-0">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onUpdateScreenElements(
-                    updateDomElementById(elements, el.id, (cur) => ({
-                      ...cur,
-                      visible: cur.visible === false,
-                    }))
-                  );
-                }}
-                title={isHidden ? 'Show element' : 'Hide element'}
-                className="p-0.5 text-[#d4c3a2] hover:text-[#ffe9b3] shrink-0"
-              >
-                {isHidden ? <EyeOff size={10} /> : <Eye size={10} />}
-              </button>
+              {isLocked ? (
+                <span
+                  title="Locked while Edit Game is off"
+                  className="p-0.5 text-[#f59e0b] shrink-0"
+                >
+                  <Lock size={10} />
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUpdateScreenElements(
+                      updateDomElementById(elements, el.id, (cur) => ({
+                        ...cur,
+                        visible: cur.visible === false,
+                      }))
+                    );
+                  }}
+                  title={isHidden ? 'Show element' : 'Hide element'}
+                  className="p-0.5 text-[#d4c3a2] hover:text-[#ffe9b3] shrink-0"
+                >
+                  {isHidden ? <EyeOff size={10} /> : <Eye size={10} />}
+                </button>
+              )}
               <span className="font-mono text-[8px] text-[#7dd3fc] shrink-0">
                 &lt;{el.tag}&gt;
               </span>
@@ -90,28 +107,32 @@ export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
               )}
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onUpdateScreenElements(moveDomElementOrder(elements, el.id, -1));
-                }}
-                title="Move up"
-                className="p-0.5 text-[#c7baaa] hover:text-white"
-              >
-                <ArrowUp size={9} />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onUpdateScreenElements(moveDomElementOrder(elements, el.id, 1));
-                }}
-                title="Move down"
-                className="p-0.5 text-[#c7baaa] hover:text-white"
-              >
-                <ArrowDown size={9} />
-              </button>
+              {!isLocked && (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateScreenElements(moveDomElementOrder(elements, el.id, -1));
+                    }}
+                    title="Move up"
+                    className="p-0.5 text-[#c7baaa] hover:text-white"
+                  >
+                    <ArrowUp size={9} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateScreenElements(moveDomElementOrder(elements, el.id, 1));
+                    }}
+                    title="Move down"
+                    className="p-0.5 text-[#c7baaa] hover:text-white"
+                  >
+                    <ArrowDown size={9} />
+                  </button>
+                </>
+              )}
               {canDelete && (
                 <button
                   type="button"
@@ -144,13 +165,16 @@ export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
           DOM ELEMENTS ({screen.label})
         </span>
         {(() => {
-          const missingCount = countMissingDefaultDomElements(screen);
+          const missingCount = countMissingDefaultDomElements(screen, controlBindings);
           if (missingCount <= 0) return null;
           return (
             <button
               type="button"
               onClick={() => {
-                const { elements: merged, addedCount } = mergeMissingDefaultDomElements(screen);
+                const { elements: merged, addedCount } = mergeMissingDefaultDomElements(
+                  screen,
+                  controlBindings
+                );
                 if (addedCount > 0) {
                   onUpdateScreenElements(
                     merged,

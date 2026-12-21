@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Code2, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react';
+import { ArrowLeft, Code2, Lock, Pencil, Play, Plus, RotateCcw, Trash2, Zap } from 'lucide-react';
 import type { SpriteSheetEntry } from '../../../game/atlas';
+import type { MapControlBindings } from '../../../game/constants/types';
+import {
+  cloneControlBindings,
+  DEFAULT_CONTROL_BINDINGS,
+  formatGamepadButton,
+  formatKeyLabel,
+  normalizeControlBindings,
+} from '../../../game/keybindings';
 import {
   CustomMapOptionDef,
   CustomMapOptionType,
@@ -10,6 +18,7 @@ import {
   isUiBoundaryConnectionLockedFromDelete,
   isUiConnectionDestinationLocked,
   isUiConnectionOriginLocked,
+  isUiDomElementLocked,
   UiDomElementDef,
   UiDomTag,
   UiFlowGraph,
@@ -34,6 +43,8 @@ interface UiPropertiesSectionProps {
   selectedDomElementId: string | null;
   atlasSprites: SpriteSheetEntry[];
   editGame?: boolean;
+  controlBindings?: MapControlBindings;
+  onUpdateControlBindings?: (next: MapControlBindings) => void;
   onUpdateScreen: (screenId: string, updater: (cur: UiScreenNodeDef) => UiScreenNodeDef) => void;
   onEditScreen: (screenId: string) => void;
   onOpenScreenFile?: (screen: UiScreenNodeDef) => void;
@@ -94,6 +105,8 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   selectedDomElementId,
   atlasSprites,
   editGame = false,
+  controlBindings,
+  onUpdateControlBindings,
   onUpdateScreen,
   onEditScreen,
   onOpenScreenFile,
@@ -115,16 +128,19 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   const [showSpritePicker, setShowSpritePicker] = useState(false);
 
   if (editingScreen && selectedDomElementId) {
-    const domElements = getEffectiveScreenDomElements(editingScreen);
+    const domElements = getEffectiveScreenDomElements(editingScreen, controlBindings);
     const selectedEl = findDomElementById(domElements, selectedDomElementId);
     if (selectedEl) {
+      const isElLocked = isUiDomElementLocked(editingScreen.id, selectedEl.id, editGame);
       const updateSelectedEl = (updater: (el: UiDomElementDef) => UiDomElementDef) => {
+        if (isElLocked) return;
         onUpdateEditingScreenElements(
           updateDomElementById(domElements, selectedEl.id, updater)
         );
       };
 
       const toggleClassToken = (token: string) => {
+        if (isElLocked) return;
         const tokens = selectedEl.className.split(/\s+/).filter(Boolean);
         const has = tokens.includes(token);
         const nextTokens = has ? tokens.filter((t) => t !== token) : [...tokens, token];
@@ -166,14 +182,22 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             </button>
           </div>
 
+          {isElLocked && (
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#2d1f0d] border border-[#b45309]/70 text-[#fcd34d] text-[8.5px]">
+              <Lock size={10} className="shrink-0" />
+              <span>Locked while Edit Game is off — enable Edit Game in Map Settings to edit.</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-[68px_1fr] items-center gap-x-2 gap-y-1 text-[9px] text-[#d4c3a2]">
             <span>Tag</span>
             <select
               value={selectedEl.tag}
+              disabled={isElLocked}
               onChange={(e) =>
                 updateSelectedEl((el) => ({ ...el, tag: e.target.value as UiDomTag }))
               }
-              className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3]"
+              className="rpg-well px-1.5 py-0.5 font-mono text-[9px] text-[#ffe9b3] disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {DOM_TAGS.map((t) => (
                 <option key={t} value={t}>
@@ -183,9 +207,10 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             </select>
 
             <span>Visible</span>
-            <label className="inline-flex items-center gap-1.5 text-[#ffe9b3] cursor-pointer">
+            <label className={`inline-flex items-center gap-1.5 text-[#ffe9b3] ${isElLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}>
               <input
                 type="checkbox"
+                disabled={isElLocked}
                 checked={selectedEl.visible !== false}
                 onChange={(e) =>
                   updateSelectedEl((el) => ({ ...el, visible: e.target.checked }))
@@ -198,23 +223,25 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             <span>Text</span>
             <input
               type="text"
+              disabled={isElLocked}
               placeholder="(no text)"
               value={selectedEl.text ?? ''}
               onChange={(e) =>
                 updateSelectedEl((el) => ({ ...el, text: e.target.value }))
               }
-              className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+              className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3] disabled:opacity-60 disabled:cursor-not-allowed"
             />
 
             <span>Label</span>
             <input
               type="text"
+              disabled={isElLocked}
               placeholder="Friendly name"
               value={selectedEl.label ?? ''}
               onChange={(e) =>
                 updateSelectedEl((el) => ({ ...el, label: e.target.value || undefined }))
               }
-              className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3]"
+              className="rpg-well px-1.5 py-0.5 text-[9px] text-[#ffe9b3] disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -225,12 +252,13 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             </div>
             <textarea
               rows={3}
+              disabled={isElLocked}
               value={selectedEl.className}
               onChange={(e) =>
                 updateSelectedEl((el) => ({ ...el, className: e.target.value }))
               }
               aria-label="Element CSS classes"
-              className="rpg-well w-full p-1.5 font-mono text-[8.5px] text-[#bbf7d0] resize-y"
+              className="rpg-well w-full p-1.5 font-mono text-[8.5px] text-[#bbf7d0] resize-y disabled:opacity-60 disabled:cursor-not-allowed"
             />
             <div className="flex flex-wrap gap-1 pt-0.5">
               {QUICK_CLASS_CHIPS.map((chip) => {
@@ -239,8 +267,9 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                   <button
                     key={chip}
                     type="button"
+                    disabled={isElLocked}
                     onClick={() => toggleClassToken(chip)}
-                    className={`px-1 py-0.5 rounded text-[7.5px] font-mono border transition-colors ${
+                    className={`px-1 py-0.5 rounded text-[7.5px] font-mono border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                       active
                         ? 'bg-[#2a3b2e] border-[#4ade80] text-[#bbf7d0]'
                         : 'bg-[#1a1322] border-[#4d3c2b] text-[#c7baaa] hover:text-[#ffe9b3]'
@@ -275,6 +304,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             </div>
 
             <select
+              disabled={isElLocked}
               value={
                 !selectedEl.onClickSignal
                   ? ''
@@ -290,7 +320,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                   onClickSignal: val || undefined,
                 }));
               }}
-              className="rpg-well px-1.5 py-1 text-[9px] text-[#fde68a] font-mono"
+              className="rpg-well px-1.5 py-1 text-[9px] text-[#fde68a] font-mono disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <option value="">(No click event)</option>
               {editingScreen.signals.map((sig) => (
@@ -309,6 +339,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             <div className="flex items-center gap-1">
               <input
                 type="text"
+                disabled={isElLocked}
                 placeholder="event signal (e.g. start_clicked)"
                 value={selectedEl.onClickSignal ?? ''}
                 onChange={(e) =>
@@ -318,9 +349,10 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                   }))
                 }
                 aria-label="Button onClick signal name"
-                className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+                className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3] disabled:opacity-60 disabled:cursor-not-allowed"
               />
-              {selectedEl.onClickSignal &&
+              {!isElLocked &&
+                selectedEl.onClickSignal &&
                 !editingScreen.signals.includes(selectedEl.onClickSignal.trim()) && (
                   <button
                     type="button"
@@ -392,6 +424,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                 <span>Sprite Key</span>
                 <div className="flex items-center gap-1 min-w-0">
                   <select
+                    disabled={isElLocked}
                     value={selectedEl.spriteKey ?? ''}
                     onChange={(e) =>
                       updateSelectedEl((el) => ({
@@ -399,7 +432,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                         spriteKey: e.target.value || undefined,
                       }))
                     }
-                    className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3]"
+                    className="rpg-well flex-1 min-w-0 px-1.5 py-0.5 font-mono text-[8.5px] text-[#ffe9b3] disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="">(none)</option>
                     {atlasSprites.map((sp) => (
@@ -410,9 +443,10 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                   </select>
                   <button
                     type="button"
+                    disabled={isElLocked}
                     onClick={() => setShowSpritePicker((v) => !v)}
                     title="Browse Map & Game sprite collections"
-                    className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-1 shrink-0 ${
+                    className={`rpg-btn px-1.5 py-0.5 text-[8px] inline-flex items-center gap-1 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
                       showSpritePicker ? 'rpg-btn-active' : ''
                     }`}
                   >
@@ -428,7 +462,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                 </div>
               </div>
 
-              {showSpritePicker && (
+              {showSpritePicker && !isElLocked && (
                 <SpritePickerControl
                   sprites={atlasSprites}
                   selectedKey={selectedEl.spriteKey ?? ''}
@@ -543,7 +577,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
               disabled={originLocked}
               title={
                 originLocked
-                  ? 'From Screen is locked for Choose Map (map_load) while Edit Game is off'
+                  ? 'From Screen is locked for Choose Map (map_load) and Resume/Main Menu buttons while Edit Game is off'
                   : 'Select source screen'
               }
               onChange={(e) => {
@@ -631,7 +665,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
               disabled={destinationLocked}
               title={
                 destinationLocked
-                  ? 'To Screen is locked for Pause Menu and Game Over links while Edit Game is off'
+                  ? 'To Screen is locked for Resume Match, Main Menu, and Game-screen links while Edit Game is off'
                   : 'Select destination screen'
               }
               onChange={(e) => {
@@ -1438,6 +1472,120 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
             )}
           </div>
         )}
+
+        {/* Map Keyboard & Gamepad Controls (options_modal only) */}
+        {selectedScreen.id === 'options_modal' && onUpdateControlBindings && (() => {
+          const normalizedControls = normalizeControlBindings(controlBindings);
+          const updateKbItem = (
+            action: string,
+            patch: Partial<(typeof normalizedControls.keyboard)[number]>
+          ) => {
+            onUpdateControlBindings({
+              keyboard: normalizedControls.keyboard.map((item) =>
+                item.action === action ? { ...item, ...patch } : item
+              ),
+              gamepad: normalizedControls.gamepad.map((item) => ({ ...item })),
+            });
+          };
+          const updateGpItem = (
+            action: string,
+            patch: Partial<(typeof normalizedControls.gamepad)[number]>
+          ) => {
+            onUpdateControlBindings({
+              keyboard: normalizedControls.keyboard.map((item) => ({ ...item })),
+              gamepad: normalizedControls.gamepad.map((item) =>
+                item.action === action ? { ...item, ...patch } : item
+              ),
+            });
+          };
+          return (
+            <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-1">
+                <div className="text-[8.5px] uppercase tracking-wider text-[#e4ba67]">
+                  Map Controls (Keyboard &amp; Joystick)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateControlBindings(cloneControlBindings(DEFAULT_CONTROL_BINDINGS))}
+                  title="Reset map control labels & defaults to global defaults"
+                  className="rpg-btn px-1.5 py-0.5 text-[7.5px] inline-flex items-center gap-0.5"
+                >
+                  <RotateCcw size={9} /> Reset
+                </button>
+              </div>
+              <div className="text-[8px] text-[#9b8d79] leading-snug">
+                Personalize action labels and default keys/buttons saved inside this map JSON.
+              </div>
+              <div className="flex flex-col gap-1 max-h-52 overflow-y-auto pr-0.5">
+                <div className="text-[7.5px] uppercase tracking-wider text-[#fde68a] pt-0.5">
+                  Keyboard ({normalizedControls.keyboard.length})
+                </div>
+                {normalizedControls.keyboard.map((item) => (
+                  <div
+                    key={`kb-${item.action}`}
+                    className="grid grid-cols-[1fr_54px] gap-1 items-center"
+                  >
+                    <input
+                      type="text"
+                      value={item.label}
+                      aria-label={`Keyboard label for ${item.action}`}
+                      title={`${item.action} · ${item.group}`}
+                      onChange={(e) => updateKbItem(item.action, { label: e.target.value })}
+                      className="rpg-well min-w-0 px-1 py-0.5 text-[8px] text-[#fff5db]"
+                    />
+                    <input
+                      type="text"
+                      value={item.defaultKey}
+                      aria-label={`Default key for ${item.action}`}
+                      title={`Default key (${formatKeyLabel(item.defaultKey)})`}
+                      onChange={(e) => {
+                        const raw = e.target.value.toLowerCase();
+                        updateKbItem(item.action, {
+                          defaultKey: raw.length > 0 ? raw : item.defaultKey,
+                        });
+                      }}
+                      className="rpg-well min-w-0 px-1 py-0.5 font-mono text-[8px] text-center text-[#fde68a]"
+                    />
+                  </div>
+                ))}
+                <div className="text-[7.5px] uppercase tracking-wider text-[#7dd3fc] pt-1">
+                  Joystick / Gamepad ({normalizedControls.gamepad.length})
+                </div>
+                {normalizedControls.gamepad.map((item) => (
+                  <div
+                    key={`gp-${item.action}`}
+                    className="grid grid-cols-[1fr_54px] gap-1 items-center"
+                  >
+                    <input
+                      type="text"
+                      value={item.label}
+                      aria-label={`Gamepad label for ${item.action}`}
+                      title={`${item.action} · ${item.group}`}
+                      onChange={(e) => updateGpItem(item.action, { label: e.target.value })}
+                      className="rpg-well min-w-0 px-1 py-0.5 text-[8px] text-[#fff5db]"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={31}
+                      step={1}
+                      value={item.defaultButton}
+                      aria-label={`Default gamepad button for ${item.action}`}
+                      title={`Default button (${formatGamepadButton(item.defaultButton)})`}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isInteger(n) && n >= 0 && n <= 31) {
+                          updateGpItem(item.action, { defaultButton: n });
+                        }
+                      }}
+                      className="rpg-well min-w-0 px-1 py-0.5 font-mono text-[8px] text-center text-[#7dd3fc]"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Linked Edges */}
         {(outgoing.length > 0 || incoming.length > 0) && (

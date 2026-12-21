@@ -7,6 +7,7 @@ import {
   FrameTrackProperty,
   MapAudioSample,
   MapAudioSampleSynthParams,
+  MapControlBindings,
   MapData,
   MapEditorLayerSettings,
   MapFrameAnimation,
@@ -215,6 +216,7 @@ interface EditorViewportProps {
   onTriggerImportZip: () => void;
   uiFlow: UiFlowGraph;
   allUiScreens?: UiScreenNodeDef[];
+  controlBindings?: MapControlBindings;
   uiDisplayW: number;
   uiDisplayH: number;
   snapUiToGrid: boolean;
@@ -474,6 +476,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   onTriggerImportZip,
   uiFlow,
   allUiScreens,
+  controlBindings,
   uiDisplayW,
   uiDisplayH,
   snapUiToGrid,
@@ -1177,6 +1180,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     screen={editingScreen}
                     customSprites={customSprites}
                     selectedElementId={selectedUiDomElementId}
+                    editGame={editGame}
+                    controlBindings={controlBindings}
                     onSelectElement={onSelectUiDomElement}
                     onUpdateScreenElements={onUpdateEditingScreenElements}
                     onResetDefaultElements={onResetDefaultScreenElements}

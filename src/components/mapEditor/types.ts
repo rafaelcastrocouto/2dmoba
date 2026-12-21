@@ -17,6 +17,7 @@ import {
   HERO_CONFIGS,
   MAP_DATA,
   MapAudioSample,
+  MapControlBindings,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -663,6 +664,7 @@ export function serializeEditedMapData(params: {
   scripts?: Record<string, string>;
   scriptsZip?: string;
   uiFlow?: UiFlowGraph;
+  controlBindings?: MapControlBindings;
   snapshot: EditorSnapshot;
   getProceduralObjects: (mapData: MapData, settings: MapEditorLayerSettings) => MapData['proceduralObjects'];
 }): MapData {
@@ -683,6 +685,7 @@ export function serializeEditedMapData(params: {
     scripts,
     scriptsZip,
     uiFlow,
+    controlBindings,
     snapshot,
     getProceduralObjects,
   } = params;
@@ -739,6 +742,16 @@ export function serializeEditedMapData(params: {
     out.uiFlow = extractMapUiFlow(uiFlow);
   } else if (baseMap.uiFlow) {
     out.uiFlow = extractMapUiFlow(baseMap.uiFlow);
+  }
+  if (controlBindings !== undefined) {
+    out.controlBindings = JSON.parse(JSON.stringify(controlBindings)) as MapControlBindings;
+  } else if (baseMap.controlBindings) {
+    out.controlBindings = JSON.parse(
+      JSON.stringify(baseMap.controlBindings)
+    ) as MapControlBindings;
+  }
+  if (baseMap.data !== undefined) {
+    out.data = JSON.parse(JSON.stringify(baseMap.data)) as Record<string, unknown>;
   }
   out.customSprites = Object.keys(customSprites).length ? { ...customSprites } : undefined;
   out.colorPalette = colorPalette && colorPalette.length > 0 ? [...colorPalette] : undefined;

@@ -1,7 +1,14 @@
+import type {
+  MapControlBindings,
+  MapGamepadBindingDef,
+  MapKeyBindingDef,
+} from './constants/types';
 import { BindableAction, GamepadAction, GamepadBindings, KeyBindings } from './types';
 
 const STORAGE_KEY = '2dmoba_keybinds_v4';
 const GAMEPAD_STORAGE_KEY = '2dmoba_gamepad_v1';
+const MAP_KEYBINDS_PREFIX = '2dmoba_map_keybinds_v1:';
+const MAP_GAMEPAD_PREFIX = '2dmoba_map_gamepad_v1:';
 const PREFS_STORAGE_KEY = '2dmoba_options_v4';
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
@@ -72,6 +79,110 @@ export const GAMEPAD_BINDING_LIST: GamepadBindingMeta[] = [
   { action: 'shop', label: 'Open Shop', group: 'Interface & Utility' },
   { action: 'pause', label: 'Pause Match', group: 'Interface & Utility' },
 ];
+
+export const DEFAULT_CONTROL_BINDINGS: MapControlBindings = {
+  keyboard: KEYBINDING_LIST.map((m) => ({
+    action: m.action,
+    label: m.label,
+    group: m.group,
+    defaultKey: DEFAULT_KEYBINDINGS[m.action],
+  })),
+  gamepad: GAMEPAD_BINDING_LIST.map((m) => ({
+    action: m.action,
+    label: m.label,
+    group: m.group,
+    defaultButton: DEFAULT_GAMEPAD_BINDINGS[m.action],
+  })),
+};
+
+export function cloneControlBindings(src?: MapControlBindings | null): MapControlBindings {
+  const normalized = normalizeControlBindings(src);
+  return {
+    keyboard: normalized.keyboard.map((item) => ({ ...item })),
+    gamepad: normalized.gamepad.map((item) => ({ ...item })),
+  };
+}
+
+export function normalizeControlBindings(src?: MapControlBindings | null): MapControlBindings {
+  const keyboardByAction = new Map<BindableAction, MapKeyBindingDef>();
+  for (const def of DEFAULT_CONTROL_BINDINGS.keyboard) {
+    keyboardByAction.set(def.action, { ...def });
+  }
+  if (Array.isArray(src?.keyboard)) {
+    for (const item of src.keyboard) {
+      if (!item || !keyboardByAction.has(item.action)) continue;
+      const base = keyboardByAction.get(item.action)!;
+      keyboardByAction.set(item.action, {
+        action: item.action,
+        label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : base.label,
+        group:
+          item.group === 'Character Movement' ||
+          item.group === 'Combat & Abilities' ||
+          item.group === 'Interface'
+            ? item.group
+            : base.group,
+        defaultKey:
+          typeof item.defaultKey === 'string' && item.defaultKey.length > 0
+            ? item.defaultKey.toLowerCase()
+            : base.defaultKey,
+      });
+    }
+  }
+
+  const gamepadByAction = new Map<GamepadAction, MapGamepadBindingDef>();
+  for (const def of DEFAULT_CONTROL_BINDINGS.gamepad) {
+    gamepadByAction.set(def.action, { ...def });
+  }
+  if (Array.isArray(src?.gamepad)) {
+    for (const item of src.gamepad) {
+      if (!item || !gamepadByAction.has(item.action)) continue;
+      const base = gamepadByAction.get(item.action)!;
+      const btn =
+        typeof item.defaultButton === 'number' &&
+        Number.isInteger(item.defaultButton) &&
+        item.defaultButton >= 0 &&
+        item.defaultButton <= 31
+          ? item.defaultButton
+          : base.defaultButton;
+      gamepadByAction.set(item.action, {
+        action: item.action,
+        label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : base.label,
+        group:
+          item.group === 'Combat & Abilities' || item.group === 'Interface & Utility'
+            ? item.group
+            : base.group,
+        defaultButton: btn,
+      });
+    }
+  }
+
+  return {
+    keyboard: DEFAULT_CONTROL_BINDINGS.keyboard.map((d) => keyboardByAction.get(d.action)!),
+    gamepad: DEFAULT_CONTROL_BINDINGS.gamepad.map((d) => gamepadByAction.get(d.action)!),
+  };
+}
+
+export function getDefaultKeyBindingsFromControls(
+  controls?: MapControlBindings | null
+): KeyBindings {
+  const norm = normalizeControlBindings(controls);
+  const out: KeyBindings = { ...DEFAULT_KEYBINDINGS };
+  for (const item of norm.keyboard) {
+    out[item.action] = item.defaultKey;
+  }
+  return out;
+}
+
+export function getDefaultGamepadBindingsFromControls(
+  controls?: MapControlBindings | null
+): GamepadBindings {
+  const norm = normalizeControlBindings(controls);
+  const out: GamepadBindings = { ...DEFAULT_GAMEPAD_BINDINGS };
+  for (const item of norm.gamepad) {
+    out[item.action] = item.defaultButton;
+  }
+  return out;
+}
 
 export type UiThemeMode = 'system' | 'light' | 'dark';
 export type ResolvedUiTheme = 'light' | 'dark';
@@ -267,6 +378,69 @@ export function loadGamepadBindings(): GamepadBindings {
 export function saveGamepadBindings(bindings: GamepadBindings): void {
   try {
     localStorage.setItem(GAMEPAD_STORAGE_KEY, JSON.stringify(bindings));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function loadMapKeyBindings(
+  mapId: string,
+  controls?: MapControlBindings | null
+): KeyBindings {
+  const defaults = getDefaultKeyBindingsFromControls(controls);
+  if (!mapId) return defaults;
+  try {
+    const raw = localStorage.getItem(`${MAP_KEYBINDS_PREFIX}${mapId}`);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Record<BindableAction, string>>;
+    const next: KeyBindings = { ...defaults };
+    (Object.keys(DEFAULT_KEYBINDINGS) as BindableAction[]).forEach((action) => {
+      if (typeof parsed[action] === 'string' && parsed[action]!.length > 0) {
+        next[action] = parsed[action]!.toLowerCase();
+      }
+    });
+    return next;
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveMapKeyBindings(mapId: string, bindings: KeyBindings): void {
+  if (!mapId) return;
+  try {
+    localStorage.setItem(`${MAP_KEYBINDS_PREFIX}${mapId}`, JSON.stringify(bindings));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+export function loadMapGamepadBindings(
+  mapId: string,
+  controls?: MapControlBindings | null
+): GamepadBindings {
+  const defaults = getDefaultGamepadBindingsFromControls(controls);
+  if (!mapId) return defaults;
+  try {
+    const raw = localStorage.getItem(`${MAP_GAMEPAD_PREFIX}${mapId}`);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Record<GamepadAction, number>>;
+    const next: GamepadBindings = { ...defaults };
+    (Object.keys(DEFAULT_GAMEPAD_BINDINGS) as GamepadAction[]).forEach((action) => {
+      const val = parsed[action];
+      if (typeof val === 'number' && Number.isInteger(val) && val >= 0 && val <= 31) {
+        next[action] = val;
+      }
+    });
+    return next;
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveMapGamepadBindings(mapId: string, bindings: GamepadBindings): void {
+  if (!mapId) return;
+  try {
+    localStorage.setItem(`${MAP_GAMEPAD_PREFIX}${mapId}`, JSON.stringify(bindings));
   } catch {
     // ignore storage failures
   }

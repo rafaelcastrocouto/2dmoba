@@ -1449,6 +1449,18 @@
       "row": 14,
       "spanCols": 8,
       "spanRows": 4
+    },
+    {
+      "key": "td_stage_bg",
+      "category": "ui",
+      "x": 392,
+      "y": 881,
+      "w": 330,
+      "h": 186,
+      "col": 8,
+      "row": 14,
+      "spanCols": 8,
+      "spanRows": 4
     }
   ]
 }

@@ -1,8 +1,10 @@
 import type { SpriteCollectionManifest } from '../atlas';
 import type { MapActionRule } from '../mapActions';
 import type {
+  BindableAction,
   CreepKind,
   FloorDebris,
+  GamepadAction,
   HeroConfig,
   HeroId,
   Obstacle,
@@ -10,6 +12,28 @@ import type {
   ShopItem,
 } from '../types';
 import type { UiFlowGraph } from '../uiFlow';
+
+export type MapKeyBindingGroup = 'Character Movement' | 'Combat & Abilities' | 'Interface';
+export type MapGamepadBindingGroup = 'Combat & Abilities' | 'Interface & Utility';
+
+export interface MapKeyBindingDef {
+  action: BindableAction;
+  label: string;
+  group: MapKeyBindingGroup;
+  defaultKey: string;
+}
+
+export interface MapGamepadBindingDef {
+  action: GamepadAction;
+  label: string;
+  group: MapGamepadBindingGroup;
+  defaultButton: number;
+}
+
+export interface MapControlBindings {
+  keyboard: MapKeyBindingDef[];
+  gamepad: MapGamepadBindingDef[];
+}
 
 export interface JungleCampDef {
   id: string;
@@ -435,6 +459,8 @@ export interface MapData {
   scriptsZip?: string;
   scripts?: Record<string, string>;
   uiFlow?: UiFlowGraph;
+  controlBindings?: MapControlBindings;
+  data?: Record<string, unknown>;
   heroConfigs?: Partial<Record<HeroId, HeroConfig>>;
   shopItems?: ShopItem[];
   creepTemplates?: Partial<Record<CreepKind, CreepTemplate>>;

@@ -6,6 +6,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Lock,
   Play,
   Plus,
   RefreshCw,
@@ -13,10 +14,12 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
+import type { MapControlBindings } from '../../../game/constants/types';
 import { getSpriteDataUrl } from '../../../game/sprites';
 import {
   deleteDomElementById,
   insertDomElement,
+  isUiDomElementLocked,
   moveDomElementOrder,
   UiDomElementDef,
   UiDomTag,
@@ -32,6 +35,8 @@ import {
 
 interface UiScreenWysiwygEditorProps {
   screen: UiScreenNodeDef;
+  editGame?: boolean;
+  controlBindings?: MapControlBindings;
   customSprites?: Record<string, string>;
   selectedElementId: string | null;
   onSelectElement: (elementId: string | null) => void;
@@ -132,6 +137,8 @@ function cloneWithFreshIds(el: UiDomElementDef): UiDomElementDef {
 
 export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   screen,
+  editGame = false,
+  controlBindings,
   customSprites,
   selectedElementId,
   onSelectElement,
@@ -149,7 +156,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   const [inlineDraft, setInlineDraft] = useState('');
 
   const theme = CATEGORY_THEME[screen.category] ?? CATEGORY_THEME.panel;
-  const elements = getEffectiveScreenDomElements(screen);
+  const elements = getEffectiveScreenDomElements(screen, controlBindings);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -190,6 +197,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
 
   const commitInlineText = (elementId: string) => {
     setInlineEditingId(null);
+    if (isUiDomElementLocked(screen.id, elementId, editGame)) return;
     const next = updateDomElementById(elements, elementId, (el) => ({
       ...el,
       text: inlineDraft,
@@ -198,6 +206,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   };
 
   const handleDuplicate = (el: UiDomElementDef) => {
+    if (isUiDomElementLocked(screen.id, el.id, editGame)) return;
     const copy = cloneWithFreshIds(el);
     const insertAfterSibling = (list: UiDomElementDef[]): UiDomElementDef[] => {
       const idx = list.findIndex((item) => item.id === el.id);
@@ -217,6 +226,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   };
 
   const handleDelete = (el: UiDomElementDef) => {
+    if (isUiDomElementLocked(screen.id, el.id, editGame)) return;
     if (elements.length === 1 && elements[0].id === el.id) return;
     onUpdateScreenElements(deleteDomElementById(elements, el.id), `Removed <${el.tag}> element.`);
     if (selectedElementId === el.id) {
@@ -228,8 +238,9 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
     const isHidden = el.visible === false;
     if (previewMode && isHidden) return null;
 
+    const isLocked = isUiDomElementLocked(screen.id, el.id, editGame);
     const isSelected = !previewMode && selectedElementId === el.id;
-    const isInlineEditing = !previewMode && inlineEditingId === el.id;
+    const isInlineEditing = !previewMode && !isLocked && inlineEditingId === el.id;
     const isInteractiveButton = el.tag === 'button' || el.tag === 'a';
 
     const hasExplicitPosition = /\b(fixed|absolute|sticky|relative)\b/.test(el.className);
@@ -262,9 +273,9 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
     };
 
     const handleDoubleClick = (e: React.MouseEvent) => {
-      if (previewMode) return;
+      if (previewMode || isLocked) return;
       e.stopPropagation();
-      if (!TEXT_EDITABLE_TAGS.has(el.tag)) return;
+      if (!TEXT_EDITABLE_TAGS.has(el.tag) && el.tag !== 'input') return;
       setInlineEditingId(el.id);
       setInlineDraft(el.text ?? '');
     };
@@ -279,76 +290,92 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
           contentEditable={false}
           data-dark-surface="true"
           onClick={(e) => e.stopPropagation()}
-          className="absolute -top-6 left-0 z-30 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/95 border border-[#38bdf8] px-1 py-0.5 text-[8.5px] font-mono text-[#e0f2fe] shadow-md whitespace-nowrap pointer-events-auto"
+          className={`absolute -top-6 left-0 z-30 inline-flex items-center gap-0.5 rounded bg-[#140e1c]/95 border px-1 py-0.5 text-[8.5px] font-mono text-[#e0f2fe] shadow-md whitespace-nowrap pointer-events-auto ${
+            isLocked ? 'border-[#f59e0b]' : 'border-[#38bdf8]'
+          }`}
         >
-          <span className="text-[#7dd3fc] font-bold px-0.5">&lt;{el.tag}&gt;</span>
+          <span className={`${isLocked ? 'text-[#fbbf24]' : 'text-[#7dd3fc]'} font-bold px-0.5`}>
+            &lt;{el.tag}&gt;
+          </span>
           {el.onClickSignal && (
             <span className="inline-flex items-center gap-0.5 px-1 text-[#fde68a] border-l border-[#334155]">
               <Zap size={8} />
               {el.onClickSignal}
             </span>
           )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUpdateScreenElements(moveDomElementOrder(elements, el.id, -1));
-            }}
-            title="Move up"
-            className="p-0.5 hover:text-[#fde68a]"
-          >
-            <ArrowUp size={9} />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUpdateScreenElements(moveDomElementOrder(elements, el.id, 1));
-            }}
-            title="Move down"
-            className="p-0.5 hover:text-[#fde68a]"
-          >
-            <ArrowDown size={9} />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUpdateScreenElements(
-                updateDomElementById(elements, el.id, (cur) => ({
-                  ...cur,
-                  visible: cur.visible === false,
-                }))
-              );
-            }}
-            title={isHidden ? 'Show element' : 'Hide element'}
-            className="p-0.5 hover:text-[#fde68a]"
-          >
-            {isHidden ? <Eye size={9} /> : <EyeOff size={9} />}
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDuplicate(el);
-            }}
-            title="Duplicate element"
-            className="p-0.5 hover:text-[#bbf7d0]"
-          >
-            <Copy size={9} />
-          </button>
-          {!(elements.length === 1 && elements[0].id === el.id) && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDelete(el);
-              }}
-              title="Delete element"
-              className="p-0.5 text-[#fca5a5] hover:text-white"
+          {isLocked ? (
+            <span
+              title="Locked while Edit Game is off"
+              className="inline-flex items-center gap-0.5 px-1 text-[#f59e0b] border-l border-[#334155]"
             >
-              <Trash2 size={9} />
-            </button>
+              <Lock size={9} />
+              Locked
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUpdateScreenElements(moveDomElementOrder(elements, el.id, -1));
+                }}
+                title="Move up"
+                className="p-0.5 hover:text-[#fde68a]"
+              >
+                <ArrowUp size={9} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUpdateScreenElements(moveDomElementOrder(elements, el.id, 1));
+                }}
+                title="Move down"
+                className="p-0.5 hover:text-[#fde68a]"
+              >
+                <ArrowDown size={9} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUpdateScreenElements(
+                    updateDomElementById(elements, el.id, (cur) => ({
+                      ...cur,
+                      visible: cur.visible === false,
+                    }))
+                  );
+                }}
+                title={isHidden ? 'Show element' : 'Hide element'}
+                className="p-0.5 hover:text-[#fde68a]"
+              >
+                {isHidden ? <Eye size={9} /> : <EyeOff size={9} />}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDuplicate(el);
+                }}
+                title="Duplicate element"
+                className="p-0.5 hover:text-[#bbf7d0]"
+              >
+                <Copy size={9} />
+              </button>
+              {!(elements.length === 1 && elements[0].id === el.id) && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDelete(el);
+                  }}
+                  title="Delete element"
+                  className="p-0.5 text-[#fca5a5] hover:text-white"
+                >
+                  <Trash2 size={9} />
+                </button>
+              )}
+            </>
           )}
         </span>
       ) : null;
@@ -394,14 +421,34 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
         <div
           key={el.id}
           onClick={handleClick}
+          onDoubleClick={handleDoubleClick}
           className={`inline-block w-full ${selectOutlineClass} ${hiddenClass}`}
         >
           {overlayControls}
           <input
             type="text"
-            readOnly={!previewMode}
-            value={previewMode ? undefined : el.text ?? ''}
-            defaultValue={previewMode ? el.text ?? '' : undefined}
+            readOnly={!previewMode && !isInlineEditing}
+            value={isInlineEditing ? inlineDraft : previewMode ? undefined : el.text ?? ''}
+            defaultValue={previewMode && !isInlineEditing ? el.text ?? '' : undefined}
+            autoFocus={isInlineEditing}
+            onChange={(e) => {
+              if (isInlineEditing) {
+                setInlineDraft(e.target.value);
+              }
+            }}
+            onBlur={() => {
+              if (isInlineEditing) commitInlineText(el.id);
+            }}
+            onKeyDown={(e) => {
+              if (!isInlineEditing) return;
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitInlineText(el.id);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setInlineEditingId(null);
+              }
+            }}
             placeholder={el.label ?? 'Input'}
             className={el.className}
           />
@@ -441,7 +488,15 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
           />
         )}
         {el.text !== undefined && <span>{el.text}</span>}
-        {isInteractiveButton && !previewMode && el.onClickSignal && !isSelected && (
+        {isInteractiveButton && !previewMode && isLocked && !isSelected && (
+          <span
+            title="Locked while Edit Game is off"
+            className="pointer-events-none absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#140e1c] border border-[#f59e0b] text-[#f59e0b] inline-flex items-center justify-center"
+          >
+            <Lock size={8} />
+          </span>
+        )}
+        {isInteractiveButton && !previewMode && !isLocked && el.onClickSignal && !isSelected && (
           <span
             title={`Signal: ${el.onClickSignal}`}
             className="pointer-events-none absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#fbbf24] border border-[#140e1c]"
@@ -694,13 +749,16 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             </button>
 
             {(() => {
-              const missingCount = countMissingDefaultDomElements(screen);
+              const missingCount = countMissingDefaultDomElements(screen, controlBindings);
               if (missingCount <= 0) return null;
               return (
                 <button
                   type="button"
                   onClick={() => {
-                    const { elements: merged, addedCount } = mergeMissingDefaultDomElements(screen);
+                    const { elements: merged, addedCount } = mergeMissingDefaultDomElements(
+                      screen,
+                      controlBindings
+                    );
                     if (addedCount > 0) {
                       onUpdateScreenElements(
                         merged,

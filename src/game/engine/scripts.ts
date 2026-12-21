@@ -159,6 +159,7 @@ export interface CompiledMapScriptModule {
 export interface MapScriptApi {
   engine: EngineInternals;
   map: typeof MAP_DATA;
+  data: Record<string, unknown>;
   settings: ReturnType<typeof getMapSettings>;
   world: {
     width: number;
@@ -244,6 +245,9 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
   return {
     engine,
     map: MAP_DATA,
+    get data() {
+      return (MAP_DATA.data ?? {}) as Record<string, unknown>;
+    },
     settings: getMapSettings(MAP_DATA),
     world: {
       width: WORLD_WIDTH,
@@ -391,8 +395,9 @@ export class MapScriptRuntime {
       try {
         const transformed = transpileMapScriptSource(source);
         const moduleObj: { exports: Record<string, unknown> } = { exports: {} };
-        const factory = new Function('module', 'exports', transformed);
-        factory(moduleObj, moduleObj.exports);
+        const mapData = (MAP_DATA.data ?? {}) as Record<string, unknown>;
+        const factory = new Function('module', 'exports', 'mapData', transformed);
+        factory(moduleObj, moduleObj.exports, mapData);
 
         const defaultExport =
           moduleObj.exports.default && typeof moduleObj.exports.default === 'object'

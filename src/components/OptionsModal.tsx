@@ -1,16 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { pollGamepads } from '../game/gamepadInput';
+import type { MapControlBindings } from '../game/constants/types';
 import {
-  DEFAULT_GAMEPAD_BINDINGS,
-  DEFAULT_KEYBINDINGS,
   DEFAULT_OPTIONS_PREFS,
   formatGamepadButton,
   formatKeyLabel,
-  GAMEPAD_BINDING_LIST,
-  GamepadBindingMeta,
-  KEYBINDING_LIST,
-  KeyBindingMeta,
+  getDefaultGamepadBindingsFromControls,
+  getDefaultKeyBindingsFromControls,
+  normalizeControlBindings,
   ResolvedUiTheme,
   resolveUiTheme,
   UiThemeMode,
@@ -31,6 +29,7 @@ import { CustomUiElements } from './CustomUiElements';
 
 interface OptionsModalProps {
   screenNode?: UiScreenNodeDef;
+  controlBindings?: MapControlBindings;
   keyBindings: KeyBindings;
   gamepadBindings: GamepadBindings;
   optionsPrefs: UserOptionsPrefs;
@@ -48,19 +47,9 @@ interface OptionsModalProps {
   onClose: () => void;
 }
 
-const GROUPS: KeyBindingMeta['group'][] = [
-  'Character Movement',
-  'Combat & Abilities',
-  'Interface',
-];
-
-const GAMEPAD_GROUPS: GamepadBindingMeta['group'][] = [
-  'Combat & Abilities',
-  'Interface & Utility',
-];
-
 export const OptionsModal: React.FC<OptionsModalProps> = ({
   screenNode,
+  controlBindings,
   keyBindings,
   gamepadBindings,
   optionsPrefs,
@@ -80,6 +69,11 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const [listeningAction, setListeningAction] = useState<BindableAction | null>(null);
   const [listeningGamepadAction, setListeningGamepadAction] = useState<GamepadAction | null>(null);
   const [notice, setNotice] = useState<string>('');
+  const resolvedControls = normalizeControlBindings(controlBindings);
+  const keyboardList = resolvedControls.keyboard;
+  const gamepadList = resolvedControls.gamepad;
+  const keyboardGroups = Array.from(new Set(keyboardList.map((item) => item.group)));
+  const gamepadGroups = Array.from(new Set(gamepadList.map((item) => item.group)));
   const resolvedTheme = uiTheme ?? resolveUiTheme(optionsPrefs.uiTheme);
   const handleToggleThemeIcon = () => {
     if (onToggleUiTheme) {
@@ -133,7 +127,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       const prevKey = keyBindings[listeningAction];
       const next: KeyBindings = { ...keyBindings };
 
-      const conflictingMeta = KEYBINDING_LIST.find(
+      const conflictingMeta = keyboardList.find(
         (m) => m.action !== listeningAction && keyBindings[m.action] === k
       );
       if (conflictingMeta) {
@@ -142,7 +136,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
           `Bound "${formatKeyLabel(k)}" (swapped with ${conflictingMeta.label}).`
         );
       } else {
-        const currentMeta = KEYBINDING_LIST.find((m) => m.action === listeningAction);
+        const currentMeta = keyboardList.find((m) => m.action === listeningAction);
         setNotice(`Bound ${currentMeta?.label ?? 'action'} to "${formatKeyLabel(k)}".`);
       }
 
@@ -154,7 +148,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [listeningAction, listeningGamepadAction, keyBindings, onUpdateBindings, onClose]);
+  }, [listeningAction, listeningGamepadAction, keyBindings, keyboardList, onUpdateBindings, onClose]);
 
   // Gamepad button listener using navigator.getGamepads()
   useEffect(() => {
@@ -177,7 +171,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       if (newlyPressed !== null) {
         const prevButton = gamepadBindings[listeningGamepadAction];
         const next: GamepadBindings = { ...gamepadBindings };
-        const conflict = GAMEPAD_BINDING_LIST.find(
+        const conflict = gamepadList.find(
           (m) => m.action !== listeningGamepadAction && gamepadBindings[m.action] === newlyPressed
         );
 
@@ -187,7 +181,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             `Bound ${formatGamepadButton(newlyPressed)} (swapped with ${conflict.label}).`
           );
         } else {
-          const currentMeta = GAMEPAD_BINDING_LIST.find(
+          const currentMeta = gamepadList.find(
             (m) => m.action === listeningGamepadAction
           );
           setNotice(
@@ -211,6 +205,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   }, [
     listeningGamepadAction,
     gamepadBindings,
+    gamepadList,
     optionsPrefs.gamepadDeadzone,
     onUpdateGamepadBindings,
   ]);
@@ -218,23 +213,69 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   const handleReset = () => {
     setListeningAction(null);
     setListeningGamepadAction(null);
-    onUpdateBindings({ ...DEFAULT_KEYBINDINGS });
-    onUpdateGamepadBindings({ ...DEFAULT_GAMEPAD_BINDINGS });
+    onUpdateBindings(getDefaultKeyBindingsFromControls(controlBindings));
+    onUpdateGamepadBindings(getDefaultGamepadBindingsFromControls(controlBindings));
     onUpdateOptions({ ...DEFAULT_OPTIONS_PREFS });
     onResetCustomOptions?.();
-    setNotice('Restored default options, keybindings, and gamepad button map.');
+    setNotice('Restored default options, keybindings, and gamepad button map for this map.');
     sfx.uiConfirm();
   };
 
+  const subtitleCtrl = resolveUiElementOverride(screenNode, 'el_options_subtitle', {
+    className: 'text-[10px] tracking-widest text-[#c7a76b] m-0',
+    text: 'THEME · AUDIO · LAYOUT · KEYBOARD · JOYSTICK',
+  });
   const titleCtrl = resolveUiElementOverride(screenNode, 'el_options_title', {
     className: 'font-rpg-title text-[18px] text-[#fff5db] mt-1 mb-0',
     text: 'OPTIONS',
+  });
+  const themeBtnCtrl = resolveUiElementOverride(screenNode, 'el_options_btn_theme', {
+    className: 'rpg-btn px-2.5 py-2 text-[11px] inline-flex items-center justify-center shrink-0',
+    text: resolvedTheme === 'dark' ? 'Dark' : 'Light',
+    defaultAction: handleToggleThemeIcon,
+  });
+  const resetBtnCtrl = resolveUiElementOverride(screenNode, 'el_options_btn_reset', {
+    className: 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0',
+    text: 'Reset Defaults',
+    defaultAction: handleReset,
   });
   const doneBtnCtrl = resolveUiElementOverride(screenNode, 'el_options_btn_done', {
     className: 'rpg-btn rpg-btn-gold px-4 py-2 text-[11px] whitespace-nowrap shrink-0',
     text: 'Done',
     signal: 'close_pressed',
     defaultAction: onClose,
+  });
+  const audioLblCtrl = resolveUiElementOverride(screenNode, 'el_options_audio_lbl', {
+    className: 'text-[11px] font-bold text-[#e4ba67]',
+    text: 'Sound & Volume',
+  });
+  const masterLblCtrl = resolveUiElementOverride(screenNode, 'el_options_master_lbl', {
+    className: 'text-[#e6dccb]',
+    text: 'Master Volume',
+  });
+  const sfxLblCtrl = resolveUiElementOverride(screenNode, 'el_options_sfx_lbl', {
+    className: 'text-[#e6dccb]',
+    text: 'SFX Volume',
+  });
+  const musicLblCtrl = resolveUiElementOverride(screenNode, 'el_options_music_lbl', {
+    className: 'text-[#e6dccb]',
+    text: 'Music Volume',
+  });
+  const layoutLblCtrl = resolveUiElementOverride(screenNode, 'el_options_layout_lbl', {
+    className: 'text-[11px] font-bold text-[#e4ba67]',
+    text: 'Interface & Gameplay',
+  });
+  const customLblCtrl = resolveUiElementOverride(screenNode, 'el_options_custom_lbl', {
+    className: 'text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5',
+    text: 'Map Options',
+  });
+  const keysLblCtrl = resolveUiElementOverride(screenNode, 'el_options_keys_lbl', {
+    className: 'text-[#d4c3a2]',
+    text: 'Click any key or controller button below to rebind.',
+  });
+  const keysDescCtrl = resolveUiElementOverride(screenNode, 'el_options_keys_desc', {
+    className: 'text-[10px] text-[#b7ab9a]',
+    text: '',
   });
 
   return (
@@ -249,31 +290,33 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
       >
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
           <div>
-            <p className="text-[10px] tracking-widest text-[#c7a76b] m-0">
-              THEME · AUDIO · LAYOUT · KEYBOARD · JOYSTICK
-            </p>
+            {subtitleCtrl.visible && <p className={subtitleCtrl.className}>{subtitleCtrl.text}</p>}
             {titleCtrl.visible && <h2 className={titleCtrl.className}>{titleCtrl.text}</h2>}
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleToggleThemeIcon}
-              data-gamepad-focusable="true"
-              aria-label={
-                resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
-              }
-              title={resolvedTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="rpg-btn px-2.5 py-2 text-[11px] inline-flex items-center justify-center shrink-0"
-            >
-              {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            </button>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0"
-            >
-              Reset Defaults
-            </button>
+            {themeBtnCtrl.visible && (
+              <button
+                type="button"
+                onClick={themeBtnCtrl.onClick}
+                data-gamepad-focusable="true"
+                aria-label={
+                  resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+                }
+                title={resolvedTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                className={themeBtnCtrl.className}
+              >
+                {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              </button>
+            )}
+            {resetBtnCtrl.visible && (
+              <button
+                type="button"
+                onClick={resetBtnCtrl.onClick}
+                className={resetBtnCtrl.className}
+              >
+                {resetBtnCtrl.text}
+              </button>
+            )}
             {doneBtnCtrl.visible && (
               <button
                 type="button"
@@ -295,7 +338,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             {/* Audio Volume Bars & Mute */}
             <div className="rpg-well p-3 flex flex-col gap-2.5">
               <div className="flex items-center justify-between border-b border-[#4d3c2b] pb-1.5">
-                <span className="text-[11px] font-bold text-[#e4ba67]">Sound &amp; Volume</span>
+                {audioLblCtrl.visible && (
+                  <span className={audioLblCtrl.className}>{audioLblCtrl.text}</span>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -316,7 +361,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
               <div>
                 <div className="flex justify-between items-center text-[11px] mb-1">
-                  <span className="text-[#e6dccb]">Master Volume</span>
+                  <span className={masterLblCtrl.className}>{masterLblCtrl.text}</span>
                   <span className="font-rpg-num text-[#fde08a]">
                     {Math.round(optionsPrefs.masterVolume * 100)}%
                   </span>
@@ -340,7 +385,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
               <div>
                 <div className="flex justify-between items-center text-[11px] mb-1">
-                  <span className="text-[#e6dccb]">SFX Volume</span>
+                  <span className={sfxLblCtrl.className}>{sfxLblCtrl.text}</span>
                   <span className="font-rpg-num text-[#fde08a]">
                     {Math.round(optionsPrefs.sfxVolume * 100)}%
                   </span>
@@ -364,7 +409,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
               <div>
                 <div className="flex justify-between items-center text-[11px] mb-1">
-                  <span className="text-[#e6dccb]">Music Volume</span>
+                  <span className={musicLblCtrl.className}>{musicLblCtrl.text}</span>
                   <span className="font-rpg-num text-[#fde08a]">
                     {Math.round(optionsPrefs.musicVolume * 100)}%
                   </span>
@@ -390,9 +435,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             {/* Top & Bottom HUD Corner Layout + Gameplay Toggles */}
             <div className="rpg-well p-3 flex flex-col justify-between gap-2">
               <div className="border-b border-[#4d3c2b] pb-1.5">
-                <span className="text-[11px] font-bold text-[#e4ba67]">
-                  Interface &amp; Gameplay
-                </span>
+                {layoutLblCtrl.visible && (
+                  <span className={layoutLblCtrl.className}>{layoutLblCtrl.text}</span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
@@ -694,11 +739,16 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
           {/* Custom Map Options */}
           {customOptionDefs && customOptionDefs.length > 0 && (
             <div className="rpg-well mt-3 p-3 flex flex-col gap-2">
-              <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5">
-                Map Options
-              </div>
+              {customLblCtrl.visible && (
+                <div className={customLblCtrl.className}>{customLblCtrl.text}</div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {customOptionDefs.map((opt) => {
+                  const optLblCtrl = resolveUiElementOverride(
+                    screenNode,
+                    `el_options_custom_${opt.id}_lbl`,
+                    { className: 'font-semibold truncate', text: opt.label || opt.id }
+                  );
                   const rawVal =
                     customOptionValues && Object.prototype.hasOwnProperty.call(customOptionValues, opt.id)
                       ? customOptionValues[opt.id]
@@ -711,7 +761,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                         className="bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 flex flex-col gap-1"
                       >
                         <label className="flex items-center justify-between gap-2 text-[11px] text-[#e6dccb] cursor-pointer">
-                          <span className="font-semibold truncate">{opt.label || opt.id}</span>
+                          <span className={optLblCtrl.className}>{optLblCtrl.text}</span>
                           <input
                             type="checkbox"
                             checked={checked}
@@ -736,8 +786,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                         className="bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 flex flex-col gap-1"
                       >
                         <div className="flex justify-between items-center text-[11px]">
-                          <span className="text-[#e6dccb] font-semibold truncate">
-                            {opt.label || opt.id}
+                          <span className={`text-[#e6dccb] ${optLblCtrl.className}`}>
+                            {optLblCtrl.text}
                           </span>
                           <span className="font-rpg-num text-[#fde08a] shrink-0">{num}</span>
                         </div>
@@ -748,7 +798,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                           step={step}
                           value={num}
                           onChange={(e) => onUpdateCustomOption?.(opt.id, Number(e.target.value))}
-                          aria-label={opt.label || opt.id}
+                          aria-label={optLblCtrl.text}
                           className="rpg-slider"
                         />
                         {opt.description && (
@@ -764,8 +814,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                       className="bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 flex flex-col gap-1"
                     >
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-[#e6dccb] font-semibold truncate">
-                          {opt.label || opt.id}
+                        <span className={`text-[#e6dccb] ${optLblCtrl.className}`}>
+                          {optLblCtrl.text}
                         </span>
                         <select
                           value={String(rawVal ?? choices[0] ?? '')}
@@ -791,20 +841,23 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
           {/* Input hint bar */}
           <div className="rpg-well mt-3 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[#d4c3a2]">
+            <span className={keysLblCtrl.className}>
               {listeningAction
                 ? 'Press any key to assign (Esc to cancel)…'
                 : listeningGamepadAction
                   ? 'Press any button on your controller or Virtual Simulator (Esc to cancel)…'
-                  : 'Click any key or controller button below to rebind.'}
+                  : keysLblCtrl.text}
             </span>
             {notice && <span className="text-[#fde08a]">{notice}</span>}
           </div>
+          {keysDescCtrl.visible && keysDescCtrl.text && (
+            <p className={`mt-1.5 mb-0 px-1 ${keysDescCtrl.className}`}>{keysDescCtrl.text}</p>
+          )}
 
           {/* Keyboard Controls */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
-            {GROUPS.map((group) => {
-              const items = KEYBINDING_LIST.filter((m) => m.group === group);
+            {keyboardGroups.map((group) => {
+              const items = keyboardList.filter((m) => m.group === group);
               return (
                 <div key={group} className="rpg-well p-3">
                   <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5 mb-2">
@@ -813,12 +866,17 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   <div className="flex flex-col gap-1.5">
                     {items.map((meta) => {
                       const isListening = listeningAction === meta.action;
+                      const lblOverride = resolveUiElementOverride(
+                        screenNode,
+                        `el_options_kb_${meta.action}_lbl`,
+                        { className: 'text-[#e6dccb] truncate', text: meta.label }
+                      );
                       return (
                         <div
                           key={meta.action}
                           className="flex items-center justify-between gap-2 text-[11px]"
                         >
-                          <span className="text-[#e6dccb] truncate">{meta.label}</span>
+                          <span className={lblOverride.className}>{lblOverride.text}</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -843,8 +901,8 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
           {/* Gamepad Button Map */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-            {GAMEPAD_GROUPS.map((group) => {
-              const items = GAMEPAD_BINDING_LIST.filter((m) => m.group === group);
+            {gamepadGroups.map((group) => {
+              const items = gamepadList.filter((m) => m.group === group);
               return (
                 <div key={group} className="rpg-well p-3">
                   <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5 mb-2">
@@ -853,12 +911,17 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                   <div className="flex flex-col gap-1.5">
                     {items.map((meta) => {
                       const isListening = listeningGamepadAction === meta.action;
+                      const lblOverride = resolveUiElementOverride(
+                        screenNode,
+                        `el_options_gp_${meta.action}_lbl`,
+                        { className: 'text-[#e6dccb] truncate', text: meta.label }
+                      );
                       return (
                         <div
                           key={meta.action}
                           className="flex items-center justify-between gap-2 text-[11px]"
                         >
-                          <span className="text-[#e6dccb] truncate">{meta.label}</span>
+                          <span className={lblOverride.className}>{lblOverride.text}</span>
                           <button
                             type="button"
                             onClick={() => {

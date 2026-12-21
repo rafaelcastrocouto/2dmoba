@@ -421,6 +421,12 @@ export function applyMapData(next: MapData): void {
       : undefined;
   MAP_DATA.scripts = next.scripts ? cloneMapScripts(next.scripts) : undefined;
   MAP_DATA.uiFlow = next.uiFlow ? cloneUiFlowGraph(next.uiFlow) : undefined;
+  MAP_DATA.controlBindings = next.controlBindings
+    ? (JSON.parse(JSON.stringify(next.controlBindings)) as MapData['controlBindings'])
+    : undefined;
+  MAP_DATA.data = next.data
+    ? (JSON.parse(JSON.stringify(next.data)) as MapData['data'])
+    : undefined;
   MAP_DATA.heroConfigs = next.heroConfigs
     ? (JSON.parse(JSON.stringify(next.heroConfigs)) as MapData['heroConfigs'])
     : undefined;

@@ -1,3 +1,9 @@
+import type { MapControlBindings } from '../../../game/constants/types';
+import {
+  formatGamepadButton,
+  formatKeyLabel,
+  normalizeControlBindings,
+} from '../../../game/keybindings';
 import {
   cloneDomElements,
   UiDomElementDef,
@@ -19,7 +25,10 @@ function el(
   };
 }
 
-export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomElementDef[] {
+export function createDefaultScreenDomElements(
+  screen: UiScreenNodeDef,
+  controlBindings?: MapControlBindings
+): UiDomElementDef[] {
   switch (screen.id) {
     case 'start_menu':
       return [
@@ -1157,21 +1166,96 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
 
     case 'options_modal': {
       const customOpts = Array.isArray(screen.customOptions) ? screen.customOptions : [];
+      const normControls = normalizeControlBindings(controlBindings);
       const customOptionNodes: UiDomElementDef[] =
         customOpts.length > 0
           ? customOpts.map((opt) =>
-              el(`el_options_custom_${opt.id}`, 'div', 'rpg-btn px-2.5 py-2 flex items-center justify-between gap-2 text-[10px]', {
-                label: `Map Option: ${opt.label}`,
-                text: `${opt.label}: ${String(opt.defaultValue ?? '')}`,
-              })
+              el(
+                `el_options_custom_${opt.id}`,
+                'div',
+                'bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2 flex items-center justify-between gap-2 text-[10px]',
+                {
+                  label: `Map Option: ${opt.label}`,
+                  children: [
+                    el(
+                      `el_options_custom_${opt.id}_lbl`,
+                      'span',
+                      'text-[#e6dccb] font-semibold truncate',
+                      {
+                        label: `${opt.label} Label`,
+                        text: opt.label || opt.id,
+                      }
+                    ),
+                    el(
+                      `el_options_custom_${opt.id}_input`,
+                      'input',
+                      'rpg-well px-2 py-0.5 text-[10px] text-[#fde08a] w-28 text-right',
+                      {
+                        label: `${opt.label} Value`,
+                        text: String(opt.defaultValue ?? ''),
+                      }
+                    ),
+                  ],
+                }
+              )
             )
           : [
               el('el_options_custom_empty', 'p', 'text-[10px] text-[#9b8f7e] m-0', {
-                text: 'Add custom map options in the inspector to display them here.',
+                text: 'Add custom map options in the inspector to display editable labels and inputs here.',
               }),
             ];
+      const keyboardNodes: UiDomElementDef[] = normControls.keyboard.map((item) =>
+        el(
+          `el_options_kb_${item.action}`,
+          'div',
+          'flex items-center justify-between gap-2 text-[10px]',
+          {
+            label: `Key: ${item.label}`,
+            children: [
+              el(`el_options_kb_${item.action}_lbl`, 'span', 'text-[#e6dccb] truncate', {
+                label: `${item.label} Label`,
+                text: item.label,
+              }),
+              el(
+                `el_options_kb_${item.action}_key`,
+                'span',
+                'rpg-btn min-w-[68px] px-2 py-0.5 text-[9.5px] font-rpg-num text-center shrink-0',
+                {
+                  label: `${item.label} Key`,
+                  text: formatKeyLabel(item.defaultKey),
+                }
+              ),
+            ],
+          }
+        )
+      );
+      const gamepadNodes: UiDomElementDef[] = normControls.gamepad.map((item) =>
+        el(
+          `el_options_gp_${item.action}`,
+          'div',
+          'flex items-center justify-between gap-2 text-[10px]',
+          {
+            label: `Gamepad: ${item.label}`,
+            children: [
+              el(`el_options_gp_${item.action}_lbl`, 'span', 'text-[#e6dccb] truncate', {
+                label: `${item.label} Label`,
+                text: item.label,
+              }),
+              el(
+                `el_options_gp_${item.action}_btn`,
+                'span',
+                'rpg-btn min-w-[92px] px-2 py-0.5 text-[9.5px] font-rpg-num text-center shrink-0',
+                {
+                  label: `${item.label} Button`,
+                  text: formatGamepadButton(item.defaultButton),
+                }
+              ),
+            ],
+          }
+        )
+      );
       return [
-        el('el_options_window', 'section', 'rpg-window w-[820px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col gap-3.5 mx-auto', {
+        el('el_options_window', 'section', 'rpg-window w-[820px] max-w-[96vw] max-h-[92vh] overflow-y-auto p-5 flex flex-col gap-3.5 mx-auto', {
           label: 'Options Modal',
           children: [
             el('el_options_header', 'header', 'menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3', {
@@ -1189,14 +1273,15 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 el('el_options_header_btns', 'div', 'flex items-center gap-2', {
                   children: [
                     el('el_options_btn_theme', 'button', 'rpg-btn px-2.5 py-2 text-[11px] whitespace-nowrap shrink-0', {
-                      label: 'Theme Toggle',
-                      text: 'Theme',
+                      label: 'Dark / Light Toggle',
+                      text: 'Dark',
                     }),
                     el('el_options_btn_reset', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap shrink-0', {
                       label: 'Reset Defaults',
-                      text: 'Reset',
+                      text: 'Reset Defaults',
                     }),
                     el('el_options_btn_done', 'button', 'rpg-btn rpg-btn-gold px-4 py-2 text-[11px] whitespace-nowrap shrink-0', {
+                      label: 'Back / Done Button',
                       text: 'Done',
                       onClickSignal: 'close_pressed',
                     }),
@@ -1210,10 +1295,28 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 el('el_options_audio_lbl', 'span', 'text-[11px] font-bold text-[#e4ba67]', {
                   text: 'Sound & Volume',
                 }),
-                el('el_options_master_input', 'input', 'rpg-slider', {
+                el('el_options_master_lbl', 'span', 'text-[10px] text-[#e6dccb]', {
+                  label: 'Master Volume Label',
+                  text: 'Master Volume',
+                }),
+                el('el_options_master_input', 'input', 'rpg-well px-2 py-1 text-[10px] text-[#ffe9b3] w-full', {
+                  label: 'Master Volume Input',
                   text: '85',
                 }),
-                el('el_options_music_input', 'input', 'rpg-slider', {
+                el('el_options_sfx_lbl', 'span', 'text-[10px] text-[#e6dccb]', {
+                  label: 'SFX Volume Label',
+                  text: 'SFX Volume',
+                }),
+                el('el_options_sfx_input', 'input', 'rpg-well px-2 py-1 text-[10px] text-[#ffe9b3] w-full', {
+                  label: 'SFX Volume Input',
+                  text: '85',
+                }),
+                el('el_options_music_lbl', 'span', 'text-[10px] text-[#e6dccb]', {
+                  label: 'Music Volume Label',
+                  text: 'Music Volume',
+                }),
+                el('el_options_music_input', 'input', 'rpg-well px-2 py-1 text-[10px] text-[#ffe9b3] w-full', {
+                  label: 'Music Volume Input',
                   text: '65',
                 }),
               ],
@@ -1222,7 +1325,7 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
               label: 'HUD Layout Section',
               children: [
                 el('el_options_layout_lbl', 'span', 'text-[11px] font-bold text-[#e4ba67]', {
-                  text: 'HUD Layout & Controls',
+                  text: 'Interface & Gameplay',
                 }),
                 el('el_options_layout_desc', 'p', 'text-[10px] text-[#c7baaa] m-0', {
                   text: 'Swap Top/Bottom Corners · Camera Pan Speed · Screen Edge Pan',
@@ -1238,14 +1341,22 @@ export function createDefaultScreenDomElements(screen: UiScreenNodeDef): UiDomEl
                 ...customOptionNodes,
               ],
             }),
-            el('el_options_keys_well', 'div', 'rpg-well p-3 flex flex-col gap-1', {
-              label: 'Keyboard & Gamepad Bindings',
+            el('el_options_keys_well', 'div', 'rpg-well p-3 flex flex-col gap-2', {
+              label: 'Map Keyboard & Gamepad Bindings',
               children: [
                 el('el_options_keys_lbl', 'span', 'text-[11px] font-bold text-[#e4ba67]', {
-                  text: 'Keyboard & Joystick Bindings',
+                  text: 'Keyboard & Joystick Bindings (Per Map)',
                 }),
                 el('el_options_keys_desc', 'p', 'text-[10px] text-[#c7baaa] m-0', {
-                  text: 'Click any action slot in-game to rebind keys or controller buttons.',
+                  text: 'Edit binding labels and default keys in the Map Controls inspector. Players can rebind them in-game.',
+                }),
+                el('el_options_kb_grid', 'div', 'grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 pt-1 border-t border-[#4d3c2b]/60', {
+                  label: 'Keyboard Bindings',
+                  children: keyboardNodes,
+                }),
+                el('el_options_gp_grid', 'div', 'grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 pt-1 border-t border-[#4d3c2b]/60', {
+                  label: 'Joystick Bindings',
+                  children: gamepadNodes,
                 }),
               ],
             }),
@@ -1418,9 +1529,10 @@ function appendChildById(
 }
 
 export function mergeMissingDefaultDomElements(
-  screen: UiScreenNodeDef
+  screen: UiScreenNodeDef,
+  controlBindings?: MapControlBindings
 ): { elements: UiDomElementDef[]; addedCount: number } {
-  const defaults = createDefaultScreenDomElements(screen);
+  const defaults = createDefaultScreenDomElements(screen, controlBindings);
   if (!screen.elements || screen.elements.length === 0) {
     return { elements: defaults, addedCount: 0 };
   }
@@ -1444,14 +1556,20 @@ export function mergeMissingDefaultDomElements(
   return { elements: current, addedCount };
 }
 
-export function countMissingDefaultDomElements(screen: UiScreenNodeDef): number {
+export function countMissingDefaultDomElements(
+  screen: UiScreenNodeDef,
+  controlBindings?: MapControlBindings
+): number {
   if (!screen.elements || screen.elements.length === 0) return 0;
-  return mergeMissingDefaultDomElements(screen).addedCount;
+  return mergeMissingDefaultDomElements(screen, controlBindings).addedCount;
 }
 
-export function getEffectiveScreenDomElements(screen: UiScreenNodeDef): UiDomElementDef[] {
+export function getEffectiveScreenDomElements(
+  screen: UiScreenNodeDef,
+  controlBindings?: MapControlBindings
+): UiDomElementDef[] {
   if (screen.elements && screen.elements.length > 0) {
     return cloneDomElements(screen.elements) ?? [];
   }
-  return createDefaultScreenDomElements(screen);
+  return createDefaultScreenDomElements(screen, controlBindings);
 }

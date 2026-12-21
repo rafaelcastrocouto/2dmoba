@@ -29,6 +29,7 @@ import {
   getMapSettings,
   MapAudioSample,
   MapAudioSampleSynthParams,
+  MapControlBindings,
   MapCustomUnitDef,
   MapData,
   MapEditorLayerSettings,
@@ -58,6 +59,7 @@ import {
   snapFrameTime,
   sortTrackKeyframes,
 } from '../../../game/frameAnimations';
+import { cloneControlBindings } from '../../../game/keybindings';
 import {
   cloneMapActionRules,
   createDefaultMapActionRules,
@@ -468,6 +470,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const scriptUi = raw['ui_screens.js'] ? parseMapUiFlowFromScript(raw['ui_screens.js']) : null;
     return mergeGameAndMapUiFlow(getLiveUiFlowGraph(), initialMap?.uiFlow ?? scriptUi);
   });
+  const [controlBindings, setControlBindings] = useState<MapControlBindings>(() =>
+    cloneControlBindings(initialMap?.controlBindings)
+  );
   const displayUiFlow = useMemo(
     () => filterUiFlowGraphForEditor(uiFlow, editGame),
     [uiFlow, editGame]
@@ -1250,6 +1255,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       removedPaletteUnitIds,
       actions: mapActions,
       uiFlow,
+      controlBindings,
       colorPalette: imagePaletteColors,
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -1367,6 +1373,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     mapScripts,
     getPackedScriptsZip,
     uiFlow,
+    controlBindings,
     imagePaletteColors,
     snapshot,
     mirrorSymmetry,
@@ -1467,6 +1474,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setSelectedRuleId,
     setPickTarget,
     setUiFlow,
+    setControlBindings,
     setUiUndoStack,
     setUiRedoStack,
     setSelectedUiScreenId,
@@ -4862,6 +4870,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       scripts: mapScripts,
       scriptsZip: getPackedScriptsZip(mapScripts),
       uiFlow,
+      controlBindings,
       colorPalette: imagePaletteColors,
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -4926,6 +4935,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
         scripts: mapScripts,
         scriptsZip: packedZip,
         uiFlow,
+        controlBindings,
         colorPalette: imagePaletteColors,
         snapshot,
         getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
@@ -5253,6 +5263,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onTriggerImportZip={() => zipInputRef.current?.click()}
             uiFlow={displayUiFlow}
             allUiScreens={uiFlow.screens}
+            controlBindings={controlBindings}
             uiDisplayW={uiDisplayW}
             uiDisplayH={uiDisplayH}
             snapUiToGrid={snapUiToGrid}
@@ -5670,6 +5681,11 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             onCreateStarterMapScript={handleCreateStarterMapScript}
             uiFlow={displayUiFlow}
             allUiScreens={uiFlow.screens}
+            controlBindings={controlBindings}
+            onUpdateControlBindings={(next) => {
+              setControlBindings(cloneControlBindings(next));
+              setStatusMessage('Updated map control bindings (save map to persist).');
+            }}
             selectedUiScreenId={selectedUiScreenId}
             editingUiScreenId={editingUiScreenId}
             selectedUiDomElementId={selectedUiDomElementId}

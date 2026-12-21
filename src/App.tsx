@@ -36,13 +36,13 @@ import { gamepadSimulator } from './game/gamepadSimulator';
 import { gamepadUiNav } from './game/gamepadUiNav';
 import {
   applyUiThemeToDocument,
-  loadGamepadBindings,
-  loadKeyBindings,
+  loadMapGamepadBindings,
+  loadMapKeyBindings,
   loadOptionsPrefs,
   ResolvedUiTheme,
   resolveUiTheme,
-  saveGamepadBindings,
-  saveKeyBindings,
+  saveMapGamepadBindings,
+  saveMapKeyBindings,
   saveOptionsPrefs,
   UiThemeMode,
   UserOptionsPrefs,
@@ -210,9 +210,11 @@ export default function App() {
   const [saveNotice, setSaveNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [fullscreenError, setFullscreenError] = useState('');
   const [fps, setFps] = useState(0);
-  const [keyBindings, setKeyBindings] = useState<KeyBindings>(() => loadKeyBindings());
+  const [keyBindings, setKeyBindings] = useState<KeyBindings>(() =>
+    loadMapKeyBindings(DEFAULT_MAP_DATA.id, DEFAULT_MAP_DATA.controlBindings)
+  );
   const [gamepadBindings, setGamepadBindings] = useState<GamepadBindings>(() =>
-    loadGamepadBindings()
+    loadMapGamepadBindings(DEFAULT_MAP_DATA.id, DEFAULT_MAP_DATA.controlBindings)
   );
   const [connectedGamepads, setConnectedGamepads] = useState<string[]>(() =>
     getConnectedGamepadNames()
@@ -274,6 +276,13 @@ export default function App() {
     const initial = loadMapOptionValues(DEFAULT_MAP_DATA.id, []);
     return initial;
   });
+
+  const controlBindingsKey = JSON.stringify(activeMapData.controlBindings ?? null);
+  useEffect(() => {
+    setKeyBindings(loadMapKeyBindings(activeMapData.id, activeMapData.controlBindings));
+    setGamepadBindings(loadMapGamepadBindings(activeMapData.id, activeMapData.controlBindings));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMapData.id, controlBindingsKey]);
 
   useEffect(() => {
     const loaded = loadMapOptionValues(activeMapData.id, customOptionDefs);
@@ -356,15 +365,21 @@ export default function App() {
   const pendingGamepadEdgeRef = useRef<Set<number>>(new Set());
   const scriptCapturedPointerRef = useRef<boolean>(false);
 
-  const handleUpdateKeyBindings = useCallback((next: KeyBindings) => {
-    setKeyBindings(next);
-    saveKeyBindings(next);
-  }, []);
+  const handleUpdateKeyBindings = useCallback(
+    (next: KeyBindings) => {
+      setKeyBindings(next);
+      saveMapKeyBindings(activeMapData.id, next);
+    },
+    [activeMapData.id]
+  );
 
-  const handleUpdateGamepadBindings = useCallback((next: GamepadBindings) => {
-    setGamepadBindings(next);
-    saveGamepadBindings(next);
-  }, []);
+  const handleUpdateGamepadBindings = useCallback(
+    (next: GamepadBindings) => {
+      setGamepadBindings(next);
+      saveMapGamepadBindings(activeMapData.id, next);
+    },
+    [activeMapData.id]
+  );
 
   const enterFullscreen = useCallback(() => {
     if (document.fullscreenElement) return;
@@ -2344,6 +2359,7 @@ export default function App() {
       {optionsOpen && optionsModalNode?.visible !== false && (
         <OptionsModal
           screenNode={optionsModalNode}
+          controlBindings={activeMapData.controlBindings}
           keyBindings={keyBindings}
           gamepadBindings={gamepadBindings}
           optionsPrefs={optionsPrefs}
