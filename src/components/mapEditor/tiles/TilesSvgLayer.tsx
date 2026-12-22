@@ -171,8 +171,20 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     return list;
   }, [layersVisible.terrain, grassAutoSet, terrainCharAt, customImages, customToken, worldTilesX, worldTilesY]);
 
+  const legendByChar = useMemo(
+    () => new Map(baseMap.terrainLegend.map((entry) => [entry.character, entry] as const)),
+    [baseMap.terrainLegend]
+  );
+  const hasGrassLegend = legendByChar.has('g');
+
   const grassVariantOverlays = useMemo(() => {
-    if (!layersVisible.terrain || grassAutoSet || !grassCfg.procedural || grassCfg.sprites.length <= 1) {
+    if (
+      !layersVisible.terrain ||
+      !hasGrassLegend ||
+      grassAutoSet ||
+      !grassCfg.procedural ||
+      grassCfg.sprites.length <= 1
+    ) {
       return [];
     }
     const baseSprite = grassCfg.sprites[0];
@@ -196,6 +208,7 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     return items;
   }, [
     layersVisible.terrain,
+    hasGrassLegend,
     grassAutoSet,
     grassCfg.procedural,
     grassCfg.sprites,
@@ -269,9 +282,52 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     tileSpriteUrls,
   ]);
 
+  const customLegendCells = useMemo(() => {
+    if (!layersVisible.terrain) return [];
+    const list: Array<{ col: number; row: number; url: string; key: string }> = [];
+    for (let r = 0; r < worldTilesY; r++) {
+      const rowStr = baseMap.terrain[r];
+      if (!rowStr) continue;
+      for (let c = 0; c < worldTilesX; c++) {
+        if (snapshot.paintedTiles[`${c},${r}`]) continue;
+        const ch = rowStr[c];
+        if (!ch || ch === 'g' || ch === 'l') continue;
+        const legend = legendByChar.get(ch);
+        if (!legend) continue;
+        const variants = legend.id ? [legend.id, ...legend.variants] : [...legend.variants];
+        if (variants.length === 0) continue;
+        const spriteId = pickTerrainVariantSprite(
+          variants,
+          true,
+          legend.pattern,
+          c,
+          r,
+          variants[0]
+        );
+        const url = tileSpriteUrls[spriteId];
+        if (url) {
+          list.push({ col: c, row: r, url, key: `leg-${c}-${r}` });
+        }
+      }
+    }
+    return list;
+  }, [
+    layersVisible.terrain,
+    baseMap.terrain,
+    legendByChar,
+    snapshot.paintedTiles,
+    tileSpriteUrls,
+    worldTilesX,
+    worldTilesY,
+  ]);
+
   const primaryGrassSprite = grassCfg.sprites[0];
+  const firstLegendSprite = baseMap.terrainLegend[0]?.id;
   const grassBaseFill = useMemo(() => {
     if (!layersVisible.terrain) return '#1b2019';
+    if (!hasGrassLegend && firstLegendSprite && tileSpriteUrls[firstLegendSprite]) {
+      return `url(#editor-pattern-${firstLegendSprite})`;
+    }
     if (grassAutoSet) {
       const centerKey = grassAutoSet.slots.c;
       if (tileSpriteUrls[centerKey]) {
@@ -287,6 +343,8 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
     return '#4a6e25';
   }, [
     layersVisible.terrain,
+    hasGrassLegend,
+    firstLegendSprite,
     grassAutoSet,
     tileSpriteUrls,
     primaryGrassSprite,
@@ -313,6 +371,18 @@ export const TilesSvgLayer: React.FC<TilesSvgLayerProps> = ({
       {grassEdgeTiles.map(({ col, row, url }) => (
         <image
           key={`gauto-${col}-${row}`}
+          href={url}
+          x={col * cellSize}
+          y={row * cellSize}
+          width={cellSize}
+          height={cellSize}
+          preserveAspectRatio="none"
+        />
+      ))}
+
+      {customLegendCells.map(({ col, row, url, key }) => (
+        <image
+          key={key}
           href={url}
           x={col * cellSize}
           y={row * cellSize}

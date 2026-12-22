@@ -72,9 +72,11 @@ export function getTeamSpawnAnchor(team: Team): { x: number; y: number } {
       y: tower.y + (team === 'blue' ? 60 : -60),
     };
   }
+  const padX = Math.min(240, WORLD_WIDTH * 0.25);
+  const padY = Math.min(240, WORLD_HEIGHT * 0.25);
   return {
-    x: team === 'blue' ? 240 : WORLD_WIDTH - 240,
-    y: team === 'blue' ? WORLD_HEIGHT - 240 : 240,
+    x: team === 'blue' ? padX : WORLD_WIDTH - padX,
+    y: team === 'blue' ? WORLD_HEIGHT - padY : padY,
   };
 }
 
@@ -167,7 +169,7 @@ export function createHero(
     poisonTickTimer: 0,
     voidStacks: 0,
   };
-  const startLvl = Math.max(1, settings.startingHeroLevel);
+  const startLvl = Math.max(1, Math.min(18, Math.round(ov?.startingLevel ?? cfg.startingLevel ?? 1)));
   for (let lvl = 1; lvl < startLvl; lvl++) {
     hero.level++;
     hero.xpToNext = Math.round(hero.xpToNext * 1.25);
@@ -221,21 +223,33 @@ export function getEffectiveStats(engine: EngineInternals, hero: HeroEntity): Ef
   return stats;
 }
 
+function getHeroMaxItems(hero: HeroEntity): number {
+  const ov = MAP_DATA.unitOverrides?.[`hero_${hero.heroId}_${hero.team}_1`];
+  const cfg = HERO_CONFIGS[hero.heroId];
+  const raw = ov?.maxItems ?? cfg?.maxItems ?? MAX_HERO_ITEMS;
+  return Math.max(0, Math.min(6, Math.round(raw)));
+}
+
 export function isNearShop(engine: EngineInternals, hero: HeroEntity): boolean {
   const fountain = hero.team === 'blue' ? BLUE_FOUNTAIN : RED_FOUNTAIN;
   const forge = hero.team === 'blue' ? BLUE_FORGE_POS : RED_FORGE_POS;
+  const fountainOv = MAP_DATA.unitOverrides?.[hero.team === 'blue' ? 'fountainblue' : 'fountainred'];
+  const forgeOv = MAP_DATA.unitOverrides?.[hero.team === 'blue' ? 'forgeblue' : 'forgered'];
+  const fountainRange = fountainOv?.shopInteractRange ?? fountain.shopInteractRange ?? SHOP_INTERACT_RANGE;
+  const forgeRange = forgeOv?.shopInteractRange ?? forge.shopInteractRange ?? SHOP_INTERACT_RANGE;
   if (
-    (!fountain.deleted && dist(hero.x, hero.y, fountain.x, fountain.y) <= SHOP_INTERACT_RANGE) ||
-    (!forge.deleted && dist(hero.x, hero.y, forge.x, forge.y) <= SHOP_INTERACT_RANGE)
+    (!fountain.deleted && dist(hero.x, hero.y, fountain.x, fountain.y) <= fountainRange) ||
+    (!forge.deleted && dist(hero.x, hero.y, forge.x, forge.y) <= forgeRange)
   ) {
     return true;
   }
-  return engine.obstacles.some(
-    (obs) =>
-      obs.kind === 'forgeBuilding' &&
-      (!obs.team || obs.team === hero.team) &&
-      dist(hero.x, hero.y, obs.x, obs.y) <= SHOP_INTERACT_RANGE
-  );
+  return engine.obstacles.some((obs) => {
+    if (obs.kind !== 'forgeBuilding') return false;
+    if (obs.team && obs.team !== hero.team) return false;
+    const teamForgeOv = MAP_DATA.unitOverrides?.[obs.team === 'red' ? 'forgered' : 'forgeblue'];
+    const obsRange = obs.shopInteractRange ?? teamForgeOv?.shopInteractRange ?? SHOP_INTERACT_RANGE;
+    return dist(hero.x, hero.y, obs.x, obs.y) <= obsRange;
+  });
 }
 
 export function canUseShop(engine: EngineInternals, hero: HeroEntity): boolean {
@@ -249,12 +263,13 @@ export function buyItem(engine: EngineInternals, hero: HeroEntity, itemId: strin
     }
     return false;
   }
-  if (hero.items.length >= MAX_HERO_ITEMS) {
+  const maxItems = getHeroMaxItems(hero);
+  if (hero.items.length >= maxItems) {
     if (hero.isPlayer) {
       engine.addFloatingText(
         hero.x,
         hero.y - 40,
-        `Inventory full (max ${MAX_HERO_ITEMS} items)!`,
+        `Inventory full (max ${maxItems} items)!`,
         '#fca5a5',
         1.0
       );
@@ -523,7 +538,10 @@ export function onUnitDeath(
       engine.spawnBurst(unit.x, unit.y, '#94a3b8', 12);
     } else if (isHero(unit)) {
       unit.deaths++;
-      unit.respawnTimer = 5 * getMapSettings(MAP_DATA).respawnTimeScale;
+      const heroOv = MAP_DATA.unitOverrides?.[`hero_${unit.heroId}_${unit.team}_1`];
+      const heroCfg = HERO_CONFIGS[unit.heroId];
+      const respawnScale = heroOv?.respawnTimeScale ?? heroCfg?.respawnTimeScale ?? 1;
+      unit.respawnTimer = 5 * Math.max(0.1, respawnScale);
       engine.spawnBurst(unit.x, unit.y, '#ef4444', 20);
       if (unit.isPlayer) sfx.impact();
     } else {

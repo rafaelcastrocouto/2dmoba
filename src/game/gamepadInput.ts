@@ -51,15 +51,28 @@ export function pollGamepads(
     return { connectedNames, moveVec: null, aimVec: null, pressedButtons };
   }
 
-  // If the user remapped a D-pad direction (buttons 12..15) to an ability/command,
-  // suppress its default directional movement role so pressing that button doesn't also move the hero.
-  const dpadBoundToAction = new Set<number>();
+  const dpadUpBtn = bindings?.dpadUp ?? 12;
+  const dpadDownBtn = bindings?.dpadDown ?? 13;
+  const dpadLeftBtn = bindings?.dpadLeft ?? 14;
+  const dpadRightBtn = bindings?.dpadRight ?? 15;
+
+  // If a D-pad direction button (12..15) is remapped to a non-directional action,
+  // suppress it from also driving directional movement.
+  const dpadBoundToOtherAction = new Set<number>();
   if (bindings) {
-    const vals = Object.values(bindings);
-    for (let i = 0; i < vals.length; i++) {
-      const btnIdx = vals[i];
+    const entries = Object.entries(bindings) as Array<[string, number]>;
+    for (let i = 0; i < entries.length; i++) {
+      const [action, btnIdx] = entries[i];
+      if (
+        action === 'dpadUp' ||
+        action === 'dpadDown' ||
+        action === 'dpadLeft' ||
+        action === 'dpadRight'
+      ) {
+        continue;
+      }
       if (btnIdx >= 12 && btnIdx <= 15) {
-        dpadBoundToAction.add(btnIdx);
+        dpadBoundToOtherAction.add(btnIdx);
       }
     }
   }
@@ -88,11 +101,19 @@ export function pollGamepads(
       moveDy += ls.dy;
     }
 
-    // D-pad movement fallback (buttons 12=Up, 13=Down, 14=Left, 15=Right)
-    const up = !dpadBoundToAction.has(12) && Boolean(gp.buttons[12]?.pressed);
-    const down = !dpadBoundToAction.has(13) && Boolean(gp.buttons[13]?.pressed);
-    const left = !dpadBoundToAction.has(14) && Boolean(gp.buttons[14]?.pressed);
-    const right = !dpadBoundToAction.has(15) && Boolean(gp.buttons[15]?.pressed);
+    // D-pad movement using mapped buttons (default 12=Up, 13=Down, 14=Left, 15=Right)
+    const up =
+      !dpadBoundToOtherAction.has(dpadUpBtn) &&
+      Boolean(gp.buttons[dpadUpBtn]?.pressed || (gp.buttons[dpadUpBtn]?.value ?? 0) > 0.5);
+    const down =
+      !dpadBoundToOtherAction.has(dpadDownBtn) &&
+      Boolean(gp.buttons[dpadDownBtn]?.pressed || (gp.buttons[dpadDownBtn]?.value ?? 0) > 0.5);
+    const left =
+      !dpadBoundToOtherAction.has(dpadLeftBtn) &&
+      Boolean(gp.buttons[dpadLeftBtn]?.pressed || (gp.buttons[dpadLeftBtn]?.value ?? 0) > 0.5);
+    const right =
+      !dpadBoundToOtherAction.has(dpadRightBtn) &&
+      Boolean(gp.buttons[dpadRightBtn]?.pressed || (gp.buttons[dpadRightBtn]?.value ?? 0) > 0.5);
     if (up) moveDy -= 1;
     if (down) moveDy += 1;
     if (left) moveDx -= 1;

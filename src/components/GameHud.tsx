@@ -149,6 +149,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const cfg = HERO_CONFIGS[hud.heroId];
+  const maxHeroItems = Math.max(0, Math.min(6, Math.round(cfg?.maxItems ?? MAX_HERO_ITEMS)));
   const portraitSrc = cfg?.portrait ? getSpriteDataUrl(cfg.portrait) : '';
   const heroLabel = cfg?.name ?? hud.scriptHud?.modeTitle ?? 'Commander';
   const goldCoinSrc = getSpriteDataUrl('goldCoin');
@@ -268,7 +269,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   const canBuyback = hud.respawnTimer > 0 && hud.gold >= hud.buybackCost;
   const canAffordShopItem =
-    hud.items.length < MAX_HERO_ITEMS &&
+    hud.items.length < maxHeroItems &&
     SHOP_ITEMS.some((item) => !hud.items.includes(item.id) && hud.gold >= item.cost);
 
   const hudPauseBtn = resolveUiElementOverride(inGameNode, 'el_hud_btn_pause', {
@@ -309,7 +310,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   });
 
   const pauseWindowCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_window', {
-    className: 'rpg-window pause-menu-window w-[420px] p-6 text-center',
+    className:
+      'rpg-window pause-menu-window w-[420px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto p-5 sm:p-6 text-center my-auto',
   });
   const pauseTitleCtrl = resolveUiElementOverride(pauseModalNode, 'el_pause_title', {
     className: 'font-rpg-title text-[16px] text-[#ffe9b3] m-0',
@@ -347,7 +349,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   });
 
   const gameOverWindowCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_window', {
-    className: 'rpg-window w-[440px] p-6 text-center',
+    className:
+      'rpg-window w-[440px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto p-5 sm:p-6 text-center my-auto',
   });
   const gameOverTitleCtrl = resolveUiElementOverride(gameOverModalNode, 'el_gameover_title', {
     className: 'font-rpg-title text-[22px] mt-2.5 mb-0 text-[#fff5db]',
@@ -800,7 +803,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="hud-shop-quick-grid grid grid-cols-4 gap-1.5">
               {SHOP_ITEMS.map((item) => {
                 const owned = hud.items.includes(item.id);
-                const inventoryFull = hud.items.length >= MAX_HERO_ITEMS;
+                const inventoryFull = hud.items.length >= maxHeroItems;
                 const disabled = owned || inventoryFull || hud.gold < item.cost || !hud.canShop;
                 const iconSrc = getSpriteDataUrl(item.icon);
                 return (
@@ -826,7 +829,7 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div className="flex-1 min-h-0 max-h-[240px] overflow-y-auto pr-0.5 mt-1.5 flex flex-col gap-1.5">
             {SHOP_ITEMS.map((item) => {
               const owned = hud.items.includes(item.id);
-              const inventoryFull = hud.items.length >= MAX_HERO_ITEMS;
+              const inventoryFull = hud.items.length >= maxHeroItems;
               const disabled = owned || inventoryFull || hud.gold < item.cost || !hud.canShop;
               const iconSrc = getSpriteDataUrl(item.icon);
               return (
@@ -868,11 +871,11 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="flex items-center justify-between gap-2 text-[10px]">
               <span className="font-bold text-[#ffe9b3]">Your Inventory</span>
               <span className="font-rpg-num text-[9px] text-[#b7ab9a]">
-                {hud.items.length}/{MAX_HERO_ITEMS} · Click to sell 50%
+                {hud.items.length}/{maxHeroItems} · Click to sell 50%
               </span>
             </div>
             <div className="grid grid-cols-4 gap-1.5 mt-1.5">
-              {Array.from({ length: MAX_HERO_ITEMS }).map((_, slotIdx) => {
+              {Array.from({ length: maxHeroItems }).map((_, slotIdx) => {
                 const itemId = hud.items[slotIdx];
                 const item = itemId ? SHOP_ITEMS.find((x) => x.id === itemId) : undefined;
                 if (!item) {
@@ -1354,7 +1357,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             </div>
 
             <span className="font-rpg-num text-[9px] text-[#9b8b77] shrink-0">
-              {hud.items.length}/{MAX_HERO_ITEMS}
+              {hud.items.length}/{maxHeroItems}
             </span>
           </div>
 
@@ -1445,7 +1448,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Pause Modal */}
       {hud.phase === 'PAUSED' && pauseModalNode?.visible !== false && (
-        <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
+        <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-3 sm:p-4 overflow-y-auto">
           <div className={pauseWindowCtrl.className}>
             {pauseTitleCtrl.visible && (
               <h2 className={pauseTitleCtrl.className}>{pauseTitleCtrl.text}</h2>
@@ -1533,7 +1536,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Game Over Modal */}
       {hud.phase === 'GAME_OVER' && gameOverModalNode?.visible !== false && (
-        <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-4">
+        <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-3 sm:p-4 overflow-y-auto">
           <div className={gameOverWindowCtrl.className}>
             {gameOverReasonCtrl.visible && (
               <p className={gameOverReasonCtrl.className}>
@@ -1665,11 +1668,11 @@ export const GameHud: React.FC<GameHudProps> = ({
       {hud.phase === 'PLAYING' && hud.scriptHud?.modalPicker && (
         <div
           data-gamepad-scope="modal"
-          className="fixed inset-0 z-30 flex items-center justify-center bg-[#140c07]/72 p-4"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-[#140c07]/72 p-3 sm:p-4 overflow-y-auto"
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
         >
-          <div className="w-full max-w-[360px] rounded-lg border-2 border-[#b8893c] bg-[#2a1a11] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.72)] flex flex-col gap-3">
+          <div className="w-full max-w-[360px] max-h-[calc(100dvh-24px)] overflow-y-auto my-auto rounded-lg border-2 border-[#b8893c] bg-[#2a1a11] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.72)] flex flex-col gap-3">
             <div className="text-center border-b border-[#6e4c2e] pb-2.5">
               <div className="font-rpg-title text-[18px] text-[#f5e7cb]">
                 {hud.scriptHud.modalPicker.title}

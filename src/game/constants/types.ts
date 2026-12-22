@@ -14,7 +14,12 @@ import type {
 import type { UiFlowGraph } from '../uiFlow';
 
 export type MapKeyBindingGroup = 'Character Movement' | 'Combat & Abilities' | 'Interface';
-export type MapGamepadBindingGroup = 'Combat & Abilities' | 'Interface & Utility';
+export type MapGamepadBindingGroup =
+  | 'Combat & Abilities'
+  | 'Interface & Utility'
+  | 'Navigation & D-Pad';
+
+export type KeyboardControlPresetId = 'arrows_qwer' | 'wasd_mouse';
 
 export interface MapKeyBindingDef {
   action: BindableAction;
@@ -33,6 +38,7 @@ export interface MapGamepadBindingDef {
 export interface MapControlBindings {
   keyboard: MapKeyBindingDef[];
   gamepad: MapGamepadBindingDef[];
+  keyboardPresets?: Partial<Record<KeyboardControlPresetId, Partial<Record<BindableAction, string>>>>;
 }
 
 export interface JungleCampDef {
@@ -80,21 +86,13 @@ export interface MapGameSettings {
   initialMatchTime: number;
   initialWaveTimer: number;
   initialHeroGold: number;
-  startingHeroLevel: number;
   passiveGoldAmount: number;
   passiveGoldInterval: number;
-  shopInteractRange: number;
-  maxHeroItems: number;
   recallDuration: number;
-  respawnTimeScale: number;
   goldMineCaptureTime: number;
   goldMineCooldown: number;
   goldMineBonusGold: number;
   goldMineBonusXp: number;
-  towerMaxHp: number;
-  towerAd: number;
-  towerArmor: number;
-  towerAttackRange: number;
   cameraMode: MapCameraMode;
   mirrorAxis: MapMirrorAxis;
   allowMouseMove: boolean;
@@ -142,22 +140,42 @@ export interface MapBuildings {
       radius: number;
       pathfindingRadius: number;
       healingMultiplier: number;
+      shopInteractRange?: number;
       deleted?: boolean;
     };
     red: Point & {
       radius: number;
       pathfindingRadius: number;
       healingMultiplier: number;
+      shopInteractRange?: number;
       deleted?: boolean;
     };
   };
   forges: {
-    blue: Point & { radius: number; deleted?: boolean };
-    red: Point & { radius: number; deleted?: boolean };
+    blue: Point & { radius: number; shopInteractRange?: number; deleted?: boolean };
+    red: Point & { radius: number; shopInteractRange?: number; deleted?: boolean };
   };
   towers: {
-    blue: Point & { radius: number; deleted?: boolean };
-    red: Point & { radius: number; deleted?: boolean };
+    blue: Point & {
+      radius: number;
+      hp?: number;
+      ad?: number;
+      armor?: number;
+      attackRange?: number;
+      attackSpeed?: number;
+      sightRange?: number;
+      deleted?: boolean;
+    };
+    red: Point & {
+      radius: number;
+      hp?: number;
+      ad?: number;
+      armor?: number;
+      attackRange?: number;
+      attackSpeed?: number;
+      sightRange?: number;
+      deleted?: boolean;
+    };
   };
   landmarks: (Obstacle & { blocksPathfinding: boolean })[];
 }
@@ -221,6 +239,10 @@ export interface MapUnitStats {
   xpReward?: number;
   healingMultiplier?: number;
   healRadius?: number;
+  shopInteractRange?: number;
+  startingLevel?: number;
+  maxItems?: number;
+  respawnTimeScale?: number;
   blocksPathfinding?: boolean;
 }
 

@@ -115,7 +115,11 @@ import {
   resolvePathLaneKey,
 } from './paths';
 import { exportMatchState, restoreMatchState } from './persistence';
-import { MapScriptRuntime } from './scripts';
+import {
+  MapScriptRuntime,
+  type ScriptScreenContext,
+  type ScriptVNode,
+} from './scripts';
 import type { ActionTriggerContext, EngineInternals } from './types';
 import {
   resolveUnitCollisions,
@@ -415,6 +419,25 @@ export class MobaEngine implements EngineInternals {
     return this.scriptRuntime.onKeyDown(this, key, event);
   }
 
+  initScriptUiScreen(
+    screenId: string,
+    ctx: ScriptScreenContext
+  ): Record<string, unknown> | undefined {
+    return this.scriptRuntime.callScreenInit(screenId, ctx);
+  }
+
+  renderScriptUiScreen(screenId: string, ctx: ScriptScreenContext): ScriptVNode | null {
+    return this.scriptRuntime.renderUiScreen(screenId, ctx);
+  }
+
+  handleScriptUiScreenKeyDown(
+    screenId: string,
+    event: KeyboardEvent,
+    ctx: ScriptScreenContext
+  ): boolean {
+    return this.scriptRuntime.callScreenKeyDown(screenId, event, ctx);
+  }
+
   startNewMatch(
     playerHeroId: HeroId,
     difficulty: Difficulty,
@@ -480,8 +503,8 @@ export class MobaEngine implements EngineInternals {
 
     const blueTowerOv = MAP_DATA.unitOverrides?.towerblue;
     const redTowerOv = MAP_DATA.unitOverrides?.towerred;
-    const blueTowerHp = blueTowerOv?.hp ?? settings.towerMaxHp;
-    const redTowerHp = redTowerOv?.hp ?? settings.towerMaxHp;
+    const blueTowerHp = blueTowerOv?.hp ?? BLUE_TOWER_POS.hp ?? 2200;
+    const redTowerHp = redTowerOv?.hp ?? RED_TOWER_POS.hp ?? 2200;
     this.towers = [];
     if (!BLUE_TOWER_POS.deleted) {
       this.towers.push({
@@ -493,11 +516,11 @@ export class MobaEngine implements EngineInternals {
         radius: BLUE_TOWER_POS.radius,
         hp: blueTowerHp,
         maxHp: blueTowerHp,
-        ad: blueTowerOv?.ad ?? settings.towerAd,
-        armor: blueTowerOv?.armor ?? settings.towerArmor,
-        attackSpeed: blueTowerOv?.attackSpeed ?? 0.9,
-        range: blueTowerOv?.attackRange ?? settings.towerAttackRange,
-        sightRange: blueTowerOv?.sightRange ?? 420,
+        ad: blueTowerOv?.ad ?? BLUE_TOWER_POS.ad ?? 250,
+        armor: blueTowerOv?.armor ?? BLUE_TOWER_POS.armor ?? 20,
+        attackSpeed: blueTowerOv?.attackSpeed ?? BLUE_TOWER_POS.attackSpeed ?? 0.9,
+        range: blueTowerOv?.attackRange ?? BLUE_TOWER_POS.attackRange ?? 318,
+        sightRange: blueTowerOv?.sightRange ?? BLUE_TOWER_POS.sightRange ?? 420,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,
@@ -515,11 +538,11 @@ export class MobaEngine implements EngineInternals {
         radius: RED_TOWER_POS.radius,
         hp: redTowerHp,
         maxHp: redTowerHp,
-        ad: redTowerOv?.ad ?? settings.towerAd,
-        armor: redTowerOv?.armor ?? settings.towerArmor,
-        attackSpeed: redTowerOv?.attackSpeed ?? 0.9,
-        range: redTowerOv?.attackRange ?? settings.towerAttackRange,
-        sightRange: redTowerOv?.sightRange ?? 420,
+        ad: redTowerOv?.ad ?? RED_TOWER_POS.ad ?? 250,
+        armor: redTowerOv?.armor ?? RED_TOWER_POS.armor ?? 20,
+        attackSpeed: redTowerOv?.attackSpeed ?? RED_TOWER_POS.attackSpeed ?? 0.9,
+        range: redTowerOv?.attackRange ?? RED_TOWER_POS.attackRange ?? 318,
+        sightRange: redTowerOv?.sightRange ?? RED_TOWER_POS.sightRange ?? 420,
         attackCooldown: 0,
         targetId: null,
         aggroHeroId: null,

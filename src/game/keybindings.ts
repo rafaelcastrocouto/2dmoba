@@ -1,6 +1,8 @@
 import type {
+  KeyboardControlPresetId,
   MapControlBindings,
   MapGamepadBindingDef,
+  MapGamepadBindingGroup,
   MapKeyBindingDef,
 } from './constants/types';
 import { BindableAction, GamepadAction, GamepadBindings, KeyBindings } from './types';
@@ -11,31 +13,77 @@ const MAP_KEYBINDS_PREFIX = '2dmoba_map_keybinds_v1:';
 const MAP_GAMEPAD_PREFIX = '2dmoba_map_gamepad_v1:';
 const PREFS_STORAGE_KEY = '2dmoba_options_v4';
 
+export const KEYBOARD_PRESETS: Record<
+  KeyboardControlPresetId,
+  { id: KeyboardControlPresetId; label: string; description: string; bindings: KeyBindings }
+> = {
+  arrows_qwer: {
+    id: 'arrows_qwer',
+    label: 'Arrows & QWER',
+    description: 'Arrow keys to move, Space primary action, Q/W/E/R actions.',
+    bindings: {
+      moveUp: 'arrowup',
+      moveDown: 'arrowdown',
+      moveLeft: 'arrowleft',
+      moveRight: 'arrowright',
+      stop: 's',
+      attackMove: ' ',
+      abilityQ: 'q',
+      abilityW: 'w',
+      abilityE: 'e',
+      abilityR: 'r',
+      recall: 'b',
+      shop: 'i',
+    },
+  },
+  wasd_mouse: {
+    id: 'wasd_mouse',
+    label: 'WASD & Mouse',
+    description: 'WASD to move, Left/Right Click primary & Action 1, Q/E/R actions.',
+    bindings: {
+      moveUp: 'w',
+      moveDown: 's',
+      moveLeft: 'a',
+      moveRight: 'd',
+      stop: 'x',
+      attackMove: 'mouseleft',
+      abilityQ: 'mouseright',
+      abilityW: 'q',
+      abilityE: 'e',
+      abilityR: 'r',
+      recall: 'b',
+      shop: 'i',
+    },
+  },
+};
+
+export const KEYBOARD_PRESET_LIST: Array<(typeof KEYBOARD_PRESETS)[KeyboardControlPresetId]> = [
+  KEYBOARD_PRESETS.arrows_qwer,
+  KEYBOARD_PRESETS.wasd_mouse,
+];
+
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
-  moveUp: 'arrowup',
-  moveDown: 'arrowdown',
-  moveLeft: 'arrowleft',
-  moveRight: 'arrowright',
-  stop: 's',
-  attackMove: ' ',
-  abilityQ: 'q',
-  abilityW: 'w',
-  abilityE: 'e',
-  abilityR: 'r',
-  recall: 'b',
-  shop: 'i',
+  ...KEYBOARD_PRESETS.arrows_qwer.bindings,
 };
 
 export const DEFAULT_GAMEPAD_BINDINGS: GamepadBindings = {
   attackMove: 0, // A / Cross
+  abilityE: 1,   // B / Circle
   abilityQ: 2,   // X / Square
   abilityW: 3,   // Y / Triangle
-  abilityE: 1,   // B / Circle
-  abilityR: 5,   // RB / R1
   stop: 4,       // LB / L1
-  recall: 7,     // RT / R2
+  abilityR: 5,   // RB / R1
   shop: 6,       // LT / L2
+  recall: 7,     // RT / R2
+  secondary: 8,  // Select / Back
   pause: 9,      // Start / Options
+  stickLeft: 10, // L3
+  stickRight: 11,// R3
+  dpadUp: 12,    // D-Up
+  dpadDown: 13,  // D-Down
+  dpadLeft: 14,  // D-Left
+  dpadRight: 15, // D-Right
+  home: 16,      // Home / System
 };
 
 export interface KeyBindingMeta {
@@ -47,7 +95,7 @@ export interface KeyBindingMeta {
 export interface GamepadBindingMeta {
   action: GamepadAction;
   label: string;
-  group: 'Combat & Abilities' | 'Interface & Utility';
+  group: MapGamepadBindingGroup;
 }
 
 export const KEYBINDING_LIST: KeyBindingMeta[] = [
@@ -55,29 +103,38 @@ export const KEYBINDING_LIST: KeyBindingMeta[] = [
   { action: 'moveDown', label: 'Move Down', group: 'Character Movement' },
   { action: 'moveLeft', label: 'Move Left', group: 'Character Movement' },
   { action: 'moveRight', label: 'Move Right', group: 'Character Movement' },
-  { action: 'stop', label: 'Stop Actions', group: 'Character Movement' },
+  { action: 'stop', label: 'Stop / Cancel', group: 'Character Movement' },
 
-  { action: 'attackMove', label: 'Attack', group: 'Combat & Abilities' },
-  { action: 'abilityQ', label: 'Ability 1', group: 'Combat & Abilities' },
-  { action: 'abilityW', label: 'Ability 2', group: 'Combat & Abilities' },
-  { action: 'abilityE', label: 'Ability 3', group: 'Combat & Abilities' },
-  { action: 'abilityR', label: 'Ultimate', group: 'Combat & Abilities' },
+  { action: 'attackMove', label: 'Primary Action', group: 'Combat & Abilities' },
+  { action: 'abilityQ', label: 'Action 1', group: 'Combat & Abilities' },
+  { action: 'abilityW', label: 'Action 2', group: 'Combat & Abilities' },
+  { action: 'abilityE', label: 'Action 3', group: 'Combat & Abilities' },
+  { action: 'abilityR', label: 'Action 4', group: 'Combat & Abilities' },
 
-  { action: 'recall', label: 'Base Teleport', group: 'Interface' },
-  { action: 'shop', label: 'Open Shop', group: 'Interface' },
+  { action: 'recall', label: 'Utility 1', group: 'Interface' },
+  { action: 'shop', label: 'Utility 2', group: 'Interface' },
 ];
 
 export const GAMEPAD_BINDING_LIST: GamepadBindingMeta[] = [
-  { action: 'attackMove', label: 'Attack', group: 'Combat & Abilities' },
-  { action: 'abilityQ', label: 'Ability 1', group: 'Combat & Abilities' },
-  { action: 'abilityW', label: 'Ability 2', group: 'Combat & Abilities' },
-  { action: 'abilityE', label: 'Ability 3', group: 'Combat & Abilities' },
-  { action: 'abilityR', label: 'Ultimate', group: 'Combat & Abilities' },
-  { action: 'stop', label: 'Stop Actions', group: 'Combat & Abilities' },
+  { action: 'attackMove', label: 'Primary Action', group: 'Combat & Abilities' },
+  { action: 'abilityQ', label: 'Action 1', group: 'Combat & Abilities' },
+  { action: 'abilityW', label: 'Action 2', group: 'Combat & Abilities' },
+  { action: 'abilityE', label: 'Action 3', group: 'Combat & Abilities' },
+  { action: 'abilityR', label: 'Action 4', group: 'Combat & Abilities' },
+  { action: 'stop', label: 'Stop / Cancel', group: 'Combat & Abilities' },
 
-  { action: 'recall', label: 'Base Teleport', group: 'Interface & Utility' },
-  { action: 'shop', label: 'Open Shop', group: 'Interface & Utility' },
-  { action: 'pause', label: 'Pause Match', group: 'Interface & Utility' },
+  { action: 'recall', label: 'Utility 1', group: 'Interface & Utility' },
+  { action: 'shop', label: 'Utility 2', group: 'Interface & Utility' },
+  { action: 'secondary', label: 'Select / Back', group: 'Interface & Utility' },
+  { action: 'pause', label: 'Pause', group: 'Interface & Utility' },
+  { action: 'stickLeft', label: 'Left Stick Click', group: 'Interface & Utility' },
+  { action: 'stickRight', label: 'Right Stick Click', group: 'Interface & Utility' },
+  { action: 'home', label: 'Home / System', group: 'Interface & Utility' },
+
+  { action: 'dpadUp', label: 'Move Up', group: 'Navigation & D-Pad' },
+  { action: 'dpadDown', label: 'Move Down', group: 'Navigation & D-Pad' },
+  { action: 'dpadLeft', label: 'Move Left', group: 'Navigation & D-Pad' },
+  { action: 'dpadRight', label: 'Move Right', group: 'Navigation & D-Pad' },
 ];
 
 export const DEFAULT_CONTROL_BINDINGS: MapControlBindings = {
@@ -97,10 +154,14 @@ export const DEFAULT_CONTROL_BINDINGS: MapControlBindings = {
 
 export function cloneControlBindings(src?: MapControlBindings | null): MapControlBindings {
   const normalized = normalizeControlBindings(src);
-  return {
+  const out: MapControlBindings = {
     keyboard: normalized.keyboard.map((item) => ({ ...item })),
     gamepad: normalized.gamepad.map((item) => ({ ...item })),
   };
+  if (normalized.keyboardPresets) {
+    out.keyboardPresets = JSON.parse(JSON.stringify(normalized.keyboardPresets));
+  }
+  return out;
 }
 
 export function normalizeControlBindings(src?: MapControlBindings | null): MapControlBindings {
@@ -148,7 +209,9 @@ export function normalizeControlBindings(src?: MapControlBindings | null): MapCo
         action: item.action,
         label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : base.label,
         group:
-          item.group === 'Combat & Abilities' || item.group === 'Interface & Utility'
+          item.group === 'Combat & Abilities' ||
+          item.group === 'Interface & Utility' ||
+          item.group === 'Navigation & D-Pad'
             ? item.group
             : base.group,
         defaultButton: btn,
@@ -156,10 +219,64 @@ export function normalizeControlBindings(src?: MapControlBindings | null): MapCo
     }
   }
 
-  return {
+  const result: MapControlBindings = {
     keyboard: DEFAULT_CONTROL_BINDINGS.keyboard.map((d) => keyboardByAction.get(d.action)!),
     gamepad: DEFAULT_CONTROL_BINDINGS.gamepad.map((d) => gamepadByAction.get(d.action)!),
   };
+
+  if (src?.keyboardPresets && typeof src.keyboardPresets === 'object') {
+    const cleaned: NonNullable<MapControlBindings['keyboardPresets']> = {};
+    for (const presetId of ['arrows_qwer', 'wasd_mouse'] as KeyboardControlPresetId[]) {
+      const preset = src.keyboardPresets[presetId];
+      if (!preset || typeof preset !== 'object') continue;
+      const mapped: Partial<Record<BindableAction, string>> = {};
+      for (const action of Object.keys(DEFAULT_KEYBINDINGS) as BindableAction[]) {
+        const keyVal = preset[action];
+        if (typeof keyVal === 'string' && keyVal.length > 0) {
+          mapped[action] = keyVal.toLowerCase();
+        }
+      }
+      if (Object.keys(mapped).length > 0) {
+        cleaned[presetId] = mapped;
+      }
+    }
+    if (Object.keys(cleaned).length > 0) {
+      result.keyboardPresets = cleaned;
+    }
+  }
+
+  return result;
+}
+
+export function getKeyboardPresetBindings(
+  presetId: KeyboardControlPresetId,
+  controls?: MapControlBindings | null
+): KeyBindings {
+  const base: KeyBindings = { ...KEYBOARD_PRESETS[presetId].bindings };
+  const override = controls?.keyboardPresets?.[presetId];
+  if (override && typeof override === 'object') {
+    for (const action of Object.keys(DEFAULT_KEYBINDINGS) as BindableAction[]) {
+      const val = override[action];
+      if (typeof val === 'string' && val.length > 0) {
+        base[action] = val.toLowerCase();
+      }
+    }
+  }
+  return base;
+}
+
+export function detectKeyboardPreset(
+  bindings: KeyBindings,
+  controls?: MapControlBindings | null
+): KeyboardControlPresetId | null {
+  const actions = Object.keys(DEFAULT_KEYBINDINGS) as BindableAction[];
+  for (const presetId of ['arrows_qwer', 'wasd_mouse'] as KeyboardControlPresetId[]) {
+    const target = getKeyboardPresetBindings(presetId, controls);
+    if (actions.every((action) => (bindings[action] ?? '').toLowerCase() === target[action])) {
+      return presetId;
+    }
+  }
+  return null;
 }
 
 export function getDefaultKeyBindingsFromControls(
@@ -184,16 +301,18 @@ export function getDefaultGamepadBindingsFromControls(
   return out;
 }
 
+export function mouseButtonToKey(button: number): string | null {
+  if (button === 0) return 'mouseleft';
+  if (button === 1) return 'mousemiddle';
+  if (button === 2) return 'mouseright';
+  return null;
+}
+
 export type UiThemeMode = 'system' | 'light' | 'dark';
 export type ResolvedUiTheme = 'light' | 'dark';
 
 export interface UserOptionsPrefs {
   uiTheme: UiThemeMode;
-  topSwapped: boolean; // false => Time/Bars Left, Minimap Right
-  bottomSwapped: boolean; // false => Skills Left, Mobile Controls Right
-  autoCastE: boolean; // true => automatically cast 3rd skill (trap/buff/summon)
-  cameraPanEnabled: boolean; // true => mouse/touch gently pans camera around hero
-  cameraPanAmount: number; // 0.25..2.0 multiplier for how far camera pans from hero
   gamepadEnabled: boolean; // true => poll hardware/simulated controllers
   gamepadDeadzone: number; // 0.05..0.45 analog stick deadzone
   gamepadSimulator: boolean; // true => show interactive virtual gamepad simulator
@@ -209,11 +328,6 @@ export interface UserOptionsPrefs {
 
 export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
   uiTheme: 'system',
-  topSwapped: false,
-  bottomSwapped: false,
-  autoCastE: true,
-  cameraPanEnabled: true,
-  cameraPanAmount: 1.0,
   gamepadEnabled: true,
   gamepadDeadzone: 0.18,
   gamepadSimulator: false,
@@ -263,20 +377,6 @@ export function loadOptionsPrefs(): UserOptionsPrefs {
         : DEFAULT_OPTIONS_PREFS.uiTheme;
     return {
       uiTheme,
-      topSwapped: Boolean(parsed.topSwapped),
-      bottomSwapped: Boolean(parsed.bottomSwapped),
-      autoCastE:
-        typeof parsed.autoCastE === 'boolean'
-          ? parsed.autoCastE
-          : DEFAULT_OPTIONS_PREFS.autoCastE,
-      cameraPanEnabled:
-        typeof parsed.cameraPanEnabled === 'boolean'
-          ? parsed.cameraPanEnabled
-          : DEFAULT_OPTIONS_PREFS.cameraPanEnabled,
-      cameraPanAmount:
-        typeof parsed.cameraPanAmount === 'number'
-          ? Math.max(0.25, Math.min(2.0, parsed.cameraPanAmount))
-          : DEFAULT_OPTIONS_PREFS.cameraPanAmount,
       gamepadEnabled:
         typeof parsed.gamepadEnabled === 'boolean'
           ? parsed.gamepadEnabled
@@ -448,6 +548,9 @@ export function saveMapGamepadBindings(mapId: string, bindings: GamepadBindings)
 
 export function formatKeyLabel(key: string): string {
   if (key === ' ') return 'Space';
+  if (key === 'mouseleft') return 'Left Click';
+  if (key === 'mouseright') return 'Right Click';
+  if (key === 'mousemiddle') return 'Middle Click';
   if (key === 'arrowup') return '↑ Up';
   if (key === 'arrowdown') return '↓ Down';
   if (key === 'arrowleft') return '← Left';
@@ -462,6 +565,9 @@ export function formatKeyLabel(key: string): string {
 
 export function formatKeyShort(key: string): string {
   if (key === ' ') return 'SPC';
+  if (key === 'mouseleft') return 'LMB';
+  if (key === 'mouseright') return 'RMB';
+  if (key === 'mousemiddle') return 'MMB';
   if (key === 'arrowup') return '↑';
   if (key === 'arrowdown') return '↓';
   if (key === 'arrowleft') return '←';
@@ -470,7 +576,7 @@ export function formatKeyShort(key: string): string {
   return key.slice(0, 3).toUpperCase();
 }
 
-const GAMEPAD_BUTTON_NAMES: Record<number, string> = {
+export const GAMEPAD_BUTTON_NAMES: Record<number, string> = {
   0: 'A / ✕',
   1: 'B / ○',
   2: 'X / □',

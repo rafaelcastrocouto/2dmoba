@@ -95,7 +95,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   const discordIconUrl = getSpriteDataUrl(discordEl.spriteKey ?? 'ui_icon_discord');
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(12,9,16,0.58)_0%,rgba(12,9,16,0.18)_70%)] p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(12,9,16,0.58)_0%,rgba(12,9,16,0.18)_70%)] p-3 sm:p-4 overflow-y-auto">
       <section
         data-gamepad-scope="screen"
         className={windowEl.className}

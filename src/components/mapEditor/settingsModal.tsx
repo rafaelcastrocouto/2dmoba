@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCcw, Sliders, X } from 'lucide-react';
+import { Plus, RotateCcw, Sliders, Trash2, X } from 'lucide-react';
 import SPRITE_COLLECTION from '../../../assets/moba-sprite-collection.json';
 import {
   AUTOTILE_SLOT_ORDER,
@@ -23,6 +23,12 @@ import {
 } from '../../game/constants';
 import { getSpriteDataUrl } from '../../game/sprites';
 import { MapPreviewSvg } from '../MapPreviewSvg';
+import {
+  createDefaultJsonValue,
+  detectJsonType,
+  JsonValueEditor,
+  JsonValueType,
+} from './JsonValueEditor';
 import { SpritePickerControl } from './shared/SpritePickerControl';
 
 interface MapSettingsModalProps {
@@ -34,31 +40,107 @@ interface MapSettingsModalProps {
   onApplySettings: (updatedMap: MapData) => void;
 }
 
-function resizeTerrainRows(terrain: string[], tilesX: number, tilesY: number): string[] {
-  const rows: string[] = [];
-  for (let r = 0; r < tilesY; r++) {
-    const existing = terrain[r] ?? '';
-    if (existing.length >= tilesX) {
-      rows.push(existing.slice(0, tilesX));
-    } else {
-      rows.push(existing + 'g'.repeat(tilesX - existing.length));
-    }
-  }
-  return rows;
+const MIN_GRID_TILES = 4;
+const MAX_GRID_TILES = 200;
+
+/**
+ * Root keys edited directly in dedicated Map Editor modes or the first two
+ * Settings tabs, excluded from the generic "Map JSON Data" root property list.
+ */
+const EXCLUDED_ROOT_KEYS = new Set<string>([
+  // Edited in Map & World / Camera, Input & Physics tabs
+  'name',
+  'description',
+  'thumbSprite',
+  'world',
+  'pathfinding',
+  'settings',
+  // Tiles, props, debris, and layers mode
+  'terrain',
+  'terrainLegend',
+  'props',
+  'propsLegend',
+  'debris',
+  'debrisLegend',
+  'fog',
+  'editorLayers',
+  'obstacles',
+  'floorDebris',
+  // Paths & regions mode
+  'paths',
+  'lane',
+  'closedRegions',
+  'closedRegionsCheck',
+  // Objects & units mode
+  'buildings',
+  'structures',
+  'camps',
+  'proceduralObjects',
+  'unitOverrides',
+  'customUnits',
+  'removedPaletteUnitIds',
+  'heroConfigs',
+  'creepTemplates',
+  'minionTemplates',
+  'shopItems',
+  'propDrawSizes',
+  // Audio mode
+  'audioSamples',
+  'soundtrack',
+  // Image / atlas mode
+  'atlasLayout',
+  'atlasImageDataUrl',
+  'customSprites',
+  'colorPalette',
+  // Animation, scripts, UI, and actions modes
+  'frameAnimations',
+  'scriptsZip',
+  'scripts',
+  'uiFlow',
+  'actions',
+]);
+
+const PROTECTED_ROOT_KEYS = new Set<string>(['id', 'version']);
+
+interface RootPropEntry {
+  key: string;
+  value: unknown;
 }
 
-function resizeFogRows(fog: string[] | undefined, tilesX: number, tilesY: number): string[] | undefined {
-  if (!fog) return undefined;
-  const rows: string[] = [];
+function cloneJsonValue<T>(raw: T): T {
+  if (raw === undefined || raw === null || typeof raw !== 'object') return raw;
+  return JSON.parse(JSON.stringify(raw)) as T;
+}
+
+function buildInitialRootEntries(baseMap: MapData): RootPropEntry[] {
+  const entries: RootPropEntry[] = [];
+  for (const [key, raw] of Object.entries(baseMap as unknown as Record<string, unknown>)) {
+    if (EXCLUDED_ROOT_KEYS.has(key) || raw === undefined) continue;
+    entries.push({ key, value: cloneJsonValue(raw) });
+  }
+  return entries;
+}
+
+function resizeGridRows(
+  rows: string[],
+  tilesX: number,
+  tilesY: number,
+  fillChar: string
+): string[] {
+  const out: string[] = [];
   for (let r = 0; r < tilesY; r++) {
-    const existing = fog[r] ?? '';
+    const existing = rows[r] ?? '';
     if (existing.length >= tilesX) {
-      rows.push(existing.slice(0, tilesX));
+      out.push(existing.slice(0, tilesX));
     } else {
-      rows.push(existing + 'F'.repeat(tilesX - existing.length));
+      out.push(existing + fillChar.repeat(tilesX - existing.length));
     }
   }
-  return rows;
+  return out;
+}
+
+function clampCoord(val: number, max: number): number {
+  return Math.max(0, Math.min(max, val));
 }
 
 export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
@@ -84,10 +166,27 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   );
   const [heroClearance, setHeroClearance] = useState(baseMap.pathfinding.heroClearance);
   const [settings, setSettings] = useState<MapGameSettings>(() => getMapSettings(baseMap));
-  const [activeTab, setActiveTab] = useState<'general' | 'gameplay' | 'economy'>('general');
+  const [rootEntries, setRootEntries] = useState<RootPropEntry[]>(() =>
+    buildInitialRootEntries(baseMap)
+  );
+  const [removedRootKeys, setRemovedRootKeys] = useState<string[]>([]);
+  const [newPropKey, setNewPropKey] = useState('');
+  const [newPropType, setNewPropType] = useState<JsonValueType>('string');
+  const [rootError, setRootError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'general' | 'gameplay' | 'data'>('general');
   const [showThumbPicker, setShowThumbPicker] = useState(false);
 
   if (!open) return null;
+
+  const previewCell = Math.max(16, Math.min(128, Math.round(cellSize) || 48));
+  const previewX = Math.max(MIN_GRID_TILES, Math.min(MAX_GRID_TILES, Math.round(tilesX) || 16));
+  const previewY = Math.max(MIN_GRID_TILES, Math.min(MAX_GRID_TILES, Math.round(tilesY) || 16));
+  const previewWorldW = previewX * previewCell;
+  const previewWorldH = previewY * previewCell;
+  const previewMinDim = Math.min(previewWorldW, previewWorldH);
+  const maxLaneHalfWidth = Math.max(20, Math.min(800, Math.floor(previewMinDim / 2)));
+  const maxLaneBoundary = Math.max(80, Math.ceil(Math.hypot(previewWorldW, previewWorldH)));
+  const maxHeroClearance = Math.max(8, Math.min(64, Math.floor(previewCell * 0.5)));
 
   const allCandidateSprites = sprites ?? (SPRITE_COLLECTION.sprites as SpriteSheetEntry[]);
   const availableSprites = settings.editGame
@@ -182,12 +281,76 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
     }
   };
 
+  const updateRootEntryValue = (key: string, value: unknown) => {
+    setRootError(null);
+    setRootEntries((prev) =>
+      prev.map((entry) => (entry.key === key ? { ...entry, value } : entry))
+    );
+  };
+
+  const handleAddRootProp = () => {
+    const key = newPropKey.trim();
+    if (!key) {
+      setRootError('Enter a property key name.');
+      return;
+    }
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)) {
+      setRootError('Key must be a valid identifier (letters, digits, _ or $).');
+      return;
+    }
+    if (EXCLUDED_ROOT_KEYS.has(key)) {
+      setRootError(`"${key}" is managed by its dedicated editor mode or settings tab.`);
+      return;
+    }
+    if (rootEntries.some((entry) => entry.key === key)) {
+      setRootError(`Property "${key}" already exists.`);
+      return;
+    }
+    setRootEntries((prev) => [
+      ...prev,
+      { key, value: createDefaultJsonValue(newPropType) },
+    ]);
+    setRemovedRootKeys((prev) => prev.filter((k) => k !== key));
+    setNewPropKey('');
+    setRootError(null);
+  };
+
+  const handleRemoveRootProp = (key: string) => {
+    if (PROTECTED_ROOT_KEYS.has(key)) return;
+    setRootEntries((prev) => prev.filter((entry) => entry.key !== key));
+    setRemovedRootKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    setRootError(null);
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+
+    const parsedRootUpdates: Array<[string, unknown]> = rootEntries.map((entry) => [
+      entry.key,
+      cloneJsonValue(entry.value),
+    ]);
+
     const safeCell = Math.max(16, Math.min(128, Math.round(cellSize) || 48));
-    const safeX = Math.max(16, Math.min(200, Math.round(tilesX) || 68));
-    const safeY = Math.max(16, Math.min(200, Math.round(tilesY) || 50));
+    const safeX = Math.max(MIN_GRID_TILES, Math.min(MAX_GRID_TILES, Math.round(tilesX) || 68));
+    const safeY = Math.max(MIN_GRID_TILES, Math.min(MAX_GRID_TILES, Math.round(tilesY) || 50));
+    const worldW = safeX * safeCell;
+    const worldH = safeY * safeCell;
+    const minWorldDim = Math.min(worldW, worldH);
+    const maxWorldLaneHalf = Math.max(20, Math.min(800, Math.floor(minWorldDim / 2)));
+    const maxWorldLaneBoundary = Math.max(80, Math.ceil(Math.hypot(worldW, worldH)));
+    const maxWorldHeroClearance = Math.max(8, Math.min(64, Math.floor(safeCell * 0.5)));
+
     const next = cloneMapData(baseMap);
+    const nextRecord = next as unknown as Record<string, unknown>;
+    for (const key of removedRootKeys) {
+      if (!PROTECTED_ROOT_KEYS.has(key) && !EXCLUDED_ROOT_KEYS.has(key)) {
+        delete nextRecord[key];
+      }
+    }
+    for (const [key, val] of parsedRootUpdates) {
+      nextRecord[key] = val;
+    }
+
     next.name = name.trim() || 'Custom Map';
     next.description = description.trim() || 'Custom arena.';
     if (trimmedThumb) {
@@ -195,17 +358,27 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
     } else {
       delete next.thumbSprite;
     }
+
+    const hadWorldDims =
+      'width' in (baseMap.world as unknown as Record<string, unknown>) ||
+      'height' in (baseMap.world as unknown as Record<string, unknown>);
     next.world = {
       cellSize: safeCell,
       tilesX: safeX,
       tilesY: safeY,
-    };
-    next.terrain = resizeTerrainRows(next.terrain, safeX, safeY);
+      ...(hadWorldDims ? { width: worldW, height: worldH } : {}),
+    } as MapData['world'];
+
+    const fillTerrainChar = next.terrainLegend[0]?.character || 'g';
+    next.terrain = resizeGridRows(next.terrain, safeX, safeY, fillTerrainChar);
+    if (next.props) next.props = resizeGridRows(next.props, safeX, safeY, '.');
+    if (next.debris) next.debris = resizeGridRows(next.debris, safeX, safeY, '.');
     if (settings.fogOfWar) {
-      next.fog = resizeFogRows(next.fog ?? [], safeX, safeY);
+      next.fog = resizeGridRows(next.fog ?? [], safeX, safeY, 'F');
     } else {
       delete next.fog;
     }
+
     if (next.editorLayers?.tiles?.customLayers) {
       next.editorLayers.tiles.customLayers = next.editorLayers.tiles.customLayers.map((layer) => {
         const filtered = decodeCustomLayerTiles(layer.tiles).filter((k) => {
@@ -220,16 +393,91 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
         };
       });
     }
-    next.lane.halfWidth = Math.max(40, Math.min(800, Math.round(laneHalfWidth) || 175));
+
+    // Clamp grid-dependent geometry & pathfinding parameters
+    next.lane.start = {
+      x: clampCoord(next.lane.start.x, worldW),
+      y: clampCoord(next.lane.start.y, worldH),
+    };
+    next.lane.end = {
+      x: clampCoord(next.lane.end.x, worldW),
+      y: clampCoord(next.lane.end.y, worldH),
+    };
+    next.lane.halfWidth = Math.max(
+      Math.min(40, maxWorldLaneHalf),
+      Math.min(maxWorldLaneHalf, Math.round(laneHalfWidth) || Math.min(175, maxWorldLaneHalf))
+    );
     if (next.editorLayers?.path) {
       next.editorLayers.path.width = next.lane.halfWidth * 2;
     }
     next.pathfinding = {
       cellSize: safeCell,
-      laneBoundaryDistance: Math.max(80, Math.round(laneBoundaryDistance) || 780),
-      heroClearance: Math.max(8, Math.min(64, Math.round(heroClearance) || 20)),
+      laneBoundaryDistance: Math.max(
+        80,
+        Math.min(maxWorldLaneBoundary, Math.round(laneBoundaryDistance) || Math.min(780, maxWorldLaneBoundary))
+      ),
+      heroClearance: Math.max(
+        8,
+        Math.min(maxWorldHeroClearance, Math.round(heroClearance) || Math.min(20, maxWorldHeroClearance))
+      ),
       enforceLaneBoundary,
     };
+
+    // Keep placed buildings, camps, paths, and props within the new world bounds
+    for (const team of ['blue', 'red'] as const) {
+      const f = next.buildings.fountains[team];
+      f.x = clampCoord(f.x, worldW);
+      f.y = clampCoord(f.y, worldH);
+      const fg = next.buildings.forges[team];
+      fg.x = clampCoord(fg.x, worldW);
+      fg.y = clampCoord(fg.y, worldH);
+      const tw = next.buildings.towers[team];
+      tw.x = clampCoord(tw.x, worldW);
+      tw.y = clampCoord(tw.y, worldH);
+    }
+    next.buildings.landmarks = next.buildings.landmarks.map((lm) => ({
+      ...lm,
+      x: clampCoord(lm.x, worldW),
+      y: clampCoord(lm.y, worldH),
+    }));
+    if (next.obstacles) {
+      next.obstacles = next.obstacles.map((obs) => ({
+        ...obs,
+        x: clampCoord(obs.x, worldW),
+        y: clampCoord(obs.y, worldH),
+      }));
+    }
+    if (next.floorDebris) {
+      next.floorDebris = next.floorDebris.map((d) => ({
+        ...d,
+        x: clampCoord(d.x, worldW),
+        y: clampCoord(d.y, worldH),
+      }));
+    }
+    if (next.proceduralObjects) {
+      next.proceduralObjects = next.proceduralObjects.map((obj) => ({
+        ...obj,
+        x: clampCoord(obj.x, worldW),
+        y: clampCoord(obj.y, worldH),
+      }));
+    }
+    if (Array.isArray(next.camps)) {
+      next.camps = next.camps.map((camp) => ({
+        ...camp,
+        x: clampCoord(camp.x, worldW),
+        y: clampCoord(camp.y, worldH),
+      }));
+    }
+    if (Array.isArray(next.paths)) {
+      next.paths = next.paths.map((p) => ({
+        ...p,
+        points: p.points.map((pt) => ({
+          x: clampCoord(pt.x, worldW),
+          y: clampCoord(pt.y, worldH),
+        })),
+      }));
+    }
+
     next.settings = { ...settings };
     onApplySettings(next);
     onClose();
@@ -259,10 +507,10 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#08060b]/85 p-3">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#08060b]/85 p-2.5 sm:p-3 overflow-y-auto">
       <section
         data-gamepad-scope="modal"
-        className="rpg-window w-[720px] max-w-[95vw] max-h-[90dvh] flex flex-col overflow-hidden"
+        className="rpg-window w-[720px] max-w-[95vw] max-h-[calc(100dvh-24px)] flex flex-col overflow-hidden my-auto"
       >
         <header className="flex items-center justify-between gap-3 border-b border-[#4d3c2b] px-4 py-3 shrink-0">
           <div className="flex items-center gap-2">
@@ -286,7 +534,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
           {([
             ['general', 'Map & World'],
             ['gameplay', 'Camera, Input & Physics'],
-            ['economy', 'Constants & Initial State'],
+            ['data', 'Map JSON Data'],
           ] as const).map(([tabId, label]) => (
             <button
               key={tabId}
@@ -418,19 +666,36 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                 </div>
 
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
-                  <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                    World Grid &amp; Pathfinding
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
+                      World Grid &amp; Pathfinding
+                    </span>
+                    <span className="font-rpg-num text-[8px] text-[#b7ab9a]">
+                      {previewWorldW}×{previewWorldH} px
+                    </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {numInput('Cell Size (px)', cellSize, setCellSize, { min: 16, max: 128 })}
-                    {numInput('Grid Width (tiles)', tilesX, setTilesX, { min: 16, max: 200 })}
-                    {numInput('Grid Height (tiles)', tilesY, setTilesY, { min: 16, max: 200 })}
-                    {numInput('Lane Half Width', laneHalfWidth, setLaneHalfWidth, { min: 40, max: 800 })}
+                    {numInput('Grid Width (tiles)', tilesX, setTilesX, {
+                      min: MIN_GRID_TILES,
+                      max: MAX_GRID_TILES,
+                    })}
+                    {numInput('Grid Height (tiles)', tilesY, setTilesY, {
+                      min: MIN_GRID_TILES,
+                      max: MAX_GRID_TILES,
+                    })}
+                    {numInput('Lane Half Width', laneHalfWidth, setLaneHalfWidth, {
+                      min: Math.min(40, maxLaneHalfWidth),
+                      max: maxLaneHalfWidth,
+                    })}
                     {numInput('Lane Boundary Dist', laneBoundaryDistance, setLaneBoundaryDistance, {
                       min: 80,
-                      max: 10000,
+                      max: maxLaneBoundary,
                     })}
-                    {numInput('Hero Clearance', heroClearance, setHeroClearance, { min: 8, max: 64 })}
+                    {numInput('Hero Clearance', heroClearance, setHeroClearance, {
+                      min: 8,
+                      max: maxHeroClearance,
+                    })}
                   </div>
                   <label className="flex items-center gap-2 text-[9px] text-[#ffe9b3] pt-1">
                     <input
@@ -527,6 +792,26 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                     >
                       2D Side-Scroller
                     </button>
+                  </div>
+                </div>
+
+                <div className="rpg-well p-2.5 flex flex-col gap-2">
+                  <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
+                    Time &amp; Clock
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {numInput(
+                      'Game Speed Multiplier',
+                      settings.gameSpeedMultiplier,
+                      (v) => updateSetting('gameSpeedMultiplier', v),
+                      { min: 0.1, max: 4, step: 0.05 }
+                    )}
+                    {numInput(
+                      'Initial Match Clock (s)',
+                      settings.initialMatchTime,
+                      (v) => updateSetting('initialMatchTime', v),
+                      { min: 0, max: 3600 }
+                    )}
                   </div>
                 </div>
 
@@ -644,104 +929,108 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
               </>
             )}
 
-            {activeTab === 'economy' && (
+            {activeTab === 'data' && (
               <>
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
-                  <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                    Initial World &amp; Hero State
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {numInput(
-                      'Game Speed Multiplier',
-                      settings.gameSpeedMultiplier,
-                      (v) => updateSetting('gameSpeedMultiplier', v),
-                      { min: 0.1, max: 4, step: 0.05 }
-                    )}
-                    {numInput(
-                      'Initial Match Clock (s)',
-                      settings.initialMatchTime,
-                      (v) => updateSetting('initialMatchTime', v),
-                      { min: 0, max: 3600 }
-                    )}
-                    {numInput(
-                      'Initial Wave Delay (s)',
-                      settings.initialWaveTimer,
-                      (v) => updateSetting('initialWaveTimer', v),
-                      { min: 0, max: 300, step: 0.5 }
-                    )}
-                    {numInput(
-                      'Starting Hero Level',
-                      settings.startingHeroLevel,
-                      (v) => updateSetting('startingHeroLevel', v),
-                      { min: 1, max: 18 }
-                    )}
-                    {numInput(
-                      'Respawn Time Scale',
-                      settings.respawnTimeScale,
-                      (v) => updateSetting('respawnTimeScale', v),
-                      { min: 0.1, max: 5, step: 0.1 }
-                    )}
-                  </div>
-                </div>
-
-                <div className="rpg-well p-2.5 flex flex-col gap-2">
-                  <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                    Shop &amp; Recall Constants
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {numInput(
-                      'Shop Interact Range',
-                      settings.shopInteractRange,
-                      (v) => updateSetting('shopInteractRange', v),
-                      { min: 60, max: 2000, step: 10 }
-                    )}
-                    {numInput(
-                      'Max Hero Items',
-                      settings.maxHeroItems,
-                      (v) => updateSetting('maxHeroItems', v),
-                      { min: 0, max: 6 }
-                    )}
-                    {numInput(
-                      'Recall Duration (s)',
-                      settings.recallDuration,
-                      (v) => updateSetting('recallDuration', v),
-                      { min: 0.2, max: 30, step: 0.1 }
-                    )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
+                      Root Map JSON Properties
+                    </span>
+                    <span className="text-[8px] text-[#b7ab9a]">
+                      {rootEntries.length} {rootEntries.length === 1 ? 'property' : 'properties'}
+                    </span>
                   </div>
                   <p className="text-[8px] text-[#b7ab9a] m-0">
-                    Starting gold, passive gold income, and gold mine rewards are configured in Action rules.
+                    Edit root-level map properties not covered by dedicated modes (tiles, paths, objects, audio, sprites, scripts, UI, actions). Tower, shop range, and hero settings live on their buildings and hero units.
                   </p>
+                  {rootError && (
+                    <div className="rounded border border-[#b91c1c] bg-[#3f1111]/70 px-2.5 py-1.5 text-[9px] text-[#fecaca]">
+                      {rootError}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-2">
+                    {rootEntries.map((entry) => {
+                      const isProtected = PROTECTED_ROOT_KEYS.has(entry.key);
+                      const entryType = detectJsonType(entry.value);
+                      return (
+                        <div
+                          key={entry.key}
+                          className="rounded border border-[#4d3c2b] bg-[#140e16]/75 p-2 flex flex-col gap-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono text-[10px] text-[#ffe9b3] truncate">
+                                {entry.key}
+                              </span>
+                              <span className="text-[8px] uppercase tracking-wider text-[#9b8b77] shrink-0">
+                                {entryType}
+                              </span>
+                            </div>
+                            {!isProtected && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveRootProp(entry.key)}
+                                aria-label={`Remove ${entry.key}`}
+                                className="rpg-btn w-6 h-6 flex items-center justify-center text-[#fca5a5] shrink-0"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                          <JsonValueEditor
+                            value={entry.value}
+                            depth={0}
+                            label={entry.key}
+                            onChange={(nextVal) => updateRootEntryValue(entry.key, nextVal)}
+                          />
+                        </div>
+                      );
+                    })}
+                    {rootEntries.length === 0 && (
+                      <div className="text-[9px] text-[#9b8b77] italic py-2 text-center">
+                        No editable root properties on this map.
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
                   <div className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                    Default Citadel Tower Constants
+                    Add Root Property
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {numInput(
-                      'Tower Max HP',
-                      settings.towerMaxHp,
-                      (v) => updateSetting('towerMaxHp', v),
-                      { min: 100, max: 50000, step: 50 }
-                    )}
-                    {numInput(
-                      'Tower Attack Dmg',
-                      settings.towerAd,
-                      (v) => updateSetting('towerAd', v),
-                      { min: 0, max: 5000, step: 10 }
-                    )}
-                    {numInput(
-                      'Tower Armor',
-                      settings.towerArmor,
-                      (v) => updateSetting('towerArmor', v),
-                      { min: 0, max: 500 }
-                    )}
-                    {numInput(
-                      'Tower Range',
-                      settings.towerAttackRange,
-                      (v) => updateSetting('towerAttackRange', v),
-                      { min: 60, max: 1200, step: 10 }
-                    )}
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="propertyName"
+                      value={newPropKey}
+                      onChange={(e) => {
+                        setNewPropKey(e.target.value);
+                        setRootError(null);
+                      }}
+                      className="rpg-well flex-1 min-w-[140px] px-2 py-1 text-[10px] text-[#fff5db] font-mono"
+                    />
+                    <select
+                      aria-label="New property type"
+                      value={newPropType}
+                      onChange={(e) => setNewPropType(e.target.value as JsonValueType)}
+                      className="rpg-well px-2 py-1 text-[10px] text-[#ffe9b3]"
+                    >
+                      <option value="string">string</option>
+                      <option value="number">number</option>
+                      <option value="boolean">boolean</option>
+                      <option value="object">object</option>
+                      <option value="array">array</option>
+                      <option value="null">null</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleAddRootProp}
+                      className="rpg-btn px-2.5 py-1 text-[9px] inline-flex items-center gap-1 shrink-0"
+                    >
+                      <Plus size={11} />
+                      Add
+                    </button>
                   </div>
                 </div>
               </>

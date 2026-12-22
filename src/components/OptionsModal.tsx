@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { pollGamepads } from '../game/gamepadInput';
-import type { MapControlBindings } from '../game/constants/types';
+import type { KeyboardControlPresetId, MapControlBindings } from '../game/constants/types';
 import {
   DEFAULT_OPTIONS_PREFS,
+  detectKeyboardPreset,
   formatGamepadButton,
   formatKeyLabel,
   getDefaultGamepadBindingsFromControls,
   getDefaultKeyBindingsFromControls,
+  getKeyboardPresetBindings,
+  KEYBOARD_PRESET_LIST,
+  KEYBOARD_PRESETS,
+  mouseButtonToKey,
   normalizeControlBindings,
   ResolvedUiTheme,
   resolveUiTheme,
@@ -124,31 +129,45 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
       if (k === 'unidentified' || k === 'dead') return;
 
-      const prevKey = keyBindings[listeningAction];
-      const next: KeyBindings = { ...keyBindings };
-
-      const conflictingMeta = keyboardList.find(
-        (m) => m.action !== listeningAction && keyBindings[m.action] === k
-      );
-      if (conflictingMeta) {
-        next[conflictingMeta.action] = prevKey;
-        setNotice(
-          `Bound "${formatKeyLabel(k)}" (swapped with ${conflictingMeta.label}).`
-        );
-      } else {
-        const currentMeta = keyboardList.find((m) => m.action === listeningAction);
-        setNotice(`Bound ${currentMeta?.label ?? 'action'} to "${formatKeyLabel(k)}".`);
-      }
-
-      next[listeningAction] = k;
-      onUpdateBindings(next);
-      sfx.uiConfirm();
-      setListeningAction(null);
+      applyKeyboardBind(listeningAction, k);
     };
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [listeningAction, listeningGamepadAction, keyBindings, keyboardList, onUpdateBindings, onClose]);
+
+  const applyKeyboardBind = (action: BindableAction, k: string) => {
+    const prevKey = keyBindings[action];
+    const next: KeyBindings = { ...keyBindings };
+
+    const conflictingMeta = keyboardList.find(
+      (m) => m.action !== action && keyBindings[m.action] === k
+    );
+    if (conflictingMeta) {
+      next[conflictingMeta.action] = prevKey;
+      setNotice(
+        `Bound "${formatKeyLabel(k)}" (swapped with ${conflictingMeta.label}).`
+      );
+    } else {
+      const currentMeta = keyboardList.find((m) => m.action === action);
+      setNotice(`Bound ${currentMeta?.label ?? 'action'} to "${formatKeyLabel(k)}".`);
+    }
+
+    next[action] = k;
+    onUpdateBindings(next);
+    sfx.uiConfirm();
+    setListeningAction(null);
+  };
+
+  const activeKeyboardPreset = detectKeyboardPreset(keyBindings, controlBindings);
+
+  const handleApplyKeyboardPreset = (presetId: KeyboardControlPresetId) => {
+    setListeningAction(null);
+    const presetMeta = KEYBOARD_PRESETS[presetId];
+    onUpdateBindings(getKeyboardPresetBindings(presetId, controlBindings));
+    setNotice(`Applied "${presetMeta.label}" keyboard preset for this map.`);
+    sfx.uiConfirm();
+  };
 
   // Gamepad button listener using navigator.getGamepads()
   useEffect(() => {
@@ -263,7 +282,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   });
   const layoutLblCtrl = resolveUiElementOverride(screenNode, 'el_options_layout_lbl', {
     className: 'text-[11px] font-bold text-[#e4ba67]',
-    text: 'Interface & Gameplay',
+    text: 'Interface & Display',
   });
   const customLblCtrl = resolveUiElementOverride(screenNode, 'el_options_custom_lbl', {
     className: 'text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5',
@@ -280,13 +299,13 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0910]/80 p-4 overflow-y-auto"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0910]/80 p-2.5 sm:p-4 overflow-y-auto"
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div
         data-gamepad-scope="options"
         data-gamepad-listening={listeningAction || listeningGamepadAction ? 'true' : undefined}
-        className="rpg-window w-[820px] max-w-[96vw] max-h-[92vh] p-5 flex flex-col"
+        className="rpg-window w-[820px] max-w-[96vw] max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-32px)] p-3.5 sm:p-5 flex flex-col overflow-hidden my-auto"
       >
         <div className="menu-sticky-header shrink-0 sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3">
           <div>
@@ -432,7 +451,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               </div>
             </div>
 
-            {/* Top & Bottom HUD Corner Layout + Gameplay Toggles */}
+            {/* Global Interface Theme & Display Settings */}
             <div className="rpg-well p-3 flex flex-col justify-between gap-2">
               <div className="border-b border-[#4d3c2b] pb-1.5">
                 {layoutLblCtrl.visible && (
@@ -482,78 +501,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
-                <div className="text-[11px] min-w-0">
-                  <div className="text-[#c7a76b] text-[10px]">Top Row</div>
-                  <div className="text-[#fde08a] font-bold truncate">
-                    {optionsPrefs.topSwapped
-                      ? 'Minimap Left · Status Right'
-                      : 'Status Left · Minimap Right'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdateOptions({
-                      ...optionsPrefs,
-                      topSwapped: !optionsPrefs.topSwapped,
-                    });
-                    sfx.uiConfirm();
-                  }}
-                  className="rpg-btn rpg-btn-gold px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0"
-                >
-                  Swap Top
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
-                <div className="text-[11px] min-w-0">
-                  <div className="text-[#c7a76b] text-[10px]">Bottom Row</div>
-                  <div className="text-[#fde08a] font-bold truncate">
-                    {optionsPrefs.bottomSwapped
-                      ? 'Controls Left · Skills Right'
-                      : 'Skills Left · Controls Right'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdateOptions({
-                      ...optionsPrefs,
-                      bottomSwapped: !optionsPrefs.bottomSwapped,
-                    });
-                    sfx.uiConfirm();
-                  }}
-                  className="rpg-btn rpg-btn-gold px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0"
-                >
-                  Swap Bottom
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-1.5">
-                <div className="text-[11px] min-w-0">
-                  <div className="text-[#c7a76b] text-[10px]">3rd Skill (Trap / Buff / Summon)</div>
-                  <div className="text-[#fde08a] font-bold truncate">
-                    Autocast: {optionsPrefs.autoCastE ? 'Enabled' : 'Disabled'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdateOptions({
-                      ...optionsPrefs,
-                      autoCastE: !optionsPrefs.autoCastE,
-                    });
-                    sfx.uiConfirm();
-                  }}
-                  className={`rpg-btn px-3 py-1.5 text-[10px] whitespace-nowrap shrink-0 ${
-                    optionsPrefs.autoCastE ? 'rpg-btn-gold' : ''
-                  }`}
-                >
-                  {optionsPrefs.autoCastE ? 'ON' : 'OFF'}
-                </button>
-              </div>
-
               <div className="flex flex-col gap-2 bg-[#1b1321] border border-[#4d3c2b] px-2.5 py-2">
                 <div>
                   <div className="flex justify-between items-center text-[10px] mb-1">
@@ -591,7 +538,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 </label>
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
-                  <span className="text-[#e6dccb] font-bold">Show FPS below minimap</span>
+                  <span className="text-[#e6dccb] font-bold">Show FPS</span>
                   <input
                     type="checkbox"
                     checked={optionsPrefs.showFps}
@@ -618,45 +565,6 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 {fullscreenError && (
                   <p className="m-0 text-[9px] text-[#ef9a9a]">{fullscreenError}</p>
                 )}
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
-                  <span className="text-[#e6dccb] font-bold">Camera Pan Movement</span>
-                  <input
-                    type="checkbox"
-                    checked={optionsPrefs.cameraPanEnabled}
-                    onChange={(e) => {
-                      onUpdateOptions({
-                        ...optionsPrefs,
-                        cameraPanEnabled: e.target.checked,
-                      });
-                      sfx.uiConfirm();
-                    }}
-                    className="rpg-checkbox shrink-0"
-                  />
-                </label>
-
-                <div>
-                  <div className="flex justify-between items-center text-[10px] mb-1">
-                    <span className="text-[#c7a76b]">Camera Pan Distance</span>
-                    <span className="font-rpg-num text-[#fde08a]">
-                      {Math.round(optionsPrefs.cameraPanAmount * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={25}
-                    max={200}
-                    step={25}
-                    disabled={!optionsPrefs.cameraPanEnabled}
-                    value={Math.round(optionsPrefs.cameraPanAmount * 100)}
-                    onChange={(e) => {
-                      const val = Number(e.target.value) / 100;
-                      onUpdateOptions({ ...optionsPrefs, cameraPanAmount: val });
-                    }}
-                    aria-label="Camera Pan Distance"
-                    className="rpg-slider"
-                  />
-                </div>
               </div>
             </div>
           </div>
@@ -839,16 +747,87 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             </div>
           )}
 
-          {/* Input hint bar */}
-          <div className="rpg-well mt-3 px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
-            <span className={keysLblCtrl.className}>
-              {listeningAction
-                ? 'Press any key to assign (Esc to cancel)…'
-                : listeningGamepadAction
-                  ? 'Press any button on your controller or Virtual Simulator (Esc to cancel)…'
-                  : keysLblCtrl.text}
-            </span>
-            {notice && <span className="text-[#fde08a]">{notice}</span>}
+          {/* Input hint bar + Keyboard Presets */}
+          <div className="rpg-well mt-3 px-3 py-2 text-[11px] flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className={keysLblCtrl.className}>
+                {listeningAction
+                  ? 'Press any key to assign (Esc to cancel)…'
+                  : listeningGamepadAction
+                    ? 'Press any button on your controller or Virtual Simulator (Esc to cancel)…'
+                    : keysLblCtrl.text}
+              </span>
+              {notice && <span className="text-[#fde08a]">{notice}</span>}
+            </div>
+
+            {listeningAction && (
+              <div
+                role="button"
+                tabIndex={0}
+                onMouseDown={(e) => {
+                  const mouseKey = mouseButtonToKey(e.button);
+                  if (!mouseKey) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  applyKeyboardBind(listeningAction, mouseKey);
+                }}
+                onContextMenu={(e) => e.preventDefault()}
+                className="bg-[#2a1f32] border border-[#e4ba67]/60 px-2.5 py-1.5 text-[10px] text-[#fde08a] text-center cursor-pointer select-none"
+              >
+                Or click here with Left, Middle, or Right Mouse Button to bind mouse click
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#4d3c2b]/70 pt-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] text-[#c7a76b] font-semibold mr-1">
+                  Keyboard Preset:
+                </span>
+                {KEYBOARD_PRESET_LIST.map((preset) => {
+                  const isActive = activeKeyboardPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleApplyKeyboardPreset(preset.id)}
+                      title={preset.description}
+                      className={`rpg-btn px-2.5 py-1 text-[10px] whitespace-nowrap shrink-0 ${
+                        isActive ? 'rpg-btn-gold' : ''
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListeningAction(null);
+                    onUpdateBindings(getDefaultKeyBindingsFromControls(controlBindings));
+                    setNotice('Restored default keyboard bindings for this map.');
+                    sfx.uiConfirm();
+                  }}
+                  className="rpg-btn px-2 py-1 text-[10px] whitespace-nowrap shrink-0"
+                >
+                  Reset Keys
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListeningGamepadAction(null);
+                    onUpdateGamepadBindings(getDefaultGamepadBindingsFromControls(controlBindings));
+                    setNotice('Restored default joystick bindings for this map.');
+                    sfx.uiConfirm();
+                  }}
+                  className="rpg-btn px-2 py-1 text-[10px] whitespace-nowrap shrink-0"
+                >
+                  Reset Joystick
+                </button>
+              </div>
+            </div>
           </div>
           {keysDescCtrl.visible && keysDescCtrl.text && (
             <p className={`mt-1.5 mb-0 px-1 ${keysDescCtrl.className}`}>{keysDescCtrl.text}</p>
@@ -899,14 +878,14 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             })}
           </div>
 
-          {/* Gamepad Button Map */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+          {/* Gamepad Button Map (all 17 buttons) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
             {gamepadGroups.map((group) => {
               const items = gamepadList.filter((m) => m.group === group);
               return (
                 <div key={group} className="rpg-well p-3">
                   <div className="text-[11px] font-bold text-[#e4ba67] border-b border-[#4d3c2b] pb-1.5 mb-2">
-                    Gamepad Map · {group}
+                    Joystick · {group}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     {items.map((meta) => {

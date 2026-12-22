@@ -84,7 +84,11 @@ export function renderGame(
   ctx.scale(mapScale, mapScale);
   viewW /= mapScale;
   viewH /= mapScale;
-  ctx.fillStyle = fogEnabled ? '#07050b' : '#4f7328';
+  const backdropColor =
+    typeof MAP_DATA.data?.backdropColor === 'string' && MAP_DATA.data.backdropColor
+      ? MAP_DATA.data.backdropColor
+      : '#4f7328';
+  ctx.fillStyle = fogEnabled ? '#07050b' : backdropColor;
   ctx.fillRect(0, 0, viewW, viewH);
 
   const left = engine.camX - viewW / 2;
@@ -145,7 +149,9 @@ export function renderGame(
       const layerCfg =
         character === 'l'
           ? MAP_DATA.editorLayers?.tiles?.lane
-          : MAP_DATA.editorLayers?.tiles?.grass;
+          : character === 'g'
+            ? MAP_DATA.editorLayers?.tiles?.grass
+            : undefined;
       const variants =
         layerCfg && layerCfg.sprites.length > 0
           ? layerCfg.sprites

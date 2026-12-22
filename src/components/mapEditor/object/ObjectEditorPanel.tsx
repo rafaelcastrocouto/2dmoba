@@ -28,10 +28,14 @@ const NUMERIC_STAT_FIELDS: Array<{
   { key: 'moveSpeed', label: 'Move Speed', min: 0, max: 800, step: 5 },
   { key: 'turnRate', label: 'Turn Rate', min: 0.5, max: 30, step: 0.2 },
   { key: 'respawnDuration', label: 'Respawn (s)', min: 0, max: 600, step: 1 },
+  { key: 'startingLevel', label: 'Start Level', min: 1, max: 18, step: 1 },
+  { key: 'maxItems', label: 'Max Items', min: 0, max: 6, step: 1 },
+  { key: 'respawnTimeScale', label: 'Respawn Scale', min: 0.1, max: 5, step: 0.1 },
   { key: 'goldReward', label: 'Gold Reward', min: 0, max: 5000, step: 5 },
   { key: 'xpReward', label: 'XP Reward', min: 0, max: 5000, step: 5 },
   { key: 'healingMultiplier', label: 'Heal Mult', min: 0, max: 20, step: 0.1 },
   { key: 'healRadius', label: 'Heal Radius', min: 0, max: 800, step: 10 },
+  { key: 'shopInteractRange', label: 'Shop Range', min: 60, max: 2000, step: 10 },
 ];
 
 interface ObjectEditorPanelProps {

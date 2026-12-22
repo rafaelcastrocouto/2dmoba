@@ -145,12 +145,14 @@ export function resolveMinionLaneForward(path: MapPath, team: Team): boolean {
   if (path.points.length <= 1) return true;
   const first = path.points[0];
   const last = path.points[path.points.length - 1];
+  const padX = Math.min(240, WORLD_WIDTH * 0.25);
+  const padY = Math.min(240, WORLD_HEIGHT * 0.25);
   const blueRef = !BLUE_FOUNTAIN.deleted
     ? BLUE_FOUNTAIN
-    : { x: 240, y: WORLD_HEIGHT - 240 };
+    : { x: padX, y: WORLD_HEIGHT - padY };
   const redRef = !RED_FOUNTAIN.deleted
     ? RED_FOUNTAIN
-    : { x: WORLD_WIDTH - 240, y: 240 };
+    : { x: WORLD_WIDTH - padX, y: padY };
   const blueStartsFirst =
     dist(first.x, first.y, blueRef.x, blueRef.y) +
       dist(last.x, last.y, redRef.x, redRef.y) <=
@@ -271,8 +273,12 @@ export function clampWalkable(
   wy: number,
   radius = HERO_RADIUS
 ): Point {
-  const x = clamp(wx, engine.jps.cellWidth + radius, WORLD_WIDTH - engine.jps.cellWidth - radius);
-  const y = clamp(wy, engine.jps.cellHeight + radius, WORLD_HEIGHT - engine.jps.cellHeight - radius);
+  const minX = engine.jps.cellWidth + radius;
+  const maxX = WORLD_WIDTH - engine.jps.cellWidth - radius;
+  const minY = engine.jps.cellHeight + radius;
+  const maxY = WORLD_HEIGHT - engine.jps.cellHeight - radius;
+  const x = minX <= maxX ? clamp(wx, minX, maxX) : WORLD_WIDTH / 2;
+  const y = minY <= maxY ? clamp(wy, minY, maxY) : WORLD_HEIGHT / 2;
   const g = engine.jps.worldToGrid(x, y);
   const pt = engine.jps.isWalkable(g.c, g.r)
     ? { x, y }

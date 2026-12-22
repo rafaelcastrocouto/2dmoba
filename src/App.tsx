@@ -1,17 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChessSetupMenu } from './components/ChessSetupMenu';
-import { FactionSelectMenu } from './components/FactionSelectMenu';
 import { GamepadSimulatorOverlay } from './components/GamepadSimulatorOverlay';
 import { GameHud, HudSnapshot } from './components/GameHud';
-import { HeroSelectMenu } from './components/HeroSelectMenu';
 import { LoadMenu } from './components/LoadMenu';
 import { MapEditorMenu } from './components/mapEditor/MapEditorMenu';
 import { MapSelectMenu } from './components/MapSelectMenu';
 import { OptionsModal } from './components/OptionsModal';
 import { ScreenTransitionOverlay } from './components/ScreenTransitionOverlay';
-import { StageSelectMenu, TD_STAGES } from './components/StageSelectMenu';
+import { ScriptScreenHost } from './components/ScriptScreenHost';
 import { StartMenu } from './components/StartMenu';
-import { saveStageVictory } from './game/tdStageStorage';
 import {
   applyMapData,
   cloneMapData,
@@ -39,6 +35,7 @@ import {
   loadMapGamepadBindings,
   loadMapKeyBindings,
   loadOptionsPrefs,
+  mouseButtonToKey,
   ResolvedUiTheme,
   resolveUiTheme,
   saveMapGamepadBindings,
@@ -195,7 +192,7 @@ export default function App() {
   });
   const [selectedStage, setSelectedStage] = useState<number>(() => {
     const raw = Number(getUiScreenNode(getLiveUiFlowGraph(), 'choose_stage')?.params?.defaultStage);
-    return Number.isFinite(raw) && raw >= 1 && raw <= TD_STAGES.length ? Math.round(raw) : 1;
+    return Number.isFinite(raw) && raw >= 1 ? Math.round(raw) : 1;
   });
   const [selectedChessMode, setSelectedChessMode] = useState<ChessMode>('ai');
   const [selectedChessDifficulty, setSelectedChessDifficulty] = useState<ChessDifficulty>('club');
@@ -223,10 +220,6 @@ export default function App() {
     const initial = loadOptionsPrefs();
     syncAudioPrefs(initial);
     applyUiThemeToDocument(initial.uiTheme);
-    const eng = engineRef.current!;
-    eng.autoCastThirdSkill = initial.autoCastE;
-    eng.cameraPanEnabled = initial.cameraPanEnabled;
-    eng.cameraPanAmount = initial.cameraPanAmount;
     return initial;
   });
   const [resolvedUiTheme, setResolvedUiTheme] = useState<ResolvedUiTheme>(() =>
@@ -284,37 +277,55 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeMapData.id, controlBindingsKey]);
 
+  const syncEngineFromMapOptions = useCallback((values: MapOptionValues) => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.mapOptions = { ...values };
+    if (typeof values.autoCastE === 'boolean') {
+      eng.autoCastThirdSkill = values.autoCastE;
+    }
+    if (typeof values.cameraPanEnabled === 'boolean') {
+      eng.cameraPanEnabled = values.cameraPanEnabled;
+    } else {
+      eng.cameraPanEnabled = false;
+    }
+    if (typeof values.cameraPanAmount === 'number' && Number.isFinite(values.cameraPanAmount)) {
+      eng.cameraPanAmount = Math.max(0.25, Math.min(2.0, values.cameraPanAmount));
+    } else {
+      eng.cameraPanAmount = 1.0;
+    }
+  }, []);
+
   useEffect(() => {
     const loaded = loadMapOptionValues(activeMapData.id, customOptionDefs);
     setCustomMapOptions(loaded);
-    if (engineRef.current) {
-      engineRef.current.mapOptions = { ...loaded };
-    }
+    syncEngineFromMapOptions(loaded);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeMapData.id, customOptionDefsKey]);
+  }, [activeMapData.id, customOptionDefsKey, syncEngineFromMapOptions]);
 
   const handleUpdateCustomMapOption = useCallback(
     (id: string, value: MapOptionValue) => {
       setCustomMapOptions((prev) => {
         const next: MapOptionValues = { ...prev, [id]: value };
         saveMapOptionValues(activeMapData.id, next);
-        if (engineRef.current) {
-          engineRef.current.mapOptions = { ...next };
-        }
+        syncEngineFromMapOptions(next);
         return next;
       });
     },
-    [activeMapData.id]
+    [activeMapData.id, syncEngineFromMapOptions]
   );
 
   const handleResetCustomMapOptions = useCallback(() => {
     const defaults = getDefaultMapOptionValues(optionsModalNode?.customOptions ?? []);
     setCustomMapOptions(defaults);
     saveMapOptionValues(activeMapData.id, defaults);
-    if (engineRef.current) {
-      engineRef.current.mapOptions = { ...defaults };
-    }
-  }, [activeMapData.id, optionsModalNode?.customOptions]);
+    syncEngineFromMapOptions(defaults);
+  }, [activeMapData.id, optionsModalNode?.customOptions, syncEngineFromMapOptions]);
+
+  const effectiveTopSwapped = Boolean(customMapOptions.topSwapped);
+  const effectiveBottomSwapped = Boolean(customMapOptions.bottomSwapped);
+  const effectiveAutoCastE =
+    typeof customMapOptions.autoCastE === 'boolean' ? customMapOptions.autoCastE : false;
 
   useEffect(() => {
     let title = '2DMOBA';
@@ -410,11 +421,6 @@ export default function App() {
     saveOptionsPrefs(next);
     syncAudioPrefs(next);
     setResolvedUiTheme(applyUiThemeToDocument(next.uiTheme));
-    if (engineRef.current) {
-      engineRef.current.autoCastThirdSkill = next.autoCastE;
-      engineRef.current.cameraPanEnabled = next.cameraPanEnabled;
-      engineRef.current.cameraPanAmount = next.cameraPanAmount;
-    }
     if (next.fullscreen !== previousFullscreen) {
       setFullscreenError('');
       const updateFullscreen = async () => {
@@ -457,10 +463,18 @@ export default function App() {
     setHud(buildHudSnapshot(engine));
   }, []);
 
+  const getMapStageCount = useCallback((map: MapData): number => {
+    const ss = (map.data as Record<string, unknown> | undefined)?.STAGE_SELECT as
+      | { stages?: unknown[] }
+      | undefined;
+    return Array.isArray(ss?.stages) && ss.stages.length > 0 ? ss.stages.length : 1;
+  }, []);
+
   const activateMap = useCallback((nextMap: MapData) => {
     const cloned = cloneMapData(nextMap);
     applyMapData(cloned);
     engineRef.current?.rebuildMap();
+    engineRef.current?.compileMapScripts();
     setActiveMapData(cloned);
   }, []);
 
@@ -503,9 +517,10 @@ export default function App() {
         scriptInit.playerFaction = faction ?? selectedFactionRef.current;
       }
       if (stageId !== undefined || hasStageScreen) {
+        const maxStage = getMapStageCount(mapToUse);
         const resolvedStage = Math.max(
           1,
-          Math.min(TD_STAGES.length, Math.round(stageId ?? selectedStageRef.current))
+          Math.min(maxStage, Math.round(stageId ?? selectedStageRef.current))
         );
         scriptInit.stageId = resolvedStage;
         selectedStageRef.current = resolvedStage;
@@ -538,6 +553,7 @@ export default function App() {
       selectedMapId,
       syncUiFromEngine,
       enterFullscreenOnCompactScreen,
+      getMapStageCount,
     ]
   );
 
@@ -638,14 +654,18 @@ export default function App() {
       getUiScreenNode(mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow), 'choose_stage')
         ?.params?.defaultStage
     );
-    if (Number.isFinite(defaultStageRaw) && defaultStageRaw >= 1 && defaultStageRaw <= TD_STAGES.length) {
+    if (
+      Number.isFinite(defaultStageRaw) &&
+      defaultStageRaw >= 1 &&
+      defaultStageRaw <= getMapStageCount(resolvedMap)
+    ) {
       setSelectedStage(Math.round(defaultStageRaw));
     }
     engine.phase = 'STAGE_SELECT';
     setShopOpen(false);
     setOptionsOpen(false);
     syncUiFromEngine();
-  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
+  }, [activateMap, getMapStageCount, liveUiFlow, selectedMapId, syncUiFromEngine]);
 
   const handleOpenChessSetup = useCallback(() => {
     const engine = engineRef.current!;
@@ -795,19 +815,20 @@ export default function App() {
       setSelectedHero(record.meta.playerHeroId);
       setSelectedDifficulty(record.state.difficulty);
 
-      const nextPrefs = {
-        ...optionsPrefsRef.current,
-        autoCastE: engine.autoCastThirdSkill,
-      };
-      optionsPrefsRef.current = nextPrefs;
-      setOptionsPrefs(nextPrefs);
-      saveOptionsPrefs(nextPrefs);
+      if (Object.prototype.hasOwnProperty.call(customMapOptions, 'autoCastE')) {
+        handleUpdateCustomMapOption('autoCastE', engine.autoCastThirdSkill);
+      }
 
       engine.updateCamera(0, viewSizeRef.current.w, viewSizeRef.current.h);
       sfx.uiConfirm();
       syncUiFromEngine();
     },
-    [enterFullscreenOnCompactScreen, syncUiFromEngine]
+    [
+      customMapOptions,
+      enterFullscreenOnCompactScreen,
+      handleUpdateCustomMapOption,
+      syncUiFromEngine,
+    ]
   );
 
   const handlePause = useCallback(() => {
@@ -873,7 +894,7 @@ export default function App() {
           open_screen: () => handleOpenStageSelect(),
           set_stage: (payload) => {
             const raw = Number((payload as { stageId?: number } | undefined)?.stageId);
-            if (Number.isFinite(raw) && raw >= 1 && raw <= TD_STAGES.length) {
+            if (Number.isFinite(raw) && raw >= 1 && raw <= getMapStageCount(activeMapData)) {
               setSelectedStage(Math.round(raw));
             }
           },
@@ -1058,6 +1079,8 @@ export default function App() {
     handleOpenStageSelect,
     handleStartMatch,
     handleTestEditorMap,
+    activeMapData,
+    getMapStageCount,
     handleUpdateOptions,
     syncUiFromEngine,
   ]);
@@ -1072,19 +1095,10 @@ export default function App() {
 
   useEffect(() => {
     if (phase === 'GAME_OVER' && prevPhaseRef.current !== 'GAME_OVER') {
-      const stars = hud.scriptHud?.starsEarned;
-      if (typeof stars === 'number' && stars > 0) {
-        saveStageVictory(
-          activeMapData.id,
-          selectedStageRef.current,
-          stars,
-          selectedDifficultyRef.current
-        );
-      }
       uiSignalBus.emit('in_game', 'match_ended');
     }
     prevPhaseRef.current = phase;
-  }, [phase, activeMapData.id, hud.scriptHud?.starsEarned]);
+  }, [phase]);
 
   const musicPhaseRef = useRef<GamePhase>(phase);
   const musicMapIdRef = useRef<string>(activeMapData.id);
@@ -1266,7 +1280,7 @@ export default function App() {
     const engine = engineRef.current!;
     if (actionId === 'game_over_action' && typeof payload === 'string') {
       if (payload === 'td_next_stage') {
-        const nextStage = Math.min(TD_STAGES.length, selectedStageRef.current + 1);
+        const nextStage = Math.min(getMapStageCount(activeMapData), selectedStageRef.current + 1);
         handleStartMatch(
           selectedHeroRef.current,
           selectedDifficultyRef.current,
@@ -1328,16 +1342,13 @@ export default function App() {
   }, []);
 
   const handleToggleAutoCastE = useCallback(() => {
-    setOptionsPrefs((prev) => {
-      const next = { ...prev, autoCastE: !prev.autoCastE };
-      saveOptionsPrefs(next);
-      if (engineRef.current) {
-        engineRef.current.autoCastThirdSkill = next.autoCastE;
-      }
-      sfx.uiConfirm();
-      return next;
-    });
-  }, []);
+    const nextVal = !effectiveAutoCastE;
+    handleUpdateCustomMapOption('autoCastE', nextVal);
+    if (engineRef.current) {
+      engineRef.current.autoCastThirdSkill = nextVal;
+    }
+    sfx.uiConfirm();
+  }, [effectiveAutoCastE, handleUpdateCustomMapOption]);
 
   useEffect(() => {
     const syncFullscreenPreference = () => {
@@ -1881,6 +1892,9 @@ export default function App() {
 
     if (e.button === 2 || e.button === 0) {
       if (e.button === 2) e.preventDefault();
+      const mouseKey = mouseButtonToKey(e.button);
+      const kb = keyBindingsRef.current;
+      const p = engine.getPlayer();
       const isAtkMove = e.button === 0 ? engine.attackMovePending : false;
       const capturedByScript = engine.handleScriptPointerDown(
         target.x,
@@ -1900,6 +1914,43 @@ export default function App() {
         return;
       }
       scriptCapturedPointerRef.current = false;
+
+      if (mouseKey && p) {
+        if (mouseKey === kb.abilityQ) {
+          engine.castAbility(p, 'Q', target.x, target.y);
+          syncUiFromEngine();
+          return;
+        }
+        if (mouseKey === kb.abilityW) {
+          engine.castAbility(p, 'W', target.x, target.y);
+          syncUiFromEngine();
+          return;
+        }
+        if (mouseKey === kb.abilityE) {
+          engine.castAbility(p, 'E', target.x, target.y);
+          syncUiFromEngine();
+          return;
+        }
+        if (mouseKey === kb.abilityR) {
+          engine.castAbility(p, 'R', target.x, target.y);
+          syncUiFromEngine();
+          return;
+        }
+        if (mouseKey === kb.stop) {
+          mouseHoldRef.current.button = null;
+          engine.stopPlayerActions();
+          return;
+        }
+        if (mouseKey === kb.recall) {
+          engine.startRecall(p);
+          return;
+        }
+        if (mouseKey === kb.shop) {
+          uiSignalBus.emit('in_game', 'shop_toggled');
+          return;
+        }
+      }
+
       if (!engine.handleScriptGroundClick(target.x, target.y, e.button, isAtkMove)) {
         engine.handleGroundOrAttackClick(target.x, target.y, isAtkMove);
       } else {
@@ -2138,141 +2189,128 @@ export default function App() {
         />
       )}
 
-      {phase === 'HERO_SELECT' && (
-        <HeroSelectMenu
+      {phase === 'HERO_SELECT' && engineRef.current && (
+        <ScriptScreenHost
+          engine={engineRef.current}
+          screenId="choose_hero"
           screenNode={chooseHeroNode}
           mapData={activeMapData}
           isEditorTest={Boolean(customTestMapRef.current)}
-          selectedHero={selectedHero}
-          selectedDifficulty={selectedDifficulty}
+          controlledState={{ selectedHero, selectedDifficulty }}
           keyBindings={keyBindings}
           isFullscreen={optionsPrefs.fullscreen}
           fullscreenError={fullscreenError}
-          onSelectHero={(hero) => {
-            setSelectedHero(hero);
-            uiSignalBus.emit('choose_hero', 'hero_selected', { heroId: hero });
-          }}
-          onSelectDifficulty={(diff) => {
-            setSelectedDifficulty(diff);
-            uiSignalBus.emit('choose_hero', 'difficulty_changed', { difficulty: diff });
-          }}
           onToggleFullscreen={() =>
             handleUpdateOptions({
               ...optionsPrefs,
               fullscreen: !optionsPrefs.fullscreen,
             })
           }
-          onBack={() => {
-            const isTest = Boolean(customTestMapRef.current);
-            uiSignalBus.emit('choose_hero', 'back_pressed', { isEditorTest: isTest });
-          }}
-          onStartMatch={() => {
-            uiSignalBus.emit('choose_hero', 'start_match_pressed', {
-              heroId: selectedHero,
-              difficulty: selectedDifficulty,
-            });
+          onEmitSignal={(signal, payload) => {
+            const p = (payload ?? {}) as { heroId?: HeroId; difficulty?: Difficulty };
+            if (signal === 'hero_selected' && p.heroId) {
+              setSelectedHero(p.heroId);
+            } else if (signal === 'difficulty_changed' && p.difficulty) {
+              setSelectedDifficulty(p.difficulty);
+            }
+            uiSignalBus.emit('choose_hero', signal, payload);
           }}
         />
       )}
 
-      {phase === 'FACTION_SELECT' && (
-        <FactionSelectMenu
+      {phase === 'FACTION_SELECT' && engineRef.current && (
+        <ScriptScreenHost
+          engine={engineRef.current}
+          screenId="choose_faction"
           screenNode={chooseFactionNode}
           mapData={activeMapData}
           isEditorTest={Boolean(customTestMapRef.current)}
-          selectedFaction={selectedFaction}
-          selectedDifficulty={selectedDifficulty}
+          controlledState={{ selectedFaction, selectedDifficulty }}
+          keyBindings={keyBindings}
           isFullscreen={optionsPrefs.fullscreen}
           fullscreenError={fullscreenError}
-          onSelectFaction={(faction) => {
-            setSelectedFaction(faction);
-            uiSignalBus.emit('choose_faction', 'faction_selected', { faction });
-          }}
-          onSelectDifficulty={(diff) => {
-            setSelectedDifficulty(diff);
-            uiSignalBus.emit('choose_faction', 'difficulty_changed', { difficulty: diff });
-          }}
           onToggleFullscreen={() =>
             handleUpdateOptions({
               ...optionsPrefs,
               fullscreen: !optionsPrefs.fullscreen,
             })
           }
-          onBack={() => {
-            const isTest = Boolean(customTestMapRef.current);
-            uiSignalBus.emit('choose_faction', 'back_pressed', { isEditorTest: isTest });
-          }}
-          onStartMatch={() => {
-            uiSignalBus.emit('choose_faction', 'start_match_pressed', {
-              faction: selectedFaction,
-              difficulty: selectedDifficulty,
-            });
+          onEmitSignal={(signal, payload) => {
+            const p = (payload ?? {}) as { faction?: RtsFactionId; difficulty?: Difficulty };
+            if (signal === 'faction_selected' && p.faction) {
+              setSelectedFaction(p.faction);
+            } else if (signal === 'difficulty_changed' && p.difficulty) {
+              setSelectedDifficulty(p.difficulty);
+            }
+            uiSignalBus.emit('choose_faction', signal, payload);
           }}
         />
       )}
 
-      {phase === 'STAGE_SELECT' && (
-        <StageSelectMenu
+      {phase === 'STAGE_SELECT' && engineRef.current && (
+        <ScriptScreenHost
+          engine={engineRef.current}
+          screenId="choose_stage"
           screenNode={chooseStageNode}
           mapData={activeMapData}
           isEditorTest={Boolean(customTestMapRef.current)}
-          selectedStage={selectedStage}
-          selectedDifficulty={selectedDifficulty}
-          onSelectStage={(stageId) => {
-            setSelectedStage(stageId);
-            uiSignalBus.emit('choose_stage', 'stage_selected', { stageId });
-          }}
-          onSelectDifficulty={(diff) => {
-            setSelectedDifficulty(diff);
-            uiSignalBus.emit('choose_stage', 'difficulty_changed', { difficulty: diff });
-          }}
-          onBack={() => {
-            const isTest = Boolean(customTestMapRef.current);
-            uiSignalBus.emit('choose_stage', 'back_pressed', { isEditorTest: isTest });
-          }}
-          onStartStage={() => {
-            uiSignalBus.emit('choose_stage', 'start_match_pressed', {
-              stageId: selectedStage,
-              difficulty: selectedDifficulty,
-            });
+          controlledState={{ selectedStage, selectedDifficulty }}
+          keyBindings={keyBindings}
+          isFullscreen={optionsPrefs.fullscreen}
+          fullscreenError={fullscreenError}
+          onToggleFullscreen={() =>
+            handleUpdateOptions({
+              ...optionsPrefs,
+              fullscreen: !optionsPrefs.fullscreen,
+            })
+          }
+          onEmitSignal={(signal, payload) => {
+            const p = (payload ?? {}) as { stageId?: number; difficulty?: Difficulty };
+            if (signal === 'stage_selected' && typeof p.stageId === 'number') {
+              setSelectedStage(p.stageId);
+            } else if (signal === 'difficulty_changed' && p.difficulty) {
+              setSelectedDifficulty(p.difficulty);
+            }
+            uiSignalBus.emit('choose_stage', signal, payload);
           }}
         />
       )}
 
-      {phase === 'CHESS_SETUP' && (
-        <ChessSetupMenu
+      {phase === 'CHESS_SETUP' && engineRef.current && (
+        <ScriptScreenHost
+          engine={engineRef.current}
+          screenId="choose_chess_mode"
           screenNode={chooseChessNode}
           mapData={activeMapData}
           isEditorTest={Boolean(customTestMapRef.current)}
-          selectedMode={selectedChessMode}
-          selectedDifficulty={selectedChessDifficulty}
-          selectedColor={selectedChessColor}
-          onSelectMode={(mode) => {
-            setSelectedChessMode(mode);
-            uiSignalBus.emit('choose_chess_mode', 'mode_changed', { chessMode: mode });
+          controlledState={{
+            selectedMode: selectedChessMode,
+            selectedDifficulty: selectedChessDifficulty,
+            selectedColor: selectedChessColor,
           }}
-          onSelectDifficulty={(diff) => {
-            setSelectedChessDifficulty(diff);
-            uiSignalBus.emit('choose_chess_mode', 'difficulty_changed', {
-              chessDifficulty: diff,
-            });
-          }}
-          onSelectColor={(color) => {
-            setSelectedChessColor(color);
-            uiSignalBus.emit('choose_chess_mode', 'color_changed', {
-              chessPlayerColor: color,
-            });
-          }}
-          onBack={() => {
-            const isTest = Boolean(customTestMapRef.current);
-            uiSignalBus.emit('choose_chess_mode', 'back_pressed', { isEditorTest: isTest });
-          }}
-          onStartMatch={() => {
-            uiSignalBus.emit('choose_chess_mode', 'start_match_pressed', {
-              chessMode: selectedChessMode,
-              chessDifficulty: selectedChessDifficulty,
-              chessPlayerColor: selectedChessColor,
-            });
+          keyBindings={keyBindings}
+          isFullscreen={optionsPrefs.fullscreen}
+          fullscreenError={fullscreenError}
+          onToggleFullscreen={() =>
+            handleUpdateOptions({
+              ...optionsPrefs,
+              fullscreen: !optionsPrefs.fullscreen,
+            })
+          }
+          onEmitSignal={(signal, payload) => {
+            const p = (payload ?? {}) as {
+              chessMode?: ChessMode;
+              chessDifficulty?: ChessDifficulty;
+              chessPlayerColor?: ChessColor;
+            };
+            if (signal === 'mode_changed' && p.chessMode) {
+              setSelectedChessMode(p.chessMode);
+            } else if (signal === 'difficulty_changed' && p.chessDifficulty) {
+              setSelectedChessDifficulty(p.chessDifficulty);
+            } else if (signal === 'color_changed' && p.chessPlayerColor) {
+              setSelectedChessColor(p.chessPlayerColor);
+            }
+            uiSignalBus.emit('choose_chess_mode', signal, payload);
           }}
         />
       )}
@@ -2286,9 +2324,9 @@ export default function App() {
           gameOverModalNode={gameOverModalNode}
           hud={hud}
           shopOpen={shopOpen && shopDrawerNode?.visible !== false}
-          topSwapped={optionsPrefs.topSwapped}
-          bottomSwapped={optionsPrefs.bottomSwapped}
-          autoCastE={optionsPrefs.autoCastE}
+          topSwapped={effectiveTopSwapped}
+          bottomSwapped={effectiveBottomSwapped}
+          autoCastE={effectiveAutoCastE}
           showFps={optionsPrefs.showFps}
           fps={fps}
           keyBindings={keyBindings}

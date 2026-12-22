@@ -23,21 +23,13 @@ export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
   initialMatchTime: 0,
   initialWaveTimer: 2.0,
   initialHeroGold: 0,
-  startingHeroLevel: 1,
   passiveGoldAmount: 2,
   passiveGoldInterval: 1,
-  shopInteractRange: 320,
-  maxHeroItems: 4,
   recallDuration: 3.0,
-  respawnTimeScale: 1.0,
   goldMineCaptureTime: 3.2,
   goldMineCooldown: 35,
   goldMineBonusGold: 150,
   goldMineBonusXp: 80,
-  towerMaxHp: 2200,
-  towerAd: 250,
-  towerArmor: 20,
-  towerAttackRange: 318,
   cameraMode: 'moba',
   mirrorAxis: 'diagonal_point',
   allowMouseMove: true,
@@ -73,10 +65,6 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
       typeof raw.initialHeroGold === 'number' && Number.isFinite(raw.initialHeroGold)
         ? Math.max(0, Math.round(raw.initialHeroGold))
         : DEFAULT_MAP_SETTINGS.initialHeroGold,
-    startingHeroLevel:
-      typeof raw.startingHeroLevel === 'number' && Number.isFinite(raw.startingHeroLevel)
-        ? Math.max(1, Math.min(18, Math.round(raw.startingHeroLevel)))
-        : DEFAULT_MAP_SETTINGS.startingHeroLevel,
     passiveGoldAmount:
       typeof raw.passiveGoldAmount === 'number' && Number.isFinite(raw.passiveGoldAmount)
         ? Math.max(0, raw.passiveGoldAmount)
@@ -85,22 +73,10 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
       typeof raw.passiveGoldInterval === 'number' && Number.isFinite(raw.passiveGoldInterval)
         ? Math.max(0.1, raw.passiveGoldInterval)
         : DEFAULT_MAP_SETTINGS.passiveGoldInterval,
-    shopInteractRange:
-      typeof raw.shopInteractRange === 'number' && Number.isFinite(raw.shopInteractRange)
-        ? Math.max(60, raw.shopInteractRange)
-        : DEFAULT_MAP_SETTINGS.shopInteractRange,
-    maxHeroItems:
-      typeof raw.maxHeroItems === 'number' && Number.isFinite(raw.maxHeroItems)
-        ? Math.max(0, Math.min(6, Math.round(raw.maxHeroItems)))
-        : DEFAULT_MAP_SETTINGS.maxHeroItems,
     recallDuration:
       typeof raw.recallDuration === 'number' && Number.isFinite(raw.recallDuration)
         ? Math.max(0.2, raw.recallDuration)
         : DEFAULT_MAP_SETTINGS.recallDuration,
-    respawnTimeScale:
-      typeof raw.respawnTimeScale === 'number' && Number.isFinite(raw.respawnTimeScale)
-        ? Math.max(0.1, Math.min(5, raw.respawnTimeScale))
-        : DEFAULT_MAP_SETTINGS.respawnTimeScale,
     goldMineCaptureTime:
       typeof raw.goldMineCaptureTime === 'number' && Number.isFinite(raw.goldMineCaptureTime)
         ? Math.max(0.2, raw.goldMineCaptureTime)
@@ -117,22 +93,6 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
       typeof raw.goldMineBonusXp === 'number' && Number.isFinite(raw.goldMineBonusXp)
         ? Math.max(0, Math.round(raw.goldMineBonusXp))
         : DEFAULT_MAP_SETTINGS.goldMineBonusXp,
-    towerMaxHp:
-      typeof raw.towerMaxHp === 'number' && Number.isFinite(raw.towerMaxHp)
-        ? Math.max(100, Math.round(raw.towerMaxHp))
-        : DEFAULT_MAP_SETTINGS.towerMaxHp,
-    towerAd:
-      typeof raw.towerAd === 'number' && Number.isFinite(raw.towerAd)
-        ? Math.max(0, Math.round(raw.towerAd))
-        : DEFAULT_MAP_SETTINGS.towerAd,
-    towerArmor:
-      typeof raw.towerArmor === 'number' && Number.isFinite(raw.towerArmor)
-        ? Math.max(0, Math.round(raw.towerArmor))
-        : DEFAULT_MAP_SETTINGS.towerArmor,
-    towerAttackRange:
-      typeof raw.towerAttackRange === 'number' && Number.isFinite(raw.towerAttackRange)
-        ? Math.max(60, Math.round(raw.towerAttackRange))
-        : DEFAULT_MAP_SETTINGS.towerAttackRange,
     cameraMode:
       raw.cameraMode === 'follow' || raw.cameraMode === 'side_scroller'
         ? raw.cameraMode
@@ -273,8 +233,8 @@ export const BLUE_FOUNTAIN = MAP_DATA.buildings.fountains.blue;
 export const RED_FOUNTAIN = MAP_DATA.buildings.fountains.red;
 export const BLUE_FORGE_POS = MAP_DATA.buildings.forges.blue;
 export const RED_FORGE_POS = MAP_DATA.buildings.forges.red;
-export let SHOP_INTERACT_RANGE = INITIAL_SETTINGS.shopInteractRange;
-export let MAX_HERO_ITEMS = INITIAL_SETTINGS.maxHeroItems;
+export let SHOP_INTERACT_RANGE = 320;
+export let MAX_HERO_ITEMS = 4;
 export let RECALL_DURATION = INITIAL_SETTINGS.recallDuration;
 export const BLUE_TOWER_POS = MAP_DATA.buildings.towers.blue;
 export const RED_TOWER_POS = MAP_DATA.buildings.towers.red;
@@ -320,8 +280,16 @@ export function applyMapData(next: MapData): void {
   GRID_COLS = WORLD_TILES_X;
   GRID_ROWS = WORLD_TILES_Y;
   GAME_SPEED_MULTIPLIER = nextSettings.gameSpeedMultiplier;
-  SHOP_INTERACT_RANGE = nextSettings.shopInteractRange;
-  MAX_HERO_ITEMS = nextSettings.maxHeroItems;
+  SHOP_INTERACT_RANGE =
+    next.buildings?.forges?.blue?.shopInteractRange ??
+    next.buildings?.fountains?.blue?.shopInteractRange ??
+    320;
+  const heroCfgList = Object.values(next.heroConfigs ?? {});
+  const firstHeroMaxItems = heroCfgList.find(
+    (h) => typeof h?.maxItems === 'number' && Number.isFinite(h.maxItems)
+  )?.maxItems;
+  MAX_HERO_ITEMS =
+    typeof firstHeroMaxItems === 'number' ? Math.max(0, Math.min(6, Math.round(firstHeroMaxItems))) : 4;
   RECALL_DURATION = nextSettings.recallDuration;
   GOLD_MINE_CAPTURE_RADIUS = next.goldMine.captureRadius;
   GOLD_MINE_RING_RADIUS = next.goldMine.ringRadius;

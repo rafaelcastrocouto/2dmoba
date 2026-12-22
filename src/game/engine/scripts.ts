@@ -58,6 +58,108 @@ export interface ScriptVisionCircle {
   radius: number;
 }
 
+export interface ScriptVNode {
+  tag: string;
+  props?: Record<string, unknown> | null;
+  children?: ScriptVChild[];
+}
+
+export type ScriptVChild =
+  | ScriptVNode
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ScriptVChild[];
+
+export interface ScriptStorageApi {
+  get: <T = unknown>(key: string, fallback?: T) => T | undefined;
+  set: (key: string, value: unknown) => void;
+  remove: (key: string) => void;
+}
+
+export function createMapStorage(mapId: string): ScriptStorageApi {
+  const safeId = mapId || 'default';
+  const prefix = `2dmoba_map_storage_v1:${safeId}:`;
+  return {
+    get<T = unknown>(key: string, fallback?: T): T | undefined {
+      if (typeof localStorage === 'undefined' || !key) return fallback;
+      try {
+        const raw = localStorage.getItem(prefix + key);
+        if (raw === null) return fallback;
+        return JSON.parse(raw) as T;
+      } catch {
+        return fallback;
+      }
+    },
+    set(key: string, value: unknown): void {
+      if (typeof localStorage === 'undefined' || !key) return;
+      try {
+        localStorage.setItem(prefix + key, JSON.stringify(value));
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    remove(key: string): void {
+      if (typeof localStorage === 'undefined' || !key) return;
+      try {
+        localStorage.removeItem(prefix + key);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+  };
+}
+
+export interface ScriptScreenContext {
+  h: (
+    tag: string,
+    props?: Record<string, unknown> | null,
+    ...children: ScriptVChild[]
+  ) => ScriptVNode;
+  screenId: string;
+  screenNode?: unknown;
+  mapData: typeof MAP_DATA;
+  data: Record<string, unknown>;
+  isEditorTest: boolean;
+  isBuiltInMap: boolean;
+  state: Record<string, unknown>;
+  setState: (
+    patch: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>)
+  ) => void;
+  keyBindings: Record<string, string>;
+  isFullscreen: boolean;
+  fullscreenError: string;
+  toggleFullscreen: () => void;
+  getSprite: (key: string) => string;
+  getMapThumb: () => string;
+  formatKeyShort: (key: string) => string;
+  resolveEl: (
+    elementId: string,
+    defaults: {
+      className: string;
+      text?: string;
+      spriteKey?: string;
+      signal?: string;
+      defaultAction?: () => void;
+    }
+  ) => {
+    visible: boolean;
+    className: string;
+    text: string;
+    spriteKey?: string;
+    onClickSignal?: string;
+    onClick: () => void;
+  };
+  emit: (signal: string, payload?: unknown) => void;
+  storage: ScriptStorageApi;
+  heroConfigs: Record<string, unknown>;
+  worldTilesX: number;
+  worldTilesY: number;
+  obstacles: unknown[];
+}
+
 export interface CompiledMapScriptModule {
   name: string;
   onMapStart?: (api: MapScriptApi) => void;
@@ -154,6 +256,19 @@ export interface CompiledMapScriptModule {
     worldWidth: number,
     worldHeight: number
   ) => void;
+  onScreenInit?: (
+    screenId: string,
+    ctx: ScriptScreenContext
+  ) => Record<string, unknown> | void;
+  renderUiScreen?: (
+    screenId: string,
+    ctx: ScriptScreenContext
+  ) => ScriptVNode | null | undefined;
+  onScreenKeyDown?: (
+    screenId: string,
+    event: KeyboardEvent,
+    ctx: ScriptScreenContext
+  ) => boolean | void;
 }
 
 export interface MapScriptApi {
@@ -239,6 +354,7 @@ export interface MapScriptApi {
   isCreep: typeof isCreep;
   isTower: typeof isTower;
   mapOptions: Record<string, string | number | boolean>;
+  storage: ScriptStorageApi;
 }
 
 function buildScriptApi(engine: EngineInternals): MapScriptApi {
@@ -264,6 +380,7 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
     get mapOptions() {
       return engine.mapOptions;
     },
+    storage: createMapStorage(MAP_DATA.id),
     heroConfigs: HERO_CONFIGS,
     heroes: engine.heroes,
     minions: engine.minions,
@@ -438,6 +555,9 @@ export class MapScriptRuntime {
           'onRenderWorld',
           'onRenderScreen',
           'onRenderMinimap',
+          'onScreenInit',
+          'renderUiScreen',
+          'onScreenKeyDown',
         ];
         for (const hook of hookKeys) {
           const candidate = merged[hook];
@@ -454,6 +574,10 @@ export class MapScriptRuntime {
 
   hasAnyScripts(): boolean {
     return this.modules.length > 0;
+  }
+
+  hasScreenRenderer(): boolean {
+    return this.modules.some((m) => typeof m.renderUiScreen === 'function');
   }
 
   private callHook<K extends keyof Omit<CompiledMapScriptModule, 'name'>, R = unknown>(
@@ -821,5 +945,47 @@ export class MapScriptRuntime {
     this.callHook('onRenderMinimap', (mod) =>
       mod.onRenderMinimap?.(api, ctx, width, height, worldWidth, worldHeight)
     );
+  }
+
+  callScreenInit(
+    screenId: string,
+    ctx: ScriptScreenContext
+  ): Record<string, unknown> | undefined {
+    if (this.modules.length === 0) return undefined;
+    const results = this.callHook('onScreenInit', (mod) =>
+      mod.onScreenInit?.(screenId, ctx)
+    );
+    let merged: Record<string, unknown> | undefined;
+    for (const res of results) {
+      if (res && typeof res === 'object') {
+        merged = { ...(merged ?? {}), ...res };
+      }
+    }
+    return merged;
+  }
+
+  renderUiScreen(screenId: string, ctx: ScriptScreenContext): ScriptVNode | null {
+    if (this.modules.length === 0) return null;
+    const results = this.callHook('renderUiScreen', (mod) =>
+      mod.renderUiScreen?.(screenId, ctx)
+    );
+    for (const res of results) {
+      if (res && typeof res === 'object' && typeof res.tag === 'string') {
+        return res;
+      }
+    }
+    return null;
+  }
+
+  callScreenKeyDown(
+    screenId: string,
+    event: KeyboardEvent,
+    ctx: ScriptScreenContext
+  ): boolean {
+    if (this.modules.length === 0) return false;
+    const results = this.callHook('onScreenKeyDown', (mod) =>
+      mod.onScreenKeyDown?.(screenId, event, ctx)
+    );
+    return results.some((res) => res === true);
   }
 }

@@ -65,7 +65,7 @@
       "label": "Choose Hero",
       "category": "menu",
       "scope": "map",
-      "componentName": "HeroSelectMenu.tsx",
+      "componentName": "ScriptScreenHost.tsx",
       "phase": "HERO_SELECT",
       "visible": true,
       "x": 590,

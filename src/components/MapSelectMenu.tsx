@@ -128,8 +128,8 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-4 overflow-y-auto">
-      <section data-gamepad-scope="screen" className="rpg-window w-[820px] max-w-[96vw] max-h-[94vh] p-5 flex flex-col gap-4">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-[#0c0910]/35 p-2.5 sm:p-4 overflow-y-auto">
+      <section data-gamepad-scope="screen" className="rpg-window w-[820px] max-w-[96vw] max-h-[calc(100dvh-20px)] sm:max-h-[calc(100dvh-32px)] p-3.5 sm:p-5 flex flex-col gap-3 sm:gap-4 overflow-hidden my-auto">
         <input
           ref={fileInputRef}
           type="file"
@@ -180,7 +180,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1 min-h-0">
+        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1 min-h-0">
           {maps.map(({ mapData, builtIn }) => {
             const isSelected = selectedMapId === mapData.id;
 

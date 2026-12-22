@@ -7,6 +7,8 @@ import {
   DEFAULT_CONTROL_BINDINGS,
   formatGamepadButton,
   formatKeyLabel,
+  getKeyboardPresetBindings,
+  KEYBOARD_PRESET_LIST,
   normalizeControlBindings,
 } from '../../../game/keybindings';
 import {
@@ -1498,6 +1500,9 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
               ),
             });
           };
+          const gpGroups = Array.from(
+            new Set(normalizedControls.gamepad.map((item) => item.group))
+          );
           return (
             <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-1">
@@ -1507,7 +1512,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateControlBindings(cloneControlBindings(DEFAULT_CONTROL_BINDINGS))}
-                  title="Reset map control labels & defaults to global defaults"
+                  title="Reset map control labels & defaults to generic defaults"
                   className="rpg-btn px-1.5 py-0.5 text-[7.5px] inline-flex items-center gap-0.5"
                 >
                   <RotateCcw size={9} /> Reset
@@ -1516,14 +1521,38 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
               <div className="text-[8px] text-[#9b8d79] leading-snug">
                 Personalize action labels and default keys/buttons saved inside this map JSON.
               </div>
-              <div className="flex flex-col gap-1 max-h-52 overflow-y-auto pr-0.5">
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-[7.5px] text-[#c7a76b]">Preset:</span>
+                {KEYBOARD_PRESET_LIST.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.description}
+                    onClick={() => {
+                      const presetKeys = getKeyboardPresetBindings(preset.id, normalizedControls);
+                      onUpdateControlBindings({
+                        ...normalizedControls,
+                        keyboard: normalizedControls.keyboard.map((item) => ({
+                          ...item,
+                          defaultKey: presetKeys[item.action],
+                        })),
+                        gamepad: normalizedControls.gamepad.map((item) => ({ ...item })),
+                      });
+                    }}
+                    className="rpg-btn px-1.5 py-0.5 text-[7.5px] whitespace-nowrap"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-col gap-1 max-h-64 overflow-y-auto pr-0.5">
                 <div className="text-[7.5px] uppercase tracking-wider text-[#fde68a] pt-0.5">
                   Keyboard ({normalizedControls.keyboard.length})
                 </div>
                 {normalizedControls.keyboard.map((item) => (
                   <div
                     key={`kb-${item.action}`}
-                    className="grid grid-cols-[1fr_54px] gap-1 items-center"
+                    className="grid grid-cols-[1fr_64px] gap-1 items-center"
                   >
                     <input
                       type="text"
@@ -1548,40 +1577,47 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
                     />
                   </div>
                 ))}
-                <div className="text-[7.5px] uppercase tracking-wider text-[#7dd3fc] pt-1">
-                  Joystick / Gamepad ({normalizedControls.gamepad.length})
-                </div>
-                {normalizedControls.gamepad.map((item) => (
-                  <div
-                    key={`gp-${item.action}`}
-                    className="grid grid-cols-[1fr_54px] gap-1 items-center"
-                  >
-                    <input
-                      type="text"
-                      value={item.label}
-                      aria-label={`Gamepad label for ${item.action}`}
-                      title={`${item.action} · ${item.group}`}
-                      onChange={(e) => updateGpItem(item.action, { label: e.target.value })}
-                      className="rpg-well min-w-0 px-1 py-0.5 text-[8px] text-[#fff5db]"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={31}
-                      step={1}
-                      value={item.defaultButton}
-                      aria-label={`Default gamepad button for ${item.action}`}
-                      title={`Default button (${formatGamepadButton(item.defaultButton)})`}
-                      onChange={(e) => {
-                        const n = Number(e.target.value);
-                        if (Number.isInteger(n) && n >= 0 && n <= 31) {
-                          updateGpItem(item.action, { defaultButton: n });
-                        }
-                      }}
-                      className="rpg-well min-w-0 px-1 py-0.5 font-mono text-[8px] text-center text-[#7dd3fc]"
-                    />
-                  </div>
-                ))}
+                {gpGroups.map((group) => {
+                  const items = normalizedControls.gamepad.filter((item) => item.group === group);
+                  return (
+                    <React.Fragment key={group}>
+                      <div className="text-[7.5px] uppercase tracking-wider text-[#7dd3fc] pt-1">
+                        Joystick · {group} ({items.length})
+                      </div>
+                      {items.map((item) => (
+                        <div
+                          key={`gp-${item.action}`}
+                          className="grid grid-cols-[1fr_54px] gap-1 items-center"
+                        >
+                          <input
+                            type="text"
+                            value={item.label}
+                            aria-label={`Gamepad label for ${item.action}`}
+                            title={`${item.action} · ${item.group}`}
+                            onChange={(e) => updateGpItem(item.action, { label: e.target.value })}
+                            className="rpg-well min-w-0 px-1 py-0.5 text-[8px] text-[#fff5db]"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={31}
+                            step={1}
+                            value={item.defaultButton}
+                            aria-label={`Default gamepad button for ${item.action}`}
+                            title={`Default button (${formatGamepadButton(item.defaultButton)})`}
+                            onChange={(e) => {
+                              const n = Number(e.target.value);
+                              if (Number.isInteger(n) && n >= 0 && n <= 31) {
+                                updateGpItem(item.action, { defaultButton: n });
+                              }
+                            }}
+                            className="rpg-well min-w-0 px-1 py-0.5 font-mono text-[8px] text-center text-[#7dd3fc]"
+                          />
+                        </div>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
               </div>
             </div>
           );

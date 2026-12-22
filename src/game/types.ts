@@ -42,14 +42,22 @@ export type KeyBindings = Record<BindableAction, string>;
 
 export type GamepadAction =
   | 'attackMove'
-  | 'stop'
   | 'abilityQ'
   | 'abilityW'
   | 'abilityE'
   | 'abilityR'
+  | 'stop'
   | 'recall'
   | 'shop'
-  | 'pause';
+  | 'secondary'
+  | 'pause'
+  | 'stickLeft'
+  | 'stickRight'
+  | 'dpadUp'
+  | 'dpadDown'
+  | 'dpadLeft'
+  | 'dpadRight'
+  | 'home';
 
 export type GamepadBindings = Record<GamepadAction, number>;
 
@@ -87,6 +95,9 @@ export interface HeroConfig {
   passiveName: string;
   passiveDescription: string;
   portrait: string;
+  startingLevel?: number;
+  maxItems?: number;
+  respawnTimeScale?: number;
   abilities: Record<AbilityKey, AbilityConfig>;
 }
 
@@ -535,6 +546,7 @@ export interface Obstacle {
   y: number;
   radius: number;
   team?: Team;
+  shopInteractRange?: number;
 }
 
 export interface FloorDebris {

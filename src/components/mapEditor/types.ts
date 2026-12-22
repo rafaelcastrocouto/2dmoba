@@ -396,6 +396,9 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
       moveSpeed: cfg.moveSpeed,
       turnRate: cfg.turnRate,
       rangeType: cfg.rangeType,
+      startingLevel: cfg.startingLevel ?? 1,
+      maxItems: cfg.maxItems ?? 4,
+      respawnTimeScale: cfg.respawnTimeScale ?? 1,
       team: item.team ?? 'blue',
     };
   }
@@ -452,8 +455,22 @@ export function getDefaultUnitStats(item: PaletteItem): MapUnitStats {
       return {
         healingMultiplier: 2,
         healRadius: 150,
+        shopInteractRange: 320,
         sightRange: 420,
         team: item.team ?? 'blue',
+        blocksPathfinding: true,
+      };
+    }
+    if (item.id.startsWith('forge')) {
+      return {
+        hp: 1500,
+        ad: 0,
+        armor: 15,
+        attackRange: 0,
+        sightRange: 300,
+        attackSpeed: 0,
+        shopInteractRange: 320,
+        team: item.team ?? 'neutral',
         blocksPathfinding: true,
       };
     }
@@ -490,6 +507,55 @@ export function hydrateObjectOverridesFromMap(
       spriteKey: spriteKey ?? item?.spriteKey,
       stats: Object.keys(stats).length > 0 ? { ...stats } : undefined,
     };
+  }
+  if (mapData?.buildings) {
+    const hydrateBuilding = (itemId: string, stats: MapUnitStats) => {
+      const cleaned = Object.fromEntries(
+        Object.entries(stats).filter(([, v]) => v !== undefined)
+      ) as MapUnitStats;
+      if (Object.keys(cleaned).length === 0) return;
+      const item = paletteItems.find((candidate) => candidate.id === itemId);
+      const existing = result[itemId];
+      result[itemId] = {
+        label: existing?.label ?? item?.label ?? itemId,
+        radius: existing?.radius ?? item?.defaultRadius ?? 32,
+        drawSize: existing?.drawSize ?? item?.drawSize ?? 96,
+        spriteKey: existing?.spriteKey ?? item?.spriteKey,
+        stats: { ...cleaned, ...(existing?.stats ?? {}) },
+      };
+    };
+    const bt = mapData.buildings.towers.blue;
+    hydrateBuilding('towerblue', {
+      hp: bt.hp,
+      ad: bt.ad,
+      armor: bt.armor,
+      attackRange: bt.attackRange,
+      attackSpeed: bt.attackSpeed,
+      sightRange: bt.sightRange,
+    });
+    const rt = mapData.buildings.towers.red;
+    hydrateBuilding('towerred', {
+      hp: rt.hp,
+      ad: rt.ad,
+      armor: rt.armor,
+      attackRange: rt.attackRange,
+      attackSpeed: rt.attackSpeed,
+      sightRange: rt.sightRange,
+    });
+    hydrateBuilding('fountainblue', {
+      healingMultiplier: mapData.buildings.fountains.blue.healingMultiplier,
+      shopInteractRange: mapData.buildings.fountains.blue.shopInteractRange,
+    });
+    hydrateBuilding('fountainred', {
+      healingMultiplier: mapData.buildings.fountains.red.healingMultiplier,
+      shopInteractRange: mapData.buildings.fountains.red.shopInteractRange,
+    });
+    hydrateBuilding('forgeblue', {
+      shopInteractRange: mapData.buildings.forges.blue.shopInteractRange,
+    });
+    hydrateBuilding('forgered', {
+      shopInteractRange: mapData.buildings.forges.red.shopInteractRange,
+    });
   }
   return result;
 }
@@ -845,8 +911,50 @@ export function serializeEditedMapData(params: {
     out.buildings.fountains.red.healingMultiplier =
       objectOverrides.fountainred.stats.healingMultiplier;
   }
+  if (objectOverrides.fountainblue?.stats?.shopInteractRange !== undefined) {
+    out.buildings.fountains.blue.shopInteractRange =
+      objectOverrides.fountainblue.stats.shopInteractRange;
+  }
+  if (objectOverrides.fountainred?.stats?.shopInteractRange !== undefined) {
+    out.buildings.fountains.red.shopInteractRange =
+      objectOverrides.fountainred.stats.shopInteractRange;
+  }
+  if (objectOverrides.forgeblue?.stats?.shopInteractRange !== undefined) {
+    out.buildings.forges.blue.shopInteractRange =
+      objectOverrides.forgeblue.stats.shopInteractRange;
+  }
+  if (objectOverrides.forgered?.stats?.shopInteractRange !== undefined) {
+    out.buildings.forges.red.shopInteractRange =
+      objectOverrides.forgered.stats.shopInteractRange;
+  }
+  for (const team of ['blue', 'red'] as const) {
+    const towerStats = objectOverrides[`tower${team}`]?.stats;
+    if (!towerStats) continue;
+    const dst = out.buildings.towers[team];
+    if (towerStats.hp !== undefined) dst.hp = towerStats.hp;
+    if (towerStats.ad !== undefined) dst.ad = towerStats.ad;
+    if (towerStats.armor !== undefined) dst.armor = towerStats.armor;
+    if (towerStats.attackRange !== undefined) dst.attackRange = towerStats.attackRange;
+    if (towerStats.attackSpeed !== undefined) dst.attackSpeed = towerStats.attackSpeed;
+    if (towerStats.sightRange !== undefined) dst.sightRange = towerStats.sightRange;
+  }
+  if (out.heroConfigs) {
+    for (const [itemId, ov] of Object.entries(objectOverrides)) {
+      const m = /^hero_(heracles|artemis|hades|dionysus)_/.exec(itemId);
+      if (!m || !ov.stats) continue;
+      const heroId = m[1] as HeroId;
+      const cfg = out.heroConfigs[heroId];
+      if (!cfg) continue;
+      if (ov.stats.startingLevel !== undefined) cfg.startingLevel = ov.stats.startingLevel;
+      if (ov.stats.maxItems !== undefined) cfg.maxItems = ov.stats.maxItems;
+      if (ov.stats.respawnTimeScale !== undefined) cfg.respawnTimeScale = ov.stats.respawnTimeScale;
+    }
+  }
 
   out.terrainLegend = out.terrainLegend.map((entry) => {
+    if (entry.character !== 'g' && entry.character !== 'l') {
+      return { ...entry, variants: [...entry.variants] };
+    }
     const terrainSettings =
       entry.character === 'l' ? layerSettings.tiles.lane : layerSettings.tiles.grass;
     const group = entry.character === 'l' ? 'stone' : 'grass';
