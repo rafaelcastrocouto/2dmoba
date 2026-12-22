@@ -8,4 +8,5 @@
   - Keep HUD containers layout-bounded (fixed/wrapped flex bounds) so dynamic buffs or text never resize sibling panels.
   - Keep any persistent entity or custom script state JSON-serializable, or explicitly convert it in `exportMatchState` / `restoreMatchState` (`src/game/engine/persistence.ts`).
 - Whenever a task changes application source, assets, build configuration, or other build inputs, run `npm run build` before finishing. This regenerates the root `index.html` with the latest bundled content; do not copy code into it manually.
+- Always run `npm run build` before deploying, publishing, or syncing/pushing to GitHub so the root `index.html` matches the latest source and assets.
 - If the build cannot complete, report that the root `index.html` was not regenerated.

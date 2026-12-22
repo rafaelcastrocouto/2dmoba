@@ -1,3 +1,6 @@
+import mobaSpriteCollectionUrl from '../../../assets/moba-sprite-collection.png';
+import rtsSpriteCollectionUrl from '../../../assets/rts-sprite-collection.png';
+import tdSpriteCollectionUrl from '../../../assets/td-sprite-collection.png';
 import rawChessMapData from '../../../maps/chessMap.json';
 import rawEmptyMapData from '../../../maps/emptyMap.json';
 import rawMapData from '../../../maps/mobaMap.json';
@@ -138,24 +141,36 @@ const standaloneOverrideMaps =
       ).__2DMOBA_STANDALONE_MAPS__
     : undefined;
 
-const initialDefaultMapSource = standaloneOverrideMaps?.defaultMap ?? rawMapData;
-const initialEmptyMapSource = standaloneOverrideMaps?.emptyMap ?? rawEmptyMapData;
+function hydrateBuiltInAtlas(source: MapData, fallbackUrl: string): MapData {
+  const copy = JSON.parse(JSON.stringify(source)) as MapData;
+  if (!copy.atlasImageDataUrl && fallbackUrl.startsWith('data:image/png;base64,')) {
+    copy.atlasImageDataUrl = fallbackUrl;
+  }
+  return copy;
+}
 
-export const DEFAULT_MAP_DATA: MapData = JSON.parse(
-  JSON.stringify(initialDefaultMapSource)
-) as MapData;
-export const RTS_MAP_DATA: MapData = JSON.parse(
-  JSON.stringify(rawRtsMapData)
-) as MapData;
-export const TD_MAP_DATA: MapData = JSON.parse(
-  JSON.stringify(rawTdMapData)
-) as MapData;
+const initialDefaultMapSource = standaloneOverrideMaps?.defaultMap ?? (rawMapData as unknown as MapData);
+const initialEmptyMapSource = standaloneOverrideMaps?.emptyMap ?? (rawEmptyMapData as unknown as MapData);
+
+export const DEFAULT_MAP_DATA: MapData = hydrateBuiltInAtlas(
+  initialDefaultMapSource,
+  mobaSpriteCollectionUrl
+);
+export const RTS_MAP_DATA: MapData = hydrateBuiltInAtlas(
+  rawRtsMapData as unknown as MapData,
+  rtsSpriteCollectionUrl
+);
+export const TD_MAP_DATA: MapData = hydrateBuiltInAtlas(
+  rawTdMapData as unknown as MapData,
+  tdSpriteCollectionUrl
+);
 export const CHESS_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(rawChessMapData)
 ) as MapData;
-export const EMPTY_MAP_DATA: MapData = JSON.parse(
-  JSON.stringify(initialEmptyMapSource)
-) as MapData;
+export const EMPTY_MAP_DATA: MapData = hydrateBuiltInAtlas(
+  initialEmptyMapSource,
+  mobaSpriteCollectionUrl
+);
 export const BUILT_IN_MAPS: MapData[] = [
   DEFAULT_MAP_DATA,
   RTS_MAP_DATA,
@@ -163,7 +178,17 @@ export const BUILT_IN_MAPS: MapData[] = [
   CHESS_MAP_DATA,
   EMPTY_MAP_DATA,
 ];
-export const MAP_DATA = JSON.parse(JSON.stringify(initialDefaultMapSource)) as MapData;
+export const BUILT_IN_MAP_FILES: Record<string, MapData> = {
+  'maps/chessMap.json': CHESS_MAP_DATA,
+  'maps/emptyMap.json': EMPTY_MAP_DATA,
+  'maps/mobaMap.json': DEFAULT_MAP_DATA,
+  'maps/rtsMap.json': RTS_MAP_DATA,
+  'maps/tdMap.json': TD_MAP_DATA,
+};
+export const MAP_DATA = hydrateBuiltInAtlas(
+  initialDefaultMapSource,
+  mobaSpriteCollectionUrl
+);
 
 export let HAS_CLOSED_REGIONS = false;
 export let CLOSED_REGIONS_CHECK = false;

@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
@@ -130,9 +131,61 @@ function singleFileBuildPlugin(): Plugin {
   };
 }
 
+/**
+ * Strips `atlasImageDataUrl` from bundled built-in map JSON imports during build
+ * whenever the embedded PNG is byte-for-byte identical to an existing file in
+ * `assets/*-sprite-collection.png`. On-disk `maps/*.json` files remain untouched
+ * and self-contained for direct import/download, while runtime hydration in
+ * `src/game/constants/mapState.ts` re-attaches the single shared inlined PNG URL.
+ */
+function dedupeBuiltInMapAtlasesPlugin(): Plugin {
+  const mapsDir = path.resolve(rootDir, 'maps') + path.sep;
+  const assetsDir = path.resolve(rootDir, 'assets');
+  const assetShaToFile = new Map<string, string>();
+
+  return {
+    name: 'dedupe-builtin-map-atlases',
+    apply: 'build',
+    enforce: 'pre',
+    buildStart() {
+      assetShaToFile.clear();
+      if (!fs.existsSync(assetsDir)) return;
+      for (const file of fs.readdirSync(assetsDir)) {
+        if (!file.endsWith('-sprite-collection.png')) continue;
+        const full = path.join(assetsDir, file);
+        const hash = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+        assetShaToFile.set(hash, file);
+      }
+    },
+    transform(code, id) {
+      const cleanId = id.split('?')[0];
+      if (!cleanId.startsWith(mapsDir) || !cleanId.endsWith('.json')) return null;
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(code) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+      const dataUrl = parsed.atlasImageDataUrl;
+      if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+        return null;
+      }
+      const b64 = dataUrl.slice('data:image/png;base64,'.length);
+      const hash = crypto.createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex');
+      if (!assetShaToFile.has(hash)) return null;
+      delete parsed.atlasImageDataUrl;
+      return {
+        code: JSON.stringify(parsed),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig(({command}) => {
   return {
     plugins: [
+      dedupeBuiltInMapAtlasesPlugin(),
       react(),
       tailwindcss(),
       singleFileDevPlugin(),

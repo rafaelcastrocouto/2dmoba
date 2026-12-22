@@ -1,14 +1,11 @@
 import JSZip from 'jszip';
+import { BUILT_IN_MAP_FILES } from '../../../game/constants/mapState';
 
 const RAW_PROJECT_FILES = import.meta.glob<string>(
   [
     '/src/**/*.{ts,tsx,css,html,md}',
-    '/maps/*.json',
     '/ui.JSON',
-    '/assets/moba-sprite-collection.json',
-    '/assets/rts-sprite-collection.json',
-    '/assets/td-sprite-collection.json',
-    '/assets/game-sprite-collection.json',
+    '/assets/*-sprite-collection.json',
     '/package.json',
     '/tsconfig.json',
     '/vite.config.ts',
@@ -156,6 +153,16 @@ export class ProjectZipStore {
     for (const [globPath, content] of Object.entries(RAW_PROJECT_FILES)) {
       const clean = normalizeProjectPath(globPath);
       if (!clean || typeof content !== 'string') continue;
+      this.zip.file(clean, content);
+      this.textFiles.set(clean, content);
+      this.baselineTexts.set(clean, content);
+    }
+
+    // Reuse already-imported built-in maps instead of bundling a second ?raw copy of maps/*.json
+    for (const [mapPath, mapData] of Object.entries(BUILT_IN_MAP_FILES)) {
+      const clean = normalizeProjectPath(mapPath);
+      if (!clean) continue;
+      const content = JSON.stringify(mapData, null, 2);
       this.zip.file(clean, content);
       this.textFiles.set(clean, content);
       this.baselineTexts.set(clean, content);
