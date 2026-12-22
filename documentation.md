@@ -127,7 +127,7 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
     ├── components/
     │   ├── StartMenu.tsx             # Title screen & banner logo -> Start / Load / Map Editor / Options
     │   ├── MapSelectMenu.tsx         # Map browser + import/export JSON + play/clone to editor
-    │   ├── MapPreviewSvg.tsx         # Pure SVG tactical map renderer (menu cards & thumbnails)
+    │   ├── MapPreview.tsx            # Sprite-first map thumbnail renderer + explicit editor PNG capture helper
     │   ├── MapImportPickerModal.tsx  # Extract mapData from map JSON or save-bundle JSON
     │   ├── HeroSelectMenu.tsx        # Champion & AI difficulty selector
     │   ├── LoadMenu.tsx              # Saved matches list, JSON export/import, conflict resolution modal

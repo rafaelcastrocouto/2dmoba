@@ -10,7 +10,7 @@ import { resolveUiElementOverride } from '../game/uiDomRuntime';
 import { UiScreenNodeDef } from '../game/uiFlow';
 import { CustomUiElements } from './CustomUiElements';
 import { MapImportPickerModal } from './MapImportPickerModal';
-import { MapPreviewSvg } from './MapPreviewSvg';
+import { MapPreview } from './MapPreview';
 
 interface MapSelectMenuProps {
   screenNode?: UiScreenNodeDef;
@@ -194,7 +194,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
                     isSelected ? 'rpg-btn-active' : ''
                   }`}
                 >
-                  <MapPreviewSvg
+                  <MapPreview
                     mapData={mapData}
                     className="rpg-well h-36 sm:h-44 w-full bg-[#4f7328]"
                   />

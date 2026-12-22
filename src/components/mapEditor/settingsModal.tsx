@@ -22,7 +22,11 @@ import {
   MapMirrorAxis,
 } from '../../game/constants';
 import { getSpriteDataUrl } from '../../game/sprites';
-import { MapPreviewSvg } from '../MapPreviewSvg';
+import {
+  generateMapPreviewDataUrl,
+  getDefaultMapThumbSpriteKey,
+  MapPreview,
+} from '../MapPreview';
 import {
   createDefaultJsonValue,
   detectJsonType,
@@ -175,6 +179,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
   const [rootError, setRootError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'general' | 'gameplay' | 'data'>('general');
   const [showThumbPicker, setShowThumbPicker] = useState(false);
+  const [generatedThumbSprites, setGeneratedThumbSprites] = useState<Record<string, string>>({});
 
   if (!open) return null;
 
@@ -194,7 +199,11 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
     : allCandidateSprites.filter(
         (entry) => (entry as { collection?: string }).collection !== 'game'
       );
-  const mergedCustomSprites = customSprites ?? baseMap.customSprites;
+  const baseCustomSprites = customSprites ?? baseMap.customSprites;
+  const mergedCustomSprites =
+    Object.keys(generatedThumbSprites).length > 0
+      ? { ...(baseCustomSprites ?? {}), ...generatedThumbSprites }
+      : baseCustomSprites;
   const groupedSprites = new Map<SpriteCategory, Array<{ key: string; label: string }>>();
   for (const cat of SPRITE_CATEGORIES) groupedSprites.set(cat, []);
   const seenKeys = new Set<string>();
@@ -357,6 +366,12 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
       next.thumbSprite = trimmedThumb;
     } else {
       delete next.thumbSprite;
+    }
+    if (Object.keys(generatedThumbSprites).length > 0) {
+      next.customSprites = {
+        ...(next.customSprites ?? {}),
+        ...generatedThumbSprites,
+      };
     }
 
     const hadWorldDims =
@@ -581,21 +596,21 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                     Map Thumbnail Sprite
                   </div>
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
-                    <MapPreviewSvg
+                    <MapPreview
                       mapData={thumbPreviewMap}
                       className="rpg-well w-36 h-20 shrink-0 bg-[#4f7328]"
                     />
                     <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                       <label className="flex flex-col gap-1 text-[9px] text-[#d4c3a2]">
                         <span>Thumbnail Sprite</span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
                           <select
                             aria-label="Thumbnail Sprite"
                             value={thumbSprite}
                             onChange={(e) => setThumbSprite(e.target.value)}
                             className="rpg-well flex-1 min-w-0 px-2 py-1 text-[10px] text-[#ffe9b3]"
                           >
-                            <option value="">Auto (Map Geometry Preview)</option>
+                            <option value="">None (No Preview Sprite)</option>
                             {hasMissingThumbKey && (
                               <option value={trimmedThumb}>{trimmedThumb}</option>
                             )}
@@ -613,13 +628,37 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                               );
                             })}
                           </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const targetKey = getDefaultMapThumbSpriteKey(baseMap.id);
+                              const dataUrl = generateMapPreviewDataUrl({
+                                ...thumbPreviewMap,
+                                world: {
+                                  cellSize: previewCell,
+                                  tilesX: previewX,
+                                  tilesY: previewY,
+                                },
+                              });
+                              if (!dataUrl) return;
+                              setGeneratedThumbSprites((prev) => ({
+                                ...prev,
+                                [targetKey]: dataUrl,
+                              }));
+                              setThumbSprite(targetKey);
+                            }}
+                            title="Capture a static PNG preview and store it in this map's sprite collection"
+                            className="rpg-btn px-2 py-1 text-[9px] shrink-0"
+                          >
+                            Generate
+                          </button>
                           {trimmedThumb && (
                             <button
                               type="button"
                               onClick={() => setThumbSprite('')}
                               className="rpg-btn px-2 py-1 text-[9px] shrink-0"
                             >
-                              Auto
+                              Clear
                             </button>
                           )}
                           <button
@@ -629,13 +668,17 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                               showThumbPicker ? 'rpg-btn-active' : ''
                             }`}
                           >
-                            {trimmedThumb && getSpriteDataUrl(trimmedThumb) && (
-                              <img
-                                src={getSpriteDataUrl(trimmedThumb)}
-                                alt=""
-                                className="pixel-img w-3.5 h-3.5 object-contain"
-                              />
-                            )}
+                            {trimmedThumb &&
+                              (mergedCustomSprites?.[trimmedThumb] ?? getSpriteDataUrl(trimmedThumb)) && (
+                                <img
+                                  src={
+                                    mergedCustomSprites?.[trimmedThumb] ??
+                                    getSpriteDataUrl(trimmedThumb)
+                                  }
+                                  alt=""
+                                  className="pixel-img w-3.5 h-3.5 object-contain"
+                                />
+                              )}
                             <span>{showThumbPicker ? 'Hide' : 'Pick'}</span>
                           </button>
                         </div>
@@ -647,7 +690,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                           selectedKey={thumbSprite}
                           editGame={Boolean(settings.editGame)}
                           allowEmpty
-                          emptyLabel="Auto"
+                          emptyLabel="None"
                           onSelectSingle={(key) => {
                             setThumbSprite(key);
                             setShowThumbPicker(false);
@@ -658,8 +701,8 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                       )}
                       <p className="text-[8px] text-[#b7ab9a] m-0">
                         {settings.editGame
-                          ? 'Shown on Map Select and Hero Select cards. Pick any map or game sprite, or Auto for live geometry.'
-                          : 'Shown on Map Select and Hero Select cards. Pick any map sprite, or Auto for live geometry.'}
+                          ? 'Shown on Map Select and setup cards. Pick a stored map or game sprite, or click Generate to bake a preview into this map.'
+                          : 'Shown on Map Select and setup cards. Pick a stored map sprite, or click Generate to bake a preview into this map.'}
                       </p>
                     </div>
                   </div>

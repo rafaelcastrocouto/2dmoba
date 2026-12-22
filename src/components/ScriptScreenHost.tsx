@@ -19,7 +19,7 @@ import type { KeyBindings } from '../game/types';
 import { resolveUiElementOverride } from '../game/uiDomRuntime';
 import { type UiScreenNodeDef, uiSignalBus } from '../game/uiFlow';
 import { CustomUiElements } from './CustomUiElements';
-import { isBuiltInMapId, MapPreviewSvg } from './MapPreviewSvg';
+import { isBuiltInMapId, MapPreview } from './MapPreview';
 
 const ATLAS_THUMB_CACHE = new Map<string, string>();
 
@@ -165,7 +165,7 @@ function renderVChild(
 
   if (tag === '__map_preview__') {
     const className = typeof props?.className === 'string' ? props.className : '';
-    return <MapPreviewSvg key={reactKey} mapData={mapData} className={className} />;
+    return <MapPreview key={reactKey} mapData={mapData} className={className} />;
   }
   if (tag === '__custom_ui__') {
     return <CustomUiElements key={reactKey} screen={screenNode} />;

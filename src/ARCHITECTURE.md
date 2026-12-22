@@ -21,6 +21,9 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
    - Never use `window.alert`, `window.confirm`, or `window.open`; use in-app modals.
    - All menus/modals/drawers declare `data-gamepad-scope` (`data-gamepad-default` / `data-gamepad-back`) so spatial gamepad navigation works everywhere.
    - Keep HUD panels layout-bounded (`flex` / fixed caps).
+5. **Sprite-First Assets & Cached Previews**
+   - Avoid creating images on the fly at runtime. Store and cache reusable images, icons, backgrounds, and map thumbnails in `assets/` (sprite collections) or inside each map's sprite collection (`customSprites` / atlas).
+   - Avoid generating static artwork or previews with `<canvas>` or `<svg>` during render; prefer stored sprites unless there is a specific use case (such as live gameplay rendering, interactive minimaps, or an explicit one-time editor capture/export that writes the resulting image back into the map's sprite collection).
 
 ---
 

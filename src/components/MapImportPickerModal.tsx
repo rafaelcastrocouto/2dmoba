@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { ImportedMapCandidate } from '../game/mapStorage';
-import { MapPreviewSvg } from './MapPreviewSvg';
+import { MapPreview } from './MapPreview';
 
 interface MapImportPickerModalProps {
   candidates: ImportedMapCandidate[];
@@ -69,7 +69,7 @@ export const MapImportPickerModal: React.FC<MapImportPickerModalProps> = ({
               data-gamepad-default={index === 0 ? 'true' : undefined}
               className="rpg-btn p-2.5 text-left flex items-center gap-3 w-full"
             >
-              <MapPreviewSvg
+              <MapPreview
                 mapData={candidate.mapData}
                 className="rpg-well w-24 h-16 shrink-0 bg-[#4f7328]"
               />

@@ -5921,6 +5921,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
               const hydratedUpdated = hydrateEditorMapData(updated);
               const nextEditGame = Boolean(getMapSettings(hydratedUpdated).editGame);
               setBaseMap(hydratedUpdated);
+              if (hydratedUpdated.customSprites) {
+                const mergedSprites = {
+                  ...latestCustomSpritesRef.current,
+                  ...hydratedUpdated.customSprites,
+                };
+                latestCustomSpritesRef.current = mergedSprites;
+                setCustomSprites(mergedSprites);
+              }
               if (!nextEditGame && editGame) {
                 if (activeSpriteCollectionRef.current === 'game') {
                   const firstMapKey = mapAtlasManifest.sprites[0]?.key ?? '';
