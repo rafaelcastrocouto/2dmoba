@@ -400,6 +400,7 @@ export const MAP_UI_SCREEN_IDS = new Set<string>([
   'choose_faction',
   'choose_stage',
   'choose_chess_mode',
+  'choose_map_mode',
   'in_game',
   'shop_drawer',
   'buyback_banner',

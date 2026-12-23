@@ -713,6 +713,41 @@ export function hydrateEditorMapData(mapData: MapData): MapData {
   return cloned;
 }
 
+export function hydratePlacedItemsFromMapData(
+  mapData: MapData,
+  customUnits?: MapCustomUnitDef[]
+): PlacedMapItem[] {
+  const objects = mapData.proceduralObjects ?? [];
+  if (objects.length === 0) return [];
+  const paletteItems: PaletteItem[] = [
+    ...ALL_PALETTE_ITEMS,
+    ...(customUnits ?? mapData.customUnits ?? []).map(customUnitDefToPaletteItem),
+  ];
+  const byId = new Map(paletteItems.map((item) => [item.id, item] as const));
+  const result: PlacedMapItem[] = [];
+  for (const obj of objects) {
+    if (!obj || typeof obj.id !== 'string' || obj.id.startsWith('procedural-')) continue;
+    const item = byId.get(obj.itemId);
+    if (!item || (item.paletteKind !== 'hero' && item.paletteKind !== 'minion')) continue;
+    result.push({
+      id: obj.id,
+      itemId: item.id,
+      paletteKind: item.paletteKind,
+      label: item.label,
+      kindHint: item.kindHint,
+      spriteKey: item.spriteKey,
+      drawSize: item.drawSize,
+      radius: item.defaultRadius,
+      team: item.team,
+      color: item.previewColor,
+      blocksPathfinding: Boolean(obj.blocksPathfinding),
+      x: obj.x,
+      y: obj.y,
+    });
+  }
+  return result;
+}
+
 export function serializeEditedMapData(params: {
   baseMap: MapData;
   customSprites: Record<string, string>;

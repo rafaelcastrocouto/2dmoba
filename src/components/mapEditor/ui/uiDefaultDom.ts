@@ -574,6 +574,42 @@ export function createDefaultScreenDomElements(
         }),
       ];
 
+    case 'choose_map_mode':
+      return [
+        el('el_mapmode_backdrop', 'div', 'fixed inset-0 z-20 flex items-center justify-center bg-[#101319]/80 p-4', {
+          label: 'Map Setup Backdrop',
+          children: [
+            el('el_mapmode_window', 'section', 'w-full max-w-[520px] rounded-lg border-2 border-[#58606e] bg-[#1b2028] p-6 flex flex-col gap-4', {
+              label: 'Map Setup Window',
+              children: [
+                el('el_mapmode_header', 'header', 'flex items-center justify-between gap-3 border-b border-[#343b46] pb-3', {
+                  children: [
+                    el('el_mapmode_title', 'h1', 'font-rpg-title text-[22px] text-[#f0ece1] m-0', {
+                      label: 'Screen Title',
+                      text: 'Map Setup',
+                    }),
+                    el('el_mapmode_actions', 'div', 'flex items-center gap-2', {
+                      children: [
+                        el('el_mapmode_btn_back', 'button', 'rpg-btn px-3 py-2 text-[12px] whitespace-nowrap shrink-0', {
+                          label: 'Back Button',
+                          text: 'Back',
+                          onClickSignal: 'back_pressed',
+                        }),
+                        el('el_mapmode_btn_start', 'button', 'rpg-btn rpg-btn-gold px-4 py-2 text-[12px] whitespace-nowrap shrink-0', {
+                          label: 'Start Button',
+                          text: 'Start',
+                          onClickSignal: 'start_match_pressed',
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ];
+
     case 'choose_stage':
       return [
         el('el_stage_backdrop', 'div', 'fixed inset-0 z-20 flex items-start sm:items-center justify-center bg-[#0c0910]/45 p-2.5 sm:p-5 overflow-y-auto', {

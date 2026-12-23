@@ -19,6 +19,7 @@ export type GamePhase =
   | 'FACTION_SELECT'
   | 'STAGE_SELECT'
   | 'CHESS_SETUP'
+  | 'MAP_SETUP'
   | 'PLAYING'
   | 'PAUSED'
   | 'GAME_OVER';

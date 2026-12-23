@@ -45,7 +45,7 @@ MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scr
 
 ## 3. Maps to Build (Multi-Genre Roadmap, Progress & Implementation Analysis)
 
-**Overall Progress:** **4 / 31** genres playable as built-in maps (**3 complete**, **1 playable baseline with planned expansion**, **27 planned**), plus the blank sandbox template (`maps/emptyMap.json`).
+**Overall Progress:** **5 / 31** genres playable as built-in maps (**4 complete**, **1 playable baseline with planned expansion**, **26 planned**), plus the blank sandbox template (`maps/emptyMap.json`).
 
 **Status Legend:**
 - **Implemented** — Built-in map ships with custom sprites, UI flow, and playable `scriptsZip` loop.
@@ -82,8 +82,8 @@ MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scr
 9. **Side Scroller — Mega Man** — **Status: Planned** · *Complexity: Medium*
    - *Analysis:* Engine already ships `cameraMode: 'side_scroller'`, `gravityEnabled: true`, and `jumpImpulse`, plus `blocksPathfinding` tile layers. Map scripts still need tight platformer feel (coyote time, jump buffering, ladder climbing, knockback invulnerability frames, charged shots) and multi-room boss doors/health bars.
 
-10. **Action Puzzle — NES Tetris** — **Status: Planned** · *Complexity: Low*
-    - *Analysis:* Pure state-machine game in `api.state` (10×20 grid, active piece, hold/next queue, SRS/wall-kick table, DAS/ARR key repeat) with `onRenderScreen` rendering crisp blocks and preview panels. Zero reliance on pathfinding or world entities; `audioSamples`/`soundtrack` provide line-clear stingers and chiptune loops.
+10. **Action Puzzle — NES Tetris** — **Status: Implemented (`maps/tetroMap.json`, "Tetro")** · *Complexity: Low*
+    - *Analysis:* Implemented as an editor-native `24×24` (`cellSize: 32`) matte 8-bit console map framing a `10×20` active well (`settings.physicsEnabled: false`), with a dedicated baked sprite collection (`assets/tetro-sprite-collection.png` + `.json`) including `tetro-thumb`, 8 selectable block units (`customUnits`), 23 pre-placed Object Mode blocks powering Puzzle Stage 1, 14 synth `audioSamples`, and a looping 4-bar chiptune `soundtrack` editable in Sample/MIDI modes. Uses the genre-neutral `MAP_SETUP` / `choose_map_mode` setup screen supporting **Marathon**, **Sprint 40**, and **8 Puzzle stages** across selectable **Classic** and **Modern** (SRS wall kicks, 7-bag, Hold, Ghost, Hard Drop, lock delay) rulesets. The 5-module script suite (`01_tetro_config.js`–`05_tetro_setup.js`) handles DAS/ARR keyboard + gamepad + touch controls, compact on-screen arcade buttons, JSON-serializable save/restore, and local high-score persistence.
 
 11. **Logic — Sudoku, Chess** — **Status: Chess Implemented (`maps/chessMap.json`) · Sudoku Planned** · *Complexity: Low (Sudoku) / Medium (Chess)*
     - *Analysis:* **Chess ("Carved Oak Chess")** is implemented as a built-in tabletop map (`12×10`, `cellSize: 64`) with `settings.physicsEnabled: false`, a dedicated carved oak & ivory sprite collection (`assets/chess-sprite-collection.png` + `.json`), embedded `chess-thumb` art, and a custom `choose_chess_mode` setup screen supporting **Player vs AI (Novice / Club / Master)** and **Local 2-Player**. All 12 piece types render as real `minions` with `hideHpBar: true`, smooth `190ms` cubic slide interpolation (including knight lift arcs and castling rook slides), legal move dots vs. capture corner brackets, check rings, brass coordinates, and wood-tap procedural SFX. The 4-module script suite enforces full standard rules (castling, en passant pin safety, pawn promotion picker modal, check/checkmate/stalemate, 50-move, threefold repetition, and insufficient material draws) with JSON-serializable save/restore and a depth-limited alpha-beta AI (quiescence search on Master). **Sudoku** remains planned and can reuse the same board coordinate, minimal HUD, and `onGroundClick`/`onKeyDown` interaction pattern.

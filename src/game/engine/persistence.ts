@@ -190,7 +190,10 @@ export function restoreMatchState(
   engine.keyboardMove = null;
   engine.touchMove = null;
   engine.gamepadMove = null;
+  engine.gamepadStickMove = null;
+  engine.gamepadDpad = null;
   engine.gamepadAim = null;
+  engine.scriptClaimedGamepadMove = false;
 
   engine.camX =
     typeof snapshot.camX === 'number'

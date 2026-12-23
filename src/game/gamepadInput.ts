@@ -1,8 +1,17 @@
 import { GamepadBindings } from './types';
 
+export interface GamepadDpadState {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+}
+
 export interface GamepadPollResult {
   connectedNames: string[];
   moveVec: { dx: number; dy: number } | null;
+  stickVec: { dx: number; dy: number } | null;
+  dpadVec: GamepadDpadState;
   aimVec: { dx: number; dy: number } | null;
   pressedButtons: Set<number>;
 }
@@ -46,9 +55,17 @@ export function pollGamepads(
 ): GamepadPollResult {
   const connectedNames: string[] = [];
   const pressedButtons = new Set<number>();
+  const emptyDpad: GamepadDpadState = { up: false, down: false, left: false, right: false };
 
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
-    return { connectedNames, moveVec: null, aimVec: null, pressedButtons };
+    return {
+      connectedNames,
+      moveVec: null,
+      stickVec: null,
+      dpadVec: emptyDpad,
+      aimVec: null,
+      pressedButtons,
+    };
   }
 
   const dpadUpBtn = bindings?.dpadUp ?? 12;
@@ -77,10 +94,16 @@ export function pollGamepads(
     }
   }
 
+  let stickDx = 0;
+  let stickDy = 0;
   let moveDx = 0;
   let moveDy = 0;
   let aimDx = 0;
   let aimDy = 0;
+  let dpadUp = false;
+  let dpadDown = false;
+  let dpadLeft = false;
+  let dpadRight = false;
 
   const pads = navigator.getGamepads();
   for (let pIdx = 0; pIdx < pads.length; pIdx++) {
@@ -97,6 +120,8 @@ export function pollGamepads(
 
     const ls = applyRadialDeadzone(gp.axes[0] ?? 0, gp.axes[1] ?? 0, deadzone);
     if (ls) {
+      stickDx += ls.dx;
+      stickDy += ls.dy;
       moveDx += ls.dx;
       moveDy += ls.dy;
     }
@@ -114,16 +139,38 @@ export function pollGamepads(
     const right =
       !dpadBoundToOtherAction.has(dpadRightBtn) &&
       Boolean(gp.buttons[dpadRightBtn]?.pressed || (gp.buttons[dpadRightBtn]?.value ?? 0) > 0.5);
-    if (up) moveDy -= 1;
-    if (down) moveDy += 1;
-    if (left) moveDx -= 1;
-    if (right) moveDx += 1;
+    if (up) {
+      dpadUp = true;
+      moveDy -= 1;
+    }
+    if (down) {
+      dpadDown = true;
+      moveDy += 1;
+    }
+    if (left) {
+      dpadLeft = true;
+      moveDx -= 1;
+    }
+    if (right) {
+      dpadRight = true;
+      moveDx += 1;
+    }
 
     const rs = applyRadialDeadzone(gp.axes[2] ?? 0, gp.axes[3] ?? 0, deadzone);
     if (rs) {
       aimDx += rs.dx;
       aimDy += rs.dy;
     }
+  }
+
+  let stickVec: { dx: number; dy: number } | null = null;
+  const stickMag = Math.hypot(stickDx, stickDy);
+  if (stickMag > 0.05) {
+    const clamped = Math.min(1, stickMag);
+    stickVec = {
+      dx: (stickDx / stickMag) * clamped,
+      dy: (stickDy / stickMag) * clamped,
+    };
   }
 
   let moveVec: { dx: number; dy: number } | null = null;
@@ -149,6 +196,8 @@ export function pollGamepads(
   return {
     connectedNames,
     moveVec,
+    stickVec,
+    dpadVec: { up: dpadUp, down: dpadDown, left: dpadLeft, right: dpadRight },
     aimVec,
     pressedButtons,
   };

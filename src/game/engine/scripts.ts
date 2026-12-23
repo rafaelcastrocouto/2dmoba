@@ -236,6 +236,11 @@ export interface CompiledMapScriptModule {
   onHudAction?: (api: MapScriptApi, actionId: string, payload?: unknown) => boolean | void;
   onCollectFogVision?: (api: MapScriptApi, circles: ScriptVisionCircle[]) => void;
   onKeyDown?: (api: MapScriptApi, key: string, event: KeyboardEvent) => boolean | void;
+  onGamepadButton?: (
+    api: MapScriptApi,
+    action: string,
+    buttonIndex: number
+  ) => boolean | void;
   onRenderWorld?: (
     api: MapScriptApi,
     ctx: CanvasRenderingContext2D,
@@ -355,6 +360,14 @@ export interface MapScriptApi {
   isTower: typeof isTower;
   mapOptions: Record<string, string | number | boolean>;
   storage: ScriptStorageApi;
+  gamepadMove: { dx: number; dy: number } | null;
+  gamepadStick: { dx: number; dy: number } | null;
+  gamepadDpad: { up: boolean; down: boolean; left: boolean; right: boolean } | null;
+  gamepadAim: { dx: number; dy: number } | null;
+  keyboardMove: EngineInternals['keyboardMove'];
+  viewW: number;
+  viewH: number;
+  claimGamepadMove: () => void;
 }
 
 function buildScriptApi(engine: EngineInternals): MapScriptApi {
@@ -412,7 +425,7 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
     clampWalkable: (wx, wy, radius) => engine.clampWalkable(wx, wy, radius),
     findPath: (x1, y1, x2, y2) => engine.findPath(x1, y1, x2, y2),
     setTileWalkable: (col, row, walkable) => engine.setTileWalkable(col, row, walkable),
-    setCamera: (x, y) => engine.setCamera(x, y),
+    setCamera: (x, y) => engine.setCamera(x, y, engine.lastViewW, engine.lastViewH),
     isWorldPosVisibleToPlayer: (wx, wy) => engine.isWorldPosVisibleToPlayer(wx, wy),
     isWorldPosExploredByPlayer: (wx, wy) => engine.isWorldPosExploredByPlayer(wx, wy),
     isEntityVisibleToPlayer: (e) => engine.isEntityVisibleToPlayer(e),
@@ -453,6 +466,30 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
     isMinion,
     isCreep,
     isTower,
+    get gamepadMove() {
+      return engine.gamepadMove;
+    },
+    get gamepadStick() {
+      return engine.gamepadStickMove;
+    },
+    get gamepadDpad() {
+      return engine.gamepadDpad;
+    },
+    get gamepadAim() {
+      return engine.gamepadAim;
+    },
+    get keyboardMove() {
+      return engine.keyboardMove;
+    },
+    get viewW() {
+      return engine.lastViewW;
+    },
+    get viewH() {
+      return engine.lastViewH;
+    },
+    claimGamepadMove: () => {
+      engine.scriptClaimedGamepadMove = true;
+    },
   };
 }
 
@@ -552,6 +589,7 @@ export class MapScriptRuntime {
           'onHudAction',
           'onCollectFogVision',
           'onKeyDown',
+          'onGamepadButton',
           'onRenderWorld',
           'onRenderScreen',
           'onRenderMinimap',
@@ -907,6 +945,15 @@ export class MapScriptRuntime {
     if (this.modules.length === 0) return false;
     const api = buildScriptApi(engine);
     const results = this.callHook('onKeyDown', (mod) => mod.onKeyDown?.(api, key, event));
+    return results.some((res) => res === true);
+  }
+
+  onGamepadButton(engine: EngineInternals, action: string, buttonIndex: number): boolean {
+    if (this.modules.length === 0) return false;
+    const api = buildScriptApi(engine);
+    const results = this.callHook('onGamepadButton', (mod) =>
+      mod.onGamepadButton?.(api, action, buttonIndex)
+    );
     return results.some((res) => res === true);
   }
 

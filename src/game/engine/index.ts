@@ -202,7 +202,10 @@ export class MobaEngine implements EngineInternals {
   keyboardMove: KeyboardMoveState | null = null;
   touchMove: { dx: number; dy: number } | null = null;
   gamepadMove: { dx: number; dy: number } | null = null;
+  gamepadStickMove: { dx: number; dy: number } | null = null;
+  gamepadDpad: { up: boolean; down: boolean; left: boolean; right: boolean } | null = null;
   gamepadAim: { dx: number; dy: number } | null = null;
+  scriptClaimedGamepadMove = false;
   heroGrounded = new Set<string>();
   mapOptions: Record<string, string | number | boolean> = {};
   lastViewW = 1280;
@@ -419,6 +422,11 @@ export class MobaEngine implements EngineInternals {
     return this.scriptRuntime.onKeyDown(this, key, event);
   }
 
+  handleScriptGamepadButton(action: string, buttonIndex: number): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    return this.scriptRuntime.onGamepadButton(this, action, buttonIndex);
+  }
+
   initScriptUiScreen(
     screenId: string,
     ctx: ScriptScreenContext
@@ -481,7 +489,10 @@ export class MobaEngine implements EngineInternals {
     this.keyboardMove = null;
     this.touchMove = null;
     this.gamepadMove = null;
+    this.gamepadStickMove = null;
+    this.gamepadDpad = null;
     this.gamepadAim = null;
+    this.scriptClaimedGamepadMove = false;
     this.cameraLocked = true;
     this.camLookOffsetX = 0;
     this.camLookOffsetY = 0;
@@ -1120,6 +1131,10 @@ export class MobaEngine implements EngineInternals {
 
   update(dt: number, viewW = 1280, viewH = 720) {
     if (this.phase !== 'PLAYING') return;
+
+    this.lastViewW = viewW;
+    this.lastViewH = viewH;
+    this.scriptClaimedGamepadMove = false;
 
     const settings = getMapSettings(MAP_DATA);
     dt *= settings.gameSpeedMultiplier;

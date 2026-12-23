@@ -41,7 +41,7 @@ export function updateCamera(
     const panSpeed = 760 / Math.max(0.5, mapScale);
     const km = !p ? engine.keyboardMove : null;
     const tm = !p ? engine.touchMove : null;
-    const gm = !p ? engine.gamepadMove : null;
+    const gm = !p && !engine.scriptClaimedGamepadMove ? engine.gamepadMove : null;
     const dx =
       (km ? (km.right ? 1 : 0) - (km.left ? 1 : 0) : 0) +
       (tm ? tm.dx : 0) +

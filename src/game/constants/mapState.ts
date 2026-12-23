@@ -1,11 +1,13 @@
 import mobaSpriteCollectionUrl from '../../../assets/moba-sprite-collection.png';
 import rtsSpriteCollectionUrl from '../../../assets/rts-sprite-collection.png';
 import tdSpriteCollectionUrl from '../../../assets/td-sprite-collection.png';
+import tetroSpriteCollectionUrl from '../../../assets/tetro-sprite-collection.png';
 import rawChessMapData from '../../../maps/chessMap.json';
 import rawEmptyMapData from '../../../maps/emptyMap.json';
 import rawMapData from '../../../maps/mobaMap.json';
 import rawRtsMapData from '../../../maps/rtsMap.json';
 import rawTdMapData from '../../../maps/tdMap.json';
+import rawTetroMapData from '../../../maps/tetroMap.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import {
   actionRulesRequireRegionCheck,
@@ -167,6 +169,10 @@ export const TD_MAP_DATA: MapData = hydrateBuiltInAtlas(
 export const CHESS_MAP_DATA: MapData = JSON.parse(
   JSON.stringify(rawChessMapData)
 ) as MapData;
+export const TETRO_MAP_DATA: MapData = hydrateBuiltInAtlas(
+  rawTetroMapData as unknown as MapData,
+  tetroSpriteCollectionUrl
+);
 export const EMPTY_MAP_DATA: MapData = hydrateBuiltInAtlas(
   initialEmptyMapSource,
   mobaSpriteCollectionUrl
@@ -176,6 +182,7 @@ export const BUILT_IN_MAPS: MapData[] = [
   RTS_MAP_DATA,
   TD_MAP_DATA,
   CHESS_MAP_DATA,
+  TETRO_MAP_DATA,
   EMPTY_MAP_DATA,
 ];
 export const BUILT_IN_MAP_FILES: Record<string, MapData> = {
@@ -184,6 +191,7 @@ export const BUILT_IN_MAP_FILES: Record<string, MapData> = {
   'maps/mobaMap.json': DEFAULT_MAP_DATA,
   'maps/rtsMap.json': RTS_MAP_DATA,
   'maps/tdMap.json': TD_MAP_DATA,
+  'maps/tetroMap.json': TETRO_MAP_DATA,
 };
 export const MAP_DATA = hydrateBuiltInAtlas(
   initialDefaultMapSource,

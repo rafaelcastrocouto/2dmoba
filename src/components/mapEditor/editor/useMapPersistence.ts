@@ -62,6 +62,7 @@ import {
   getLayerSettings,
   hydrateEditorMapData,
   hydrateObjectOverridesFromMap,
+  hydratePlacedItemsFromMapData,
   ImageSpriteLayer,
   LayerKey,
   ObjectOverride,
@@ -330,6 +331,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     for (const layer of hydrated.editorLayers?.tiles?.customLayers ?? []) {
       hydratedSnapshot.customLayerTiles[layer.id] = decodeCustomLayerTiles(layer.tiles);
     }
+    hydratedSnapshot.placedItems = hydratePlacedItemsFromMapData(hydrated, loadedCustomUnits);
     setSnapshot(hydratedSnapshot);
     setLayersVisible((prev) => ({
       ...prev,

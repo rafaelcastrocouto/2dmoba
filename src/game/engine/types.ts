@@ -97,7 +97,12 @@ export interface EngineInternals {
   keyboardMove: KeyboardMoveState | null;
   touchMove: { dx: number; dy: number } | null;
   gamepadMove: { dx: number; dy: number } | null;
+  gamepadStickMove: { dx: number; dy: number } | null;
+  gamepadDpad: { up: boolean; down: boolean; left: boolean; right: boolean } | null;
   gamepadAim: { dx: number; dy: number } | null;
+  scriptClaimedGamepadMove: boolean;
+  lastViewW: number;
+  lastViewH: number;
 
   rebuildMap(): void;
   getPlayer(): HeroEntity;
@@ -193,5 +198,6 @@ export interface EngineInternals {
   handleScriptMinimapClick(wx: number, wy: number, button: number): boolean;
   handleScriptHudAction(actionId: string, payload?: unknown): boolean;
   handleScriptKeyDown(key: string, event: KeyboardEvent): boolean;
+  handleScriptGamepadButton(action: string, buttonIndex: number): boolean;
   exportMatchState(): SerializedMatchState;
 }

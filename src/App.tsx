@@ -140,6 +140,7 @@ export default function App() {
     lastY: 0,
     moved: false,
   });
+  const lastTouchTimeRef = useRef(0);
   const middleCamPanRef = useRef<{
     active: boolean;
     lastX: number;
@@ -171,6 +172,7 @@ export default function App() {
   const chooseFactionNode = getUiScreenNode(effectiveUiFlow, 'choose_faction');
   const chooseStageNode = getUiScreenNode(effectiveUiFlow, 'choose_stage');
   const chooseChessNode = getUiScreenNode(effectiveUiFlow, 'choose_chess_mode');
+  const chooseMapModeNode = getUiScreenNode(effectiveUiFlow, 'choose_map_mode');
   const loadMenuNode = getUiScreenNode(effectiveUiFlow, 'load_menu');
   const inGameNode = getUiScreenNode(effectiveUiFlow, 'in_game');
   const shopDrawerNode = getUiScreenNode(effectiveUiFlow, 'shop_drawer');
@@ -197,6 +199,9 @@ export default function App() {
   const [selectedChessMode, setSelectedChessMode] = useState<ChessMode>('ai');
   const [selectedChessDifficulty, setSelectedChessDifficulty] = useState<ChessDifficulty>('club');
   const [selectedChessColor, setSelectedChessColor] = useState<ChessColor>('w');
+  const [selectedMapSetupConfig, setSelectedMapSetupConfig] = useState<Record<string, unknown>>(
+    {}
+  );
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>(() => {
     const raw = getUiScreenNode(getLiveUiFlowGraph(), 'choose_hero')?.params?.defaultDifficulty;
     return raw === 'acolyte' || raw === 'champion' || raw === 'titan' ? raw : 'champion';
@@ -361,6 +366,8 @@ export default function App() {
   selectedChessDifficultyRef.current = selectedChessDifficulty;
   const selectedChessColorRef = useRef<ChessColor>(selectedChessColor);
   selectedChessColorRef.current = selectedChessColor;
+  const selectedMapSetupConfigRef = useRef<Record<string, unknown>>(selectedMapSetupConfig);
+  selectedMapSetupConfigRef.current = selectedMapSetupConfig;
   const selectedDifficultyRef = useRef<Difficulty>(selectedDifficulty);
   selectedDifficultyRef.current = selectedDifficulty;
   const hudSyncIntervalSecRef = useRef<number>(0.08);
@@ -489,7 +496,8 @@ export default function App() {
         chessMode?: ChessMode;
         chessDifficulty?: ChessDifficulty;
         chessPlayerColor?: ChessColor;
-      }
+      },
+      extraScriptInit?: Record<string, unknown>
     ) => {
       const engine = engineRef.current!;
       const fallbackMap =
@@ -511,6 +519,9 @@ export default function App() {
       );
       const hasChessScreen = Boolean(
         mapToUse.uiFlow?.screens?.some((s) => s.id === 'choose_chess_mode')
+      );
+      const hasMapModeScreen = Boolean(
+        mapToUse.uiFlow?.screens?.some((s) => s.id === 'choose_map_mode')
       );
       const scriptInit: Record<string, unknown> = {};
       if (faction || hasFactionScreen) {
@@ -539,6 +550,17 @@ export default function App() {
         setSelectedChessMode(resolvedMode);
         setSelectedChessDifficulty(resolvedDiff);
         setSelectedChessColor(resolvedColor);
+      }
+      if (hasMapModeScreen) {
+        Object.assign(scriptInit, selectedMapSetupConfigRef.current);
+      }
+      if (extraScriptInit) {
+        Object.assign(scriptInit, extraScriptInit);
+        if (hasMapModeScreen) {
+          const merged = { ...selectedMapSetupConfigRef.current, ...extraScriptInit };
+          selectedMapSetupConfigRef.current = merged;
+          setSelectedMapSetupConfig(merged);
+        }
       }
       const initialScriptState = Object.keys(scriptInit).length > 0 ? scriptInit : undefined;
       engine.startNewMatch(heroId, diff, 'PLAYING', mapToUse.id, initialScriptState);
@@ -693,6 +715,35 @@ export default function App() {
       setSelectedChessColor(params.defaultColor);
     }
     engine.phase = 'CHESS_SETUP';
+    setShopOpen(false);
+    setOptionsOpen(false);
+    syncUiFromEngine();
+  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
+
+  const handleOpenMapSetup = useCallback(() => {
+    const engine = engineRef.current!;
+    const resolvedMap = customTestMapRef.current
+      ? customTestMapRef.current
+      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
+        ? getInGameMapById(selectedMapId)
+        : cloneMapData(MAP_DATA);
+    activateMap(resolvedMap);
+    const params = getUiScreenNode(
+      mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow),
+      'choose_map_mode'
+    )?.params;
+    const defaults =
+      params && typeof params.defaults === 'object' && params.defaults !== null
+        ? (params.defaults as Record<string, unknown>)
+        : {};
+    const nextCfg =
+      Object.keys(selectedMapSetupConfigRef.current).length > 0 &&
+      selectedMapSetupConfigRef.current.__mapId === resolvedMap.id
+        ? selectedMapSetupConfigRef.current
+        : { ...defaults, __mapId: resolvedMap.id };
+    selectedMapSetupConfigRef.current = nextCfg;
+    setSelectedMapSetupConfig(nextCfg);
+    engine.phase = 'MAP_SETUP';
     setShopOpen(false);
     setOptionsOpen(false);
     syncUiFromEngine();
@@ -857,7 +908,8 @@ export default function App() {
               engineRef.current?.phase === 'HERO_SELECT' ||
               engineRef.current?.phase === 'FACTION_SELECT' ||
               engineRef.current?.phase === 'STAGE_SELECT' ||
-              engineRef.current?.phase === 'CHESS_SETUP'
+              engineRef.current?.phase === 'CHESS_SETUP' ||
+              engineRef.current?.phase === 'MAP_SETUP'
             ) {
               handleBackToMapSelect();
             } else {
@@ -928,6 +980,19 @@ export default function App() {
             }
           },
         },
+        choose_map_mode: {
+          open_screen: () => handleOpenMapSetup(),
+          set_config: (payload) => {
+            if (payload && typeof payload === 'object') {
+              const next = {
+                ...selectedMapSetupConfigRef.current,
+                ...(payload as Record<string, unknown>),
+              };
+              selectedMapSetupConfigRef.current = next;
+              setSelectedMapSetupConfig(next);
+            }
+          },
+        },
         load_menu: {
           open_screen: () => handleOpenLoadMenu(),
           refresh_saves: () => setSavedMatches(loadSavedMatches()),
@@ -943,6 +1008,7 @@ export default function App() {
                   chessMode?: ChessMode;
                   chessDifficulty?: ChessDifficulty;
                   chessPlayerColor?: ChessColor;
+                  mapSetupConfig?: Record<string, unknown>;
                   customMap?: MapData;
                 }
               | undefined;
@@ -959,13 +1025,18 @@ export default function App() {
                       chessPlayerColor: p.chessPlayerColor,
                     }
                   : undefined;
+              const extraInit =
+                p?.mapSetupConfig && typeof p.mapSetupConfig === 'object'
+                  ? p.mapSetupConfig
+                  : undefined;
               handleStartMatch(
                 p?.heroId ?? selectedHeroRef.current,
                 p?.difficulty ?? selectedDifficultyRef.current,
                 undefined,
                 p?.faction,
                 p?.stageId,
-                chessCfg
+                chessCfg,
+                extraInit
               );
             }
           },
@@ -1331,11 +1402,18 @@ export default function App() {
       handleOpenChessSetup();
       return;
     }
+    if (
+      actionId === 'open_map_setup' ||
+      (actionId === 'top_action' && payload === 'open_map_setup')
+    ) {
+      handleOpenMapSetup();
+      return;
+    }
     if (engine.phase !== 'PLAYING') return;
     if (engine.handleScriptHudAction(actionId, payload)) {
       syncUiFromEngine();
     }
-  }, [handleOpenChessSetup, handleOpenStageSelect, handleStartMatch, syncUiFromEngine]);
+  }, [handleOpenChessSetup, handleOpenMapSetup, handleOpenStageSelect, handleStartMatch, syncUiFromEngine]);
 
   const handleTouchMove = useCallback((vec: { dx: number; dy: number } | null) => {
     engineRef.current!.touchMove = vec;
@@ -1491,7 +1569,13 @@ export default function App() {
           handlePauseRef.current();
         }
         if (engine.phase === 'PLAYING' && consumeGpButton(gb.shop)) {
-          uiSignalBus.emit('in_game', 'shop_toggled');
+          const scriptHandled =
+            !shopOpenRef.current &&
+            !uiHandled &&
+            engine.handleScriptGamepadButton('shop', gb.shop);
+          if (!scriptHandled) {
+            uiSignalBus.emit('in_game', 'shop_toggled');
+          }
         }
       }
 
@@ -1522,9 +1606,37 @@ export default function App() {
         const uiBlocksHeroControls = shopOpenRef.current || uiHandled;
         if (gpPollNow && !uiBlocksHeroControls) {
           engine.gamepadMove = gpPollNow.moveVec;
+          engine.gamepadStickMove = gpPollNow.stickVec;
+          engine.gamepadDpad = gpPollNow.dpadVec;
           engine.gamepadAim = gpPollNow.aimVec;
 
           const gb = gamepadBindingsRef.current;
+          const scriptActions: Array<keyof typeof gb> = [
+            'attackMove',
+            'abilityQ',
+            'abilityW',
+            'abilityE',
+            'abilityR',
+            'stop',
+            'recall',
+            'secondary',
+            'stickLeft',
+            'stickRight',
+            'dpadUp',
+            'dpadDown',
+            'dpadLeft',
+            'dpadRight',
+            'home',
+          ];
+          for (let i = 0; i < scriptActions.length; i++) {
+            const action = scriptActions[i];
+            const btnIdx = gb[action];
+            if (!pendingGamepadEdgeRef.current.has(btnIdx)) continue;
+            if (engine.handleScriptGamepadButton(action, btnIdx)) {
+              pendingGamepadEdgeRef.current.delete(btnIdx);
+            }
+          }
+
           const p = engine.getPlayer();
           if (p) {
             if (consumeGpButton(gb.abilityQ)) engine.castAbilityFromHud(p, 'Q');
@@ -1543,6 +1655,8 @@ export default function App() {
           }
         } else {
           engine.gamepadMove = null;
+          engine.gamepadStickMove = null;
+          engine.gamepadDpad = null;
           engine.gamepadAim = null;
           pendingGamepadEdgeRef.current.clear();
         }
@@ -1628,6 +1742,8 @@ export default function App() {
         engine.keyboardMove = null;
         engine.touchMove = null;
         engine.gamepadMove = null;
+        engine.gamepadStickMove = null;
+        engine.gamepadDpad = null;
         engine.gamepadAim = null;
         mouseHoldRef.current.button = null;
         pendingGamepadEdgeRef.current.clear();
@@ -1830,6 +1946,7 @@ export default function App() {
 
   // Mouse movement gently looks toward pointer while keeping leader centered on screen
   const handleCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (performance.now() - lastTouchTimeRef.current < 700) return;
     mousePosRef.current = { x: e.clientX, y: e.clientY };
     if (
       mouseHoldRef.current.button !== null &&
@@ -1876,6 +1993,7 @@ export default function App() {
   };
 
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (performance.now() - lastTouchTimeRef.current < 700) return;
     const engine = engineRef.current!;
     if (engine.phase !== 'PLAYING' || optionsOpen) return;
     if (e.button === 1) {
@@ -1966,14 +2084,29 @@ export default function App() {
     }
   };
 
-  // Touch drag gently pans camera around the leader; quick tap moves/attacks
+  // Touch drag gently pans camera around the leader; quick tap moves/attacks; scripts can capture buttons/swipes directly
   const handleCanvasTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    lastTouchTimeRef.current = performance.now();
     const engine = engineRef.current!;
     engine.pointerActive = false;
     if (engine.phase !== 'PLAYING' || optionsOpen) return;
     if (e.changedTouches.length === 0 || touchPanRef.current.id !== null) return;
     const touch = e.changedTouches[0];
     mousePosRef.current = { x: touch.clientX, y: touch.clientY };
+    const { w, h } = viewSizeRef.current;
+    const target = screenToWorld(touch.clientX, touch.clientY, engine.camX, engine.camY, w, h);
+    const capturedByScript = engine.handleScriptPointerDown(
+      target.x,
+      target.y,
+      touch.clientX,
+      touch.clientY,
+      0,
+      false,
+      false,
+      false,
+      engine.attackMovePending
+    );
+    scriptCapturedPointerRef.current = capturedByScript;
     touchPanRef.current = {
       id: touch.identifier,
       startX: touch.clientX,
@@ -1982,6 +2115,10 @@ export default function App() {
       lastY: touch.clientY,
       moved: false,
     };
+    if (capturedByScript) {
+      if (e.cancelable) e.preventDefault();
+      syncUiFromEngine();
+    }
   };
 
   const handleCanvasTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
@@ -1998,13 +2135,28 @@ export default function App() {
     pan.lastY = touch.clientY;
     mousePosRef.current = { x: touch.clientX, y: touch.clientY };
 
-    if (Math.hypot(touch.clientX - pan.startX, touch.clientY - pan.startY) > 10) {
+    if (Math.hypot(touch.clientX - pan.startX, touch.clientY - pan.startY) > 14) {
       pan.moved = true;
+    }
+
+    const { w, h } = viewSizeRef.current;
+    if (scriptCapturedPointerRef.current || !engine.getPlayer()) {
+      const target = screenToWorld(touch.clientX, touch.clientY, engine.camX, engine.camY, w, h);
+      engine.handleScriptPointerMove(
+        target.x,
+        target.y,
+        touch.clientX,
+        touch.clientY,
+        0,
+        false,
+        false,
+        false
+      );
+      if (scriptCapturedPointerRef.current) return;
     }
 
     if (!pan.moved) return;
 
-    const { w, h } = viewSizeRef.current;
     const mapScale = getMapScale(w, h);
     if (engine.getPlayer() && engine.cameraLocked && getMapSettings(MAP_DATA).cameraMode === 'moba' && engine.cameraPanEnabled) {
       const scale = engine.cameraPanAmount;
@@ -2033,6 +2185,7 @@ export default function App() {
   };
 
   const handleCanvasTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    lastTouchTimeRef.current = performance.now();
     const engine = engineRef.current!;
     const pan = touchPanRef.current;
     if (pan.id === null) return;
@@ -2040,15 +2193,37 @@ export default function App() {
     if (!touch) return;
 
     const wasTap = !pan.moved;
+    const wasCaptured = scriptCapturedPointerRef.current;
     pan.id = null;
+    scriptCapturedPointerRef.current = false;
 
-    if (wasTap && engine.phase === 'PLAYING' && !optionsOpen) {
+    if ((wasTap || wasCaptured) && e.cancelable) {
+      e.preventDefault();
+    }
+
+    if (engine.phase === 'PLAYING' && !optionsOpen) {
       const { w, h } = viewSizeRef.current;
       const target = screenToWorld(touch.clientX, touch.clientY, engine.camX, engine.camY, w, h);
-      if (engine.handleScriptGroundClick(target.x, target.y, 0, engine.attackMovePending)) {
+      if (wasCaptured || !engine.getPlayer()) {
+        engine.handleScriptPointerUp(
+          target.x,
+          target.y,
+          touch.clientX,
+          touch.clientY,
+          0,
+          false,
+          false,
+          false
+        );
         syncUiFromEngine();
-      } else {
-        engine.handleGroundOrAttackClick(target.x, target.y, engine.attackMovePending);
+        if (wasCaptured) return;
+      }
+      if (wasTap) {
+        if (engine.handleScriptGroundClick(target.x, target.y, 0, engine.attackMovePending)) {
+          syncUiFromEngine();
+        } else {
+          engine.handleGroundOrAttackClick(target.x, target.y, engine.attackMovePending);
+        }
       }
     }
   };
@@ -2311,6 +2486,37 @@ export default function App() {
               setSelectedChessColor(p.chessPlayerColor);
             }
             uiSignalBus.emit('choose_chess_mode', signal, payload);
+          }}
+        />
+      )}
+
+      {phase === 'MAP_SETUP' && engineRef.current && (
+        <ScriptScreenHost
+          engine={engineRef.current}
+          screenId="choose_map_mode"
+          screenNode={chooseMapModeNode}
+          mapData={activeMapData}
+          isEditorTest={Boolean(customTestMapRef.current)}
+          controlledState={selectedMapSetupConfig}
+          keyBindings={keyBindings}
+          isFullscreen={optionsPrefs.fullscreen}
+          fullscreenError={fullscreenError}
+          onToggleFullscreen={() =>
+            handleUpdateOptions({
+              ...optionsPrefs,
+              fullscreen: !optionsPrefs.fullscreen,
+            })
+          }
+          onEmitSignal={(signal, payload) => {
+            if (signal === 'config_changed' && payload && typeof payload === 'object') {
+              const next = {
+                ...selectedMapSetupConfigRef.current,
+                ...(payload as Record<string, unknown>),
+              };
+              selectedMapSetupConfigRef.current = next;
+              setSelectedMapSetupConfig(next);
+            }
+            uiSignalBus.emit('choose_map_mode', signal, payload);
           }}
         />
       )}

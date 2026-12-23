@@ -197,6 +197,7 @@ import {
   getMirrorAxisLabel,
   hydrateEditorMapData,
   hydrateObjectOverridesFromMap,
+  hydratePlacedItemsFromMapData,
   ImageSpriteLayer,
   LayerKey,
   ObjectLayerKey,
@@ -584,6 +585,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const base = cloneSnapshot(EMPTY_SNAPSHOT);
     for (const layer of initialMap?.editorLayers?.tiles?.customLayers ?? []) {
       base.customLayerTiles[layer.id] = decodeCustomLayerTiles(layer.tiles);
+    }
+    if (initialMap) {
+      base.placedItems = hydratePlacedItemsFromMapData(initialMap, initialMap.customUnits);
     }
     return base;
   });
