@@ -1,9 +1,11 @@
+import lifeSpriteCollectionUrl from '../../../assets/life-sprite-collection.png';
 import mobaSpriteCollectionUrl from '../../../assets/moba-sprite-collection.png';
 import rtsSpriteCollectionUrl from '../../../assets/rts-sprite-collection.png';
 import tdSpriteCollectionUrl from '../../../assets/td-sprite-collection.png';
 import tetroSpriteCollectionUrl from '../../../assets/tetro-sprite-collection.png';
 import rawChessMapData from '../../../maps/chessMap.json';
 import rawEmptyMapData from '../../../maps/emptyMap.json';
+import rawLifeSimMapData from '../../../maps/lifeSimMap.json';
 import rawMapData from '../../../maps/mobaMap.json';
 import rawRtsMapData from '../../../maps/rtsMap.json';
 import rawTdMapData from '../../../maps/tdMap.json';
@@ -173,6 +175,10 @@ export const TETRO_MAP_DATA: MapData = hydrateBuiltInAtlas(
   rawTetroMapData as unknown as MapData,
   tetroSpriteCollectionUrl
 );
+export const LIFE_SIM_MAP_DATA: MapData = hydrateBuiltInAtlas(
+  rawLifeSimMapData as unknown as MapData,
+  lifeSpriteCollectionUrl
+);
 export const EMPTY_MAP_DATA: MapData = hydrateBuiltInAtlas(
   initialEmptyMapSource,
   mobaSpriteCollectionUrl
@@ -183,11 +189,13 @@ export const BUILT_IN_MAPS: MapData[] = [
   TD_MAP_DATA,
   CHESS_MAP_DATA,
   TETRO_MAP_DATA,
+  LIFE_SIM_MAP_DATA,
   EMPTY_MAP_DATA,
 ];
 export const BUILT_IN_MAP_FILES: Record<string, MapData> = {
   'maps/chessMap.json': CHESS_MAP_DATA,
   'maps/emptyMap.json': EMPTY_MAP_DATA,
+  'maps/lifeSimMap.json': LIFE_SIM_MAP_DATA,
   'maps/mobaMap.json': DEFAULT_MAP_DATA,
   'maps/rtsMap.json': RTS_MAP_DATA,
   'maps/tdMap.json': TD_MAP_DATA,

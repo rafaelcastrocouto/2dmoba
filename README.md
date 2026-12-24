@@ -10,7 +10,7 @@ No installation is needed to play the hosted game. For the best experience, use 
 
 ## ✨ Features
 
-- Six built-in maps spanning MOBA, RTS, Tower Defense, Chess, Tetro (action puzzle), and a clean blank starter template (`emptyMap.json`).
+- Seven built-in maps spanning MOBA, RTS, Tower Defense, Chess, Tetro (action puzzle), Life Sim (isometric town & 6 draggable rooms), and a clean blank starter template (`emptyMap.json`).
 - Built-in 11-mode Map Editor covering Image, Atlas, Frame animation, Tiles, Paths, Objects, Actions, Sample synth, MIDI sheet music, UI Flow/DOM layout, and a CodeMirror Script IDE.
 - Units with customizable attributes, attacks, abilities, and per-map script-driven HUD themes, corner boxes, and holdable touch/arcade controls.
 - AI difficulty levels, lane control for MOBAs and TDs, towers, minions, neutrals, and capturable gold mines.
@@ -65,7 +65,7 @@ See [`documentation.md`](documentation.md) for full map-content schemas, custom 
 index.html        Standalone root singleton (automatically generated)
 ui.JSON           Global UI screen graph and signal connections
 assets/           Exported sprite collections, banner, and favicon.ico
-maps/             Built-in map JSONs (mobaMap, rtsMap, tdMap, chessMap, tetroMap, emptyMap)
+maps/             Built-in map JSONs (mobaMap, rtsMap, tdMap, chessMap, tetroMap, lifeSimMap, emptyMap)
 src/
 ├── components/   Menus, options, save/load, script-driven screens, 11-mode editor, and HUD
 ├── game/         Engine, rendering, pathfinding, audio, gamepad, saves, UI runtime, and sprites

@@ -8,7 +8,7 @@ For a high-level architectural overview and the multi-genre **Maps to Build** ro
 
 # Part I — Map Content & Data Architecture
 
-Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`, `maps/tdMap.json`, `maps/chessMap.json`, `maps/tetroMap.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
+Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`, `maps/tdMap.json`, `maps/chessMap.json`, `maps/tetroMap.json`, `maps/lifeSimMap.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
 
 ## 1. `MapData` Schema Overview (`maps/*.json`)
 
@@ -130,8 +130,8 @@ Root `ui.JSON` defines global screens (`id`, `label`, `category`, `componentName
 ├── documentation.md                  # Complete schema, scripting API & codebase docs (this file)
 ├── ui.JSON                           # Authoritative global UI screen graph & signal connections
 ├── vite.config.ts                    # Single-file IIFE build + dev HTML middleware
-├── assets/                           # moba/rts/td/chess/tetro/game-sprite-collection.png/.json, banner.jpg & favicon.ico
-├── maps/                             # Built-in JSON maps (`mobaMap`, `rtsMap`, `tdMap`, `chessMap`, `tetroMap`, `emptyMap`)
+├── assets/                           # moba/rts/td/chess/tetro/life/game-sprite-collection.png/.json, banner.jpg & favicon.ico
+├── maps/                             # Built-in JSON maps (`mobaMap`, `rtsMap`, `tdMap`, `chessMap`, `tetroMap`, `lifeSimMap`, `emptyMap`)
 └── src/
     ├── ARCHITECTURE.md               # Concise architecture guide + Multi-Genre Maps to Build roadmap
     ├── index.html / index.css        # Vite entry + Tailwind + dark/light 9-slice RPG CSS (matched border widths)

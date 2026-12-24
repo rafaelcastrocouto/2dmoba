@@ -10,3 +10,24 @@
 - Whenever a task changes application source, assets, build configuration, or other build inputs, run `npm run build` before finishing. This regenerates the root `index.html` with the latest bundled content; do not copy code into it manually.
 - Always run `npm run build` before deploying, publishing, or syncing/pushing to GitHub so the root `index.html` matches the latest source and assets.
 - If the build cannot complete, report that the root `index.html` was not regenerated.
+
+## Map Creation Steps (Editor Pipeline)
+
+Follow the game editor workflow when building a new map:
+1. **Create Sprites** — Craft cohesive, outline-crisp sprites plus a dedicated map thumbnail (`thumbSprite`).
+2. **Create Atlas** — Pack sprites into a dedicated `assets/<id>-sprite-collection.png/.json` sheet and embed `atlasImageDataUrl` + `atlasLayout` inside `maps/<id>Map.json`.
+3. **Frames to Animate Sprites** — Define keyframe animation tracks (`frameAnimations`) for idle bounces, blinks, interactions, and FX.
+4. **Use Tiles to Build World** — Author ground, walls, roads, and room floors using compact ASCII `terrain`/`props`/`debris` grids and `customLayers`.
+5. **Place Objects (Draggable / Interactive)** — Register units/props in `customUnits` and place starting entities in `proceduralObjects` with touch-friendly hit targets and z-ordering.
+6. **Actions for Rewards** — Wire declarative `MapData.actions` rules for coins, stars, hearts, unlocks, and feedback messages.
+7. **Audio and Music** — Populate editable `audioSamples` (synth SFX) and looping `soundtrack` songs (MIDI mode) matching the map's mood.
+
+## Art Direction
+
+- **Classic 16-bit Retro Pixel Art:** Inspired by the golden era of the SNES and Sega Genesis.
+- **16-Bit Nostalgia & Color Depth:** Minimalist pixel sprites with 32-bit-inspired richness, carefully curated color palettes, smooth shading, and subtle dithering typical of mid-1990s console games.
+- **High Readability & Strong Silhouettes:** Characters, creatures, buildings, and interactive props must have crisp dark outlines (or strong contrast against backgrounds) and clear silhouettes so gameplay elements pop against detailed environments.
+- **Multi-Layered Parallax Backgrounds:** Deep atmospheric depth—most environments feature layered parallax (distant skies, mountains/hills, mist/clouds, mid-ground structures, and foreground silhouettes).
+- **Fluid Frame-by-Frame Animation:** Expressive, snappy keyframe animations with lively bounce and squash-and-stretch.
+- **Vibrant Cartoony Vibe:** Cheerful, bouncy, and kawaii.
+

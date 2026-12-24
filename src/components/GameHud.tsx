@@ -2163,18 +2163,28 @@ export const GameHud: React.FC<GameHudProps> = ({
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
         >
-          <div className="w-full max-w-[360px] max-h-[calc(100dvh-24px)] overflow-y-auto my-auto rounded-lg border-2 border-[#b8893c] bg-[#2a1a11] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.72)] flex flex-col gap-3">
-            <div className="text-center border-b border-[#6e4c2e] pb-2.5">
-              <div className="font-rpg-title text-[18px] text-[#f5e7cb]">
+          <div
+            data-dark-surface={activeHudTheme ? 'true' : undefined}
+            style={themedWindowStyle}
+            className="w-full max-w-[380px] max-h-[calc(100dvh-24px)] overflow-y-auto my-auto rounded-lg border-2 border-[#b8893c] bg-[#2a1a11] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.72)] flex flex-col gap-3"
+          >
+            <div style={themedDividerStyle} className="text-center border-b border-[#6e4c2e] pb-2.5">
+              <div
+                style={activeHudTheme?.titleColor ? { color: activeHudTheme.titleColor } : undefined}
+                className="font-rpg-title text-[18px] text-[#f5e7cb]"
+              >
                 {hud.scriptHud.modalPicker.title}
               </div>
               {hud.scriptHud.modalPicker.subtitle && (
-                <div className="text-[12px] text-[#cbb391] mt-0.5">
+                <div
+                  style={activeHudTheme?.labelColor ? { color: activeHudTheme.labelColor } : undefined}
+                  className="text-[12px] text-[#cbb391] mt-0.5"
+                >
                   {hud.scriptHud.modalPicker.subtitle}
                 </div>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {hud.scriptHud.modalPicker.items.map((item, idx) => {
                 const iconSrc = item.icon ? getSpriteDataUrl(item.icon) : '';
                 return (
@@ -2185,12 +2195,16 @@ export const GameHud: React.FC<GameHudProps> = ({
                     onClick={() =>
                       onScriptHudAction?.(hud.scriptHud!.modalPicker!.actionId, item.id)
                     }
-                    className="rpg-btn min-h-[68px] p-2.5 flex flex-col items-center justify-center gap-1.5"
+                    style={getThemedBtnStyle(false)}
+                    className="rpg-btn min-h-[64px] p-2 flex flex-col items-center justify-center gap-1"
                   >
                     {iconSrc && (
-                      <img src={iconSrc} alt={item.label} className="pixel-img w-10 h-10" />
+                      <img src={iconSrc} alt={item.label} className="pixel-img w-9 h-9" />
                     )}
-                    <span className="text-[12px] font-rpg-title text-[#f5e7cb]">
+                    <span
+                      style={activeHudTheme?.btnText ? { color: activeHudTheme.btnText } : undefined}
+                      className="text-[10px] font-rpg-title text-[#f5e7cb] leading-tight text-center"
+                    >
                       {item.label}
                     </span>
                   </button>

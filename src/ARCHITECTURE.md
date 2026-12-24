@@ -47,7 +47,7 @@ MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scr
 
 ## 3. Maps to Build (Multi-Genre Roadmap, Progress & Implementation Analysis)
 
-**Overall Progress:** **5 / 31** genres playable as built-in maps (**4 complete**, **1 playable baseline with planned expansion**, **26 planned**), plus the clean blank starter template (`maps/emptyMap.json`, launching directly into `in_game` with no hero picker, shop drawer, or buyback banner).
+**Overall Progress:** **6 / 31** genres playable as built-in maps (**5 complete**, **1 playable baseline with planned expansion**, **25 planned**), plus the clean blank starter template (`maps/emptyMap.json`, launching directly into `in_game` with no hero picker, shop drawer, or buyback banner).
 
 **Status Legend:**
 - **Implemented** — Built-in map ships with custom sprites, UI flow, and playable `scriptsZip` loop.
@@ -102,8 +102,8 @@ MapData JSON (terrain, fog, paths, objects, heroConfigs, shopItems, actions, scr
 15. **Farming Game — Stardew Valley** — **Status: Planned** · *Complexity: Medium–High*
     - *Analysis:* Fits the ASCII tile engine well by maintaining mutable crop/soil/watered state maps in `api.state` and rendering stage sprites in `onRenderWorld`, paired with a day/season clock, stamina meter, tool hotbar (`onHudAction`), NPC schedules, and shipping-bin economy. Persistent JSON serialization (`exportMatchState`) makes multi-day saves reliable out of the box.
 
-16. **Life Sim — Toca Life, Avatar World** — **Status: Planned** · *Complexity: Medium*
-    - *Analysis:* Mostly an interaction sandbox driven by `onPointerMove`/`onGroundClick` drag-and-drop props, room switching, layered character outfit sprites, and playful emote triggers (`spawnBurst` + `audioSamples`). Minimal combat/AI needed; main effort is rich pixel-art interior sets, drag z-ordering, and touch-friendly hit targets.
+16. **Life Sim — Toca Life, Avatar World** — **Status: Implemented (`maps/lifeSimMap.json`, "Sunny Life")** · *Complexity: Medium*
+    - *Analysis:* Built natively with the 7-step editor pipeline (`scripts/generate-life-sim.mjs`) in classic 16-bit SNES/Genesis pixel art: dedicated baked sprite collection (`assets/life-sprite-collection.png/.json`, `132` crisp dark-outlined sprites including `life_thumb`), `8` Frame Mode keyframe animations, ASCII tile worlds, `16` registered `customUnits` + starting `proceduralObjects`, `6` Action Mode reward rules, `14` synth `audioSamples`, and a looping `118 BPM` SNES soundtrack (`Sunny Town Stroll`). Launches directly onto a parallax isometric town hub with **3 clickable buildings** and decorative mini-buildings/fountain/trees entering **6 draggable 2D interior rooms** — **House** (`Living Room`, `Bedroom`, `Bathroom`), **Bakery** (`Display Counter`, `Kitchen`), and **Pet Shop** (`Pet Spa Room` with dirty → soapy → rinsed → clean grooming loop) — with horizontal drag-to-slide room transitions (plus doorway edge-carry of items/characters), layered avatar outfits/hats/accessories, character item holding/using/sharing, oven baking timers, customer serving, touch-friendly z-ordered dragging, particle bursts, Wardrobe & Friends picker modals, and shared cozy DOM HUD controls.
 
 17. **Tycoon — Sim City** — **Status: Planned** · *Complexity: High*
     - *Analysis:* Tile-based zoning (R/C/I/road/power/water) maps cleanly onto ASCII/grid arrays in `api.state`, using BFS flood-fill for utility connectivity and periodic economic simulation ticks (taxes, upkeep, demand, happiness). Needs an intuitive toolbar/overlay mode in the script HUD strip (`onHudAction`) and multi-layer heatmaps rendered in `onRenderWorld`.
