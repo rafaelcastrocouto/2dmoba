@@ -1,4 +1,4 @@
-import type { MapControlBindings } from '../../../game/constants/types';
+import type { MapControlBindings, MapData } from '../../../game/constants/types';
 import {
   formatGamepadButton,
   formatKeyLabel,
@@ -9,6 +9,188 @@ import {
   UiDomElementDef,
   UiScreenNodeDef,
 } from '../../../game/uiFlow';
+
+export interface MapHudBoxDef {
+  id: string;
+  label: string;
+  region:
+    | 'top-left'
+    | 'top-right'
+    | 'bottom-left'
+    | 'bottom-right'
+    | 'top-center'
+    | 'bottom-center';
+  lines?: string[];
+  buttons?: string[];
+}
+
+export interface MapHudContext {
+  mapId?: string;
+  mapName?: string;
+  modeTitle?: string;
+  statusText?: string;
+  layout: 'hero' | 'command' | 'minimal';
+  minimalHud: boolean;
+  hideMinimap: boolean;
+  hideBottomHud: boolean;
+  backdropColor?: string;
+  resourceLabels?: {
+    gold?: string;
+    second?: string;
+    third?: string;
+  };
+  topActions?: string[];
+  customBoxes?: MapHudBoxDef[];
+}
+
+function isValidHudBoxDef(raw: unknown): raw is MapHudBoxDef {
+  if (!raw || typeof raw !== 'object') return false;
+  const obj = raw as Record<string, unknown>;
+  const validRegions = new Set([
+    'top-left',
+    'top-right',
+    'bottom-left',
+    'bottom-right',
+    'top-center',
+    'bottom-center',
+  ]);
+  return (
+    typeof obj.id === 'string' &&
+    typeof obj.label === 'string' &&
+    typeof obj.region === 'string' &&
+    validRegions.has(obj.region)
+  );
+}
+
+export function resolveMapHudContext(
+  mapData?: MapData | null,
+  inGameScreen?: UiScreenNodeDef | null
+): MapHudContext {
+  const params = inGameScreen?.params ?? {};
+  const dataObj = (mapData?.data ?? {}) as Record<string, unknown>;
+  const screenIds = new Set(
+    (mapData?.uiFlow?.screens ?? []).map((s) => s.id)
+  );
+
+  const explicitLayout = params.hudLayout;
+  const explicitMinimal = params.minimalHud === true;
+  const minimapDisabledByParam =
+    params.hideMinimap === true || params.minimapInteractive === false;
+
+  const hasHeroFlow = screenIds.has('choose_hero') || screenIds.has('shop_drawer');
+  const hasCommandFlow =
+    screenIds.has('choose_faction') || screenIds.has('choose_stage');
+
+  const coreBuildings = mapData?.buildings;
+  const allMobaBuildingsDeleted = Boolean(
+    coreBuildings &&
+      coreBuildings.fountains?.blue?.deleted &&
+      coreBuildings.fountains?.red?.deleted &&
+      coreBuildings.forges?.blue?.deleted &&
+      coreBuildings.forges?.red?.deleted &&
+      coreBuildings.towers?.blue?.deleted &&
+      coreBuildings.towers?.red?.deleted
+  );
+
+  let layout: MapHudContext['layout'] = 'hero';
+  if (
+    explicitLayout === 'minimal' ||
+    explicitLayout === 'command' ||
+    explicitLayout === 'hero'
+  ) {
+    layout = explicitLayout;
+  } else if (explicitMinimal || minimapDisabledByParam) {
+    layout = 'minimal';
+  } else if (hasCommandFlow || (allMobaBuildingsDeleted && !hasHeroFlow)) {
+    layout = 'command';
+  } else {
+    layout = 'hero';
+  }
+
+  const minimalHud =
+    params.minimalHud !== undefined
+      ? Boolean(params.minimalHud)
+      : layout === 'minimal';
+  const hideMinimap =
+    params.hideMinimap !== undefined
+      ? Boolean(params.hideMinimap)
+      : minimapDisabledByParam;
+  const hideBottomHud =
+    params.hideBottomHud !== undefined
+      ? Boolean(params.hideBottomHud)
+      : layout === 'minimal';
+
+  const backdropColor =
+    typeof params.backdropColor === 'string' && params.backdropColor.trim()
+      ? params.backdropColor.trim()
+      : typeof dataObj.backdropColor === 'string' && dataObj.backdropColor.trim()
+        ? dataObj.backdropColor.trim()
+        : undefined;
+
+  const modeTitle =
+    typeof params.modeTitle === 'string' && params.modeTitle.trim()
+      ? params.modeTitle.trim()
+      : mapData?.name;
+
+  const statusText =
+    typeof params.statusText === 'string' && params.statusText.trim()
+      ? params.statusText.trim()
+      : undefined;
+
+  const topActions =
+    typeof params.topActions === 'string' && params.topActions.trim()
+      ? params.topActions
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+
+  const resourceLabels =
+    params.resourceGoldLabel || params.resourceSecondLabel || params.resourceThirdLabel
+      ? {
+          gold:
+            typeof params.resourceGoldLabel === 'string'
+              ? params.resourceGoldLabel
+              : undefined,
+          second:
+            typeof params.resourceSecondLabel === 'string'
+              ? params.resourceSecondLabel
+              : undefined,
+          third:
+            typeof params.resourceThirdLabel === 'string'
+              ? params.resourceThirdLabel
+              : undefined,
+        }
+      : undefined;
+
+  const rawBoxes = Array.isArray(dataObj.hudBoxes) ? dataObj.hudBoxes : [];
+  const customBoxes = rawBoxes.filter(isValidHudBoxDef).map((box) => ({
+    id: box.id,
+    label: box.label,
+    region: box.region,
+    ...(Array.isArray(box.lines)
+      ? { lines: box.lines.filter((l): l is string => typeof l === 'string') }
+      : {}),
+    ...(Array.isArray(box.buttons)
+      ? { buttons: box.buttons.filter((b): b is string => typeof b === 'string') }
+      : {}),
+  }));
+
+  return {
+    mapId: mapData?.id,
+    mapName: mapData?.name,
+    modeTitle,
+    statusText,
+    layout,
+    minimalHud,
+    hideMinimap,
+    hideBottomHud,
+    backdropColor,
+    resourceLabels,
+    topActions,
+    ...(customBoxes.length > 0 ? { customBoxes } : {}),
+  };
+}
 
 function el(
   id: string,
@@ -25,9 +207,283 @@ function el(
   };
 }
 
+function buildCustomHudBoxNodes(boxes: MapHudBoxDef[]): UiDomElementDef[] {
+  const regions: Record<MapHudBoxDef['region'], MapHudBoxDef[]> = {
+    'top-left': [],
+    'top-center': [],
+    'top-right': [],
+    'bottom-left': [],
+    'bottom-center': [],
+    'bottom-right': [],
+  };
+  for (const box of boxes) {
+    regions[box.region].push(box);
+  }
+  const regionClassMap: Record<MapHudBoxDef['region'], string> = {
+    'top-left': 'absolute top-2.5 left-2.5 flex flex-col gap-2 pointer-events-auto',
+    'top-center': 'absolute top-12 left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-auto',
+    'top-right': 'absolute top-2.5 right-2.5 flex flex-col gap-2 items-end pointer-events-auto',
+    'bottom-left': 'absolute bottom-2.5 left-2.5 flex flex-col gap-2 pointer-events-auto',
+    'bottom-center': 'absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-auto',
+    'bottom-right': 'absolute bottom-2.5 right-2.5 flex flex-col gap-2 items-end pointer-events-auto',
+  };
+
+  const out: UiDomElementDef[] = [];
+  for (const [region, list] of Object.entries(regions) as Array<
+    [MapHudBoxDef['region'], MapHudBoxDef[]]
+  >) {
+    if (list.length === 0) continue;
+    out.push(
+      el(`el_hud_region_${region.replace('-', '_')}`, 'div', regionClassMap[region], {
+        label: `HUD Region (${region})`,
+        children: list.map((box) => {
+          const children: UiDomElementDef[] = [
+            el(`${box.id}_title`, 'span', 'font-rpg-title text-[9.5px] tracking-wider text-[#ffe9b3]', {
+              text: box.label,
+            }),
+          ];
+          if (box.lines && box.lines.length > 0) {
+            children.push(
+              el(`${box.id}_lines`, 'div', 'flex flex-col gap-0.5 text-[9.5px] font-rpg-num text-[#e6dccb]', {
+                children: box.lines.map((line, i) =>
+                  el(`${box.id}_line_${i}`, 'span', 'leading-tight', { text: line })
+                ),
+              })
+            );
+          }
+          if (box.buttons && box.buttons.length > 0) {
+            children.push(
+              el(`${box.id}_btns`, 'div', 'flex flex-wrap gap-1 pt-0.5', {
+                children: box.buttons.map((btnLabel, i) =>
+                  el(`${box.id}_btn_${i}`, 'button', 'rpg-btn px-2 py-1 text-[9px] whitespace-nowrap', {
+                    text: btnLabel,
+                  })
+                ),
+              })
+            );
+          }
+          return el(
+            box.id,
+            'section',
+            'rpg-window min-w-[126px] max-w-[200px] px-2.5 py-2 flex flex-col gap-1',
+            {
+              label: `${box.label} Box`,
+              children,
+            }
+          );
+        }),
+      })
+    );
+  }
+  return out;
+}
+
+function createCommandHudDomElements(ctx: MapHudContext): UiDomElementDef[] {
+  const goldLbl = ctx.resourceLabels?.gold || 'Gold';
+  const secondLbl = ctx.resourceLabels?.second || 'Lumber';
+  const thirdLbl = ctx.resourceLabels?.third || 'Supply';
+  const topActions = ctx.topActions ?? ['Action'];
+
+  const topChildren: UiDomElementDef[] = [
+    el('el_hud_cmd_top_left', 'div', 'rpg-window pointer-events-auto absolute top-2 left-2 max-w-[calc(100%-176px)] px-2.5 py-1.5 flex flex-wrap items-center gap-2', {
+      label: 'Resource & Action Bar (Top-Left)',
+      children: [
+        el('el_hud_btn_pause', 'button', 'rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0', {
+          label: 'Pause Button',
+          text: 'Pause',
+          spriteKey: 'ui_icon_pause',
+          onClickSignal: 'pause_pressed',
+        }),
+        el('el_hud_cmd_title', 'span', 'font-rpg-title text-[10.5px] text-[#ffe9b3] whitespace-nowrap', {
+          text: ctx.modeTitle || ctx.mapName || 'Command HUD',
+        }),
+        el('el_hud_cmd_resources', 'div', 'flex items-center gap-1.5 text-[10px] font-rpg-num', {
+          label: 'Resources',
+          children: [
+            el('el_hud_res_gold', 'span', 'rpg-well px-2 py-0.5 text-[#fde08a] whitespace-nowrap', {
+              text: `${goldLbl} 240`,
+            }),
+            el('el_hud_res_second', 'span', 'rpg-well px-2 py-0.5 text-[#86efac] whitespace-nowrap', {
+              text: `${secondLbl} 20`,
+            }),
+            el('el_hud_res_third', 'span', 'rpg-well px-2 py-0.5 text-[#f5ebd1] whitespace-nowrap', {
+              text: `${thirdLbl} 1/5`,
+            }),
+          ],
+        }),
+        el('el_hud_top_actions', 'div', 'flex items-center gap-1 shrink-0', {
+          label: 'Top Actions',
+          children: topActions.map((act, i) =>
+            el(`el_hud_top_action_${i}`, 'button', 'rpg-btn px-2 py-1 text-[9.5px] whitespace-nowrap shrink-0', {
+              text: act,
+            })
+          ),
+        }),
+      ],
+    }),
+  ];
+
+  if (!ctx.hideMinimap) {
+    topChildren.push(
+      el('el_hud_minimap_wrap', 'div', 'hud-minimap-wrapper pointer-events-auto absolute top-2 right-2 flex flex-col items-center', {
+        label: 'Minimap Corner (Top-Right)',
+        children: [
+          el('el_hud_minimap_box', 'div', 'rpg-window hud-minimap-box h-[124px] p-1 flex items-center justify-center', {
+            children: [
+              el('el_hud_minimap_canvas', 'div', 'w-[136px] h-[100px] bg-[#2f5729] border border-[#4d3c2b] flex items-center justify-center text-[9px] text-[#d4c3a2]', {
+                text: 'Minimap',
+              }),
+            ],
+          }),
+          el('el_hud_fps', 'span', 'hud-fps font-rpg-num text-[9px] text-[#fde08a] mt-0.5', {
+            text: '60 FPS',
+          }),
+        ],
+      })
+    );
+  }
+
+  const rootChildren: UiDomElementDef[] = [
+    el('el_hud_top_row', 'div', 'absolute top-0 left-0 right-0 z-10 pointer-events-none', {
+      label: 'Top HUD Bar',
+      children: topChildren,
+    }),
+  ];
+
+  if (!ctx.hideBottomHud) {
+    rootChildren.push(
+      el('el_hud_bottom_row', 'div', 'absolute bottom-0 left-0 right-0 z-10 pointer-events-none', {
+        label: 'Bottom HUD Bar',
+        children: [
+          el('el_hud_selection_box', 'div', 'rpg-window pointer-events-auto absolute bottom-2 left-2 w-[310px] max-w-[46%] px-2.5 py-2 flex flex-col gap-1.5', {
+            label: 'Selection & Control Groups (Bottom-Left)',
+            children: [
+              el('el_hud_selection_header', 'div', 'flex items-center justify-between gap-2 border-b border-[#4d3c2b] pb-1', {
+                children: [
+                  el('el_hud_selection_title', 'span', 'font-rpg-title text-[10.5px] text-[#ffe9b3]', {
+                    text: 'Selection Panel',
+                  }),
+                  el('el_hud_selection_groups', 'span', 'font-rpg-num text-[9px] text-[#c7baaa]', {
+                    text: '[1] [2] [3]',
+                  }),
+                ],
+              }),
+              el('el_hud_selection_stats', 'div', 'rpg-well px-2 py-1.5 text-[9.5px] text-[#e6dccb]', {
+                text: 'Selected unit/structure stats & queue',
+              }),
+            ],
+          }),
+          el('el_hud_command_card', 'div', 'rpg-window pointer-events-auto absolute bottom-2 right-2 px-2 py-2 flex flex-col gap-1', {
+            label: 'Command Card (Bottom-Right)',
+            children: [
+              el('el_hud_command_grid', 'div', 'grid grid-cols-3 gap-1', {
+                children: [
+                  el('el_hud_cmd_slot_0', 'button', 'rpg-btn w-[46px] h-[40px] text-[8.5px]', { text: 'Cmd 1' }),
+                  el('el_hud_cmd_slot_1', 'button', 'rpg-btn w-[46px] h-[40px] text-[8.5px]', { text: 'Cmd 2' }),
+                  el('el_hud_cmd_slot_2', 'button', 'rpg-btn w-[46px] h-[40px] text-[8.5px]', { text: 'Cmd 3' }),
+                  el('el_hud_cmd_slot_3', 'button', 'rpg-btn w-[46px] h-[40px] text-[8.5px]', { text: 'Cmd 4' }),
+                  el('el_hud_cmd_slot_4', 'button', 'rpg-btn w-[46px] h-[40px] text-[8.5px]', { text: 'Cmd 5' }),
+                  el('el_hud_cmd_slot_5', 'button', 'rpg-btn w-[46px] h-[40px] text-[8.5px]', { text: 'Cmd 6' }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      })
+    );
+  }
+
+  if (ctx.customBoxes && ctx.customBoxes.length > 0) {
+    rootChildren.push(...buildCustomHudBoxNodes(ctx.customBoxes));
+  }
+
+  return [
+    el('el_hud_root', 'div', 'relative w-full h-full pointer-events-none', {
+      label: 'HUD Root Overlay',
+      children: rootChildren,
+    }),
+  ];
+}
+
+function createMinimalHudDomElements(ctx: MapHudContext): UiDomElementDef[] {
+  const topBarChildren: UiDomElementDef[] = [
+    el('el_hud_btn_pause', 'button', 'rpg-btn inline-flex items-center gap-1 px-2 py-1 text-[10px] whitespace-nowrap shrink-0', {
+      label: 'Pause Button',
+      text: 'Pause',
+      spriteKey: 'ui_icon_pause',
+      onClickSignal: 'pause_pressed',
+    }),
+    el('el_hud_min_title', 'span', 'font-rpg-title text-[10.5px] text-[#ffe9b3] whitespace-nowrap', {
+      text: ctx.modeTitle || ctx.mapName || 'Game',
+    }),
+  ];
+
+  if (ctx.statusText) {
+    topBarChildren.push(
+      el('el_hud_min_status', 'span', 'font-rpg-num text-[10px] text-[#e6dccb] px-1.5 border-l border-[#4d3c2b] whitespace-nowrap', {
+        text: ctx.statusText,
+      })
+    );
+  }
+
+  if (ctx.topActions && ctx.topActions.length > 0) {
+    topBarChildren.push(
+      el('el_hud_top_actions', 'div', 'flex items-center gap-1 shrink-0 pl-1 border-l border-[#4d3c2b]', {
+        label: 'Top Actions',
+        children: ctx.topActions.map((act, i) =>
+          el(`el_hud_top_action_${i}`, 'button', 'rpg-btn px-2 py-0.5 text-[9.5px] whitespace-nowrap shrink-0', {
+            text: act,
+          })
+        ),
+      })
+    );
+  }
+
+  const rootChildren: UiDomElementDef[] = [
+    el('el_hud_top_row', 'div', 'absolute top-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none', {
+      label: 'Top Minimal HUD Bar',
+      children: [
+        el('el_hud_min_bar', 'div', 'rpg-window pointer-events-auto px-2.5 py-1 flex items-center gap-2', {
+          label: 'Minimal Status Bar',
+          children: topBarChildren,
+        }),
+      ],
+    }),
+  ];
+
+  if (!ctx.hideMinimap) {
+    rootChildren.push(
+      el('el_hud_minimap_wrap', 'div', 'hud-minimap-wrapper pointer-events-auto absolute top-2 right-2 flex flex-col items-center', {
+        label: 'Minimap Corner (Top-Right)',
+        children: [
+          el('el_hud_minimap_box', 'div', 'rpg-window hud-minimap-box h-[124px] p-1 flex items-center justify-center', {
+            children: [
+              el('el_hud_minimap_canvas', 'div', 'w-[136px] h-[100px] bg-[#1e242c] border border-[#4d3c2b] flex items-center justify-center text-[9px] text-[#d4c3a2]', {
+                text: 'Minimap',
+              }),
+            ],
+          }),
+        ],
+      })
+    );
+  }
+
+  if (ctx.customBoxes && ctx.customBoxes.length > 0) {
+    rootChildren.push(...buildCustomHudBoxNodes(ctx.customBoxes));
+  }
+
+  return [
+    el('el_hud_root', 'div', 'relative w-full h-full pointer-events-none', {
+      label: 'HUD Root Overlay',
+      children: rootChildren,
+    }),
+  ];
+}
+
 export function createDefaultScreenDomElements(
   screen: UiScreenNodeDef,
-  controlBindings?: MapControlBindings
+  controlBindings?: MapControlBindings,
+  mapHudContext?: MapHudContext
 ): UiDomElementDef[] {
   switch (screen.id) {
     case 'start_menu':
@@ -791,12 +1247,18 @@ export function createDefaultScreenDomElements(
         }),
       ];
 
-    case 'in_game':
+    case 'in_game': {
+      if (mapHudContext?.layout === 'minimal') {
+        return createMinimalHudDomElements(mapHudContext);
+      }
+      if (mapHudContext?.layout === 'command') {
+        return createCommandHudDomElements(mapHudContext);
+      }
       return [
         el('el_hud_root', 'div', 'relative w-full h-full pointer-events-none', {
           label: 'HUD Root Overlay',
           children: [
-            el('el_hud_top_row', 'div', 'fixed top-0 left-0 right-0 z-10 pointer-events-none', {
+            el('el_hud_top_row', 'div', 'absolute top-0 left-0 right-0 z-10 pointer-events-none', {
               label: 'Top HUD Bar',
               children: [
                 el('el_hud_status_box', 'div', 'rpg-window hud-status-box pointer-events-auto absolute h-[124px] px-2.5 py-2 flex items-center gap-2.5 shrink-0 hud-corner-top-left', {
@@ -904,7 +1366,7 @@ export function createDefaultScreenDomElements(
                 }),
               ],
             }),
-            el('el_hud_bottom_row', 'div', 'fixed bottom-0 left-0 right-0 z-10 pointer-events-none', {
+            el('el_hud_bottom_row', 'div', 'absolute bottom-0 left-0 right-0 z-10 pointer-events-none', {
               label: 'Bottom HUD Bar',
               children: [
                 el('el_hud_skills_box', 'div', 'rpg-window hud-skill-box pointer-events-auto absolute px-2 py-1.5 flex flex-col items-start gap-1.5 hud-corner-bottom-left', {
@@ -979,30 +1441,10 @@ export function createDefaultScreenDomElements(
                 }),
               ],
             }),
-            el('el_hud_script_region', 'div', 'rpg-window pointer-events-auto absolute top-[134px] left-2 w-[348px] max-w-[calc(100%-16px)] px-3 py-2 flex flex-col gap-1.5 opacity-90', {
-              label: 'Script HUD Strip (RTS/TD Preview)',
-              children: [
-                el('el_hud_script_header', 'div', 'flex items-center justify-between text-[10px] text-[#ffe9b3] font-rpg-title', {
-                  text: 'Stage / Faction Script HUD · 01:20',
-                }),
-                el('el_hud_script_resources', 'div', 'flex items-center gap-1.5 text-[10px] font-rpg-num', {
-                  children: [
-                    el('el_hud_script_gold', 'span', 'rpg-well flex-1 px-2 py-0.5 text-[#fde08a]', { text: 'Gold 240' }),
-                    el('el_hud_script_second', 'span', 'rpg-well flex-1 px-2 py-0.5 text-[#86efac]', { text: 'Lives 20' }),
-                    el('el_hud_script_third', 'span', 'rpg-well flex-1 px-2 py-0.5 text-[#f5ebd1]', { text: 'Wave 1/5' }),
-                  ],
-                }),
-                el('el_hud_script_actions', 'div', 'flex items-center gap-1', {
-                  children: [
-                    el('el_hud_script_action_1', 'button', 'rpg-btn flex-1 px-2 py-1 text-[9.5px]', { text: 'Send Wave' }),
-                    el('el_hud_script_action_2', 'button', 'rpg-btn flex-1 px-2 py-1 text-[9.5px]', { text: '1x / 2x' }),
-                  ],
-                }),
-              ],
-            }),
           ],
         }),
       ];
+    }
 
     case 'shop_drawer':
       return [
@@ -1566,9 +2008,10 @@ function appendChildById(
 
 export function mergeMissingDefaultDomElements(
   screen: UiScreenNodeDef,
-  controlBindings?: MapControlBindings
+  controlBindings?: MapControlBindings,
+  mapHudContext?: MapHudContext
 ): { elements: UiDomElementDef[]; addedCount: number } {
-  const defaults = createDefaultScreenDomElements(screen, controlBindings);
+  const defaults = createDefaultScreenDomElements(screen, controlBindings, mapHudContext);
   if (!screen.elements || screen.elements.length === 0) {
     return { elements: defaults, addedCount: 0 };
   }
@@ -1594,18 +2037,20 @@ export function mergeMissingDefaultDomElements(
 
 export function countMissingDefaultDomElements(
   screen: UiScreenNodeDef,
-  controlBindings?: MapControlBindings
+  controlBindings?: MapControlBindings,
+  mapHudContext?: MapHudContext
 ): number {
   if (!screen.elements || screen.elements.length === 0) return 0;
-  return mergeMissingDefaultDomElements(screen, controlBindings).addedCount;
+  return mergeMissingDefaultDomElements(screen, controlBindings, mapHudContext).addedCount;
 }
 
 export function getEffectiveScreenDomElements(
   screen: UiScreenNodeDef,
-  controlBindings?: MapControlBindings
+  controlBindings?: MapControlBindings,
+  mapHudContext?: MapHudContext
 ): UiDomElementDef[] {
   if (screen.elements && screen.elements.length > 0) {
     return cloneDomElements(screen.elements) ?? [];
   }
-  return createDefaultScreenDomElements(screen, controlBindings);
+  return createDefaultScreenDomElements(screen, controlBindings, mapHudContext);
 }

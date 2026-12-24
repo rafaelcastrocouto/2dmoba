@@ -9,4 +9,7 @@ export { UiDomTreePanel } from './UiDomTreePanel';
 export {
   createDefaultScreenDomElements,
   getEffectiveScreenDomElements,
+  resolveMapHudContext,
+  type MapHudBoxDef,
+  type MapHudContext,
 } from './uiDefaultDom';

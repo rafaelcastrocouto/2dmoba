@@ -5391,7 +5391,13 @@
         "params": {
           "hudSyncIntervalMs": 80,
           "minimapInteractive": true,
-          "autoPauseOnBlur": true
+          "autoPauseOnBlur": true,
+          "hudLayout": "command",
+          "modeTitle": "Crown & Crypt RTS",
+          "resourceGoldLabel": "Gold",
+          "resourceSecondLabel": "Lumber",
+          "resourceThirdLabel": "Supply",
+          "topActions": "Idle,Menu"
         }
       },
       {

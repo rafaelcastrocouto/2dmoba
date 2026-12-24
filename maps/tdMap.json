@@ -1814,7 +1814,13 @@
         "params": {
           "hudSyncIntervalMs": 80,
           "minimapInteractive": true,
-          "autoPauseOnBlur": true
+          "autoPauseOnBlur": true,
+          "hudLayout": "command",
+          "modeTitle": "Sunlit Kingdom Pass",
+          "resourceGoldLabel": "Gold",
+          "resourceSecondLabel": "Lives",
+          "resourceThirdLabel": "Wave",
+          "topActions": "Send Wave,1x / 2x"
         }
       },
       {

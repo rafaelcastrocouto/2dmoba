@@ -39,7 +39,7 @@ import {
 } from '../sample';
 import { CodeMirrorHandle, ProjectZipStore, ScriptEditorViewport } from '../script';
 import { TileArea, TilesSvgLayer } from '../tiles';
-import { UiFlowViewport, UiScreenWysiwygEditor } from '../ui';
+import { type MapHudContext, UiFlowViewport, UiScreenWysiwygEditor } from '../ui';
 import {
   ActionPickTarget,
   EditorLayerMode,
@@ -217,6 +217,13 @@ interface EditorViewportProps {
   uiFlow: UiFlowGraph;
   allUiScreens?: UiScreenNodeDef[];
   controlBindings?: MapControlBindings;
+  mapHudContext?: MapHudContext;
+  uiDomZoom?: number;
+  uiDomCanZoomOut?: boolean;
+  uiDomCanZoomIn?: boolean;
+  onUiDomZoomOut?: () => void;
+  onUiDomZoomIn?: () => void;
+  onUiDomZoomReset?: () => void;
   uiDisplayW: number;
   uiDisplayH: number;
   snapUiToGrid: boolean;
@@ -477,6 +484,13 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   uiFlow,
   allUiScreens,
   controlBindings,
+  mapHudContext,
+  uiDomZoom,
+  uiDomCanZoomOut,
+  uiDomCanZoomIn,
+  onUiDomZoomOut,
+  onUiDomZoomIn,
+  onUiDomZoomReset,
   uiDisplayW,
   uiDisplayH,
   snapUiToGrid,
@@ -1182,6 +1196,13 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                     selectedElementId={selectedUiDomElementId}
                     editGame={editGame}
                     controlBindings={controlBindings}
+                    mapHudContext={mapHudContext}
+                    zoom={uiDomZoom}
+                    canZoomOut={uiDomCanZoomOut}
+                    canZoomIn={uiDomCanZoomIn}
+                    onZoomOut={onUiDomZoomOut}
+                    onZoomIn={onUiDomZoomIn}
+                    onZoomReset={onUiDomZoomReset}
                     onSelectElement={onSelectUiDomElement}
                     onUpdateScreenElements={onUpdateEditingScreenElements}
                     onResetDefaultElements={onResetDefaultScreenElements}

@@ -324,6 +324,8 @@ export interface UserOptionsPrefs {
   masterVolume: number; // 0..1
   sfxVolume: number; // 0..1
   musicVolume: number; // 0..1
+  bottomHudScale: number; // 0.2..3
+  bottomHudOffset: number; // -20..300 px
 }
 
 export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
@@ -340,6 +342,8 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
   masterVolume: 0.85,
   sfxVolume: 0.85,
   musicVolume: 0.65,
+  bottomHudScale: 1,
+  bottomHudOffset: -2,
 };
 
 export function resolveUiTheme(mode: UiThemeMode): ResolvedUiTheme {
@@ -364,6 +368,21 @@ export function applyUiThemeToDocument(mode: UiThemeMode): ResolvedUiTheme {
     }
   }
   return resolved;
+}
+
+export function applyBottomHudPrefsToDocument(
+  prefs: Pick<UserOptionsPrefs, 'bottomHudScale' | 'bottomHudOffset'>
+): void {
+  if (typeof document === 'undefined') return;
+  const scale = Number.isFinite(prefs.bottomHudScale)
+    ? Math.max(0.2, Math.min(3, prefs.bottomHudScale))
+    : DEFAULT_OPTIONS_PREFS.bottomHudScale;
+  const offset = Number.isFinite(prefs.bottomHudOffset)
+    ? Math.max(-20, Math.min(300, Math.round(prefs.bottomHudOffset)))
+    : DEFAULT_OPTIONS_PREFS.bottomHudOffset;
+  const root = document.documentElement;
+  root.style.setProperty('--hud-bottom-scale', String(scale));
+  root.style.setProperty('--hud-bottom-offset', `${offset}px`);
 }
 
 export function loadOptionsPrefs(): UserOptionsPrefs {
@@ -418,6 +437,14 @@ export function loadOptionsPrefs(): UserOptionsPrefs {
         typeof parsed.musicVolume === 'number'
           ? Math.max(0, Math.min(1, parsed.musicVolume))
           : DEFAULT_OPTIONS_PREFS.musicVolume,
+      bottomHudScale:
+        typeof parsed.bottomHudScale === 'number' && Number.isFinite(parsed.bottomHudScale)
+          ? Math.max(0.2, Math.min(3, parsed.bottomHudScale))
+          : DEFAULT_OPTIONS_PREFS.bottomHudScale,
+      bottomHudOffset:
+        typeof parsed.bottomHudOffset === 'number' && Number.isFinite(parsed.bottomHudOffset)
+          ? Math.max(-20, Math.min(300, Math.round(parsed.bottomHudOffset)))
+          : DEFAULT_OPTIONS_PREFS.bottomHudOffset,
     };
   } catch {
     return { ...DEFAULT_OPTIONS_PREFS };

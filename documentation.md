@@ -8,7 +8,7 @@ For a high-level architectural overview and the multi-genre **Maps to Build** ro
 
 # Part I — Map Content & Data Architecture
 
-Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`, `maps/tdMap.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
+Map content lives declaratively in JSON (`maps/mobaMap.json`, `maps/rtsMap.json`, `maps/tdMap.json`, `maps/chessMap.json`, `maps/tetroMap.json`, `maps/emptyMap.json`, user-exported `*-map.json`, and browser `localStorage` custom maps) plus root `ui.JSON`. Editing or importing map JSON changes worlds, units, rules, UI flow, and custom game logic without modifying engine source code.
 
 ## 1. `MapData` Schema Overview (`maps/*.json`)
 
@@ -44,8 +44,8 @@ Whenever storing tile-aligned grid data (`terrain`, `props`, `debris`, custom ti
 
 Map-level rules configurable in JSON or via `MapSettingsModal` (`general` | `gameplay` | `economy` tabs):
 - **World & Visuals:** `name`, `description`, `thumbSprite`, `cellSize`, `tilesX`/`tilesY`, `lane.halfWidth`, `enforceLaneBoundary`, `heroClearance`, `mirrorAxis` (`diagonal_point`, `diagonal_tl_br`, `diagonal_tr_bl`, `horizontal`, `vertical`), `fogOfWar`, `fogAutotileSetId`.
-- **Camera & Physics:** `cameraMode` (`moba` | `follow` | `side_scroller`), `allowMouseMove`, `allowWasdMove`, `gravityEnabled`, `gravityStrength`, `jumpImpulse`, `gameSpeedMultiplier`.
-- **Economy & Rules:** `initialMatchTime`, `initialWaveTimer`, `initialHeroGold`, `startingHeroLevel`, `passiveGoldAmount`, `passiveGoldInterval`, `shopInteractRange`, `maxHeroItems`, `recallDuration`, `respawnTimeScale`, `goldMineCaptureTime`, `goldMineCooldown`, `goldMineBonusGold`, `goldMineBonusXp`, `towerMaxHp`, `towerAd`, `towerArmor`, `towerAttackRange`.
+- **Camera & Physics:** `cameraMode` (`moba` | `follow` | `side_scroller`), `allowMouseMove`, `allowWasdMove`, `physicsEnabled`, `gravityEnabled`, `gravityStrength`, `jumpImpulse`, `gameSpeedMultiplier`, `editGame`.
+- **Economy & Rules:** `initialMatchTime`, `initialWaveTimer`, `initialHeroGold`, `passiveGoldAmount`, `passiveGoldInterval`, `recallDuration`, `goldMineCaptureTime`, `goldMineCooldown`, `goldMineBonusGold`, `goldMineBonusXp`.
 
 ## 4. Action Mode System (`MapData.actions`)
 
@@ -88,9 +88,22 @@ Scripts execute in `MapScriptRuntime` (`src/game/engine/scripts.ts`) with `expor
 | `onGetBuybackCost` | `(api, hero)` | Return custom gold cost for buyback. |
 | `onBuyback` | `(api, hero)` | Custom buyback validation/effect. Return `true` if succeeded, `false` if blocked. |
 | `onGroundClick` | `(api, wx, wy, button, isAttackMove)` | Handle canvas clicks for board/puzzle/RTS commands. Return `true` to consume click. |
+| `onPointerDown` / `onPointerMove` / `onPointerUp` | `(api, ev)` | Low-level world/screen pointer events (`ScriptPointerEvent`) for dragging, hover previews, or radial pickers. |
+| `onMinimapClick` | `(api, wx, wy, button)` | Override minimap clicks/panning. Return `true` to consume click. |
+| `onHudAction` | `(api, actionId, payload?)` | Handle actions emitted by `ScriptHudState` (`cornerBoxes`, `bottomControls`, `topActions`, `gameOverActions`, `modalPicker`, commands). Return `true` when handled. |
+| `onCollectFogVision` | `(api, circles)` | Append custom `{ x, y, radius }` vision circles to the Fog of War pass. |
 | `onKeyDown` | `(api, key, event)` | Handle keyboard presses in `PLAYING` phase. Return `true` to consume key. |
+| `onGamepadButton` | `(api, action, buttonIndex)` | Handle raw/mapped gamepad button presses during `PLAYING`. Return `true` to consume input. |
 | `onRenderWorld` | `(api, ctx, viewW, viewH)` | World-space Canvas 2D hook inside `renderGame` (after world tiles/entities, before fog/reticle). |
-| `onRenderScreen` | `(api, ctx, canvasW, canvasH)` | Screen-space Canvas 2D hook above world/fog for board overlays, scores, next-piece previews, etc. |
+| `onRenderScreen` | `(api, ctx, canvasW, canvasH)` | Screen-space Canvas 2D hook above world/fog for board overlays, wells, callouts, etc. |
+| `onRenderMinimap` | `(api, ctx, width, height)` | Custom Canvas 2D minimap draw hook. |
+
+### `ScriptHudState` — Shared DOM HUD Extensions (`src/game/types.ts`)
+Non-MOBA maps drive the shared React HUD (`GameHud.tsx`) declaratively via `engine.scriptHud` instead of drawing duplicate UI onto `<canvas>`:
+- **`hudTheme` (`ScriptHudTheme`):** Custom panel/well/button/divider colors, border radii, shadows, and typography colors. Panels using `hudTheme` set `data-dark-surface="true"` so light mode does not override their custom surface palette.
+- **`cornerBoxes` (`{ topLeft?, topRight? }`):** `ScriptHudCornerBox[]` panels supporting `stats`, `previews` (`ScriptHudMiniGrid` sprite/color cell grids), `buttons`, `emptyText`, and `headerActions`.
+- **`bottomControls` (`{ left?, right? }`):** `ScriptHudControlBox` grids mounted in `.hud-corner-bottom-left` / `.hud-corner-bottom-right` so they honor the Options bottom HUD scale (`--hud-bottom-scale`, `0.2..3`, default `1`) and corner offset (`--hud-bottom-offset`, `-20..300px`, default `-2`) sliders and layout swap. Buttons marked `holdable: true` emit `control_down` / `control_up` with multi-touch pointer capture; others emit `control_tap`.
+- **Additional Controls & Overlays:** `modeTitle`, `resources`, `resourceLabels`, `idleWorkers`, `selection`, `controlGroups`, `commands`, `summaryStats`, `topActions`, `gameOverActions`, `starsEarned`, `minimalHud`, `statusText`/`statusTone`, `hideMinimap`, `hideBottomHud`, and `modalPicker`.
 
 ### `api` Context & Persistence (`engine.scriptState`)
 - `api.state`: Persistent JSON-serializable object (`engine.scriptState`), automatically saved/restored in `exportMatchState()` / `restoreMatchState()`.
@@ -102,7 +115,9 @@ Scripts execute in `MapScriptRuntime` (`src/game/engine/scripts.ts`) with `expor
 
 ## 6. UI Flow Schema (`/ui.JSON` & `MapData.uiFlow`)
 
-Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `label`, `category`, `componentName`, `phase`, `visible`, `x`, `y`, `width`, `height`, `signals[]`, `methods[]`, `params{}`, optional `elements[]` WYSIWYG DOM tree) plus directional event connections (`sourceId.signal -> targetId.method`, optional `condition`, `payloadJson`, `deferred`, `oneShot`). Edited live in **UI Mode** (both flowchart and maximized per-screen WYSIWYG DOM editor) or `Script Mode`, and executed at runtime by `uiSignalBus` + `uiDomRuntime.ts`.
+Root `ui.JSON` defines global screens (`id`, `label`, `category`, `componentName`, `phase`, `visible`, `x`, `y`, `width`, `height`, `signals[]`, `methods[]`, `params{}`, optional `elements[]` WYSIWYG DOM tree) plus directional event connections (`sourceId.signal -> targetId.method`, optional `condition`, `payloadJson`, `deferred`, `oneShot`).
+- **Map-Scoped UI Flow:** Custom setup screens (`choose_hero`, `choose_faction`, `choose_stage`, `choose_chess_mode`, `choose_map_mode`) and per-map `in_game` HUD edits (`data.hudBoxes`) live strictly inside each map's `uiFlow` / `scriptsZip` (`ui_screens.js` parsed by `src/game/mapUiScripts.ts`). Blank starter map `emptyMap.json` ships only `in_game`, `pause_modal`, `game_over_modal`, and `options_modal` so it opens directly without a hero picker.
+- **UI Mode Editor:** Renders flowchart and maximized per-screen WYSIWYG DOM previews (`resolveMapHudContext`) showing only the HUD defined for that map, with independent per-screen zoom (`uiDomZoomIndexByScreenId`). Executed at runtime by `uiSignalBus` + `uiDomRuntime.ts`.
 
 ---
 
@@ -111,63 +126,73 @@ Root `ui.JSON` defines every menu, HUD, drawer, and modal as a node (`id`, `labe
 ## 7. Directory & Module Map
 
 ```text
-├── AGENTS.md                         # Mandatory workflow, UI, gamepad, and build invariants
+├── AGENTS.md                         # Minimal workflow, UI, gamepad, and build invariants
 ├── documentation.md                  # Complete schema, scripting API & codebase docs (this file)
-├── ui.JSON                           # Authoritative UI screen graph & signal connections
+├── ui.JSON                           # Authoritative global UI screen graph & signal connections
 ├── vite.config.ts                    # Single-file IIFE build + dev HTML middleware
-├── assets/                           # moba/rts/game-sprite-collection.png/.json, background.jpg, banner & favicon
-├── maps/                             # Built-in JSON maps (`mobaMap.json`, `rtsMap.json`, `tdMap.json`, `emptyMap.json`)
+├── assets/                           # moba/rts/td/chess/tetro/game-sprite-collection.png/.json, banner.jpg & favicon.ico
+├── maps/                             # Built-in JSON maps (`mobaMap`, `rtsMap`, `tdMap`, `chessMap`, `tetroMap`, `emptyMap`)
 └── src/
     ├── ARCHITECTURE.md               # Concise architecture guide + Multi-Genre Maps to Build roadmap
-    ├── index.html / index.css        # Vite entry + Tailwind + 9-slice pixel-art RPG CSS
-    ├── App.tsx                       # Root router, rAF loop (30fps default), input bridge, save/playtest wiring
+    ├── index.html / index.css        # Vite entry + Tailwind + dark/light 9-slice RPG CSS (matched border widths)
+    ├── App.tsx                       # Root router, rAF loop (30fps default), shared `openSetupPhase`, input bridge, save/playtest wiring
     ├── app/
     │   └── hudSnapshot.ts            # `syncAudioPrefs` & `buildHudSnapshot` React HUD serializer
     ├── scripts/sprite-collection/    # CLI sprite atlas tools (`pngCodec.ts`, `favicon.ts`, `softwareCanvas.ts`, `index.ts`)
     ├── components/
-    │   ├── StartMenu.tsx             # Title screen & banner logo -> Start / Load / Map Editor / Options
+    │   ├── StartMenu.tsx             # Title screen & banner logo + light/dark toggle -> Start / Load / Map Editor / Options
     │   ├── MapSelectMenu.tsx         # Map browser + import/export JSON + play/clone to editor
     │   ├── MapPreview.tsx            # Sprite-first map thumbnail renderer + explicit editor PNG capture helper
     │   ├── MapImportPickerModal.tsx  # Extract mapData from map JSON or save-bundle JSON
-    │   ├── HeroSelectMenu.tsx        # Champion & AI difficulty selector
     │   ├── LoadMenu.tsx              # Saved matches list, JSON export/import, conflict resolution modal
-    │   ├── OptionsModal.tsx          # Graphics, FPS/VSync, HUD scale, audio, keyboard/gamepad bindings
-    │   ├── GameHud.tsx               # Desktop + mobile HUD, Shop drawer, Pause/Buyback/Game Over modals
+    │   ├── OptionsModal.tsx          # Graphics, FPS/VSync, UI theme, bottom HUD scale/offset, audio, keyboard/gamepad bindings
+    │   ├── GameHud.tsx               # Shared desktop/mobile HUD, script corner boxes/controls/themes, Shop, Pause/Buyback/Game Over
+    │   ├── ScriptScreenHost.tsx      # Unified host for map-script setup screens (hero, faction, stage, chess, generic map setup)
+    │   ├── CustomUiElements.tsx      # Renderer for UI-editor custom DOM elements
+    │   ├── ScreenTransitionOverlay.tsx # Screen fade/wipe transition layer
     │   ├── GamepadSimulatorOverlay.tsx # Floating virtual controller (`data-gamepad-ignore="true"`)
     │   └── mapEditor/
     │       ├── MapEditorMenu.tsx     # Barrel re-exporting `./editor`
-    │       ├── types.ts              # EditorMode, EditorSnapshot, PaletteItem, mirror math, map serialize/hydrate
+    │       ├── types.ts              # EditorMode (11 modes), EditorSnapshot, PaletteItem, mirror math, map serialize/hydrate
     │       ├── clipboard.ts          # Cut/Copy/Paste payloads across Image, Tiles, Paths, Objects
-    │       ├── settingsModal.tsx     # MapSettingsModal: General/World/Thumb, Gameplay/Camera/Gravity, Fog, Economy
+    │       ├── settingsModal.tsx     # MapSettingsModal: General/World/Thumb, Gameplay/Camera/Physics/Gravity, Fog, Economy
+    │       ├── JsonValueEditor.tsx   # Shared inline JSON inspector/editor
+    │       ├── shared/               # Reusable editor UI primitives
     │       ├── editor/               # Shell, header toolbar, viewport, sidebar & mode action hooks (`index.tsx`, `useMap*.ts`)
     │       ├── paint/                # Image mode: pixel canvas, brush/fill/eyedropper, palette, layer stack
     │       ├── atlas/                # Atlas mode: sprite packing, grid snap, categories, autotile slots
+    │       ├── frame/                # Frame mode: sprite-sheet frame animation timeline & preview
     │       ├── tiles/                # Tiles mode: Grass/Lane/Custom ASCII layers, 3x3 autotiling, layer blocking
     │       ├── path/                 # Paths mode: waypoints, closed regions, vector flow preview, object scatter
     │       ├── object/               # Objects mode: palette placement, properties & unified unit/custom-unit editor
     │       ├── actions/              # Actions mode: trigger/condition/action rule builder + Open/Save modals
-    │       ├── sample/               # Sample mode: multi-oscillator synth, spectrogram, mic/custom recording & WebM base64 codec
-    │       ├── midi/                 # MIDI mode: stamp-based sheet music editor, SNES '85 presets, sprite note icons, Web MIDI & quantization
-    │       ├── ui/                   # UI mode: screen flowchart canvas, maximized WYSIWYG DOM editor & `ui.JSON` sync
-    │       └── script/               # Script mode: CodeMirror IDE, file tree, `starterCustomScript.ts`, map script sync, JSZip & standalone HTML
+    │       ├── sample/               # Sample mode: multi-oscillator synth, spectrogram, mic recording & WebM base64 codec
+    │       ├── midi/                 # MIDI mode: stamp-based sheet music editor, SNES '85 presets, Web MIDI & quantization
+    │       ├── ui/                   # UI mode: screen flowchart canvas, map-scoped WYSIWYG DOM editor & per-screen zoom
+    │       └── script/               # Script mode: CodeMirror IDE, file tree, map script sync, JSZip & standalone HTML
     └── game/
-        ├── types.ts                  # Runtime entity interfaces, ability/item/HUD/save schemas
+        ├── types.ts                  # Runtime entity interfaces, ability/item/ScriptHudState/save schemas
         ├── palette.ts                # Shared 16-bit dark fantasy color palette (`PAL`)
         ├── constants/                # MapData/MapGameSettings, ASCII tile codecs, HERO_CONFIGS, SHOP_ITEMS
         ├── mapScriptsZip.ts          # Synchronous/JSZip base64 ZIP codec (`scriptsZip`) & `resolveMapScripts`
+        ├── mapUiScripts.ts           # Serialize/parse map-scoped `ui_screens.js` inside `scriptsZip`
+        ├── mapOptionsStorage.ts      # Per-map persistent option values (`localStorage`)
         ├── mapActions.ts             # MapActionRule schema, trigger/condition/action factories, default 6 rules
-        ├── uiFlow.ts                 # UI flowchart schema backed by `/ui.JSON`, auto-layout & `UiSignalBus`
+        ├── frameAnimations.ts        # Frame animation library normalization & cloning
+        ├── screenTransition.ts       # Screen transition effects & presets
+        ├── uiDomRuntime.ts           # Runtime resolver for custom/overridden UI DOM elements
+        ├── uiFlow.ts                 # UI flowchart schema backed by `/ui.JSON`, auto-layout, merge & `UiSignalBus`
         ├── mapStorage.ts             # Built-in + localStorage map registry, strict JSON validation & migration
         ├── saveStorage.ts            # Match save persistence, export bundles, conflict diffing
-        ├── engine/                   # `MobaEngine` simulation (`fog.ts`, `paths.ts`, `combat.ts`, `abilities.ts`, `actions.ts`, `scripts.ts`, `updates.ts`, `ai.ts`, `persistence.ts`, `math.ts`, `types.ts`)
-        ├── pathfinding/              # `Quadtree`, `JumpPointFinder`, `VectorFlowField`, navigation grid builder
+        ├── engine/                   # `MobaEngine` simulation (`abilities`, `actions`, `ai`, `combat`, `fog`, `index`, `math`, `paths`, `persistence`, `scripts`, `types`, `updates`)
+        ├── pathfinding/              # `Quadtree`, `JumpPointFinder`, `VectorFlowField`, `navigationGrid`, `math`
         ├── autotile.ts               # 8-neighbor bitmask -> 47-tile (3x3) slot lookup & adjacency resolution
         ├── camera.ts                 # Area-normalized viewport scaling (`getMapScale`) & screen<->world math
-        ├── renderer/                 # 2D canvas world, tiles, entities, FOV fog pass & minimap renderer
+        ├── renderer/                 # `worldPass`, `fogLayer`, `minimap`, `helpers`, `index`
         ├── atlas.ts                  # Sprite categories & atlas layout types/normalizers
         ├── sprites.ts                # Static sprite-collection sheet loader/slicer, cached data URLs, custom PNG overrides & CSS vars
-        ├── sound.ts                  # `SoundFX` Web Audio synth singleton (`sfx`)
-        ├── keybindings.ts            # Keyboard/gamepad bindings & user prefs (`localStorage` + migration)
+        ├── sound.ts                  # `SoundFX` Web Audio synth singleton (`sfx`) + shared `dataUrlToArrayBuffer` decoder
+        ├── keybindings.ts            # Keyboard/gamepad bindings & `UserOptionsPrefs` (`uiTheme`, `bottomHudScale`, `bottomHudOffset`)
         ├── gamepadInput.ts           # HTML5 Gamepad API polling, radial deadzone, D-pad action guard
         ├── gamepadSimulator.ts       # `GamepadSimulatorController` virtual Gamepad API shim
         └── gamepadUiNav.ts           # `GamepadUiNavigator` spatial DOM focus & button-edge router
@@ -189,9 +214,10 @@ MobaEngine.update(dt)  ──► MapActionRules & MapScriptRuntime hooks (`onUpd
 - **Map Agnosticism:** `src/game/engine/` provides reusable 2D simulation primitives (world grid, JPS/flowfields, fog of war, entities, projectiles, zones, action rules, custom script host) driven by `MAP_DATA`; MOBA-only mechanics live in editable map scripts.
 
 ### B. Editor Pipeline (`src/components/mapEditor/`)
-- **10 Editor Modes:** `image` (`paint/`), `atlas` (`atlas/`), `tiles` (`tiles/`), `paths` (`path/`), `objects` (`object/`), `actions` (`actions/`), `sample` (`sample/`), `midi` (`midi/`), `ui` (`ui/`), `script` (`script/`).
-- Each mode preserves its own zoom (up to `500%`) and scroll offset; middle-mouse pans everywhere; `mirrorSymmetry` mirrors along `mirrorAxis`.
-- `Script Mode` mounts both workspace files and the active map's unpacked custom scripts (`map-scripts/*`) inside `ProjectZipStore`, packing/syncing edits back into `MapData.scriptsZip`, `maps/mobaMap.json`, `ui.JSON`, `.zip` exports, and standalone `index.html`.
+- **11 Editor Modes:** `image` (`paint/`), `atlas` (`atlas/`), `frame` (`frame/`), `tiles` (`tiles/`), `paths` (`path/`), `objects` (`object/`), `actions` (`actions/`), `sample` (`sample/`), `midi` (`midi/`), `ui` (`ui/`), `script` (`script/`).
+- Each mode preserves its own zoom (up to `500%`) and scroll offset (UI Mode also keeps independent DOM zoom per screen via `uiDomZoomIndexByScreenId`); middle-mouse pans everywhere; `mirrorSymmetry` mirrors along `mirrorAxis`.
+- Testing a map from the editor launches its normal setup flow first (`choose_map` `map_load` signal) so editor tests match `New Game` / `Choose Map` / `Load Map`.
+- `Script Mode` mounts both workspace files and the active map's unpacked custom scripts (`map-scripts/*`) inside `ProjectZipStore`, packing/syncing edits back into `MapData.scriptsZip`, built-in map JSONs, `ui.JSON`, `.zip` exports, and standalone `index.html`.
 
 ## 9. Classes, Singletons & Entities Reference
 
@@ -225,6 +251,8 @@ MobaEngine.update(dt)  ──► MapActionRules & MapScriptRuntime hooks (`onUpd
 ## 11. Critical Checklists & Gotchas
 
 - **Save Serialization (`exportMatchState` / `restoreMatchState`):** Never leave `Set`/`Map`/functions unserialized on entities (e.g., `Projectile.hitIds` converts `Set<string> <-> string[]`). Keep `actionTimerState`, `liveTileWalkability`, `scriptState`, `fog`, and `uid` synchronized.
+- **Light/Dark Theme Parity (`src/index.css`):** Keep identical `border-width`, padding, and box dimensions between dark and light themes (light mode uses inline SVG `border-image` layers on `.rpg-window`, `.rpg-panel`, `.rpg-btn`, `.match-log-entry`, and `.hero-card`) so toggling `uiTheme` never shifts layout. Intentionally dark custom-themed panels set `data-dark-surface="true"`.
 - **Map Rebuild Trigger:** Any change to blocking obstacles, blocking tile layers, or paths must invoke `engine.rebuildMap()`.
 - **Gamepad Navigation (`gamepadUiNav.ts`):** New modals require `data-gamepad-scope="modal"`, primary focus `[data-gamepad-default="true"]`, and cancel button `[data-gamepad-back="true"]`. Non-modal HUD overlays set `data-gamepad-ignore="true"`.
+- **Options Preferences (`UserOptionsPrefs`):** `uiTheme` (`system` | `light` | `dark`), `bottomHudScale` (`0.2..3`, default `1`), and `bottomHudOffset` (`-20..300px`, default `-2`) apply CSS vars (`--hud-bottom-scale`, `--hud-bottom-offset`) to corner-anchored bottom control boxes.
 - **Pre-Finish Verification:** Run `npm run lint` and `npm run build` before concluding any edit so root `index.html` stays in sync with `src/`.

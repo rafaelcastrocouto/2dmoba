@@ -34,7 +34,7 @@ import {
 import { getSpriteDataUrl } from '../../../game/sprites';
 import { SpritePickerControl } from '../shared/SpritePickerControl';
 import { UiConnectionTransitionBox } from './UiConnectionTransitionBox';
-import { getEffectiveScreenDomElements } from './uiDefaultDom';
+import { getEffectiveScreenDomElements, type MapHudContext } from './uiDefaultDom';
 
 interface UiPropertiesSectionProps {
   graph: UiFlowGraph;
@@ -46,6 +46,7 @@ interface UiPropertiesSectionProps {
   atlasSprites: SpriteSheetEntry[];
   editGame?: boolean;
   controlBindings?: MapControlBindings;
+  mapHudContext?: MapHudContext;
   onUpdateControlBindings?: (next: MapControlBindings) => void;
   onUpdateScreen: (screenId: string, updater: (cur: UiScreenNodeDef) => UiScreenNodeDef) => void;
   onEditScreen: (screenId: string) => void;
@@ -108,6 +109,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   atlasSprites,
   editGame = false,
   controlBindings,
+  mapHudContext,
   onUpdateControlBindings,
   onUpdateScreen,
   onEditScreen,
@@ -130,7 +132,11 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
   const [showSpritePicker, setShowSpritePicker] = useState(false);
 
   if (editingScreen && selectedDomElementId) {
-    const domElements = getEffectiveScreenDomElements(editingScreen, controlBindings);
+    const domElements = getEffectiveScreenDomElements(
+      editingScreen,
+      controlBindings,
+      mapHudContext
+    );
     const selectedEl = findDomElementById(domElements, selectedDomElementId);
     if (selectedEl) {
       const isElLocked = isUiDomElementLocked(editingScreen.id, selectedEl.id, editGame);

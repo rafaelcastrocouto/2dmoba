@@ -1,4 +1,3 @@
-import { getEffectiveScreenDomElements } from '../components/mapEditor/ui/uiDefaultDom';
 import {
   extractMapUiFlow,
   isValidUiFlowGraph,
@@ -15,11 +14,18 @@ const FLOW_MARKER_START = '// @2dmoba-map-ui-flow:start';
 const FLOW_MARKER_END = '// @2dmoba-map-ui-flow:end';
 
 function materializeMapScreenWithDom(screen: UiScreenNodeDef): UiScreenNodeDef {
-  return {
+  const next: UiScreenNodeDef = {
     ...screen,
     scope: 'map',
-    elements: getEffectiveScreenDomElements(screen),
   };
+  if (Array.isArray(screen.elements) && screen.elements.length > 0) {
+    next.elements = JSON.parse(JSON.stringify(screen.elements));
+  } else if (Array.isArray(screen.elements)) {
+    next.elements = [];
+  } else {
+    delete next.elements;
+  }
+  return next;
 }
 
 export function serializeMapUiFlowToScript(graph: UiFlowGraph): string {

@@ -31,6 +31,7 @@ import { getConnectedGamepadNames, pollGamepads } from './game/gamepadInput';
 import { gamepadSimulator } from './game/gamepadSimulator';
 import { gamepadUiNav } from './game/gamepadUiNav';
 import {
+  applyBottomHudPrefsToDocument,
   applyUiThemeToDocument,
   loadMapGamepadBindings,
   loadMapKeyBindings,
@@ -225,6 +226,7 @@ export default function App() {
     const initial = loadOptionsPrefs();
     syncAudioPrefs(initial);
     applyUiThemeToDocument(initial.uiTheme);
+    applyBottomHudPrefsToDocument(initial);
     return initial;
   });
   const [resolvedUiTheme, setResolvedUiTheme] = useState<ResolvedUiTheme>(() =>
@@ -428,6 +430,7 @@ export default function App() {
     saveOptionsPrefs(next);
     syncAudioPrefs(next);
     setResolvedUiTheme(applyUiThemeToDocument(next.uiTheme));
+    applyBottomHudPrefsToDocument(next);
     if (next.fullscreen !== previousFullscreen) {
       setFullscreenError('');
       const updateFullscreen = async () => {
@@ -552,12 +555,27 @@ export default function App() {
         setSelectedChessColor(resolvedColor);
       }
       if (hasMapModeScreen) {
-        Object.assign(scriptInit, selectedMapSetupConfigRef.current);
+        if (selectedMapSetupConfigRef.current.__mapId === mapToUse.id) {
+          Object.assign(scriptInit, selectedMapSetupConfigRef.current);
+        } else {
+          const setupParams = getUiScreenNode(
+            mergeGameAndMapUiFlow(liveUiFlow, mapToUse.uiFlow),
+            'choose_map_mode'
+          )?.params;
+          const defaults =
+            setupParams && typeof setupParams.defaults === 'object' && setupParams.defaults !== null
+              ? (setupParams.defaults as Record<string, unknown>)
+              : {};
+          const hydratedCfg = { ...defaults, __mapId: mapToUse.id };
+          selectedMapSetupConfigRef.current = hydratedCfg;
+          setSelectedMapSetupConfig(hydratedCfg);
+          Object.assign(scriptInit, hydratedCfg);
+        }
       }
       if (extraScriptInit) {
         Object.assign(scriptInit, extraScriptInit);
         if (hasMapModeScreen) {
-          const merged = { ...selectedMapSetupConfigRef.current, ...extraScriptInit };
+          const merged = { ...selectedMapSetupConfigRef.current, ...extraScriptInit, __mapId: mapToUse.id };
           selectedMapSetupConfigRef.current = merged;
           setSelectedMapSetupConfig(merged);
         }
@@ -576,14 +594,8 @@ export default function App() {
       syncUiFromEngine,
       enterFullscreenOnCompactScreen,
       getMapStageCount,
+      liveUiFlow,
     ]
-  );
-
-  const handleTestEditorMap = useCallback(
-    (customMap: MapData) => {
-      handleStartMatch(selectedHero, selectedDifficulty, customMap);
-    },
-    [handleStartMatch, selectedHero, selectedDifficulty]
   );
 
   const handleOpenLoadMenu = useCallback(() => {
@@ -629,128 +641,149 @@ export default function App() {
     syncUiFromEngine();
   }, [syncUiFromEngine]);
 
+  const openSetupPhase = useCallback(
+    (
+      phase: 'HERO_SELECT' | 'FACTION_SELECT' | 'STAGE_SELECT' | 'CHESS_SETUP' | 'MAP_SETUP',
+      beforeEnter?: (resolvedMap: MapData, mergedFlow: UiFlowGraph) => void
+    ) => {
+      const engine = engineRef.current!;
+      const resolvedMap = customTestMapRef.current
+        ? customTestMapRef.current
+        : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
+          ? getInGameMapById(selectedMapId)
+          : cloneMapData(MAP_DATA);
+      activateMap(resolvedMap);
+      if (beforeEnter) {
+        beforeEnter(resolvedMap, mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow));
+      }
+      engine.phase = phase;
+      setShopOpen(false);
+      setOptionsOpen(false);
+      syncUiFromEngine();
+    },
+    [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]
+  );
+
   const handleOpenHeroSelect = useCallback(() => {
-    const engine = engineRef.current!;
-    const resolvedMap = customTestMapRef.current
-      ? customTestMapRef.current
-      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
-        ? getInGameMapById(selectedMapId)
-        : cloneMapData(MAP_DATA);
-    activateMap(resolvedMap);
-    engine.phase = 'HERO_SELECT';
-    setShopOpen(false);
-    setOptionsOpen(false);
-    syncUiFromEngine();
-  }, [activateMap, selectedMapId, syncUiFromEngine]);
+    openSetupPhase('HERO_SELECT');
+  }, [openSetupPhase]);
 
   const handleOpenFactionSelect = useCallback(() => {
-    const engine = engineRef.current!;
-    const resolvedMap = customTestMapRef.current
-      ? customTestMapRef.current
-      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
-        ? getInGameMapById(selectedMapId)
-        : cloneMapData(MAP_DATA);
-    activateMap(resolvedMap);
-    const defaultFactionRaw = getUiScreenNode(
-      mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow),
-      'choose_faction'
-    )?.params?.defaultFaction;
-    if (defaultFactionRaw === 'human' || defaultFactionRaw === 'undead') {
-      setSelectedFaction(defaultFactionRaw);
-    }
-    engine.phase = 'FACTION_SELECT';
-    setShopOpen(false);
-    setOptionsOpen(false);
-    syncUiFromEngine();
-  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
+    openSetupPhase('FACTION_SELECT', (_resolvedMap, mergedFlow) => {
+      const defaultFactionRaw = getUiScreenNode(mergedFlow, 'choose_faction')?.params
+        ?.defaultFaction;
+      if (defaultFactionRaw === 'human' || defaultFactionRaw === 'undead') {
+        setSelectedFaction(defaultFactionRaw);
+      }
+    });
+  }, [openSetupPhase]);
 
   const handleOpenStageSelect = useCallback(() => {
-    const engine = engineRef.current!;
-    const resolvedMap = customTestMapRef.current
-      ? customTestMapRef.current
-      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
-        ? getInGameMapById(selectedMapId)
-        : cloneMapData(MAP_DATA);
-    activateMap(resolvedMap);
-    const defaultStageRaw = Number(
-      getUiScreenNode(mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow), 'choose_stage')
-        ?.params?.defaultStage
-    );
-    if (
-      Number.isFinite(defaultStageRaw) &&
-      defaultStageRaw >= 1 &&
-      defaultStageRaw <= getMapStageCount(resolvedMap)
-    ) {
-      setSelectedStage(Math.round(defaultStageRaw));
-    }
-    engine.phase = 'STAGE_SELECT';
-    setShopOpen(false);
-    setOptionsOpen(false);
-    syncUiFromEngine();
-  }, [activateMap, getMapStageCount, liveUiFlow, selectedMapId, syncUiFromEngine]);
+    openSetupPhase('STAGE_SELECT', (resolvedMap, mergedFlow) => {
+      const defaultStageRaw = Number(
+        getUiScreenNode(mergedFlow, 'choose_stage')?.params?.defaultStage
+      );
+      if (
+        Number.isFinite(defaultStageRaw) &&
+        defaultStageRaw >= 1 &&
+        defaultStageRaw <= getMapStageCount(resolvedMap)
+      ) {
+        setSelectedStage(Math.round(defaultStageRaw));
+      }
+    });
+  }, [getMapStageCount, openSetupPhase]);
 
   const handleOpenChessSetup = useCallback(() => {
-    const engine = engineRef.current!;
-    const resolvedMap = customTestMapRef.current
-      ? customTestMapRef.current
-      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
-        ? getInGameMapById(selectedMapId)
-        : cloneMapData(MAP_DATA);
-    activateMap(resolvedMap);
-    const params = getUiScreenNode(
-      mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow),
-      'choose_chess_mode'
-    )?.params;
-    if (params?.defaultMode === 'ai' || params?.defaultMode === 'local') {
-      setSelectedChessMode(params.defaultMode);
-    }
-    if (
-      params?.defaultDifficulty === 'novice' ||
-      params?.defaultDifficulty === 'club' ||
-      params?.defaultDifficulty === 'master'
-    ) {
-      setSelectedChessDifficulty(params.defaultDifficulty);
-    }
-    if (params?.defaultColor === 'w' || params?.defaultColor === 'b') {
-      setSelectedChessColor(params.defaultColor);
-    }
-    engine.phase = 'CHESS_SETUP';
-    setShopOpen(false);
-    setOptionsOpen(false);
-    syncUiFromEngine();
-  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
+    openSetupPhase('CHESS_SETUP', (_resolvedMap, mergedFlow) => {
+      const params = getUiScreenNode(mergedFlow, 'choose_chess_mode')?.params;
+      if (params?.defaultMode === 'ai' || params?.defaultMode === 'local') {
+        setSelectedChessMode(params.defaultMode);
+      }
+      if (
+        params?.defaultDifficulty === 'novice' ||
+        params?.defaultDifficulty === 'club' ||
+        params?.defaultDifficulty === 'master'
+      ) {
+        setSelectedChessDifficulty(params.defaultDifficulty);
+      }
+      if (params?.defaultColor === 'w' || params?.defaultColor === 'b') {
+        setSelectedChessColor(params.defaultColor);
+      }
+    });
+  }, [openSetupPhase]);
 
   const handleOpenMapSetup = useCallback(() => {
-    const engine = engineRef.current!;
-    const resolvedMap = customTestMapRef.current
-      ? customTestMapRef.current
-      : engine.phase === 'MAP_SELECT' || engine.phase === 'START_MENU'
-        ? getInGameMapById(selectedMapId)
-        : cloneMapData(MAP_DATA);
-    activateMap(resolvedMap);
-    const params = getUiScreenNode(
-      mergeGameAndMapUiFlow(liveUiFlow, resolvedMap.uiFlow),
-      'choose_map_mode'
-    )?.params;
-    const defaults =
-      params && typeof params.defaults === 'object' && params.defaults !== null
-        ? (params.defaults as Record<string, unknown>)
-        : {};
-    const nextCfg =
-      Object.keys(selectedMapSetupConfigRef.current).length > 0 &&
-      selectedMapSetupConfigRef.current.__mapId === resolvedMap.id
-        ? selectedMapSetupConfigRef.current
-        : { ...defaults, __mapId: resolvedMap.id };
-    selectedMapSetupConfigRef.current = nextCfg;
-    setSelectedMapSetupConfig(nextCfg);
-    engine.phase = 'MAP_SETUP';
-    setShopOpen(false);
-    setOptionsOpen(false);
-    syncUiFromEngine();
-  }, [activateMap, liveUiFlow, selectedMapId, syncUiFromEngine]);
+    openSetupPhase('MAP_SETUP', (resolvedMap, mergedFlow) => {
+      const params = getUiScreenNode(mergedFlow, 'choose_map_mode')?.params;
+      const defaults =
+        params && typeof params.defaults === 'object' && params.defaults !== null
+          ? (params.defaults as Record<string, unknown>)
+          : {};
+      const nextCfg =
+        Object.keys(selectedMapSetupConfigRef.current).length > 0 &&
+        selectedMapSetupConfigRef.current.__mapId === resolvedMap.id
+          ? selectedMapSetupConfigRef.current
+          : { ...defaults, __mapId: resolvedMap.id };
+      selectedMapSetupConfigRef.current = nextCfg;
+      setSelectedMapSetupConfig(nextCfg);
+    });
+  }, [openSetupPhase]);
+
+  const handleTestEditorMap = useCallback(
+    (customMap: MapData) => {
+      customTestMapRef.current = cloneMapData(customMap);
+      activateMap(customMap);
+      const mergedFlow = mergeGameAndMapUiFlow(liveUiFlow, customMap.uiFlow);
+      const loadConn = mergedFlow.connections.find(
+        (c) => c.enabled && c.sourceId === 'choose_map' && c.signal === 'map_load'
+      );
+      const targetId = loadConn?.targetId;
+      if (targetId === 'choose_hero') {
+        handleOpenHeroSelect();
+        return;
+      }
+      if (targetId === 'choose_faction') {
+        handleOpenFactionSelect();
+        return;
+      }
+      if (targetId === 'choose_stage') {
+        handleOpenStageSelect();
+        return;
+      }
+      if (targetId === 'choose_chess_mode') {
+        handleOpenChessSetup();
+        return;
+      }
+      if (targetId === 'choose_map_mode') {
+        handleOpenMapSetup();
+        return;
+      }
+      handleStartMatch(selectedHero, selectedDifficulty, customMap);
+    },
+    [
+      activateMap,
+      handleOpenChessSetup,
+      handleOpenFactionSelect,
+      handleOpenHeroSelect,
+      handleOpenMapSetup,
+      handleOpenStageSelect,
+      handleStartMatch,
+      liveUiFlow,
+      selectedHero,
+      selectedDifficulty,
+    ]
+  );
 
   const handleBackToMapSelect = useCallback(() => {
     const engine = engineRef.current!;
+    if (customTestMapRef.current) {
+      engine.phase = 'MAP_EDITOR';
+      setShopOpen(false);
+      setOptionsOpen(false);
+      setSaveNotice(null);
+      syncUiFromEngine();
+      return;
+    }
     setInGameMaps(getInGameMaps());
     engine.phase = 'MAP_SELECT';
     setShopOpen(false);
@@ -860,9 +893,12 @@ export default function App() {
       keysDownRef.current = {};
       mouseHoldRef.current.button = null;
 
+      customTestMapRef.current = null;
+      const targetMapId = record.state.mapId || MAP_DATA.id;
+      const resolvedMap = getInGameMapById(targetMapId);
+      activateMap(resolvedMap);
       engine.restoreMatchState(record.state, 'PLAYING');
-      setSelectedMapId(record.state.mapId || MAP_DATA.id);
-      setActiveMapData(cloneMapData(MAP_DATA));
+      setSelectedMapId(targetMapId);
       setSelectedHero(record.meta.playerHeroId);
       setSelectedDifficulty(record.state.difficulty);
 
@@ -875,6 +911,7 @@ export default function App() {
       syncUiFromEngine();
     },
     [
+      activateMap,
       customMapOptions,
       enterFullscreenOnCompactScreen,
       handleUpdateCustomMapOption,
@@ -1392,6 +1429,10 @@ export default function App() {
       }
       if (payload === 'chess_change_mode') {
         handleOpenChessSetup();
+        return;
+      }
+      if (engine.phase === 'GAME_OVER' && engine.handleScriptHudAction(actionId, payload)) {
+        syncUiFromEngine();
         return;
       }
     }
@@ -2360,7 +2401,7 @@ export default function App() {
           }}
           onSavedMap={handleSavedCustomMap}
           onMapNameChange={setEditorMapTitle}
-          initialMap={customTestMapRef.current}
+          initialMap={customTestMapRef.current ?? activeMapData}
         />
       )}
 

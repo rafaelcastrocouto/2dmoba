@@ -378,6 +378,66 @@ export interface ScriptHudSelectionUnit {
   active?: boolean;
 }
 
+export interface ScriptHudTheme {
+  windowBg?: string;
+  windowBorder?: string;
+  windowShadow?: string;
+  windowRadius?: string;
+  dividerColor?: string;
+  wellBg?: string;
+  wellBorder?: string;
+  btnBg?: string;
+  btnBorder?: string;
+  btnText?: string;
+  btnActiveBg?: string;
+  btnActiveBorder?: string;
+  btnActiveText?: string;
+  btnRadius?: string;
+  titleColor?: string;
+  labelColor?: string;
+  valueColor?: string;
+  accentColor?: string;
+  textColor?: string;
+}
+
+export interface ScriptHudMiniGrid {
+  id: string;
+  cols: number;
+  rows: number;
+  spriteKey?: string;
+  color?: string;
+  cells: Array<[number, number]>;
+  dimmed?: boolean;
+}
+
+export interface ScriptHudButton {
+  id: string;
+  label: string;
+  title?: string;
+  hotkey?: string;
+  active?: boolean;
+  disabled?: boolean;
+  holdable?: boolean;
+  tone?: 'normal' | 'gold' | 'accent';
+  span?: number;
+}
+
+export interface ScriptHudCornerBox {
+  id: string;
+  title: string;
+  stats?: ScriptHudStatBadge[];
+  previews?: ScriptHudMiniGrid[];
+  buttons?: ScriptHudButton[];
+  emptyText?: string;
+  headerActions?: boolean;
+}
+
+export interface ScriptHudControlBox {
+  title?: string;
+  cols: number;
+  rows: ScriptHudButton[][];
+}
+
 export interface ScriptHudState {
   modeTitle?: string;
   resources?: {
@@ -430,6 +490,15 @@ export interface ScriptHudState {
   statusTone?: 'normal' | 'warning' | 'active';
   hideMinimap?: boolean;
   hideBottomHud?: boolean;
+  hudTheme?: ScriptHudTheme;
+  cornerBoxes?: {
+    topLeft?: ScriptHudCornerBox[];
+    topRight?: ScriptHudCornerBox[];
+  };
+  bottomControls?: {
+    left?: ScriptHudControlBox;
+    right?: ScriptHudControlBox;
+  };
   modalPicker?: {
     title: string;
     subtitle?: string;

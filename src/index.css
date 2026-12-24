@@ -29,6 +29,8 @@
   --ui-checker-a: #2a2230;
   --ui-checker-b: #1e1824;
   --ui-modal-scrim: rgba(12, 9, 16, 0.78);
+  --hud-bottom-scale: 1;
+  --hud-bottom-offset: -2px;
 }
 
 :root[data-ui-theme="light"] {
@@ -137,13 +139,12 @@ svg image,
 }
 
 :root[data-ui-theme="light"] .rpg-window {
-  border-width: 4px;
-  border-image-source: none;
+  border-width: 8px;
   border-color: #6d4c2c;
-  box-shadow:
-    0 0 0 2px #362212,
-    inset 0 0 0 2px #d7bd8e,
-    0 12px 28px rgba(42, 27, 15, 0.24);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Cpath fill='%23362212' d='M0 0h24v24H0zM2 2v20h20V2z' fill-rule='evenodd'/%3E%3Cpath fill='%236d4c2c' d='M2 2h20v20H2zM6 6v12h12V6z' fill-rule='evenodd'/%3E%3Cpath fill='%23d7bd8e' d='M6 6h12v12H6zM8 8v8h8V8z' fill-rule='evenodd'/%3E%3C/svg%3E");
+  border-image-slice: 8;
+  border-image-repeat: stretch;
+  box-shadow: 0 12px 28px rgba(42, 27, 15, 0.24);
 }
 
 .rpg-window .rpg-window {
@@ -191,13 +192,17 @@ svg image,
 }
 
 .hud-corner-bottom-left {
-  bottom: -8px;
-  left: -8px;
+  bottom: var(--hud-bottom-offset, -2px);
+  left: var(--hud-bottom-offset, -2px);
+  transform: scale(var(--hud-bottom-scale, 1));
+  transform-origin: bottom left;
 }
 
 .hud-corner-bottom-right {
-  bottom: -8px;
-  right: -8px;
+  bottom: var(--hud-bottom-offset, -2px);
+  right: var(--hud-bottom-offset, -2px);
+  transform: scale(var(--hud-bottom-scale, 1));
+  transform-origin: bottom right;
 }
 
 .hud-shop-drawer {
@@ -208,7 +213,7 @@ svg image,
 
 .match-log-entry {
   background: transparent;
-  border: 0;
+  border: 2px solid transparent;
   border-image-source: none;
 }
 
@@ -230,12 +235,12 @@ svg image,
 }
 
 :root[data-ui-theme="light"] .rpg-panel {
-  border-width: 3px;
-  border-image-source: none;
+  border-width: 4px;
   border-color: #8c6943;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 236, 0.85),
-    0 2px 6px rgba(42, 27, 15, 0.12);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%238c6943' d='M0 0h12v12H0zM3 3v6h6V3z' fill-rule='evenodd'/%3E%3Cpath fill='%23f5ebd1' d='M3 3h6v6H3zM4 4v4h4V4z' fill-rule='evenodd'/%3E%3C/svg%3E");
+  border-image-slice: 4;
+  border-image-repeat: stretch;
+  box-shadow: 0 2px 6px rgba(42, 27, 15, 0.12);
 }
 
 .rpg-well {
@@ -390,12 +395,12 @@ svg image,
 }
 
 :root[data-ui-theme="light"] .rpg-btn {
-  border-width: 2px;
-  border-image-source: none;
+  border-width: 3px;
   border-color: #785634;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 252, 240, 0.85),
-    inset 0 -2px 0 rgba(120, 86, 52, 0.22);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23785634' d='M0 0h9v9H0zM2 2v5h5V2z' fill-rule='evenodd'/%3E%3Cpath fill='%23f6e9ce' d='M2 2h5v1H2z'/%3E%3Cpath fill='%23c8aa7e' d='M2 6h5v1H2z'/%3E%3Cpath fill='%23e8d4af' d='M2 3h1v3H2zM6 3h1v3H6z'/%3E%3C/svg%3E");
+  border-image-slice: 3;
+  border-image-repeat: stretch;
+  box-shadow: none;
 }
 
 .rpg-btn:hover:not(:disabled) {
@@ -480,12 +485,12 @@ svg image,
 }
 
 :root[data-ui-theme="light"] .hero-card {
-  border-width: 3px;
-  border-image-source: none;
+  border-width: 5px;
   border-color: #8c6943;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 236, 0.85),
-    0 2px 6px rgba(42, 27, 15, 0.14);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' shape-rendering='crispEdges'%3E%3Cpath fill='%238c6943' d='M0 0h15v15H0zM3 3v9h9V3z' fill-rule='evenodd'/%3E%3Cpath fill='%23ead8b5' d='M3 3h9v9H3zM5 5v5h5V5z' fill-rule='evenodd'/%3E%3C/svg%3E");
+  border-image-slice: 5;
+  border-image-repeat: stretch;
+  box-shadow: 0 2px 6px rgba(42, 27, 15, 0.14);
 }
 
 .hero-card:hover {
@@ -501,12 +506,12 @@ svg image,
 }
 
 :root[data-ui-theme="light"] .hero-card.selected {
-  border-width: 3px;
-  border-image-source: none;
+  border-width: 5px;
   border-color: #b46914;
-  box-shadow:
-    0 0 0 2px rgba(217, 119, 6, 0.35),
-    inset 0 1px 0 rgba(255, 252, 236, 0.9);
+  border-image-source: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' shape-rendering='crispEdges'%3E%3Cpath fill='%23b46914' d='M0 0h15v15H0zM3 3v9h9V3z' fill-rule='evenodd'/%3E%3Cpath fill='%23f7dca0' d='M3 3h9v9H3zM5 5v5h5V5z' fill-rule='evenodd'/%3E%3C/svg%3E");
+  border-image-slice: 5;
+  border-image-repeat: stretch;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.35);
 }
 
 .hero-skill-container {

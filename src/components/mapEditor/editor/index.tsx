@@ -68,6 +68,7 @@ import {
 import {
   cloneMapScripts,
   packScriptsZipDataUrl,
+  packScriptsZipDataUrlSync,
   resolveMapScripts,
 } from '../../../game/mapScriptsZip';
 import {
@@ -82,7 +83,7 @@ import {
   InGameMapEntry,
 } from '../../../game/mapStorage';
 import { buildNavigationGrid, VectorFlowField } from '../../../game/pathfinding';
-import { sfx } from '../../../game/sound';
+import { dataUrlToArrayBuffer, sfx } from '../../../game/sound';
 import {
   getGameSpriteManifest,
   getSpriteDataUrl,
@@ -94,6 +95,7 @@ import {
   cloneUiFlowGraph,
   createDefaultUiFlowGraph,
   DEFAULT_UI_FLOW_DATA,
+  extractGameUiFlow,
   extractMapUiFlow,
   filterUiFlowGraphForEditor,
   getLiveUiFlowGraph,
@@ -213,6 +215,7 @@ import {
   UnitTab,
   ZOOM_LEVELS,
 } from '../types';
+import { resolveMapHudContext } from '../ui';
 import { EditorHeaderToolbar } from './EditorHeaderToolbar';
 import { EditorSidebar } from './EditorSidebar';
 import { EditorViewport } from './EditorViewport';
@@ -457,9 +460,12 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const getPackedScriptsZip = (scripts: Record<string, string>): string | undefined => {
     const signature = getMapScriptsSignature(scripts);
     if (!signature) return undefined;
-    return packedScriptsZipRef.current.signature === signature
-      ? packedScriptsZipRef.current.zipDataUrl
-      : undefined;
+    if (packedScriptsZipRef.current.signature === signature && packedScriptsZipRef.current.zipDataUrl) {
+      return packedScriptsZipRef.current.zipDataUrl;
+    }
+    const packed = packScriptsZipDataUrlSync(scripts);
+    packedScriptsZipRef.current = { signature, zipDataUrl: packed };
+    return packed;
   };
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(() => {
     const initialRules = initialMap?.actions ?? createDefaultMapActionRules();
@@ -477,6 +483,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const displayUiFlow = useMemo(
     () => filterUiFlowGraphForEditor(uiFlow, editGame),
     [uiFlow, editGame]
+  );
+  const activeMapHudContext = useMemo(
+    () =>
+      resolveMapHudContext(
+        baseMap,
+        uiFlow.screens.find((s) => s.id === 'in_game')
+      ),
+    [baseMap, uiFlow.screens]
   );
   const uiFlowRef = useRef<UiFlowGraph>(uiFlow);
   uiFlowRef.current = uiFlow;
@@ -517,7 +531,15 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     ui: 2,
     script: 2,
   });
-  const zoomIndex = zoomIndexByMode[editorMode];
+  const [uiDomZoomIndexByScreenId, setUiDomZoomIndexByScreenId] = useState<Record<string, number>>(
+    {}
+  );
+  const editingUiScreenIdRef = useRef<string | null>(editingUiScreenId);
+  editingUiScreenIdRef.current = editingUiScreenId;
+  const isEditingUiDom = editorMode === 'ui' && Boolean(editingUiScreenId);
+  const zoomIndex = isEditingUiDom
+    ? (uiDomZoomIndexByScreenId[editingUiScreenId!] ?? 2)
+    : zoomIndexByMode[editorMode];
   const editorModeRef = useRef<EditorMode>(editorMode);
   editorModeRef.current = editorMode;
   const [statusMessage, setStatusMessage] = useState<string>(
@@ -525,6 +547,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   );
   const setZoomIndexForCurrentMode = (updater: number | ((current: number) => number)) => {
     const mode = editorModeRef.current;
+    const screenId = editingUiScreenIdRef.current;
+    if (mode === 'ui' && screenId) {
+      setUiDomZoomIndexByScreenId((prev) => {
+        const current = prev[screenId] ?? 2;
+        const rawNext = typeof updater === 'function' ? updater(current) : updater;
+        const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, rawNext));
+        if (next !== current) {
+          setStatusMessage(`UI Zoom: ${Math.round(ZOOM_LEVELS[next] * 100)}%`);
+        }
+        return next === current ? prev : { ...prev, [screenId]: next };
+      });
+      return;
+    }
     setZoomIndexByMode((prev) => {
       const current = prev[mode];
       const rawNext = typeof updater === 'function' ? updater(current) : updater;
@@ -816,6 +851,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
       if (editorModeRef.current === 'script') return;
+      if (
+        editorModeRef.current === 'ui' &&
+        editingUiScreenIdRef.current &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
+        return;
+      }
       if (event.deltaY === 0) return;
       event.preventDefault();
       const delta = event.deltaY < 0 ? 1 : -1;
@@ -1695,9 +1738,16 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   ) => {
     scriptStore.writeFile(MAP_UI_SCRIPT_PATH, serializeMapUiFlowToScript(graph));
     setMapScripts(scriptStore.extractMapScripts());
-    if (editGame || options?.syncGlobalGameUi) {
+    if (options?.syncGlobalGameUi) {
       saveLiveUiFlowGraph(graph);
       scriptStore.writeFile('ui.JSON', serializeUiFlowToJsonText(graph));
+    } else if (editGame) {
+      // Keep global shell edits in ui.JSON while keeping map-scoped HUD/screen edits strictly inside each map.
+      const gameOnly = extractGameUiFlow(graph);
+      const currentGlobal = getLiveUiFlowGraph();
+      const mergedGlobal = mergeGameAndMapUiFlow(gameOnly, extractMapUiFlow(currentGlobal));
+      saveLiveUiFlowGraph(mergedGlobal);
+      scriptStore.writeFile('ui.JSON', serializeUiFlowToJsonText(mergedGlobal));
     }
     setScriptRevision((r) => r + 1);
   };
@@ -2898,13 +2948,9 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const handleDownloadSelectedSampleWebm = () => {
     if (!selectedSample?.audioWebmBase64) return;
-    const comma = selectedSample.audioWebmBase64.indexOf(',');
-    if (comma === -1) return;
-    const bin = atob(selectedSample.audioWebmBase64.slice(comma + 1));
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) {
-      bytes[i] = bin.charCodeAt(i);
-    }
+    const buffer = dataUrlToArrayBuffer(selectedSample.audioWebmBase64);
+    if (!buffer) return;
+    const bytes = new Uint8Array(buffer);
     const safeName =
       selectedSample.name
         .toLowerCase()
@@ -5268,6 +5314,13 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             uiFlow={displayUiFlow}
             allUiScreens={uiFlow.screens}
             controlBindings={controlBindings}
+            mapHudContext={activeMapHudContext}
+            uiDomZoom={zoom}
+            uiDomCanZoomOut={zoomIndex > 0}
+            uiDomCanZoomIn={zoomIndex < ZOOM_LEVELS.length - 1}
+            onUiDomZoomOut={() => setZoomIndexForCurrentMode((z) => z - 1)}
+            onUiDomZoomIn={() => setZoomIndexForCurrentMode((z) => z + 1)}
+            onUiDomZoomReset={() => setZoomIndexForCurrentMode(2)}
             uiDisplayW={uiDisplayW}
             uiDisplayH={uiDisplayH}
             snapUiToGrid={snapUiToGrid}
@@ -5686,6 +5739,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             uiFlow={displayUiFlow}
             allUiScreens={uiFlow.screens}
             controlBindings={controlBindings}
+            mapHudContext={activeMapHudContext}
             onUpdateControlBindings={(next) => {
               setControlBindings(cloneControlBindings(next));
               setStatusMessage('Updated map control bindings (save map to persist).');

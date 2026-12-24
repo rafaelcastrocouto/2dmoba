@@ -103,6 +103,7 @@ import {
   TilesPalettePanel,
 } from '../tiles';
 import {
+  type MapHudContext,
   UiConnectionsPanel,
   UiDomTreePanel,
   UiLayerOptions,
@@ -348,6 +349,7 @@ interface EditorSidebarProps {
   uiFlow: UiFlowGraph;
   allUiScreens?: UiScreenNodeDef[];
   controlBindings?: MapControlBindings;
+  mapHudContext?: MapHudContext;
   onUpdateControlBindings?: (next: MapControlBindings) => void;
   selectedUiScreenId: string | null;
   editingUiScreenId: string | null;
@@ -656,6 +658,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
   uiFlow,
   allUiScreens,
   controlBindings,
+  mapHudContext,
   onUpdateControlBindings,
   selectedUiScreenId,
   editingUiScreenId,
@@ -831,6 +834,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
             atlasSprites={scopedAtlasSprites}
             editGame={editGame}
             controlBindings={controlBindings}
+            mapHudContext={mapHudContext}
             onUpdateControlBindings={onUpdateControlBindings}
             onUpdateScreen={onUpdateUiScreen}
             onEditScreen={onEditUiScreen}
@@ -1439,6 +1443,7 @@ export const EditorSidebar: React.FC<EditorSidebarProps> = ({
               selectedElementId={selectedUiDomElementId}
               editGame={editGame}
               controlBindings={controlBindings}
+              mapHudContext={mapHudContext}
               onSelectElement={onSelectUiDomElement}
               onUpdateScreenElements={onUpdateEditingScreenElements}
             />

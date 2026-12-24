@@ -10,12 +10,12 @@ No installation is needed to play the hosted game. For the best experience, use 
 
 ## ✨ Features
 
-- Units with customizable attributes, attacks and abilities.
-- AI difficulty levels
-- Lane control for MOBAs and TDs, towers, minions, neutrals and capturable gold mines.
-- A tactical HUD with a minimap, hero stats, ability cooldowns, items, and status effects.
-- Keyboard, mouse, touch, and gamepad controls (including a built-in virtual gamepad simulator), with remappable keys/buttons and configurable options.
-- Match save/load persistence in `localStorage` with JSON export/import.
+- Six built-in maps spanning MOBA, RTS, Tower Defense, Chess, Tetro (action puzzle), and a clean blank starter template (`emptyMap.json`).
+- Built-in 11-mode Map Editor covering Image, Atlas, Frame animation, Tiles, Paths, Objects, Actions, Sample synth, MIDI sheet music, UI Flow/DOM layout, and a CodeMirror Script IDE.
+- Units with customizable attributes, attacks, abilities, and per-map script-driven HUD themes, corner boxes, and holdable touch/arcade controls.
+- AI difficulty levels, lane control for MOBAs and TDs, towers, minions, neutrals, and capturable gold mines.
+- Keyboard, mouse, touch, and gamepad controls (including a built-in virtual gamepad simulator), with remappable keys/buttons, light/dark UI theme modes, and configurable bottom HUD scale and corner offset sliders.
+- Match save/load persistence in `localStorage` with JSON export/import and standalone single-file HTML export.
 - Responsive layouts for both desktop and mobile screens.
 
 ## 🕹️ Controls
@@ -63,11 +63,12 @@ See [`documentation.md`](documentation.md) for full map-content schemas, custom 
 
 ```text
 index.html        Standalone root singleton (automatically generated)
-assets/           Exported sprite atlas assets and favicon.ico
-maps/             Built-in map JSON definitions (mobaMap.json, rtsMap.json, tdMap.json, and emptyMap.json)
+ui.JSON           Global UI screen graph and signal connections
+assets/           Exported sprite collections, banner, and favicon.ico
+maps/             Built-in map JSONs (mobaMap, rtsMap, tdMap, chessMap, tetroMap, emptyMap)
 src/
-├── components/   Menus, options, save/load screen, map editor, and the in-game HUD
-├── game/         Game engine, rendering, pathfinding, gamepad, saves, and sprites
+├── components/   Menus, options, save/load, script-driven screens, 11-mode editor, and HUD
+├── game/         Engine, rendering, pathfinding, audio, gamepad, saves, UI runtime, and sprites
 ├── scripts/      Sprite atlas export/update tooling
 ├── App.tsx       Application state, input routing, and game loop
 └── index.html    Vite HTML entry point

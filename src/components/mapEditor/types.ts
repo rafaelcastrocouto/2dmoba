@@ -676,7 +676,7 @@ export function getLayerSettings(mapData?: MapData | null): MapEditorLayerSettin
     objects: {
       ...DEFAULT_LAYER_SETTINGS.objects,
       ...mapData?.editorLayers?.objects,
-      unitTypes: [...(mapData?.editorLayers?.objects.unitTypes ?? DEFAULT_LAYER_SETTINGS.objects.unitTypes)],
+      unitTypes: [...(mapData?.editorLayers?.objects?.unitTypes ?? DEFAULT_LAYER_SETTINGS.objects.unitTypes)],
     },
   };
 }
@@ -791,7 +791,12 @@ export function serializeEditedMapData(params: {
     getProceduralObjects,
   } = params;
   const out = cloneMapData(baseMap);
-  out.heroConfigs = resolveHeroConfigsFromMapData(baseMap);
+  const hasHeroOverride = Object.keys(objectOverrides).some((id) =>
+    /^hero_(heracles|artemis|hades|dionysus)_/.test(id)
+  );
+  if (baseMap.heroConfigs !== undefined || hasHeroOverride) {
+    out.heroConfigs = resolveHeroConfigsFromMapData(baseMap);
+  }
   if (actions !== undefined) {
     out.actions = cloneMapActionRules(actions);
   } else if (baseMap.actions) {
@@ -862,7 +867,7 @@ export function serializeEditedMapData(params: {
   out.atlasLayout = resolvedAtlasManifest;
   if (atlasImageDataUrl && atlasImageDataUrl.startsWith('data:image/png;base64,')) {
     out.atlasImageDataUrl = atlasImageDataUrl;
-  } else if (resolvedAtlasManifest) {
+  } else if (!out.atlasImageDataUrl && resolvedAtlasManifest) {
     const bundled = exportSpriteCollectionSheetSync({
       manifest: resolvedAtlasManifest,
       drawGuides: false,
@@ -877,6 +882,10 @@ export function serializeEditedMapData(params: {
     removedPaletteUnitIds && removedPaletteUnitIds.length > 0
       ? [...removedPaletteUnitIds]
       : undefined;
+  const defaultObjectsJson = JSON.stringify(DEFAULT_LAYER_SETTINGS.objects);
+  const shouldKeepEditorObjects =
+    baseMap.editorLayers?.objects !== undefined ||
+    JSON.stringify(layerSettings.objects) !== defaultObjectsJson;
   out.editorLayers = {
     tiles: {
       ...layerSettings.tiles,
@@ -909,14 +918,18 @@ export function serializeEditedMapData(params: {
       })),
     },
     path: { ...layerSettings.path, sprites: [...layerSettings.path.sprites] },
-    objects: {
-      ...layerSettings.objects,
-      unitTypes: [...layerSettings.objects.unitTypes],
-      ...(layerSettings.objects.layerLabels
-        ? { layerLabels: { ...layerSettings.objects.layerLabels } }
-        : {}),
-    },
-  };
+    ...(shouldKeepEditorObjects
+      ? {
+          objects: {
+            ...layerSettings.objects,
+            unitTypes: [...layerSettings.objects.unitTypes],
+            ...(layerSettings.objects.layerLabels
+              ? { layerLabels: { ...layerSettings.objects.layerLabels } }
+              : {}),
+          },
+        }
+      : {}),
+  } as MapEditorLayerSettings;
   syncLaneFromPaths(out, getMapPaths(baseMap));
   out.lane.halfWidth = layerSettings.path.width / 2;
   out.proceduralObjects = (getProceduralObjects(out, layerSettings) ?? []).map((obj) => ({
@@ -1081,7 +1094,28 @@ export function serializeEditedMapData(params: {
       } as MapData['camps'][number]);
     }
   }
+  const placedItemIds = new Set(snapshot.placedItems.map((placed) => placed.id));
+  const preservedNonPaletteObjects = (baseMap.proceduralObjects ?? []).filter(
+    (obj) =>
+      obj &&
+      typeof obj.id === 'string' &&
+      !obj.id.startsWith('procedural-') &&
+      !placedItemIds.has(obj.id) &&
+      !snapshot.placedItems.some((p) => p.id === obj.id) &&
+      (() => {
+        const knownPalette = ALL_PALETTE_ITEMS.find((p) => p.id === obj.itemId);
+        if (knownPalette && (knownPalette.paletteKind === 'hero' || knownPalette.paletteKind === 'minion')) {
+          return false;
+        }
+        const customPalette = (customUnits ?? baseMap.customUnits ?? []).find(
+          (u) => u.id === obj.itemId
+        );
+        if (customPalette) return false;
+        return true;
+      })()
+  );
   out.proceduralObjects.push(
+    ...preservedNonPaletteObjects.map((obj) => ({ ...obj })),
     ...snapshot.placedItems
       .filter((placed) => placed.paletteKind === 'hero' || placed.paletteKind === 'minion')
       .map(({ id, itemId, x, y, blocksPathfinding }) => ({

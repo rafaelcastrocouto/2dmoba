@@ -12,6 +12,9 @@ import {
   KeyBindings,
   KillFeedItem,
   ScriptHudCommand,
+  ScriptHudControlBox,
+  ScriptHudCornerBox,
+  ScriptHudMiniGrid,
   ScriptHudState,
 } from '../game/types';
 import { CustomUiElements } from './CustomUiElements';
@@ -146,6 +149,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   const joystickRef = useRef<HTMLDivElement | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
   const lastTouchActionRef = useRef<Record<string, number>>({});
+  const heldControlPointersRef = useRef<Map<string, Set<number>>>(new Map());
+  const [heldControlIds, setHeldControlIds] = useState<Record<string, boolean>>({});
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const cfg = HERO_CONFIGS[hud.heroId];
@@ -200,15 +205,427 @@ export const GameHud: React.FC<GameHudProps> = ({
     action();
   };
 
+  const handleControlPointerDown = (
+    btnId: string,
+    e: React.PointerEvent<HTMLButtonElement>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    let set = heldControlPointersRef.current.get(btnId);
+    if (!set) {
+      set = new Set<number>();
+      heldControlPointersRef.current.set(btnId, set);
+    }
+    const wasEmpty = set.size === 0;
+    set.add(e.pointerId);
+    try {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore synthetic events without active pointer
+    }
+    if (wasEmpty) {
+      setHeldControlIds((prev) => ({ ...prev, [btnId]: true }));
+      onScriptHudAction?.('control_down', btnId);
+    }
+  };
+
+  const releaseControlPointer = (btnId: string, pointerId: number) => {
+    const set = heldControlPointersRef.current.get(btnId);
+    if (!set || !set.has(pointerId)) return;
+    set.delete(pointerId);
+    if (set.size === 0) {
+      setHeldControlIds((prev) => {
+        if (!prev[btnId]) return prev;
+        const next = { ...prev };
+        delete next[btnId];
+        return next;
+      });
+      onScriptHudAction?.('control_up', btnId);
+    }
+  };
+
+  const renderMiniGrid = (preview: ScriptHudMiniGrid, cellPx: number) => {
+    const spriteSrc = preview.spriteKey ? getSpriteDataUrl(preview.spriteKey) : '';
+    const occupied = new Set(preview.cells.map(([cx, cy]) => `${cx},${cy}`));
+    return (
+      <div
+        key={preview.id}
+        className={`grid shrink-0 ${preview.dimmed ? 'opacity-45' : ''}`}
+        style={{
+          gridTemplateColumns: `repeat(${preview.cols}, ${cellPx}px)`,
+          gridTemplateRows: `repeat(${preview.rows}, ${cellPx}px)`,
+        }}
+      >
+        {Array.from({ length: preview.rows * preview.cols }).map((_, idx) => {
+          const cx = idx % preview.cols;
+          const cy = Math.floor(idx / preview.cols);
+          const filled = occupied.has(`${cx},${cy}`);
+          if (!filled) {
+            return <span key={idx} style={{ width: cellPx, height: cellPx }} />;
+          }
+          if (spriteSrc) {
+            return (
+              <img
+                key={idx}
+                src={spriteSrc}
+                alt=""
+                className="pixel-img block"
+                style={{ width: cellPx, height: cellPx }}
+              />
+            );
+          }
+          return (
+            <span
+              key={idx}
+              className="block border border-[#1a1218]/80"
+              style={{
+                width: cellPx,
+                height: cellPx,
+                backgroundColor: preview.color || '#e4ba67',
+              }}
+            />
+          );
+        })}
+      </div>
+    );
+  };
+
+  const activeHudTheme = !hud.hasHero ? hud.scriptHud?.hudTheme : undefined;
+  const themedWindowStyle: React.CSSProperties | undefined = activeHudTheme
+    ? {
+        backgroundColor: activeHudTheme.windowBg,
+        border: activeHudTheme.windowBorder
+          ? `2px solid ${activeHudTheme.windowBorder}`
+          : undefined,
+        borderImageSource: 'none',
+        borderRadius: activeHudTheme.windowRadius,
+        boxShadow: activeHudTheme.windowShadow,
+        color: activeHudTheme.textColor,
+      }
+    : undefined;
+  const themedDividerStyle: React.CSSProperties | undefined = activeHudTheme?.dividerColor
+    ? { borderColor: activeHudTheme.dividerColor }
+    : undefined;
+  const themedWellStyle: React.CSSProperties | undefined = activeHudTheme
+    ? {
+        backgroundColor: activeHudTheme.wellBg,
+        border: activeHudTheme.wellBorder
+          ? `2px solid ${activeHudTheme.wellBorder}`
+          : undefined,
+        borderImageSource: 'none',
+        borderRadius: activeHudTheme.btnRadius ?? '4px',
+      }
+    : undefined;
+  const getThemedBtnStyle = (
+    active?: boolean,
+    extra?: React.CSSProperties
+  ): React.CSSProperties | undefined => {
+    if (!activeHudTheme) return extra;
+    return {
+      backgroundColor: active
+        ? activeHudTheme.btnActiveBg ?? activeHudTheme.btnBg
+        : activeHudTheme.btnBg,
+      border: active
+        ? activeHudTheme.btnActiveBorder
+          ? `2px solid ${activeHudTheme.btnActiveBorder}`
+          : undefined
+        : activeHudTheme.btnBorder
+          ? `2px solid ${activeHudTheme.btnBorder}`
+          : undefined,
+      borderImageSource: 'none',
+      borderRadius: activeHudTheme.btnRadius ?? '4px',
+      color: active
+        ? activeHudTheme.btnActiveText ?? activeHudTheme.textColor
+        : activeHudTheme.btnText ?? activeHudTheme.textColor,
+      boxShadow: 'none',
+      ...extra,
+    };
+  };
+
+  const renderCornerBox = (box: ScriptHudCornerBox, isPrimary: boolean) => {
+    const hasStats = Boolean(box.stats && box.stats.length > 0);
+    const hasPreviews = Boolean(box.previews && box.previews.length > 0);
+    const hasButtons = Boolean(box.buttons && box.buttons.length > 0);
+    const cellPx = hasPreviews && box.previews!.length > 1 ? 12 : 14;
+    return (
+      <div
+        key={box.id}
+        data-dark-surface={activeHudTheme ? 'true' : undefined}
+        style={themedWindowStyle}
+        className="rpg-window pointer-events-auto w-[142px] sm:w-[164px] p-2 flex flex-col gap-1.5 shrink-0"
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+      >
+        {isPrimary && box.headerActions && (
+          <div
+            style={themedDividerStyle}
+            className="flex items-center gap-1 pb-1 border-b border-[#4d3c2b]"
+          >
+            {hudPauseBtn.visible && (
+              <button
+                type="button"
+                onClick={hudPauseBtn.onClick}
+                title="Pause Match (Esc)"
+                style={getThemedBtnStyle(false)}
+                className="rpg-btn inline-flex items-center justify-center gap-1 px-1.5 py-1 text-[9px] whitespace-nowrap flex-1 min-w-0"
+              >
+                {pauseIconSrc && <img src={pauseIconSrc} alt="Pause" className="pixel-img w-3 h-3 shrink-0" />}
+                <span className="truncate">{hudPauseBtn.text}</span>
+              </button>
+            )}
+            {hud.scriptHud?.topActions?.map((act) => (
+              <button
+                key={act.id}
+                type="button"
+                disabled={act.disabled}
+                onClick={() => onScriptHudAction?.('top_action', act.id)}
+                title={act.title || act.label}
+                style={getThemedBtnStyle(Boolean(act.active))}
+                className={`rpg-btn inline-flex items-center justify-center px-1.5 py-1 text-[9px] whitespace-nowrap flex-1 min-w-0 ${
+                  act.active ? 'rpg-btn-gold' : ''
+                }`}
+              >
+                <span className="truncate">{act.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {box.title && (
+          <div
+            style={themedDividerStyle}
+            className="flex items-center justify-between gap-1 border-b border-[#4d3c2b] pb-1"
+          >
+            <span
+              style={activeHudTheme?.titleColor ? { color: activeHudTheme.titleColor } : undefined}
+              className="font-rpg-title text-[9px] text-[#ffe9b3] truncate"
+            >
+              {box.title}
+            </span>
+          </div>
+        )}
+        {hasButtons && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {box.buttons!.map((btn) => {
+              const isGold = Boolean(btn.active || btn.tone === 'gold');
+              return (
+                <button
+                  key={btn.id}
+                  type="button"
+                  disabled={btn.disabled}
+                  title={btn.title || btn.label}
+                  aria-label={btn.title || btn.label}
+                  aria-pressed={btn.active || undefined}
+                  onPointerDown={(e) => {
+                    if (e.pointerType !== 'mouse') {
+                      handleTouchPointerDown(
+                        `ctrl_${btn.id}`,
+                        () => onScriptHudAction?.('control_tap', btn.id),
+                        e
+                      );
+                    }
+                  }}
+                  onClick={() =>
+                    handleButtonClick(`ctrl_${btn.id}`, () =>
+                      onScriptHudAction?.('control_tap', btn.id)
+                    )
+                  }
+                  style={getThemedBtnStyle(
+                    isGold,
+                    btn.span && btn.span > 1
+                      ? { gridColumn: `span ${btn.span} / span ${btn.span}` }
+                      : undefined
+                  )}
+                  className={`rpg-btn touch-none min-h-[28px] px-1.5 py-1 text-[9px] font-rpg-num font-bold whitespace-nowrap flex items-center justify-center ${
+                    isGold ? 'rpg-btn-gold' : ''
+                  }`}
+                >
+                  <span className="truncate">{btn.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {hasStats && (
+          <div className="flex flex-col gap-1">
+            {box.stats!.map((stat) => (
+              <div
+                key={stat.label}
+                style={themedWellStyle}
+                className="rpg-well px-1.5 py-0.5 flex items-center justify-between gap-1.5 leading-tight"
+              >
+                <span
+                  style={activeHudTheme?.labelColor ? { color: activeHudTheme.labelColor } : undefined}
+                  className="text-[8px] text-[#c7baaa] uppercase truncate"
+                >
+                  {stat.label}
+                </span>
+                <span
+                  style={activeHudTheme?.valueColor ? { color: activeHudTheme.valueColor } : undefined}
+                  className="font-rpg-num text-[10px] text-[#fde08a] font-bold shrink-0"
+                >
+                  {stat.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {hasPreviews ? (
+          <div
+            style={themedWellStyle}
+            className="rpg-well p-1.5 flex flex-col items-center justify-center gap-2 min-h-[48px]"
+          >
+            {box.previews!.map((p) => renderMiniGrid(p, cellPx))}
+          </div>
+        ) : !hasStats && !hasButtons && box.emptyText ? (
+          <div
+            style={{
+              ...themedWellStyle,
+              color: activeHudTheme?.labelColor,
+            }}
+            className="rpg-well p-2 flex items-center justify-center min-h-[48px] text-[9px] text-[#9b8b77]"
+          >
+            {box.emptyText}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderBottomControlBox = (
+    box: ScriptHudControlBox,
+    side: 'left' | 'right'
+  ) => {
+    const cornerClass =
+      side === 'left'
+        ? bottomSwapped
+          ? 'hud-corner-bottom-right'
+          : 'hud-corner-bottom-left'
+        : bottomSwapped
+          ? 'hud-corner-bottom-left'
+          : 'hud-corner-bottom-right';
+    return (
+      <div
+        data-gamepad-scope={side === 'left' ? 'hud-controls-left' : 'hud-controls-right'}
+        data-dark-surface={activeHudTheme ? 'true' : undefined}
+        style={themedWindowStyle}
+        className={`rpg-window pointer-events-auto absolute p-2 flex flex-col gap-1.5 shrink-0 ${cornerClass}`}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+      >
+        {box.title && (
+          <div
+            style={{
+              ...themedDividerStyle,
+              color: activeHudTheme?.labelColor,
+            }}
+            className="font-rpg-title text-[8px] text-[#c7baaa] border-b border-[#4d3c2b] pb-1 leading-none"
+          >
+            {box.title}
+          </div>
+        )}
+        <div className="flex flex-col gap-1.5">
+          {box.rows.map((row, rowIdx) => (
+            <div
+              key={`${side}-row-${rowIdx}`}
+              className="grid gap-1.5"
+              style={{
+                gridTemplateColumns: `repeat(${box.cols}, minmax(44px, 1fr))`,
+              }}
+            >
+              {row.map((btn) => {
+                const isHeld = Boolean(heldControlIds[btn.id]);
+                const isGold = Boolean(btn.active || isHeld || btn.tone === 'gold');
+                const toneClass = isGold ? 'rpg-btn-gold' : '';
+                const isCompactUtil = row.length >= 2 && btn.label.length > 3;
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    disabled={btn.disabled}
+                    title={btn.title || btn.label}
+                    aria-label={btn.title || btn.label}
+                    aria-pressed={btn.active || isHeld || undefined}
+                    onPointerDown={
+                      btn.holdable
+                        ? (e) => handleControlPointerDown(btn.id, e)
+                        : (e) => {
+                            if (e.pointerType !== 'mouse') {
+                              handleTouchPointerDown(
+                                `ctrl_${btn.id}`,
+                                () => onScriptHudAction?.('control_tap', btn.id),
+                                e
+                              );
+                            }
+                          }
+                    }
+                    onPointerUp={
+                      btn.holdable
+                        ? (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            releaseControlPointer(btn.id, e.pointerId);
+                          }
+                        : undefined
+                    }
+                    onPointerCancel={
+                      btn.holdable
+                        ? (e) => releaseControlPointer(btn.id, e.pointerId)
+                        : undefined
+                    }
+                    onLostPointerCapture={
+                      btn.holdable
+                        ? (e) => releaseControlPointer(btn.id, e.pointerId)
+                        : undefined
+                    }
+                    onClick={
+                      btn.holdable
+                        ? undefined
+                        : () =>
+                            handleButtonClick(`ctrl_${btn.id}`, () =>
+                              onScriptHudAction?.('control_tap', btn.id)
+                            )
+                    }
+                    style={getThemedBtnStyle(
+                      isGold,
+                      btn.span && btn.span > 1
+                        ? { gridColumn: `span ${btn.span} / span ${btn.span}` }
+                        : undefined
+                    )}
+                    className={`rpg-btn touch-none relative flex items-center justify-center font-rpg-num font-bold whitespace-nowrap ${
+                      isCompactUtil
+                        ? 'h-[30px] px-1.5 text-[9px]'
+                        : 'min-w-[46px] h-[46px] px-1.5 text-[14px]'
+                    } ${toneClass}`}
+                  >
+                    {btn.hotkey && (
+                      <span className="absolute top-0.5 left-1 text-[7px] leading-none opacity-80">
+                        {btn.hotkey}
+                      </span>
+                    )}
+                    <span>{btn.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   const updateJoystickFromClient = (clientX: number, clientY: number) => {
     const el = joystickRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const scale = el.offsetWidth > 0 ? rect.width / el.offsetWidth : 1;
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const maxDist = Math.max(18, rect.width * 0.32);
-    const dx = clientX - cx;
-    const dy = clientY - cy;
+    const baseW = el.offsetWidth > 0 ? el.offsetWidth : rect.width;
+    const maxDist = Math.max(18, baseW * 0.32);
+    const dx = (clientX - cx) / scale;
+    const dy = (clientY - cy) / scale;
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(dist, maxDist);
     const nx = dist > 0.001 ? dx / dist : 0;
@@ -383,8 +800,19 @@ export const GameHud: React.FC<GameHudProps> = ({
     <>
       {/* Top HUD boxes stay pinned to opposite corners at every viewport size. */}
       <div className="fixed top-0 left-0 right-0 z-10 pointer-events-none">
-        {/* TOP STATUS BOX: MOBA hero panel OR script-driven RTS Resource & Supply Strip */}
-        {!hud.hasHero && hud.scriptHud?.minimalHud ? (
+        {/* TOP STATUS BOX: cornerBoxes stack OR minimal strip OR RTS strip OR MOBA hero panel */}
+        {!hud.hasHero && hud.scriptHud?.cornerBoxes?.topLeft && hud.scriptHud.cornerBoxes.topLeft.length > 0 ? (
+          <div
+            data-gamepad-scope="hud-top"
+            className={`absolute flex flex-col gap-1.5 pointer-events-none ${
+              topSwapped ? 'hud-corner-top-right' : 'hud-corner-top-left'
+            }`}
+          >
+            {hud.scriptHud.cornerBoxes.topLeft.map((box, idx) =>
+              renderCornerBox(box, idx === 0)
+            )}
+          </div>
+        ) : !hud.hasHero && hud.scriptHud?.minimalHud ? (
           <div
             data-gamepad-scope="hud-top"
             className="pointer-events-auto absolute top-2.5 left-1/2 -translate-x-1/2 w-fit max-w-[calc(100vw-20px)] rounded border border-[#b8893c]/85 bg-[#261810]/94 shadow-[0_8px_24px_rgba(0,0,0,0.48)] px-2.5 sm:px-3.5 py-1.5 flex items-center gap-2.5 sm:gap-3.5 whitespace-nowrap overflow-x-auto"
@@ -680,8 +1108,24 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
         )}
 
-        {/* MINIMAP BOX (independent from kill feed logs so position never shifts) */}
-        {!hud.scriptHud?.hideMinimap && (
+        {/* MINIMAP BOX OR SCRIPT TOP-RIGHT CORNER BOXES */}
+        {!hud.hasHero && hud.scriptHud?.cornerBoxes?.topRight && hud.scriptHud.cornerBoxes.topRight.length > 0 ? (
+          <div
+            data-gamepad-scope="hud-top-right"
+            className={`absolute flex flex-col items-end gap-1.5 pointer-events-none ${
+              topSwapped ? 'hud-corner-top-left' : 'hud-corner-top-right'
+            }`}
+          >
+            {hud.scriptHud.cornerBoxes.topRight.map((box, idx) =>
+              renderCornerBox(box, idx === 0)
+            )}
+            {showFps && (
+              <div className="hud-fps font-rpg-num text-[9px] text-[#fde08a] px-1">
+                {fps} FPS
+              </div>
+            )}
+          </div>
+        ) : !hud.scriptHud?.hideMinimap && (
           <div
             className={`hud-minimap-wrapper absolute flex flex-col items-center ${
               topSwapped ? 'hud-corner-top-left' : 'hud-corner-top-right'
@@ -922,7 +1366,14 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Bottom HUD boxes stay pinned to opposite corners at every viewport size. */}
       <div className="fixed bottom-0 left-0 right-0 z-10 pointer-events-none">
-        {hud.scriptHud?.hideBottomHud ? null : !hud.hasHero && hud.scriptHud ? (
+        {!hud.hasHero && hud.scriptHud?.bottomControls ? (
+          <>
+            {hud.scriptHud.bottomControls.left &&
+              renderBottomControlBox(hud.scriptHud.bottomControls.left, 'left')}
+            {hud.scriptHud.bottomControls.right &&
+              renderBottomControlBox(hud.scriptHud.bottomControls.right, 'right')}
+          </>
+        ) : hud.scriptHud?.hideBottomHud ? null : !hud.hasHero && hud.scriptHud ? (
           <>
             {/* RTS Bottom-Left: Control Groups + Selected Unit/Building Inspector + Training Queue */}
             <div
@@ -1449,11 +1900,23 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Pause Modal */}
       {hud.phase === 'PAUSED' && pauseModalNode?.visible !== false && (
         <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-3 sm:p-4 overflow-y-auto">
-          <div className={pauseWindowCtrl.className}>
+          <div
+            data-dark-surface={activeHudTheme ? 'true' : undefined}
+            style={themedWindowStyle}
+            className={pauseWindowCtrl.className}
+          >
             {pauseTitleCtrl.visible && (
-              <h2 className={pauseTitleCtrl.className}>{pauseTitleCtrl.text}</h2>
+              <h2
+                style={activeHudTheme?.titleColor ? { color: activeHudTheme.titleColor } : undefined}
+                className={pauseTitleCtrl.className}
+              >
+                {pauseTitleCtrl.text}
+              </h2>
             )}
-            <p className="text-[11px] text-[#bdb1a0] mt-2.5 mb-0">
+            <p
+              style={activeHudTheme?.labelColor ? { color: activeHudTheme.labelColor } : undefined}
+              className="text-[11px] text-[#bdb1a0] mt-2.5 mb-0"
+            >
               {hud.hasHero ? `${heroLabel} · Level ${hud.level} · ${clockStr}` : `${heroLabel} · ${clockStr}`}
             </p>
             <div className="flex flex-col gap-2.5 mt-5">
@@ -1463,6 +1926,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   onClick={pauseResumeCtrl.onClick}
                   data-gamepad-default="true"
                   data-gamepad-back="true"
+                  style={getThemedBtnStyle(true)}
                   className={pauseResumeCtrl.className}
                 >
                   {pauseResumeCtrl.text}
@@ -1472,6 +1936,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={pauseSaveCtrl.onClick}
+                  style={getThemedBtnStyle(false)}
                   className={pauseSaveCtrl.className}
                 >
                   {pauseSaveCtrl.text}
@@ -1480,6 +1945,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               {saveNotice && (
                 <div
                   role="status"
+                  style={themedWellStyle}
                   className={`rpg-well px-3 py-1.5 text-[10px] ${
                     saveNotice.isError ? 'text-[#fca5a5]' : 'text-[#86efac]'
                   }`}
@@ -1491,6 +1957,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={pauseOptionsCtrl.onClick}
+                  style={getThemedBtnStyle(false)}
                   className={pauseOptionsCtrl.className}
                 >
                   {pauseOptionsCtrl.text}
@@ -1500,6 +1967,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={pauseRestartCtrl.onClick}
+                  style={getThemedBtnStyle(false)}
                   className={pauseRestartCtrl.className}
                 >
                   {pauseRestartCtrl.text}
@@ -1514,6 +1982,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={onBackToEditor}
+                  style={getThemedBtnStyle(false)}
                   className="rpg-btn py-2.5 text-[12px]"
                 >
                   Back to Editor
@@ -1523,6 +1992,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={pauseMenuCtrl.onClick}
+                  style={getThemedBtnStyle(false)}
                   className={pauseMenuCtrl.className}
                 >
                   {pauseMenuCtrl.text}
@@ -1537,14 +2007,24 @@ export const GameHud: React.FC<GameHudProps> = ({
       {/* Game Over Modal */}
       {hud.phase === 'GAME_OVER' && gameOverModalNode?.visible !== false && (
         <div data-gamepad-scope="modal" className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0910]/75 p-3 sm:p-4 overflow-y-auto">
-          <div className={gameOverWindowCtrl.className}>
+          <div
+            data-dark-surface={activeHudTheme ? 'true' : undefined}
+            style={themedWindowStyle}
+            className={gameOverWindowCtrl.className}
+          >
             {gameOverReasonCtrl.visible && (
-              <p className={gameOverReasonCtrl.className}>
+              <p
+                style={activeHudTheme?.accentColor ? { color: activeHudTheme.accentColor } : undefined}
+                className={gameOverReasonCtrl.className}
+              >
                 {hud.endReason || gameOverReasonCtrl.text}
               </p>
             )}
             {gameOverTitleCtrl.visible && (
-              <h2 className={gameOverTitleCtrl.className}>
+              <h2
+                style={activeHudTheme?.titleColor ? { color: activeHudTheme.titleColor } : undefined}
+                className={gameOverTitleCtrl.className}
+              >
                 {hud.endTitle || gameOverTitleCtrl.text}
               </h2>
             )}
@@ -1577,9 +2057,17 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="grid grid-cols-2 gap-2.5 mt-4 text-left">
               {!hud.hasHero && hud.scriptHud?.summaryStats && hud.scriptHud.summaryStats.length > 0 ? (
                 hud.scriptHud.summaryStats.slice(0, 4).map((stat) => (
-                  <div key={stat.label} className="rpg-well p-2.5">
-                    <div className="text-[10px] text-[#b7ab9a]">{stat.label}</div>
-                    <div className="font-rpg-num text-[12px] text-[#fde08a] mt-1">
+                  <div key={stat.label} style={themedWellStyle} className="rpg-well p-2.5">
+                    <div
+                      style={activeHudTheme?.labelColor ? { color: activeHudTheme.labelColor } : undefined}
+                      className="text-[10px] text-[#b7ab9a]"
+                    >
+                      {stat.label}
+                    </div>
+                    <div
+                      style={activeHudTheme?.valueColor ? { color: activeHudTheme.valueColor } : undefined}
+                      className="font-rpg-num text-[12px] text-[#fde08a] mt-1"
+                    >
                       {stat.value}
                     </div>
                   </div>
@@ -1620,6 +2108,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     onClick={() => onScriptHudAction?.('game_over_action', act.id)}
                     data-gamepad-default={idx === 0 ? 'true' : undefined}
                     data-gamepad-start={idx === 0 ? 'true' : undefined}
+                    style={getThemedBtnStyle(Boolean(act.gold))}
                     className={`rpg-btn flex-1 py-2.5 text-[12px] whitespace-nowrap ${
                       act.gold ? 'rpg-btn-gold' : ''
                     }`}
@@ -1635,6 +2124,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       onClick={gameOverAgainCtrl.onClick}
                       data-gamepad-default="true"
                       data-gamepad-start="true"
+                      style={getThemedBtnStyle(true)}
                       className={gameOverAgainCtrl.className}
                     >
                       {gameOverAgainCtrl.text}
@@ -1655,6 +2145,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <button
                   type="button"
                   onClick={gameOverMenuCtrl.onClick}
+                  style={getThemedBtnStyle(false)}
                   className={gameOverMenuCtrl.className}
                 >
                   {gameOverMenuCtrl.text}

@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Minus,
   Play,
   Plus,
   RefreshCw,
@@ -30,6 +31,7 @@ import { CATEGORY_THEME } from './UiFlowViewport';
 import {
   countMissingDefaultDomElements,
   getEffectiveScreenDomElements,
+  type MapHudContext,
   mergeMissingDefaultDomElements,
 } from './uiDefaultDom';
 
@@ -37,7 +39,14 @@ interface UiScreenWysiwygEditorProps {
   screen: UiScreenNodeDef;
   editGame?: boolean;
   controlBindings?: MapControlBindings;
+  mapHudContext?: MapHudContext;
   customSprites?: Record<string, string>;
+  zoom?: number;
+  canZoomOut?: boolean;
+  canZoomIn?: boolean;
+  onZoomOut?: () => void;
+  onZoomIn?: () => void;
+  onZoomReset?: () => void;
   selectedElementId: string | null;
   onSelectElement: (elementId: string | null) => void;
   onUpdateScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
@@ -139,7 +148,14 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   screen,
   editGame = false,
   controlBindings,
+  mapHudContext,
   customSprites,
+  zoom = 1,
+  canZoomOut = true,
+  canZoomIn = true,
+  onZoomOut,
+  onZoomIn,
+  onZoomReset,
   selectedElementId,
   onSelectElement,
   onUpdateScreenElements,
@@ -151,12 +167,35 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
   onStartTouchPan,
 }) => {
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({ w: 760, h: 520 });
   const [previewMode, setPreviewMode] = useState(false);
   const [inlineEditingId, setInlineEditingId] = useState<string | null>(null);
   const [inlineDraft, setInlineDraft] = useState('');
 
   const theme = CATEGORY_THEME[screen.category] ?? CATEGORY_THEME.panel;
-  const elements = getEffectiveScreenDomElements(screen, controlBindings);
+  const elements = getEffectiveScreenDomElements(screen, controlBindings, mapHudContext);
+  const safeZoom = Math.max(0.25, Math.min(5, zoom || 1));
+
+  useEffect(() => {
+    const el = stageScrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      const nextW = Math.max(760, Math.floor(el.clientWidth - 24));
+      const nextH = Math.max(520, Math.floor(el.clientHeight - 24));
+      setStageSize((prev) =>
+        prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setInlineEditingId(null);
+  }, [screen.id]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -749,7 +788,11 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             </button>
 
             {(() => {
-              const missingCount = countMissingDefaultDomElements(screen, controlBindings);
+              const missingCount = countMissingDefaultDomElements(
+                screen,
+                controlBindings,
+                mapHudContext
+              );
               if (missingCount <= 0) return null;
               return (
                 <button
@@ -757,7 +800,8 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
                   onClick={() => {
                     const { elements: merged, addedCount } = mergeMissingDefaultDomElements(
                       screen,
-                      controlBindings
+                      controlBindings,
+                      mapHudContext
                     );
                     if (addedCount > 0) {
                       onUpdateScreenElements(
@@ -784,6 +828,39 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
               <RotateCcw size={11} />
               Reset DOM
             </button>
+
+            {(onZoomOut || onZoomIn || onZoomReset) && (
+              <div className="flex items-center gap-1 pl-1.5 border-l border-[#4d3c2b]/70 shrink-0">
+                <button
+                  type="button"
+                  onClick={onZoomOut}
+                  disabled={!canZoomOut}
+                  title="Zoom out this screen (Ctrl+Wheel)"
+                  aria-label="Zoom out screen"
+                  className="rpg-btn px-1.5 py-1 disabled:opacity-45 shrink-0"
+                >
+                  <Minus size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={onZoomReset}
+                  title={`Reset zoom for "${screen.label}" to 100%`}
+                  className="rpg-well px-2 py-0.5 font-rpg-num text-[9.5px] text-[#ffe9b3] min-w-[46px] text-center hover:text-white shrink-0"
+                >
+                  {Math.round(safeZoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={onZoomIn}
+                  disabled={!canZoomIn}
+                  title="Zoom in this screen (Ctrl+Wheel)"
+                  aria-label="Zoom in screen"
+                  className="rpg-btn px-1.5 py-1 disabled:opacity-45 shrink-0"
+                >
+                  <Plus size={11} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -816,33 +893,57 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
             if (!previewMode) onSelectElement(null);
           });
         }}
-        className="flex-1 min-h-0 relative overflow-auto p-3 flex items-stretch justify-center"
+        className="flex-1 min-h-0 relative overflow-auto p-3 flex items-start justify-center"
         style={{
           backgroundColor: 'var(--ui-stage-bg)',
         }}
       >
         <div
-          data-stage-inner="true"
-          className="relative w-full h-full min-w-[760px] min-h-[520px] flex items-center justify-center overflow-hidden rounded border border-[#4d3c2b]/70 shadow-2xl"
           style={{
-            transform: 'translateZ(0)',
-            backgroundImage:
-              screen.category === 'menu' || screen.id === 'choose_hero'
-                ? (() => {
-                    const bgUrl = getSpriteDataUrl('background');
-                    return bgUrl
-                      ? `radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%), url(${bgUrl})`
-                      : 'radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%)';
-                  })()
-                : screen.category === 'gameplay' || screen.id === 'shop_drawer' || screen.id === 'buyback_banner'
-                  ? 'radial-gradient(circle at center, #3b5e22 0%, #243b16 70%, #15210e 100%)'
-                  : undefined,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            backgroundColor: '#13171d',
+            width: Math.round(stageSize.w * safeZoom),
+            height: Math.round(stageSize.h * safeZoom),
+            flexShrink: 0,
+            position: 'relative',
           }}
         >
-          {elements.map((el) => renderDomElement(el))}
+          <div
+            data-stage-inner="true"
+            className="relative flex items-center justify-center overflow-hidden rounded border border-[#4d3c2b]/70 shadow-2xl"
+            style={{
+              width: stageSize.w,
+              height: stageSize.h,
+              transform: `scale(${safeZoom}) translateZ(0)`,
+              transformOrigin: 'top left',
+              backgroundImage:
+                screen.category === 'menu' || screen.id === 'choose_hero'
+                  ? (() => {
+                      const bgUrl = getSpriteDataUrl('background');
+                      return bgUrl
+                        ? `radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%), url(${bgUrl})`
+                        : 'radial-gradient(circle at center, rgba(12,9,16,0.45) 0%, rgba(12,9,16,0.78) 100%)';
+                    })()
+                  : screen.category === 'gameplay' ||
+                      screen.id === 'shop_drawer' ||
+                      screen.id === 'buyback_banner'
+                    ? mapHudContext?.backdropColor
+                      ? 'radial-gradient(circle at center, rgba(255,255,255,0.03) 0%, rgba(0,0,0,0.35) 100%)'
+                      : mapHudContext?.layout === 'hero' || mapHudContext?.layout === 'command'
+                        ? 'radial-gradient(circle at center, #3b5e22 0%, #243b16 70%, #15210e 100%)'
+                        : undefined
+                    : undefined,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              backgroundColor:
+                (screen.category === 'gameplay' ||
+                  screen.id === 'shop_drawer' ||
+                  screen.id === 'buyback_banner') &&
+                mapHudContext?.backdropColor
+                  ? mapHudContext.backdropColor
+                  : '#13171d',
+            }}
+          >
+            {elements.map((el) => renderDomElement(el))}
+          </div>
         </div>
 
         {/* Subtle bottom-left WYSIWYG hint */}
@@ -853,7 +954,7 @@ export const UiScreenWysiwygEditor: React.FC<UiScreenWysiwygEditorProps> = ({
           >
             {previewMode
               ? 'Live Event Preview — click any button to emit its bound UI signal.'
-              : 'Click an element to inspect CSS classes & events · Double-click text to edit inline.'}
+              : 'Click an element to inspect CSS classes & events · Double-click text to edit inline · Ctrl+Wheel to zoom.'}
           </div>
         </div>
       </div>

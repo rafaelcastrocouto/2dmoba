@@ -565,6 +565,54 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 {fullscreenError && (
                   <p className="m-0 text-[9px] text-[#ef9a9a]">{fullscreenError}</p>
                 )}
+
+                <div className="pt-1.5 border-t border-[#4d3c2b]/70">
+                  <div className="flex justify-between items-center text-[10px] mb-1">
+                    <span className="text-[#c7a76b]">Bottom Controls Scale</span>
+                    <span className="font-rpg-num text-[#fde08a]">
+                      {Number((optionsPrefs.bottomHudScale ?? 1).toFixed(2))}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.2}
+                    max={3}
+                    step={0.05}
+                    value={optionsPrefs.bottomHudScale ?? 1}
+                    onChange={(e) => {
+                      onUpdateOptions({
+                        ...optionsPrefs,
+                        bottomHudScale: Number(e.target.value),
+                      });
+                    }}
+                    aria-label="Bottom Controls Scale"
+                    className="rpg-slider"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between items-center text-[10px] mb-1">
+                    <span className="text-[#c7a76b]">Bottom Controls Offset</span>
+                    <span className="font-rpg-num text-[#fde08a]">
+                      {Math.round(optionsPrefs.bottomHudOffset ?? -2)}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-20}
+                    max={300}
+                    step={1}
+                    value={Math.round(optionsPrefs.bottomHudOffset ?? -2)}
+                    onChange={(e) => {
+                      onUpdateOptions({
+                        ...optionsPrefs,
+                        bottomHudOffset: Number(e.target.value),
+                      });
+                    }}
+                    aria-label="Bottom Controls Offset"
+                    className="rpg-slider"
+                  />
+                </div>
               </div>
             </div>
           </div>

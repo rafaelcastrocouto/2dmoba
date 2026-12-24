@@ -7,7 +7,7 @@ import type {
 } from './constants';
 import { AbilityKey } from './types';
 
-function dataUrlToArrayBuffer(dataUrl: string): ArrayBuffer | null {
+export function dataUrlToArrayBuffer(dataUrl: string): ArrayBuffer | null {
   const commaIdx = dataUrl.indexOf(',');
   if (commaIdx === -1) return null;
   const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');

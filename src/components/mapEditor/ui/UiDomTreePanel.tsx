@@ -22,6 +22,7 @@ import {
 import {
   countMissingDefaultDomElements,
   getEffectiveScreenDomElements,
+  type MapHudContext,
   mergeMissingDefaultDomElements,
 } from './uiDefaultDom';
 
@@ -29,6 +30,7 @@ interface UiDomTreePanelProps {
   screen: UiScreenNodeDef;
   editGame?: boolean;
   controlBindings?: MapControlBindings;
+  mapHudContext?: MapHudContext;
   selectedElementId: string | null;
   onSelectElement: (elementId: string | null) => void;
   onUpdateScreenElements: (nextElements: UiDomElementDef[], logMsg?: string) => void;
@@ -38,11 +40,12 @@ export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
   screen,
   editGame = false,
   controlBindings,
+  mapHudContext,
   selectedElementId,
   onSelectElement,
   onUpdateScreenElements,
 }) => {
-  const elements = getEffectiveScreenDomElements(screen, controlBindings);
+  const elements = getEffectiveScreenDomElements(screen, controlBindings, mapHudContext);
 
   const renderTree = (list: UiDomElementDef[], depth: number): React.ReactNode =>
     list.map((el) => {
@@ -165,7 +168,11 @@ export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
           DOM ELEMENTS ({screen.label})
         </span>
         {(() => {
-          const missingCount = countMissingDefaultDomElements(screen, controlBindings);
+          const missingCount = countMissingDefaultDomElements(
+            screen,
+            controlBindings,
+            mapHudContext
+          );
           if (missingCount <= 0) return null;
           return (
             <button
@@ -173,7 +180,8 @@ export const UiDomTreePanel: React.FC<UiDomTreePanelProps> = ({
               onClick={() => {
                 const { elements: merged, addedCount } = mergeMissingDefaultDomElements(
                   screen,
-                  controlBindings
+                  controlBindings,
+                  mapHudContext
                 );
                 if (addedCount > 0) {
                   onUpdateScreenElements(

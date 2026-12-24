@@ -4,6 +4,8 @@ import type {
   MapAudioSampleSynthParams,
 } from '../../../game/constants';
 
+import { dataUrlToArrayBuffer } from '../../../game/sound';
+
 export interface SpectrogramData {
   cols: number;
   bins: number;
@@ -334,17 +336,10 @@ export async function decodeAudioDataUrl(dataUrl: string): Promise<AudioBuffer |
   if (!dataUrl) return null;
   const ctx = getEditorAudioContext();
   if (!ctx) return null;
-  const commaIdx = dataUrl.indexOf(',');
-  if (commaIdx === -1) return null;
-  const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
-  if (!b64) return null;
+  const buffer = dataUrlToArrayBuffer(dataUrl);
+  if (!buffer) return null;
   try {
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) {
-      bytes[i] = bin.charCodeAt(i);
-    }
-    return await ctx.decodeAudioData(bytes.buffer.slice(0));
+    return await ctx.decodeAudioData(buffer);
   } catch {
     return null;
   }
