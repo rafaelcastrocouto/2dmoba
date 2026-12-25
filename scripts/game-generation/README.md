@@ -6,7 +6,7 @@ Reusable tooling for scaffolding new games under `games/<id>/` and keeping artis
 
 1. **Reuse existing sprites** from `assets/` or the game's sprite collection.
 2. **Use AI image generators** (or artist-delivered PNGs) for new artwork.
-3. **Only use `pixel-canvas.mjs` / procedural canvas drawing scripts as a last resort.**
+3. **Do not use canvas to generate images** while creating new games only for procedural mechanics.
 
 ## `npm run sprites:update`
 

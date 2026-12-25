@@ -9,7 +9,7 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
 ## 1. Core Architectural Principles
 
 1. **Clear Separation: Game Content vs. Engine & Editor Code**
-   - **Game Content (`games/<id>/<id>.json`, `games/<id>/*-sprite-collection.png/.json`, user custom games):** Owns worlds, terrain/props/debris/fog ASCII grids, buildings, `playerConfigs`/`shopItems`/`unitsTemplate` (creeps & minions), unit overrides & custom units, paths/regions, declarative `actions`, custom sprites/atlases, game-scoped UI screen flow, and **per-game custom JavaScript bundled as base64 ZIP (`MapData.scriptsZip`: `"data:application/zip;base64,..."`)**. All MOBA-specific data (`playerConfigs`, `shopItems`, `unitsTemplate`, scripts, and screens) lives exclusively inside `games/moba/moba.json`.
+   - **Game Content (`games/<id>/<id>.json`, `games/<id>/*-sprite-collection.png/.json`, user custom games):** Owns worlds, terrain/props/debris/fog ASCII grids, buildings, `playerConfigs`/`shopItems`/`unitsTemplate` (creeps & minions), unit overrides & custom units, paths/regions, declarative `actions`, custom sprites/atlases, game-scoped UI screen flow, and **per-game custom JavaScript bundled as base64 ZIP (`MapData.scriptsZip`: `"data:application/zip;base64,..."`)**. All specific data (`playerConfigs`, `shopItems`, `unitsTemplate`, scripts, and screens) lives exclusively inside `games/game-name/name.json`.
    - **Game Engine & Editor Code (`src/`, `src/ui.json`):** `src/ui.json` holds only global game-shell and Editor screens (`start_menu`, `choose_map`, `load_menu`, `save_conflict_modal`, `options_modal`, `gamepad_simulator`, `map_editor`, and editor modals). Engine code provides reusable 2D simulation primitives (grid JPS pathfinding, vector flow fields, spatial Quadtree, Fog of War, collisions, projectiles, zones, traps, input/gamepad routing, Canvas 2D renderer, and the 11-mode visual + IDE **Editor**, which defaults to **Empty Starter**).
 2. **Single-File Portable Build (`src/` -> `index.html`)**
    - Editable source lives under `src/` (including `src/ui.json`), shared platform artwork in `assets/`, and built-in games with their dedicated sprite collections in `games/<id>/`.
@@ -54,7 +54,7 @@ Game JSON (`games/<id>/<id>.json`: terrain, fog, paths, objects, playerConfigs, 
 - **In Progress** — Playable built-in game exists, with further roster/content expansion planned.
 - **Planned** — Not yet authored as a built-in game; analysis below evaluates fit against current engine primitives and gaps.
 
-1. **RTS — Warcraft 2** — **Status: Implemented (`games/rts/rts.json`, "Crown & Crypt RTS")** · *Complexity: High*
+1. **RTS — Warcraft 2, Starcraft** — **Status: Implemented (`games/rts/rts.json`, "Crown & Crypt RTS")** · *Complexity: High*
     - *Joystick Cursor:* Supports smooth cursor aiming via gamepad left stick, virtual gamepad simulator, D-pad stepping, and the on-screen HUD touch joystick (`api.touchMove`), rendered as a crisp color-coded screen-space pointer + reticle across select, move, build-placement, and attack-move modes.
    - *Progress:* 68×50 world (`cellSize: 64`), `fogOfWar: true`, dedicated RTS sprite collection (`games/rts/rts-sprite-collection.png/.json`) & map thumbnail, `8` custom units, `unitsTemplate`, custom `choose_faction` screen (hosted via `ScriptScreenHost.tsx`), and 5 modular scripts (`01_rts_config.js`–`05_rts_ai.js`) powering gold/lumber harvesting, base building, training queues, combat, Fog of War, and skirmish AI.
    - *Analysis:* Proves the engine can host full script-driven non-hero RTS matches via `onUpdate { skipDefaultUpdate: true }`, script HUD strips/command cards, interactive minimap panning, and selection/control-group input. Remaining polish areas are deeper multi-building pathfinding around dynamic footprints, richer formation steering, and optional multi-map RTS campaigns.
@@ -63,7 +63,7 @@ Game JSON (`games/<id>/<id>.json`: terrain, fog, paths, objects, playerConfigs, 
    - *Progress:* 40×24 sunlit valley world (`cellSize: 40`, `1600×960` with full camera pan margins), dedicated TD sprite collection (`games/td/td-sprite-collection.png/.json`) & map thumbnail, 5-stage `choose_stage` overland map screen (hosted via `ScriptScreenHost.tsx` with responsive mobile layout and `localStorage` star progress), and 4 scripts (`01_td_data.js`–`04_td_render.js`) implementing 3 converging lanes, 5 escalating creep types (including bosses), 16 concrete build pads, 4 upgradable towers (Arrow, Cannon, Ice Mage, Barracks) with branching Tier 4 specialties, radial build/upgrade/sell picker on pads, Barracks rally points, target-priority cycling, early wave calling, 2× speed toggle, and interactive minimap.
    - *Analysis:* Cleanly decouples wave progression, radial pad interaction, and custom rendering inside `scriptsZip`, proving that `onPointerMove`, `onGroundClick`, `onHudAction`, `worldToScreen`, and `onRenderMinimap` cover mouse and touch TD loops without engine hacks. Future enhancements could add hero units on the lane, active spell cooldowns (reinforcements/meteor), and custom TD audio samples.
 
-3. **MOBA — Dota vs LoL Generic Heroes** — **Status: In Progress (`games/moba/moba.json`, "Mythic Arena MOBA" — baseline complete)** · *Complexity: High*
+3. **MOBA — Dota, LoL** — **Status: In Progress (`games/moba/moba.json`, "Mythic Arena MOBA" — baseline complete)** · *Complexity: High*
    - *Progress:* Flagship 68×50 single-lane arena (`cellSize: 48`, `fogOfWar: true`), dedicated MOBA sprite collection (`games/moba/moba-sprite-collection.png/.json`), `4` mythic heroes (`playerConfigs`), `8` `shopItems`, `unitsTemplate` (`creeps` & `minions`), `6` declarative Action Mode rules, full game-scoped `choose_hero` / `shop_drawer` / `buyback_banner` / `in_game` UI flow, and 4 scripts (`moba_ai.js`, `moba_heroes.js`, `moba_rules.js`, `ui_screens.js`).
    - *Analysis:* The core MOBA loop is production-ready and serves as the reference implementation for ability casting, buffs, armor shred, turret targeting, jungle camps, buyback, and AI bots. The roadmap's expanded 10-hero roster (*Yunero, Lina, Drow, Pudge, Earthshaker* vs. *Vi, Heimerdinger, Jinx, Braum, Ekko*) has **not** yet been built; adding it requires per-hero sprite sheets, custom `onCastAbility`/`onAutoAttack`/`onUnitDeath` scripts, and multi-lane/3v3 map balancing rather than engine changes.
 
@@ -151,18 +151,3 @@ Game JSON (`games/<id>/<id>.json`: terrain, fog, paths, objects, playerConfigs, 
 31. **Bullet Hell — Vampire survivor, Warrior next** — **Status: Planned** · *Complexity: Medium*
     - *Analysis:* Strong match for the existing engine: infinite/large scrolling map, WASD/joystick movement, auto-firing weapon timers, XP gem drops with magnet pickup, level-up choice modal (`uiFlow` or `onRenderScreen`), and persistent meta-upgrades in `localStorage`. Needs a lightweight spatial hash grid and pooled enemy/gem arrays to sustain 200+ active enemies smoothly.
 
----
-
-## 4. Engine & Editor Todo List
-
-### Particle FX Support
-- Add pixel-art Firefly Dust particle sprite to the sprite collection.
-- Map editor particle support in Path mode: paths and points get an emit-particle toggle, particle parameter configuration for point/line emission, and sprite picker.
-- Map editor particle support in Object mode: objects get an emit-particle toggle, parameter configuration, and sprite picker.
-- Map editor particle support in Action mode: check particle emission on/off in conditions and toggle emission as an action.
-- Map editor particle support in UI/Screen mode: screens and sub-elements (buttons, panels) get a particle toggle, parameter configuration, and sprite picker.
-- Add explosion, electricity, and impact pixel-art VFX sprites to the collection, with a brief destruction delay before match end.
-- Add a floating Firefly Dust particle system to the main menu screen.
-
-### Share Panel
-- Add a Share button before the Test button in the Editor showing commit history, source-control integration guides (GitHub/GitLab), and publishing guides for static hosts and web game portals so users can easily publish bundled games online.
