@@ -74,6 +74,7 @@
       rooms: rooms,
       particles: [],
       drag: null,
+      cursor: { x: 0.5, y: 0.55, active: false },
       nextItemSeq: 1,
     };
   };
@@ -91,6 +92,9 @@
     if (typeof st.roomPanX !== 'number') st.roomPanX = 0;
     if (typeof st.roomPanTarget !== 'number') st.roomPanTarget = 0;
     if (typeof st.roomPanDir !== 'number') st.roomPanDir = 0;
+    if (!st.cursor || typeof st.cursor.x !== 'number' || typeof st.cursor.y !== 'number') {
+      st.cursor = { x: 0.5, y: 0.55, active: false };
+    }
     return st;
   };
 

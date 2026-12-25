@@ -684,6 +684,50 @@
       ctx.restore();
     }
 
+    if (st.cursor && st.cursor.active && !st.activePicker) {
+      var cx = Math.round(st.cursor.x * canvasW);
+      var cy = Math.round(st.cursor.y * canvasH);
+      var grabbing = Boolean(st.drag && st.drag.mode === 'item');
+      var pulse = Math.sin(st.time * 6) * 2;
+      ctx.save();
+      // Subtle target ring under pointer tip
+      ctx.strokeStyle = '#3a2238';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, (grabbing ? 15 : 10) + pulse * 0.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = grabbing ? '#ff8da1' : '#ffe066';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, (grabbing ? 15 : 10) + pulse * 0.4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Outlined retro arrow pointer
+      ctx.translate(cx, cy);
+      ctx.fillStyle = grabbing ? '#ffb3c1' : '#fff5dc';
+      ctx.strokeStyle = '#3a2238';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 22);
+      ctx.lineTo(6, 17);
+      ctx.lineTo(11, 25);
+      ctx.lineTo(15, 22);
+      ctx.lineTo(10, 14);
+      ctx.lineTo(17, 13);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+
+      // Bright gold highlight accent
+      ctx.fillStyle = grabbing ? '#ff6e7a' : '#ffd966';
+      ctx.beginPath();
+      ctx.arc(5, 9, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     if (st.transitionAlpha > 0.01) {
       ctx.fillStyle = 'rgba(255, 244, 224, ' + st.transitionAlpha.toFixed(3) + ')';
       ctx.fillRect(0, 0, canvasW, canvasH);

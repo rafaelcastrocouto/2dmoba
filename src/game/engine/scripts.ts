@@ -362,6 +362,7 @@ export interface MapScriptApi {
   isTower: typeof isTower;
   mapOptions: Record<string, string | number | boolean>;
   storage: ScriptStorageApi;
+  touchMove: { dx: number; dy: number } | null;
   gamepadMove: { dx: number; dy: number } | null;
   gamepadStick: { dx: number; dy: number } | null;
   gamepadDpad: { up: boolean; down: boolean; left: boolean; right: boolean } | null;
@@ -469,6 +470,9 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
     isMinion,
     isCreep,
     isTower,
+    get touchMove() {
+      return engine.touchMove;
+    },
     get gamepadMove() {
       return engine.gamepadMove;
     },

@@ -1056,10 +1056,59 @@ export default function App() {
                   chessPlayerColor?: ChessColor;
                   mapSetupConfig?: Record<string, unknown>;
                   customMap?: MapData;
+                  randomGame?: boolean;
                 }
               | undefined;
             if (p?.customMap) {
               handleTestEditorMap(p.customMap);
+            } else if (p?.randomGame) {
+              const allGames = getInGameMaps().filter(
+                (entry) => entry.mapData.id !== EMPTY_MAP_DATA.id
+              );
+              const pool = allGames.length > 0 ? allGames : getInGameMaps();
+              const chosen = pool[Math.floor(Math.random() * pool.length)]?.mapData;
+              if (chosen) {
+                customTestMapRef.current = null;
+                setSelectedMapId(chosen.id);
+                activateMap(chosen);
+                const mergedFlow = mergeGameAndMapUiFlow(liveUiFlow, chosen.uiFlow);
+                const heroKeys = Object.keys(chosen.playerConfigs ?? {}) as HeroId[];
+                const pickHero =
+                  heroKeys.length > 0
+                    ? heroKeys[Math.floor(Math.random() * heroKeys.length)]
+                    : selectedHeroRef.current;
+                const pickFaction: RtsFactionId | undefined = getUiScreenNode(
+                  mergedFlow,
+                  'choose_faction'
+                )
+                  ? Math.random() < 0.5
+                    ? 'human'
+                    : 'undead'
+                  : undefined;
+                const pickStage = getUiScreenNode(mergedFlow, 'choose_stage')
+                  ? 1 + Math.floor(Math.random() * Math.max(1, getMapStageCount(chosen)))
+                  : undefined;
+                const pickChess = getUiScreenNode(mergedFlow, 'choose_chess_mode')
+                  ? {
+                      chessMode: 'ai' as ChessMode,
+                      chessDifficulty: selectedChessDifficultyRef.current,
+                      chessPlayerColor: (Math.random() < 0.5 ? 'w' : 'b') as ChessColor,
+                    }
+                  : undefined;
+                handleStartMatch(
+                  pickHero,
+                  selectedDifficultyRef.current,
+                  chosen,
+                  pickFaction,
+                  pickStage,
+                  pickChess
+                );
+              } else {
+                handleStartMatch(
+                  p?.heroId ?? selectedHeroRef.current,
+                  p?.difficulty ?? selectedDifficultyRef.current
+                );
+              }
             } else {
               const chessCfg =
                 p?.chessMode !== undefined ||
@@ -2355,6 +2404,7 @@ export default function App() {
           }}
           onQuickPlay={() => {
             uiSignalBus.emit('start_menu', 'quick_play_pressed', {
+              randomGame: true,
               heroId: selectedHero,
               difficulty: selectedDifficulty,
             });

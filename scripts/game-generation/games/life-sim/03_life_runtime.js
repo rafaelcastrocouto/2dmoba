@@ -713,6 +713,41 @@
     st.time += step;
     if (st.toastTimer > 0) st.toastTimer = Math.max(0, st.toastTimer - step);
 
+    // Joystick / gamepad / HUD touch-stick controlled cursor
+    if (typeof api.claimGamepadMove === 'function') api.claimGamepadMove();
+    var jx = 0;
+    var jy = 0;
+    var stick = api.gamepadStick;
+    var gpMove = api.gamepadMove;
+    var tMove = api.touchMove;
+    if (stick && (Math.abs(stick.dx) > 0.05 || Math.abs(stick.dy) > 0.05)) {
+      jx = stick.dx;
+      jy = stick.dy;
+    } else if (gpMove && (Math.abs(gpMove.dx) > 0.05 || Math.abs(gpMove.dy) > 0.05)) {
+      jx = gpMove.dx;
+      jy = gpMove.dy;
+    } else if (tMove && (Math.abs(tMove.dx) > 0.05 || Math.abs(tMove.dy) > 0.05)) {
+      jx = tMove.dx;
+      jy = tMove.dy;
+    }
+    if ((jx !== 0 || jy !== 0) && !st.activePicker) {
+      var curSpeed = 0.62;
+      st.cursor.active = true;
+      st.cursor.x = Math.max(0.02, Math.min(0.98, st.cursor.x + jx * curSpeed * step));
+      st.cursor.y = Math.max(0.04, Math.min(0.95, st.cursor.y + jy * curSpeed * step));
+      var layCur = getLayout(api.viewW || 1280, api.viewH || 720);
+      var csx = st.cursor.x * layCur.w;
+      var csy = st.cursor.y * layCur.h;
+      exports.onPointerMove(api, {
+        wx: csx,
+        wy: csy,
+        screenX: csx,
+        screenY: csy,
+        button: st.drag ? 0 : -1,
+        fromJoystick: true,
+      });
+    }
+
     // Building-entry fade transition
     if (st.transitionPhase === 'out') {
       st.transitionAlpha = Math.min(1, st.transitionAlpha + step * 4.8);
@@ -880,6 +915,9 @@
 
   exports.onPointerMove = function (api, ev) {
     var st = NS.ensureState(api);
+    if (!ev || !ev.fromJoystick) {
+      st.cursor.active = false;
+    }
     var lay = getLayout(api.viewW || 1280, api.viewH || 720);
 
     if (st.view === 'town') {
@@ -1201,10 +1239,66 @@
   };
 
   exports.onGamepadButton = function (api, action) {
-    if (action === 'abilityQ') return exports.onHudAction(api, 'life_house');
-    if (action === 'abilityW') return exports.onHudAction(api, 'life_bakery');
-    if (action === 'abilityE') return exports.onHudAction(api, 'life_petshop');
-    if (action === 'abilityR') return exports.onHudAction(api, 'life_town');
+    var st = NS.ensureState(api);
+    if (action === 'attackMove') {
+      st.cursor.active = true;
+      var lay = getLayout(api.viewW || 1280, api.viewH || 720);
+      var sx = st.cursor.x * lay.w;
+      var sy = st.cursor.y * lay.h;
+      var ev = { wx: sx, wy: sy, screenX: sx, screenY: sy, button: 0, fromJoystick: true };
+      if (st.drag) {
+        exports.onPointerUp(api, ev);
+      } else {
+        exports.onPointerDown(api, ev);
+        // Immediately complete click on town buildings or room edge arrows
+        if (!st.drag) {
+          publishHud(api, st);
+        }
+      }
+      return true;
+    }
+    if (action === 'abilityE') {
+      if (st.drag) {
+        var layCancel = getLayout(api.viewW || 1280, api.viewH || 720);
+        exports.onPointerUp(api, {
+          wx: st.cursor.x * layCancel.w,
+          wy: st.cursor.y * layCancel.h,
+          screenX: st.cursor.x * layCancel.w,
+          screenY: st.cursor.y * layCancel.h,
+          button: 0,
+          fromJoystick: true,
+        });
+        return true;
+      }
+      if (st.activePicker) {
+        st.activePicker = null;
+        publishHud(api, st);
+        return true;
+      }
+      if (st.view !== 'town') return exports.onHudAction(api, 'life_town');
+      return exports.onHudAction(api, 'life_petshop');
+    }
+    if (action === 'stop' && st.view !== 'town') return exports.onHudAction(api, 'life_prev_room');
+    if (action === 'abilityR') {
+      if (st.view !== 'town') return exports.onHudAction(api, 'life_next_room');
+      return exports.onHudAction(api, 'life_town');
+    }
+    if (action === 'abilityQ') {
+      return st.view === 'town'
+        ? exports.onHudAction(api, 'life_house')
+        : exports.onHudAction(api, 'life_wardrobe');
+    }
+    if (action === 'abilityW') {
+      return st.view === 'town'
+        ? exports.onHudAction(api, 'life_bakery')
+        : exports.onHudAction(api, 'life_friends');
+    }
+    if (action === 'shop') {
+      return st.view === 'town'
+        ? exports.onHudAction(api, 'life_petshop')
+        : exports.onHudAction(api, 'life_drop_item');
+    }
+    if (action === 'recall') return exports.onHudAction(api, 'life_town');
     return false;
   };
 })();

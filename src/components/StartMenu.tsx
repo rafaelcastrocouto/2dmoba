@@ -68,7 +68,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   });
   const quickPlayBtn = resolveUiElementOverride(screenNode, 'el_start_btn_quick_play', {
     className: 'start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap',
-    text: 'Quick Play',
+    text: 'Random Game',
     signal: 'quick_play_pressed',
     defaultAction: onQuickPlay,
   });

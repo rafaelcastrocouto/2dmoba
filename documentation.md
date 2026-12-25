@@ -142,7 +142,7 @@ Non-MOBA maps drive the shared React HUD (`GameHud.tsx`) declaratively via `engi
     │   └── hudSnapshot.ts            # `syncAudioPrefs` & `buildHudSnapshot` React HUD serializer
     ├── scripts/sprite-collection/    # CLI sprite atlas tools (`pngCodec.ts`, `favicon.ts`, `softwareCanvas.ts`, `index.ts`)
     ├── components/
-    │   ├── StartMenu.tsx             # Title screen & banner logo + light/dark toggle -> Start / Load / Editor / Options
+    │   ├── StartMenu.tsx             # Title screen & banner logo + light/dark toggle -> New Game / Random Game / Load / Editor / Options
     │   ├── MapSelectMenu.tsx         # Game browser + import/export JSON + play/clone to Editor
     │   ├── MapPreview.tsx            # Sprite-first map thumbnail renderer + explicit editor PNG capture helper
     │   ├── MapImportPickerModal.tsx  # Extract mapData from map JSON or save-bundle JSON

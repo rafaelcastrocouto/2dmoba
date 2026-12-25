@@ -29,7 +29,7 @@ No installation is needed to play the hosted game. For the best experience, use 
 | Open shop | I |
 | Pause / resume | Esc |
 
-Use the Options menu to customize key bindings, gamepad bindings, and gameplay settings. On touch devices, use the on-screen controls.
+Use the Options menu to customize key bindings, gamepad bindings, and gameplay settings. On touch devices, use the on-screen controls. **Crown & Crypt RTS** and **Sunny Life** support a joystick-controlled cursor driven by physical gamepads, the built-in virtual gamepad simulator, D-pad, or the on-screen touch joystick. From the start menu, **Random Game** jumps straight into a random playable game (excluding the **Empty Starter** editor template).
 
 ## 🚀 How to build the singleton index.html
 

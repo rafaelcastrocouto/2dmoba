@@ -555,8 +555,8 @@ export function createDefaultScreenDomElements(
                       'button',
                       'start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap',
                       {
-                        label: 'Quick Play Button',
-                        text: 'Quick Play',
+                        label: 'Random Game Button',
+                        text: 'Random Game',
                         onClickSignal: 'quick_play_pressed',
                       }
                     ),
