@@ -51,7 +51,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
     if (!onImportMaps) return;
     const outcome = onImportMaps(candidates.map((c) => c.mapData));
     if (!outcome.ok) {
-      setNotice({ text: outcome.error ?? 'Could not load custom map.', isError: true });
+      setNotice({ text: outcome.error ?? 'Could not load custom game.', isError: true });
       return;
     }
     const count = outcome.importedCount ?? candidates.length;
@@ -61,12 +61,12 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
       setNotice({
         text:
           only.sourceKind === 'save'
-            ? `Loaded custom map "${name}" from saved game "${only.sourceLabel}".`
-            : `Loaded custom map "${name}" from ${fileName}.`,
+            ? `Loaded custom game "${name}" from saved match "${only.sourceLabel}".`
+            : `Loaded custom game "${name}" from ${fileName}.`,
       });
     } else {
       setNotice({
-        text: `Loaded ${count} custom maps from ${fileName}.`,
+        text: `Loaded ${count} custom games from ${fileName}.`,
       });
     }
   };
@@ -85,7 +85,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
       const extracted = extractMapCandidatesFromJsonText(text);
       if (!extracted.ok || !extracted.candidates) {
         setNotice({
-          text: extracted.error ?? 'Could not read custom map from file.',
+          text: extracted.error ?? 'Could not read custom game from file.',
           isError: true,
         });
         return;
@@ -102,11 +102,11 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
 
   const titleCtrl = resolveUiElementOverride(screenNode, 'el_map_title', {
     className: 'font-rpg-title text-[20px] sm:text-[22px] text-[#fff5db] m-0',
-    text: 'CHOOSE A MAP',
+    text: 'CHOOSE A GAME',
   });
   const subtitleCtrl = resolveUiElementOverride(screenNode, 'el_map_subtitle', {
     className: 'text-[11px] text-[#c7baaa] mt-1 mb-0',
-    text: 'Select a battlefield before choosing your champion.',
+    text: 'Select a game to play.',
   });
   const loadBtnCtrl = resolveUiElementOverride(screenNode, 'el_map_btn_load', {
     className: 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap inline-flex items-center gap-1.5',
@@ -121,8 +121,8 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
     defaultAction: onBack,
   });
   const continueBtnCtrl = resolveUiElementOverride(screenNode, 'el_map_btn_continue', {
-    className: 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50',
-    text: 'Load Map',
+    className: 'rpg-btn rpg-btn-gold px-4 py-2 text-[11px] whitespace-nowrap disabled:opacity-50',
+    text: 'Play Game',
     signal: 'map_load',
     defaultAction: onContinue,
   });
@@ -149,7 +149,7 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
               <button
                 type="button"
                 onClick={loadBtnCtrl.onClick}
-                title="Load custom map from JSON map file or saved game file"
+                title="Load custom game from JSON file or saved match file"
                 className={loadBtnCtrl.className}
               >
                 <Upload size={13} />
@@ -164,6 +164,18 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
                 className={backBtnCtrl.className}
               >
                 {backBtnCtrl.text}
+              </button>
+            )}
+            {continueBtnCtrl.visible && (
+              <button
+                type="button"
+                onClick={continueBtnCtrl.onClick}
+                disabled={!hasSelectedMap}
+                data-gamepad-default="true"
+                data-gamepad-start="true"
+                className={continueBtnCtrl.className}
+              >
+                {continueBtnCtrl.text}
               </button>
             )}
           </div>
@@ -226,21 +238,6 @@ export const MapSelectMenu: React.FC<MapSelectMenuProps> = ({
         </div>
 
         <CustomUiElements screen={screenNode} />
-
-        <footer className="flex justify-end shrink-0">
-          {continueBtnCtrl.visible && (
-            <button
-              type="button"
-              onClick={continueBtnCtrl.onClick}
-              disabled={!hasSelectedMap}
-              data-gamepad-default="true"
-              data-gamepad-start="true"
-              className={continueBtnCtrl.className}
-            >
-              {continueBtnCtrl.text}
-            </button>
-          )}
-        </footer>
       </section>
 
       {pendingImport && (

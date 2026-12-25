@@ -193,7 +193,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
           {isElLocked && (
             <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#2d1f0d] border border-[#b45309]/70 text-[#fcd34d] text-[8.5px]">
               <Lock size={10} className="shrink-0" />
-              <span>Locked while Edit Game is off — enable Edit Game in Map Settings to edit.</span>
+              <span>Locked while Edit Game is off — enable Edit Game in Game Settings to edit.</span>
             </div>
           )}
 
@@ -585,7 +585,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
               disabled={originLocked}
               title={
                 originLocked
-                  ? 'From Screen is locked for Choose Map (map_load) and Resume/Main Menu buttons while Edit Game is off'
+                  ? 'From Screen is locked for Choose Game (map_load) and Resume/Main Menu buttons while Edit Game is off'
                   : 'Select source screen'
               }
               onChange={(e) => {
@@ -1247,7 +1247,7 @@ export const UiPropertiesSection: React.FC<UiPropertiesSectionProps> = ({
           <div className="border-t border-[#3b2d22] pt-1.5 flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-1">
               <div className="text-[8.5px] uppercase tracking-wider text-[#e4ba67]">
-                Custom Map Options ({selectedScreen.customOptions?.length ?? 0})
+                Custom Game Options ({selectedScreen.customOptions?.length ?? 0})
               </div>
               <button
                 type="button"

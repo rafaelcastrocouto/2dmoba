@@ -692,7 +692,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
             </p>
           </div>
 
-          {/* Custom Map Options */}
+          {/* Custom Game Options */}
           {customOptionDefs && customOptionDefs.length > 0 && (
             <div className="rpg-well mt-3 p-3 flex flex-col gap-2">
               {customLblCtrl.visible && (

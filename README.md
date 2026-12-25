@@ -54,8 +54,7 @@ Vite prints the local development URL in the terminal.
 | `npm run lint` | Run the TypeScript check. |
 | `npm run build` | Build the game and generate the standalone root `index.html`. |
 | `npm run preview` | Preview the production build. |
-| `npm run sprites:export` | Export the sprite collection. |
-| `npm run sprites:update` | Update the sprite collection. |
+| `npm run sprites:update` | Sync artist sprite collections into `games/<id>/<id>.json` and rebuild root `index.html` (supports `--from-json`, `--export-sprites`, `--no-build`). |
 
 ## 📁 Project map
 
@@ -66,11 +65,11 @@ index.html        Standalone root singleton (automatically generated)
 assets/           Shared platform sprite collection (`game-sprite-collection`), banner, and favicon.ico
 games/            Per-game folders (`empty`, `moba`, `rts`, `td`, `chess`, `tetro`, `life-sim`)
                   each containing `<id>.json` and `<id>-sprite-collection.png/.json`
+scripts/game-generation/  Generic game-generation helpers & `sprites:update` CLI
 src/
 ├── ui.json       Global shell & Editor UI screen graph and signal connections
 ├── components/   Menus, options, save/load, script-driven screens, 11-mode Editor, and HUD
 ├── game/         Engine, rendering, pathfinding, audio, gamepad, saves, UI runtime, and sprites
-├── scripts/      Sprite atlas export/update tooling
 ├── App.tsx       Application state, input routing, and game loop
 └── index.html    Vite HTML entry point
 ```

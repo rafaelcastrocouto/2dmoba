@@ -11,7 +11,9 @@ import { StartMenu } from './components/StartMenu';
 import {
   applyMapData,
   cloneMapData,
+  DEFAULT_EDITOR_GAME,
   DEFAULT_MAP_DATA,
+  EMPTY_MAP_DATA,
   getMapSettings,
   MAP_DATA,
   MapData,
@@ -161,9 +163,9 @@ export default function App() {
 
   const [phase, setPhase] = useState<GamePhase>('START_MENU');
   const [inGameMaps, setInGameMaps] = useState<InGameMapEntry[]>(() => getInGameMaps());
-  const [selectedMapId, setSelectedMapId] = useState(MAP_DATA.id);
+  const [selectedMapId, setSelectedMapId] = useState(DEFAULT_MAP_DATA.id);
   const [activeMapData, setActiveMapData] = useState<MapData>(() => cloneMapData(DEFAULT_MAP_DATA));
-  const [editorMapTitle, setEditorMapTitle] = useState<string>(DEFAULT_MAP_DATA.name);
+  const [editorMapTitle, setEditorMapTitle] = useState<string>(DEFAULT_EDITOR_GAME.name);
 
   const [liveUiFlow, setLiveUiFlow] = useState<UiFlowGraph>(() => getLiveUiFlowGraph());
   const effectiveUiFlow = mergeGameAndMapUiFlow(liveUiFlow, activeMapData.uiFlow);
@@ -614,9 +616,12 @@ export default function App() {
     customTestMapRef.current = null;
     const maps = getInGameMaps();
     setInGameMaps(maps);
-    const activeId = maps.some((entry) => entry.mapData.id === selectedMapId)
+    const selectableGames = maps.filter((entry) => entry.mapData.id !== EMPTY_MAP_DATA.id);
+    const activeId = selectableGames.some((entry) => entry.mapData.id === selectedMapId)
       ? selectedMapId
-      : maps[0]?.mapData.id ?? 'single-lane';
+      : selectableGames.find((entry) => entry.mapData.id === DEFAULT_MAP_DATA.id)?.mapData.id ??
+        selectableGames[0]?.mapData.id ??
+        DEFAULT_MAP_DATA.id;
     setSelectedMapId(activeId);
     activateMap(getInGameMapById(activeId));
     engine.phase = 'MAP_SELECT';
@@ -796,7 +801,11 @@ export default function App() {
       const nextMaps = deleteCustomInGameMap(mapId);
       setInGameMaps(nextMaps);
       if (selectedMapId === mapId) {
-        const fallbackId = nextMaps[0]?.mapData.id ?? 'single-lane';
+        const selectableGames = nextMaps.filter((entry) => entry.mapData.id !== EMPTY_MAP_DATA.id);
+        const fallbackId =
+          selectableGames.find((entry) => entry.mapData.id === DEFAULT_MAP_DATA.id)?.mapData.id ??
+          selectableGames[0]?.mapData.id ??
+          DEFAULT_MAP_DATA.id;
         setSelectedMapId(fallbackId);
         activateMap(getInGameMapById(fallbackId));
       }
@@ -2369,7 +2378,7 @@ export default function App() {
       {phase === 'MAP_SELECT' && (
         <MapSelectMenu
           screenNode={chooseMapNode}
-          maps={inGameMaps}
+          maps={inGameMaps.filter((entry) => entry.mapData.id !== EMPTY_MAP_DATA.id)}
           selectedMapId={selectedMapId}
           onSelectMap={(mapId) => {
             handleSelectMap(mapId);
@@ -2401,7 +2410,7 @@ export default function App() {
           }}
           onSavedMap={handleSavedCustomMap}
           onMapNameChange={setEditorMapTitle}
-          initialMap={customTestMapRef.current ?? activeMapData}
+          initialMap={customTestMapRef.current ?? DEFAULT_EDITOR_GAME}
         />
       )}
 

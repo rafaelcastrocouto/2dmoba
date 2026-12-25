@@ -581,7 +581,7 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
     if (locked) {
       onBlockedInteraction?.(
         endpoint === 'origin'
-          ? 'Arrow origin is locked for Choose Map (map_load) while "Edit Game" is off.'
+          ? 'Arrow origin is locked for Choose Game (map_load) while "Edit Game" is off.'
           : 'Arrow destination is locked for Pause Menu and Game Over connections while "Edit Game" is off.'
       );
       return;
@@ -1069,14 +1069,14 @@ export const UiFlowViewport: React.FC<UiFlowViewportProps> = ({
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
                 e.stopPropagation();
                 onBlockedInteraction?.(
-                  `"${screen.label}" is a Game screen — enable "Edit Game" in Map Settings to edit it.`
+                  `"${screen.label}" is a Game screen — enable "Edit Game" in Game Settings to edit it.`
                 );
               }}
               className="cursor-not-allowed touch-none"
               opacity={0.78}
             >
               <title>
-                {screen.label} (Game Screen — enable Edit Game in Map Settings to edit)
+                {screen.label} (Game Screen — enable Edit Game in Game Settings to edit)
               </title>
               <rect
                 x={0}

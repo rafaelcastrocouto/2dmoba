@@ -43,17 +43,17 @@ export const MapImportPickerModal: React.FC<MapImportPickerModalProps> = ({
         <header className="flex items-center justify-between gap-3 border-b border-[#4d3c2b] pb-2.5 shrink-0">
           <div className="min-w-0">
             <h2 className="font-rpg-title text-[13px] text-[#fff5db] m-0 truncate">
-              SELECT MAP FROM FILE
+              SELECT GAME FROM FILE
             </h2>
             <p className="text-[10px] text-[#c7baaa] mt-1 mb-0 truncate">
-              {candidates.length} maps found in {fileName}
+              {candidates.length} games found in {fileName}
             </p>
           </div>
           <button
             type="button"
             onClick={onCancel}
             data-gamepad-back="true"
-            aria-label="Close map picker"
+            aria-label="Close game picker"
             className="rpg-btn w-8 h-8 flex items-center justify-center shrink-0"
           >
             <X size={16} />
@@ -79,7 +79,7 @@ export const MapImportPickerModal: React.FC<MapImportPickerModalProps> = ({
                     {candidate.sourceLabel}
                   </span>
                   <span className="text-[9px] text-[#e4ba67] whitespace-nowrap shrink-0">
-                    {candidate.sourceKind === 'save' ? 'Saved Game' : 'Map JSON'}
+                    {candidate.sourceKind === 'save' ? 'Saved Match' : 'Game JSON'}
                   </span>
                 </div>
                 <div className="text-[10px] text-[#c7baaa] mt-1 line-clamp-2">

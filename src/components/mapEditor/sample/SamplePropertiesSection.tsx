@@ -56,7 +56,7 @@ export const SamplePropertiesSection: React.FC<SamplePropertiesSectionProps> = (
             ? `${selectedSample.durationSec.toFixed(3)} s`
             : '0.000 s'}
         </span>
-        <span className="text-[#b7ab9a]">Map JSON Format</span>
+        <span className="text-[#b7ab9a]">Game JSON Format</span>
         <span className="text-right font-rpg-num text-[#86efac]">
           {formatBytesCompact(selectedSample.audioWebmBase64)}
         </span>

@@ -441,7 +441,6 @@ svg image,
 .rpg-btn-active {
   background: var(--ui-btn-gold-bg);
   color: var(--ui-btn-gold-text);
-  font-weight: 700;
   border-image-source: var(--ui-btn-gold);
   border-image-slice: 4 fill;
   border-image-repeat: stretch;

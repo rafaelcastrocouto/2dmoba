@@ -119,7 +119,7 @@ export function updateGoldMines(
             1.15
           );
           engine.addKillFeed(
-            `${HERO_CONFIGS[hero.heroId].name} conquered a Gold Mine (+${bonusGold}g)!`
+            `${HERO_CONFIGS[hero.heroId]?.name ?? hero.heroId} conquered a Gold Mine (+${bonusGold}g)!`
           );
         }
         engine.spawnBurst(mine.x, mine.y, '#fbbf24', 18);

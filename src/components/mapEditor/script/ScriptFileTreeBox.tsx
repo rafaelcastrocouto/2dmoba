@@ -264,7 +264,7 @@ export const ScriptFileTreeBox: React.FC<ScriptFileTreeBoxProps> = ({
           <div className="p-2 text-[9px] text-[#c7baaa] text-center">
             {editGame || trimmedQuery
               ? 'No matching files.'
-              : 'No map scripts yet. Click New to add one.'}
+              : 'No game scripts yet. Click New to add one.'}
           </div>
         ) : (
           renderNodes(treeNodes, 0)

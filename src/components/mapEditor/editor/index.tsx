@@ -1847,7 +1847,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const target = uiFlow.screens.find((s) => s.id === screenId);
     if (!target) return;
     if (!editGame && getUiScreenScope(target) !== 'map') {
-      setStatusMessage(`"${target.label}" is locked in Map scope — enable "Edit Game" in Map Settings to edit it.`);
+      setStatusMessage(`"${target.label}" is locked — enable "Edit Game" in Game Settings to edit it.`);
       return;
     }
     setEditingUiScreenId(screenId);
@@ -1983,7 +1983,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const target = uiFlow.screens.find((s) => s.id === screenId);
     if (!target) return;
     if (!editGame && getUiScreenScope(target) !== 'map') {
-      setStatusMessage(`"${target.label}" is locked in Map scope — enable "Edit Game" in Map Settings to remove it.`);
+      setStatusMessage(`"${target.label}" is locked — enable "Edit Game" in Game Settings to remove it.`);
       return;
     }
     if (uiFlow.screens.length <= 1) {
@@ -2113,7 +2113,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     if (endpoint === 'origin') {
       if (isUiConnectionOriginLocked(curConn, editGame)) {
         setStatusMessage(
-          'Arrow origin is locked for Choose Map (map_load) while "Edit Game" is off.'
+          'Arrow origin is locked for Choose Game (map_load) while "Edit Game" is off.'
         );
         return;
       }
@@ -4621,7 +4621,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const clean = normalizeProjectPath(path);
     if (!clean || !scriptStore.hasFile(clean)) return;
     if (!editGame && !clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
-      setStatusMessage('Enable "Edit Game" in Map Settings to open game source files.');
+      setStatusMessage('Enable "Edit Game" in Game Settings to open game source files.');
       return;
     }
     setOpenScriptTabs((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
@@ -4742,7 +4742,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       } else {
         return {
           ok: false,
-          error: 'Enable "Edit Game" in Map Settings to create files outside map-scripts/.',
+          error: 'Enable "Edit Game" in Game Settings to create files outside map-scripts/.',
         };
       }
     }
@@ -4796,7 +4796,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     ) {
       return {
         ok: false,
-        error: 'Enable "Edit Game" in Map Settings to move or rename files outside map-scripts/.',
+        error: 'Enable "Edit Game" in Game Settings to move or rename files outside map-scripts/.',
       };
     }
     if (cleanNew !== cleanOld && scriptStore.hasFile(cleanNew)) {

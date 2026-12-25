@@ -3,7 +3,7 @@ import type { MapData } from './constants';
 export type Team = 'blue' | 'red';
 export type UnitTeam = Team | 'neutral';
 export type UnitLane = 'mid' | 'top' | 'bot' | (string & {});
-export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus';
+export type HeroId = 'heracles' | 'artemis' | 'hades' | 'dionysus' | (string & {});
 export type AbilityKey = 'Q' | 'W' | 'E' | 'R';
 export type Difficulty = 'acolyte' | 'champion' | 'titan';
 export type RtsFactionId = 'human' | 'undead';

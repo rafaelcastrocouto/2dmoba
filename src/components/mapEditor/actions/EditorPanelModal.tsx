@@ -38,7 +38,7 @@ export const EditorPanelModal: React.FC<EditorPanelModalProps> = ({
       >
         <header className="flex items-center justify-between gap-3 border-b border-[#4d3c2b] pb-2">
           <h2 className="font-rpg-title text-[12px] text-[#fff5db] m-0">
-            {editorPanel === 'openMap' ? 'OPEN IN-GAME MAP' : 'SAVE MAP IN-GAME'}
+            {editorPanel === 'openMap' ? 'OPEN GAME' : 'SAVE GAME'}
           </h2>
           <button
             type="button"
@@ -54,7 +54,7 @@ export const EditorPanelModal: React.FC<EditorPanelModalProps> = ({
         {editorPanel === 'openMap' && (
           <div className="flex flex-col gap-2">
             <p className="text-[10px] text-[#c7baaa] m-0">
-              Choose a built-in or saved in-game map to load into the editor.
+              Choose a built-in or saved game to load into the editor.
             </p>
             <div className="flex flex-col gap-1.5 max-h-[55vh] overflow-y-auto pr-1">
               {inGameMaps.map((entry, index) => (
@@ -97,12 +97,12 @@ export const EditorPanelModal: React.FC<EditorPanelModalProps> = ({
         {editorPanel === 'saveMap' && (
           <form onSubmit={onConfirmSaveInGame} className="flex flex-col gap-3">
             <label className="text-[10px] text-[#ffe9b3] flex flex-col gap-1.5">
-              Map name
+              Game name
               <input
                 type="text"
                 value={saveMapName}
                 onChange={(event) => onSaveMapNameChange(event.target.value)}
-                placeholder="Enter map name..."
+                placeholder="Enter game name..."
                 data-gamepad-default="true"
                 autoFocus
                 className="rpg-well px-2.5 py-2 text-[12px] text-[#fff5db]"
@@ -114,8 +114,8 @@ export const EditorPanelModal: React.FC<EditorPanelModalProps> = ({
                   !entry.builtIn &&
                   entry.mapData.name.trim().toLowerCase() === saveMapName.trim().toLowerCase()
               )
-                ? 'A saved custom map with this name already exists and will be updated.'
-                : 'Saves this map to your in-game maps list for editing and play.'}
+                ? 'A saved custom game with this name already exists and will be updated.'
+                : 'Saves this game to your library for editing and play.'}
             </p>
             {saveMapError && <div className="text-[10px] text-[#fca5a5]">{saveMapError}</div>}
             <div className="flex justify-end gap-2">

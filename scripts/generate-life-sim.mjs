@@ -11,7 +11,7 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 const OUT_PNG = path.join(OUT_DIR, 'life-sprite-collection.png');
 const OUT_JSON = path.join(OUT_DIR, 'life-sprite-collection.json');
 const OUT_MAP = path.join(OUT_DIR, 'life-sim.json');
-const SCRIPTS_DIR = path.join(ROOT, 'scripts', 'life-sim-scripts');
+const SCRIPTS_DIR = path.join(ROOT, 'scripts', 'game-generation', 'games', 'life-sim');
 
 // --- Palette: Curated 16-bit SNES/Genesis sunlit cozy colors ---
 const INK = '#2a1f36';

@@ -111,7 +111,7 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
       <button
         type="button"
         onClick={onOpenSettings}
-        title="Open Map & Gameplay Settings"
+        title="Open Game Settings"
         className="max-w-full text-[10px] text-[#c7baaa] hover:text-[#ffe9b3] m-0 truncate inline-flex items-center gap-1.5 text-left transition-colors"
       >
         <Sliders size={11} className="shrink-0 text-[#e6b85f]" />
@@ -136,21 +136,21 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
       )}
       <button
         type="button"
-        onClick={onTest}
-        title="Playtest current map in match"
-        className="rpg-btn rpg-btn-gold px-2.5 py-1.5 text-[10px] inline-flex items-center gap-1"
-      >
-        {icons.play && <img src={icons.play} alt="" className="pixel-img w-3.5 h-3.5" />}
-        <span>Test</span>
-      </button>
-
-      <button
-        type="button"
         onClick={onBack}
         data-gamepad-back="true"
         className="rpg-btn px-3 py-1.5 text-[10px] whitespace-nowrap"
       >
         Back
+      </button>
+
+      <button
+        type="button"
+        onClick={onTest}
+        title="Playtest current game"
+        className="rpg-btn rpg-btn-gold px-2.5 py-1.5 text-[10px] inline-flex items-center gap-1"
+      >
+        {icons.play && <img src={icons.play} alt="" className="pixel-img w-3.5 h-3.5" />}
+        <span>Test</span>
       </button>
     </div>
 

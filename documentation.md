@@ -234,7 +234,7 @@ MobaEngine.update(dt)  ──► MapActionRules & MapScriptRuntime hooks (`onUpd
 | `SoundFX` (`sfx`) | `src/game/sound.ts` | Procedural Web Audio SFX (`melee`, `bow`, `spellBolt`, `skill`, `impact`, `tower`, `gold`, `levelUp`, `kill`, `victory`, `defeat`, `uiConfirm`). |
 | `GamepadSimulatorController` | `src/game/gamepadSimulator.ts` | Virtual Gamepad API shim (`gamepadSimulator`). |
 | `GamepadUiNavigator` | `src/game/gamepadUiNav.ts` | Priority-scoped spatial DOM focus (`options > shop > modal > screen > buyback`) (`gamepadUiNav`). |
-| `SoftwareCanvas` | `src/scripts/sprite-collection/` | Zero-dependency TS software rasterizer used by `sprites:export` and `sprites:update`. |
+| `game-generation` | `scripts/game-generation/` | Generic game-generation toolkit (`png`, `atlas`, `scripts-zip`, `game-builder`) and `npm run sprites:update` CLI for syncing artist sprite collections and exporting Editor-edited sprites. |
 
 ### Entities (`src/game/types.ts`)
 - **`HeroEntity`:** `id`, `heroId`, `team`, `isPlayer`, `level`, `xp`, `gold`, `kills`, `deaths`, `hp`/`maxHp`, `mana`/`maxMana`, `cooldowns`, `items[]`, `respawnTimer`, timed buffs/debuffs, `vx`/`vy`, `path`, `sightRange`. Player/champion configs are loaded from each game's `playerConfigs` JSON field (`games/moba/moba.json` for MOBA) into `PLAYER_CONFIGS` (`src/game/constants/playerConfigs.ts`).

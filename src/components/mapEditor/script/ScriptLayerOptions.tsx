@@ -60,11 +60,11 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
       <button
         type="button"
         onClick={onCreateStarterMapScript}
-        title="Create a starter custom JS module in map-scripts/ attached to the active map JSON"
+        title="Create a starter custom JS module in map-scripts/ attached to the active game JSON"
         className="rpg-btn w-full px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1 text-[#fde68a]"
       >
         <FilePlus2 size={10} />
-        <span>+ New Map Script (map-scripts/)</span>
+        <span>+ New Game Script (map-scripts/)</span>
       </button>
       {editGame && (
         <div className="grid grid-cols-2 gap-1">

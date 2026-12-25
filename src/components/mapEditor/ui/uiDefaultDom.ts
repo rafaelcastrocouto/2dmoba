@@ -601,7 +601,7 @@ export function createDefaultScreenDomElements(
     case 'choose_map':
       return [
         el('el_map_window', 'section', 'rpg-window w-[760px] max-w-full p-5 flex flex-col gap-4 mx-auto', {
-          label: 'Choose Map Window',
+          label: 'Choose Game Window',
           children: [
             el('el_map_header', 'header', 'flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#4d3c2b] pb-3', {
               label: 'Header',
@@ -611,11 +611,11 @@ export function createDefaultScreenDomElements(
                   children: [
                     el('el_map_title', 'h1', 'font-rpg-title text-[20px] text-[#fff5db] m-0', {
                       label: 'Screen Title',
-                      text: 'CHOOSE A MAP',
+                      text: 'CHOOSE A GAME',
                     }),
                     el('el_map_subtitle', 'p', 'text-[11px] text-[#c7baaa] mt-1 mb-0', {
                       label: 'Subtitle',
-                      text: 'Select a battlefield before choosing your champion.',
+                      text: 'Select a game to play.',
                     }),
                   ],
                 }),
@@ -623,7 +623,7 @@ export function createDefaultScreenDomElements(
                   label: 'Header Buttons',
                   children: [
                     el('el_map_btn_load', 'button', 'rpg-btn px-3 py-2 text-[11px] whitespace-nowrap inline-flex items-center gap-1.5', {
-                      label: 'Load Map Button',
+                      label: 'Load Game Button',
                       text: 'Load',
                       onClickSignal: 'import_pressed',
                     }),
@@ -637,16 +637,16 @@ export function createDefaultScreenDomElements(
               ],
             }),
             el('el_map_cards_grid', 'div', 'grid grid-cols-1 sm:grid-cols-2 gap-3', {
-              label: 'Maps Grid',
+              label: 'Games Grid',
               children: [
                 el('el_map_card_1', 'button', 'rpg-btn rpg-btn-active flex flex-col gap-2 p-3 text-left', {
-                  label: 'Default Map Card',
-                  text: 'Olympus Single Lane · Built-in',
+                  label: 'Default Game Card',
+                  text: 'Mythic Arena MOBA · Built-in',
                   onClickSignal: 'map_selected',
                 }),
                 el('el_map_card_2', 'button', 'rpg-btn flex flex-col gap-2 p-3 text-left', {
-                  label: 'Empty Map Card',
-                  text: 'Blank Sandbox · Built-in',
+                  label: 'RTS Game Card',
+                  text: 'Crown & Crypt RTS · Built-in',
                   onClickSignal: 'map_selected',
                 }),
               ],
@@ -655,8 +655,8 @@ export function createDefaultScreenDomElements(
               label: 'Footer',
               children: [
                 el('el_map_btn_continue', 'button', 'rpg-btn rpg-btn-gold px-6 py-2.5 text-[12px] disabled:opacity-50', {
-                  label: 'Continue Button',
-                  text: 'Load Map',
+                  label: 'Play Game Button',
+                  text: 'Play Game',
                   onClickSignal: 'map_load',
                 }),
               ],
@@ -684,8 +684,8 @@ export function createDefaultScreenDomElements(
                           text: 'CHOOSE YOUR CHAMPION',
                         }),
                         el('el_hero_map_label', 'span', 'text-[10px] text-[#e4ba67] truncate max-w-full', {
-                          label: 'Active Map Label',
-                          text: 'Map: Olympus Arena',
+                          label: 'Active Game Label',
+                          text: 'Game: Mythic Arena MOBA',
                         }),
                       ],
                     }),
@@ -878,8 +878,8 @@ export function createDefaultScreenDomElements(
                           text: 'CHOOSE YOUR FACTION',
                         }),
                         el('el_faction_map_label', 'span', 'text-[10px] text-[#e4ba67] truncate max-w-full', {
-                          label: 'Active Map Label',
-                          text: 'Map: Crown & Crypt RTS',
+                          label: 'Active Game Label',
+                          text: 'Game: Crown & Crypt RTS',
                         }),
                       ],
                     }),
@@ -1086,7 +1086,7 @@ export function createDefaultScreenDomElements(
                         el('el_stage_header_meta', 'div', 'flex flex-wrap items-center gap-2 text-[11px] text-[#cbbda4] font-rpg-num tabular-nums', {
                           children: [
                             el('el_stage_map_label', 'span', 'text-[#cbbda4]', {
-                              label: 'Map Name',
+                              label: 'Game Name',
                               text: 'Sunlit Kingdom Pass',
                             }),
                             el('el_stage_stars_label', 'span', 'text-[#fde08a]', {

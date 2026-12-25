@@ -22,6 +22,7 @@ import type {
   CombatEntity,
   CreepKind,
   EffectiveStats,
+  HeroConfig,
   HeroEntity,
   HeroId,
   Projectile,
@@ -80,6 +81,39 @@ export function getTeamSpawnAnchor(team: Team): { x: number; y: number } {
   };
 }
 
+function resolveHeroConfig(heroId: HeroId): HeroConfig {
+  const exact = HERO_CONFIGS[heroId];
+  if (exact) return exact;
+  const first = Object.values(HERO_CONFIGS)[0];
+  if (first) return first;
+  return {
+    id: heroId,
+    name: heroId,
+    role: 'Starter',
+    rangeType: 'Melee',
+    attackRange: 64,
+    baseHp: 500,
+    baseMana: 200,
+    manaPerLevel: 20,
+    baseAd: 40,
+    adPerLevel: 4,
+    attackSpeed: 1.0,
+    moveSpeed: 240,
+    turnRate: 12,
+    armor: 10,
+    sightRange: 520,
+    passiveName: '',
+    passiveDescription: '',
+    portrait: '',
+    abilities: {
+      Q: { key: 'Q', name: 'Action 1', cooldown: 4, manaCost: 0, range: 120, description: '', icon: '' },
+      W: { key: 'W', name: 'Action 2', cooldown: 6, manaCost: 0, range: 120, description: '', icon: '' },
+      E: { key: 'E', name: 'Action 3', cooldown: 8, manaCost: 0, range: 120, description: '', icon: '' },
+      R: { key: 'R', name: 'Action 4', cooldown: 12, manaCost: 0, range: 120, description: '', icon: '' },
+    },
+  };
+}
+
 export function createHero(
   engine: EngineInternals,
   heroId: HeroId,
@@ -87,10 +121,11 @@ export function createHero(
   isPlayer: boolean,
   overrideKey?: string
 ): HeroEntity {
-  const cfg = HERO_CONFIGS[heroId];
+  const cfg = resolveHeroConfig(heroId);
+  const resolvedHeroId = cfg.id;
   const ov =
     (overrideKey ? MAP_DATA.unitOverrides?.[overrideKey] : undefined) ??
-    MAP_DATA.unitOverrides?.[`hero_${heroId}_${team}_1`];
+    MAP_DATA.unitOverrides?.[`hero_${resolvedHeroId}_${team}_1`];
   const baseHp = ov?.hp ?? cfg.baseHp;
   const baseMana = ov?.mana ?? cfg.baseMana;
   const anchor = getTeamSpawnAnchor(team);
@@ -99,7 +134,7 @@ export function createHero(
   const settings = getMapSettings(MAP_DATA);
   const hero: HeroEntity = {
     id: 'hero_' + team,
-    heroId,
+    heroId: resolvedHeroId,
     team,
     lane: engine.resolveNearestLane(spawnPos.x, spawnPos.y),
     isPlayer,
@@ -217,7 +252,7 @@ export function getEffectiveStats(engine: EngineInternals, hero: HeroEntity): Ef
     cdr: Math.min(0.4, hero.cdr + bonusCdr),
     manaRegen: hero.manaRegen + bonusManaRegen,
     hpRegen: bonusHpRegen,
-    sightRange: hero.sightRange || HERO_CONFIGS[hero.heroId].sightRange,
+    sightRange: hero.sightRange || resolveHeroConfig(hero.heroId).sightRange,
   };
   engine.scriptRuntime.onGetEffectiveStats(engine, hero, stats);
   return stats;
@@ -225,7 +260,7 @@ export function getEffectiveStats(engine: EngineInternals, hero: HeroEntity): Ef
 
 function getHeroMaxItems(hero: HeroEntity): number {
   const ov = MAP_DATA.unitOverrides?.[`hero_${hero.heroId}_${hero.team}_1`];
-  const cfg = HERO_CONFIGS[hero.heroId];
+  const cfg = resolveHeroConfig(hero.heroId);
   const raw = ov?.maxItems ?? cfg?.maxItems ?? MAX_HERO_ITEMS;
   return Math.max(0, Math.min(6, Math.round(raw)));
 }
@@ -574,7 +609,7 @@ export function performAutoAttack(
     return;
   }
 
-  const isMelee = HERO_CONFIGS[src.heroId].rangeType === 'Melee';
+  const isMelee = resolveHeroConfig(src.heroId).rangeType === 'Melee';
   if (isMelee) {
     dealDamage(engine, src, tgt, st.ad, 'physical');
     engine.slashes.push({
@@ -621,7 +656,7 @@ export function performAttackInPlace(
     return;
   }
 
-  if (HERO_CONFIGS[src.heroId].rangeType === 'Melee') {
+  if (resolveHeroConfig(src.heroId).rangeType === 'Melee') {
     engine.slashes.push({
       x: src.x,
       y: src.y,
@@ -657,7 +692,7 @@ export function levelUpHero(engine: EngineInternals, h: HeroEntity): void {
   h.xp -= h.xpToNext;
   h.level++;
   h.xpToNext = Math.round(h.xpToNext * 1.25);
-  const cfg = HERO_CONFIGS[h.heroId];
+  const cfg = resolveHeroConfig(h.heroId);
   h.maxHp *= 1.05;
   h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.1);
   h.maxMana += cfg.manaPerLevel;

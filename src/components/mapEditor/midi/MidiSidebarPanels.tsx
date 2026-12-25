@@ -209,7 +209,7 @@ export const MidiSongsBox: React.FC<MidiSongsBoxProps> = ({
             <button
               type="button"
               onClick={() => onSetMapSoundtrackSong(s.id)}
-              title={isMapMain ? 'Active Map Soundtrack' : 'Set as Active Map Soundtrack'}
+              title={isMapMain ? 'Active Game Soundtrack' : 'Set as Active Game Soundtrack'}
               className={`rpg-btn w-5 h-5 p-0 flex items-center justify-center shrink-0 ${
                 isMapMain ? 'text-[#fde08a] border-[#e6b85f]' : 'opacity-60'
               }`}

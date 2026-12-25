@@ -35,7 +35,7 @@ import {
 
 function findMapUnitFrameAnimation(
   unitIds: string[],
-  kind: 'idle' | 'attack'
+  kind: 'idle' | 'move' | 'attack'
 ): MapFrameAnimation | null {
   const anims = MAP_DATA.frameAnimations?.animations;
   if (!anims || anims.length === 0) return null;
@@ -43,9 +43,9 @@ function findMapUnitFrameAnimation(
     const match = anims.find((a) => {
       if (a.unitId !== uid) return false;
       const lower = a.name.toLowerCase();
-      return kind === 'attack'
-        ? lower.includes('attack') || lower.includes('atk')
-        : lower.includes('idle');
+      if (kind === 'attack') return lower.includes('attack') || lower.includes('atk');
+      if (kind === 'move') return lower.includes('move') || lower.includes('walk') || lower.includes('run');
+      return lower.includes('idle');
     });
     if (match) return match;
   }
@@ -416,7 +416,10 @@ export function renderGame(
     ctx.restore();
   }
 
-  if (!pathLayer || pathLayer.sprites.length > 0) {
+  const hasVisibleLane =
+    !MAP_DATA.editorLayers?.tiles?.laneDeleted ||
+    (Array.isArray(MAP_DATA.paths) && MAP_DATA.paths.length > 0);
+  if (hasVisibleLane && (!pathLayer || pathLayer.sprites.length > 0)) {
     ctx.save();
     ctx.strokeStyle = 'rgba(72, 75, 72, 0.35)';
     ctx.lineWidth = 4;
@@ -937,21 +940,26 @@ export function renderGame(
         const customHeroAnim =
           h.attackAnimTimer > 0
             ? findMapUnitFrameAnimation(
-                [`hero_${h.heroId}_${h.team}_1`, `hero_${h.heroId}_blue_1`],
+                [`hero_${h.heroId}_${h.team}_1`, `hero_${h.heroId}_blue_1`, h.heroId],
                 'attack'
               )
-            : !isMoving
+            : isMoving
               ? findMapUnitFrameAnimation(
-                  [`hero_${h.heroId}_${h.team}_1`, `hero_${h.heroId}_blue_1`],
-                  'idle'
+                  [`hero_${h.heroId}_${h.team}_1`, `hero_${h.heroId}_blue_1`, h.heroId],
+                  'move'
                 )
-              : null;
+              : findMapUnitFrameAnimation(
+                  [`hero_${h.heroId}_${h.team}_1`, `hero_${h.heroId}_blue_1`, h.heroId],
+                  'idle'
+                );
 
         if (customHeroAnim) {
           const t =
             h.attackAnimTimer > 0
               ? Math.max(0, 1 - h.attackAnimTimer / 0.3) * customHeroAnim.duration
-              : h.idleAnimTimer;
+              : isMoving
+                ? h.walkAnimTimer
+                : h.idleAnimTimer;
           const pose = evaluateFrameAnimationPose(
             customHeroAnim,
             t,

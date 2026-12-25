@@ -821,8 +821,8 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
               type="button"
               disabled={!selectedSample || isBakingSample}
               onClick={onBakeSelectedSampleToWebm}
-              title="Bake sample as WebM base64 into map JSON"
-              aria-label="Bake WebM to Map JSON"
+              title="Bake sample as WebM base64 into game JSON"
+              aria-label="Bake WebM to Game JSON"
               className="rpg-btn w-9 h-9 p-0 flex items-center justify-center shrink-0 text-[#86efac] disabled:opacity-45"
             >
               <Disc3 size={15} />

@@ -51,10 +51,10 @@ export const SampleLayerOptions: React.FC<SampleLayerOptionsProps> = ({
         type="button"
         disabled={!hasSelectedSample || isBaking}
         onClick={onBakeSelectedToWebm}
-        title="Render and encode active sample into map JSON WebM base64 string"
+        title="Render and encode active sample into game JSON WebM base64 string"
         className="rpg-btn rpg-btn-gold w-full px-2 py-1 text-[8px] inline-flex items-center justify-center gap-1 disabled:opacity-45"
       >
-        <span>{isBaking ? 'Encoding WebM...' : 'Bake WebM to Map JSON'}</span>
+        <span>{isBaking ? 'Encoding WebM...' : 'Bake WebM to Game JSON'}</span>
       </button>
       <div className="grid grid-cols-2 gap-1">
         <button

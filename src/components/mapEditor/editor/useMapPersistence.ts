@@ -424,19 +424,19 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
   };
 
   const handleLoadInGameMap = (entry: InGameMapEntry) => {
-    loadMapIntoEditor(entry.mapData, `Opened in-game map "${entry.mapData.name}".`);
+    loadMapIntoEditor(entry.mapData, `Opened game "${entry.mapData.name}".`);
     setEditorPanel(null);
   };
 
   const handleDeleteInGameCustomMap = (mapId: string, mapName: string) => {
     const nextMaps = deleteCustomInGameMap(mapId);
     setInGameMaps(nextMaps);
-    setStatusMessage(`Deleted saved map "${mapName}".`);
+    setStatusMessage(`Deleted saved game "${mapName}".`);
   };
 
   const handleOpenSaveMapDialog = () => {
     setInGameMaps(getInGameMaps());
-    setSaveMapName(baseMap.name || 'Custom Map');
+    setSaveMapName(baseMap.name || 'Custom Game');
     setSaveMapError('');
     setEditorPanel('saveMap');
   };
@@ -446,11 +446,11 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     const edited = buildEditedMapData();
     const res = saveCustomInGameMap(edited, saveMapName, baseMap.id);
     if (!res.ok || !res.savedMap) {
-      setSaveMapError(res.error || 'Could not save map.');
+      setSaveMapError(res.error || 'Could not save game.');
       return;
     }
     if (res.maps) setInGameMaps(res.maps);
-    loadMapIntoEditor(res.savedMap, `Saved "${res.savedMap.name}" to in-game maps.`);
+    loadMapIntoEditor(res.savedMap, `Saved "${res.savedMap.name}" to your games.`);
     onSavedMap?.(res.savedMap);
     setEditorPanel(null);
   };
@@ -482,8 +482,8 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
   const loadImportedCandidateIntoEditor = (candidate: ImportedMapCandidate, fileName: string) => {
     const label =
       candidate.sourceKind === 'save'
-        ? `Loaded map "${candidate.mapData.name}" from save "${candidate.sourceLabel}" (${fileName}).`
-        : `Loaded map "${candidate.mapData.name}" from ${fileName}.`;
+        ? `Loaded game "${candidate.mapData.name}" from save "${candidate.sourceLabel}" (${fileName}).`
+        : `Loaded game "${candidate.mapData.name}" from ${fileName}.`;
     loadMapIntoEditor(candidate.mapData, label);
   };
 
@@ -495,7 +495,7 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
       const text = await file.text();
       const extracted = extractMapCandidatesFromJsonText(text);
       if (!extracted.ok || !extracted.candidates) {
-        setStatusMessage(extracted.error ?? 'Could not load map from file.');
+        setStatusMessage(extracted.error ?? 'Could not load game from file.');
         return;
       }
       if (extracted.candidates.length === 1) {
@@ -506,8 +506,8 @@ export function useMapPersistence(params: UseMapPersistenceParams) {
     } catch (error) {
       setStatusMessage(
         error instanceof Error
-          ? `Could not load map JSON: ${error.message}`
-          : 'Could not load map JSON.'
+          ? `Could not load game JSON: ${error.message}`
+          : 'Could not load game JSON.'
       );
     }
   };

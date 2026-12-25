@@ -49,7 +49,7 @@ const MAX_GRID_TILES = 200;
 
 /**
  * Root keys edited directly in dedicated Editor modes or the first two
- * Settings tabs, excluded from the generic "Map JSON Data" root property list.
+ * Settings tabs, excluded from the generic "Game JSON Data" root property list.
  */
 const EXCLUDED_ROOT_KEYS = new Set<string>([
   // Edited in Map & World / Camera, Input & Physics tabs
@@ -362,7 +362,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
       nextRecord[key] = val;
     }
 
-    next.name = name.trim() || 'Custom Map';
+    next.name = name.trim() || 'Custom Game';
     next.description = description.trim() || 'Custom arena.';
     if (trimmedThumb) {
       next.thumbSprite = trimmedThumb;
@@ -533,14 +533,14 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
           <div className="flex items-center gap-2">
             <Sliders size={15} className="text-[#e6b85f]" />
             <h2 className="font-rpg-title text-[12px] text-[#fff5db] m-0">
-              MAP &amp; GAMEPLAY SETTINGS
+              GAME SETTINGS
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             data-gamepad-back="true"
-            aria-label="Close map settings"
+            aria-label="Close game settings"
             className="rpg-btn w-8 h-8 flex items-center justify-center"
           >
             <X size={16} />
@@ -549,9 +549,9 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
 
         <div className="flex items-center gap-1.5 border-b border-[#4d3c2b] px-4 py-2 shrink-0 bg-[#17111a]">
           {([
-            ['general', 'Map & World'],
+            ['general', 'Game & World'],
             ['gameplay', 'Camera, Input & Physics'],
-            ['data', 'Map JSON Data'],
+            ['data', 'Game JSON Data'],
           ] as const).map(([tabId, label]) => (
             <button
               key={tabId}
@@ -573,7 +573,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <label className="flex flex-col gap-1 text-[9px] text-[#d4c3a2]">
-                    <span>Map Name</span>
+                    <span>Game Name</span>
                     <input
                       type="text"
                       value={name}
@@ -979,7 +979,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                 <div className="rpg-well p-2.5 flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[9px] uppercase tracking-wider text-[#b7d68b]">
-                      Root Map JSON Properties
+                      Root Game JSON Properties
                     </span>
                     <span className="text-[8px] text-[#b7ab9a]">
                       {rootEntries.length} {rootEntries.length === 1 ? 'property' : 'properties'}

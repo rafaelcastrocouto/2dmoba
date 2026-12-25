@@ -14,8 +14,8 @@
 ## Game Creation Steps (Editor Pipeline)
 
 Follow the game editor workflow when building a new game:
-1. **Create Sprites** — Craft cohesive, outline-crisp sprites plus a dedicated game thumbnail (`thumbSprite`).
-2. **Create Atlas** — Pack sprites into a dedicated `games/<id>/<id>-sprite-collection.png/.json` sheet and embed `atlasImageDataUrl` + `atlasLayout` inside `games/<id>/<id>.json`.
+1. **Create Sprites** — Craft cohesive, outline-crisp sprites plus a dedicated game thumbnail (`thumbSprite`). **Avoid creating images with canvas draw functions**; reuse existing sprites from `assets/` / game collections or generate artwork with AI image generators first, and only use procedural script rasterizers (`scripts/game-generation/pixel-canvas.mjs`) as a last resort.
+2. **Create Atlas** — Pack sprites into a dedicated `games/<id>/<id>-sprite-collection.png/.json` sheet and embed `atlasImageDataUrl` + `atlasLayout` inside `games/<id>/<id>.json`. Use `npm run sprites:update` to sync artist-updated sprite sheets into game JSONs and root `index.html` (or `--from-json` / `--export-sprites` to export Editor-edited images).
 3. **Frames to Animate Sprites** — Define keyframe animation tracks (`frameAnimations`) for idle bounces, blinks, interactions, and FX.
 4. **Use Tiles to Build World** — Author ground, walls, roads, and room floors using compact ASCII `terrain`/`props`/`debris` grids and `customLayers`.
 5. **Place Objects (Draggable / Interactive)** — Register units/props in `customUnits` and place starting entities in `proceduralObjects` with touch-friendly hit targets and z-ordering.

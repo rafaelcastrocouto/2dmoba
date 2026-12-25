@@ -340,7 +340,7 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
     : expandedObstacles.filter((obstacle) => !legacyBuildingKinds.has(obstacle.kind));
   const cleanedBuildings = { ...buildings } as Record<string, unknown>;
   delete cleanedBuildings.centerPlaza;
-  const resolvedName = (source.name ?? 'Custom Map').trim() || 'Custom Map';
+  const resolvedName = (source.name ?? 'Custom Game').trim() || 'Custom Game';
   const resolvedId =
     typeof source.id === 'string' && source.id.trim().length > 0
       ? source.id.trim()
@@ -569,7 +569,7 @@ export function extractMapCandidatesFromJsonText(rawJsonText: string): {
   if (candidates.length === 0) {
     return {
       ok: false,
-      error: 'Selected file does not contain a valid map JSON or saved game map.',
+      error: 'Selected file does not contain a valid game JSON or saved match.',
     };
   }
 
@@ -592,7 +592,7 @@ export function saveCustomInGameMap(
 ): { ok: boolean; savedMap?: MapData; maps?: InGameMapEntry[]; error?: string } {
   const trimmedName = desiredName.trim();
   if (!trimmedName) {
-    return { ok: false, error: 'Please enter a map name.' };
+    return { ok: false, error: 'Please enter a game name.' };
   }
 
   const existingCustom = loadCustomInGameMaps();
