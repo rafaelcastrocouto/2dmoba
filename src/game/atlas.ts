@@ -1040,6 +1040,14 @@ export function optimizeSpriteGridLayout(
   };
 }
 
+export function extractSpriteSheetEntries(
+  raw: SpriteSheetEntry[] | Record<string, SpriteSheetEntry> | null | undefined
+): SpriteSheetEntry[] {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') return Object.values(raw).filter(Boolean);
+  return [];
+}
+
 export function normalizeSpriteCollectionManifest(
   raw: Partial<SpriteCollectionManifest> | null | undefined
 ): SpriteCollectionManifest {
@@ -1056,7 +1064,9 @@ export function normalizeSpriteCollectionManifest(
     return DEFAULT_AUTOTILE_SETS.map((set) => ({ ...set, slots: { ...set.slots } }));
   })();
 
-  const sprites = Array.isArray(raw?.sprites) ? raw.sprites : [];
+  const sprites = extractSpriteSheetEntries(
+    raw?.sprites as SpriteSheetEntry[] | Record<string, SpriteSheetEntry> | undefined
+  );
   if (raw?.version === 2 && raw.grid && sprites.every((s) => Number.isFinite(s.col))) {
     return realignSpritesToGrid(sprites, grid, autotileSets);
   }

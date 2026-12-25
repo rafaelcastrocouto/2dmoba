@@ -79,6 +79,7 @@ interface EditorViewportProps {
   currentImageLayers: ImageSpriteLayer[];
   activeImageLayerId: string;
   customSprites: Record<string, string>;
+  spriteRevision?: number;
   imageColor: string;
   hoverImagePixel: { x: number; y: number } | null;
   selectedPixelArea: ImageBox | null;
@@ -371,6 +372,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
   currentImageLayers,
   activeImageLayerId,
   customSprites,
+  spriteRevision,
   imageColor,
   hoverImagePixel,
   selectedPixelArea,
@@ -1155,6 +1157,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 snapEnabled={frameSnapEnabled}
                 onionSkinEnabled={frameOnionSkinEnabled}
                 customSprites={customSprites}
+                spriteRevision={spriteRevision}
                 onSelectAnimation={onSelectFrameAnimation}
                 onCreateAnimation={onCreateFrameAnimation}
                 onDuplicateAnimation={onDuplicateFrameAnimation}

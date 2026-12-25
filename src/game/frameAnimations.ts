@@ -219,7 +219,7 @@ export function evaluateTrackValue(
   duration: number,
   loopMode: FrameLoopMode
 ): number | string | null {
-  if (!track.enabled || track.muted || track.keyframes.length === 0) {
+  if (track.enabled === false || track.muted || track.keyframes.length === 0) {
     return null;
   }
   const sorted = sortTrackKeyframes(track.keyframes);
@@ -263,7 +263,7 @@ export function collectTriggeredAudioEvents(
   const safeDur = Math.max(0.05, anim.duration);
   const events: string[] = [];
   for (const track of anim.tracks) {
-    if (!track.enabled || track.muted || track.property !== 'audio') continue;
+    if (track.enabled === false || track.muted || track.property !== 'audio') continue;
     for (const kf of track.keyframes) {
       if (typeof kf.value !== 'string' || !kf.value) continue;
       const kt = Math.max(0, Math.min(safeDur, kf.time));
@@ -295,7 +295,7 @@ export function evaluateFrameAnimationPose(
   };
 
   for (const track of anim.tracks) {
-    if (!track.enabled || track.muted) continue;
+    if (track.enabled === false || track.muted) continue;
     const val = evaluateTrackValue(track, timeSec, anim.duration, anim.loopMode);
     if (val === null) continue;
     switch (track.property) {

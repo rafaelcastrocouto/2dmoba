@@ -1583,8 +1583,12 @@ export default function App() {
 
       // Tier 1 (full display refresh cadence): poll menu UI navigation and buffer gamepad button edges
       // BEFORE the FPS cap below so quick button taps are never dropped at 30 FPS.
-      const isListeningBind = Boolean(document.querySelector('[data-gamepad-listening="true"]'));
-      const uiHandled = gamepadUiNav.update(t, opts.gamepadEnabled, opts.gamepadDeadzone);
+      const isListeningBind = opts.gamepadEnabled
+        ? Boolean(document.querySelector('[data-gamepad-listening="true"]'))
+        : false;
+      const uiHandled = opts.gamepadEnabled
+        ? gamepadUiNav.update(t, opts.gamepadEnabled, opts.gamepadDeadzone)
+        : false;
 
       const gpPollNow = opts.gamepadEnabled
         ? pollGamepads(opts.gamepadDeadzone, gamepadBindingsRef.current)
@@ -1637,8 +1641,9 @@ export default function App() {
         return;
       }
 
-      const dt = Math.min(0.05, (t - lastT) / 1000);
-      lastT = t;
+      const elapsed = t - lastT;
+      const dt = Math.min(0.05, elapsed / 1000);
+      lastT = frameInterval > 0 ? t - (elapsed % frameInterval) : t;
       const { w, h } = viewSizeRef.current;
 
       if (engine.phase === 'PLAYING' && !optionsOpenRef.current) {
@@ -1799,16 +1804,18 @@ export default function App() {
         pendingGamepadEdgeRef.current.clear();
       }
 
-      renderGame(ctx, engine, w, h);
+      if (engine.phase !== 'MAP_EDITOR') {
+        renderGame(ctx, engine, w, h);
 
-      const currentMinimap = minimapRef.current;
-      if (currentMinimap !== activeMinimap) {
-        activeMinimap = currentMinimap;
-        minimapCtx = activeMinimap?.getContext('2d') ?? null;
-        if (minimapCtx) minimapCtx.imageSmoothingEnabled = false;
-      }
-      if (activeMinimap && minimapCtx) {
-        renderMinimap(minimapCtx, engine, w, h);
+        const currentMinimap = minimapRef.current;
+        if (currentMinimap !== activeMinimap) {
+          activeMinimap = currentMinimap;
+          minimapCtx = activeMinimap?.getContext('2d') ?? null;
+          if (minimapCtx) minimapCtx.imageSmoothingEnabled = false;
+        }
+        if (activeMinimap && minimapCtx) {
+          renderMinimap(minimapCtx, engine, w, h);
+        }
       }
 
       fpsFrameCount++;

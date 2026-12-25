@@ -1243,11 +1243,11 @@ for (const sp of list) {
 }
 const SHEET_H = Math.max(256, cy + rowH + PAD);
 const sheet = new PxCanvas(SHEET_W, SHEET_H);
-const atlasSpritesObj = {};
+const atlasSpritesArr = [];
 const customSpritesObj = {};
-placements.forEach((p, idx) => {
+placements.forEach((p) => {
   sheet.blit(p.canvas, p.x, p.y);
-  atlasSpritesObj[String(idx)] = {
+  atlasSpritesArr.push({
     key: p.key,
     category: p.category,
     x: p.x,
@@ -1258,7 +1258,7 @@ placements.forEach((p, idx) => {
     row: 0,
     spanCols: 1,
     spanRows: 1,
-  };
+  });
   const spPng = encodePng(p.w, p.h, p.canvas.data);
   customSpritesObj[p.key] = `data:image/png;base64,${spPng.toString('base64')}`;
 });
@@ -1271,7 +1271,7 @@ const atlasLayout = {
   sheetHeight: SHEET_H,
   grid: { cols: 10, cellW: 64, cellH: 64, spacingX: 0, spacingY: 0, padX: PAD, padY: PAD, labelHeight: 0, showLabels: false },
   autotileSets: [],
-  sprites: atlasSpritesObj,
+  sprites: atlasSpritesArr,
 };
 
 fs.writeFileSync(OUT_PNG, sheetPng);
@@ -1282,6 +1282,7 @@ function makeBounceAnim(id, name, baseKey) {
   return {
     id,
     name,
+    unitId: `${baseKey}_0`,
     duration: 0.7,
     step: 0.1,
     fps: 10,
@@ -1293,6 +1294,8 @@ function makeBounceAnim(id, name, baseKey) {
         name: 'Body:sprite',
         property: 'sprite',
         updateMode: 'discrete',
+        enabled: true,
+        muted: false,
         keyframes: [
           { id: `${id}_k1`, time: 0, value: `${baseKey}_0`, transition: 1 },
           { id: `${id}_k2`, time: 0.35, value: `${baseKey}_1`, transition: 1 },
@@ -1303,6 +1306,8 @@ function makeBounceAnim(id, name, baseKey) {
         name: 'Transform:scale_y',
         property: 'scaleY',
         updateMode: 'continuous',
+        enabled: true,
+        muted: false,
         keyframes: [
           { id: `${id}_s1`, time: 0, value: 1.0, transition: 1 },
           { id: `${id}_s2`, time: 0.35, value: 1.06, transition: 1 },

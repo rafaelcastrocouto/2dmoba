@@ -12,7 +12,12 @@ import {
   resolveHeroConfigsFromMapData,
   syncClosedRegionFlags,
 } from './constants';
-import { normalizeSpriteCategory, type SpriteCollectionManifest } from './atlas';
+import {
+  extractSpriteSheetEntries,
+  normalizeSpriteCategory,
+  type SpriteCollectionManifest,
+  type SpriteSheetEntry,
+} from './atlas';
 import { isValidMapActionRuleArray } from './mapActions';
 import {
   isValidMapScriptsZipDataUrl,
@@ -140,7 +145,7 @@ export function isValidMapJson(raw: unknown): raw is MapData {
   const validAtlasLayout =
     candidate.atlasLayout === undefined ||
     (isRecord(candidate.atlasLayout) &&
-      Array.isArray(candidate.atlasLayout.sprites) &&
+      (Array.isArray(candidate.atlasLayout.sprites) || isRecord(candidate.atlasLayout.sprites)) &&
       typeof candidate.atlasLayout.sheetWidth === 'number' &&
       typeof candidate.atlasLayout.sheetHeight === 'number' &&
       isRecord(candidate.atlasLayout.grid));
@@ -349,7 +354,9 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
   const normalizedAtlasLayout: SpriteCollectionManifest | undefined = rest.atlasLayout
     ? {
         ...rest.atlasLayout,
-        sprites: (rest.atlasLayout.sprites ?? []).map((sprite) => ({
+        sprites: extractSpriteSheetEntries(
+          rest.atlasLayout.sprites as SpriteSheetEntry[] | Record<string, SpriteSheetEntry> | undefined
+        ).map((sprite) => ({
           ...sprite,
           category: normalizeSpriteCategory(sprite.category, sprite.key, sprite.autotileSlot),
         })),

@@ -1,6 +1,7 @@
 import GAME_SPRITE_COLLECTION from '../../assets/game-sprite-collection.json';
 import SPRITE_COLLECTION from '../../games/empty/empty-sprite-collection.json';
 import {
+  extractSpriteSheetEntries,
   normalizeSpriteCategory,
   normalizeSpriteCollectionManifest,
   SpriteCategory,
@@ -163,8 +164,12 @@ export function setMapAtlasSheet(
     return;
   }
 
-  const entries = (atlasLayout?.sprites ??
-    NORMALIZED_MAP_SPRITE_COLLECTION.sprites) as SpriteSheetEntry[];
+  const layoutSprites = extractSpriteSheetEntries(
+    atlasLayout?.sprites as SpriteSheetEntry[] | Record<string, SpriteSheetEntry> | undefined
+  );
+  const entries = (
+    layoutSprites.length > 0 ? layoutSprites : NORMALIZED_MAP_SPRITE_COLLECTION.sprites
+  ) as SpriteSheetEntry[];
   const image = new Image();
   image.onload = () => {
     if (generation !== mapAtlasSheetGeneration) return;

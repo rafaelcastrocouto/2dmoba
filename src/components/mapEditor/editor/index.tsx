@@ -5435,6 +5435,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
             activeFrameAnimation={activeFrameAnimation}
             selectedFrameTrackId={selectedFrameTrackId}
             selectedFrameKeyframeId={selectedFrameKeyframeId}
+            spriteRevision={spriteRevision}
             isFramePlaying={isFramePlaying}
             framePlayDirection={framePlayDirection}
             framePlayheadSec={framePlayheadSec}

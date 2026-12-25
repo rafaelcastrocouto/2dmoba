@@ -1368,13 +1368,16 @@ const emptyStarterGame = {
     },
   },
   frameAnimations: {
+    activeAnimationId: 'anim_cardridge_idle',
     animations: [
       {
         id: 'anim_cardridge_idle',
         name: 'Idle',
-        unitId: 'hero_cardridge_blue_1',
+        unitId: 'cardridge_idle',
         duration: 0.9,
-        loopMode: 'loop',
+        loopMode: 'linear',
+        autoplay: true,
+        fps: 20,
         step: 0.05,
         tracks: [
           {
@@ -1382,6 +1385,8 @@ const emptyStarterGame = {
             name: 'Body:sprite',
             property: 'sprite',
             updateMode: 'discrete',
+            enabled: true,
+            muted: false,
             keyframes: [
               { id: 'kf_idle_sp0', time: 0, value: 'cardridge_idle', transition: 1 },
             ],
@@ -1391,6 +1396,8 @@ const emptyStarterGame = {
             name: 'Transform:scale_y',
             property: 'scaleY',
             updateMode: 'continuous',
+            enabled: true,
+            muted: false,
             keyframes: [
               { id: 'kf_idle_sy0', time: 0, value: 1.0, transition: 1 },
               { id: 'kf_idle_sy1', time: 0.45, value: 0.95, transition: 1 },
@@ -1402,6 +1409,8 @@ const emptyStarterGame = {
             name: 'Transform:offset_y',
             property: 'offsetY',
             updateMode: 'continuous',
+            enabled: true,
+            muted: false,
             keyframes: [
               { id: 'kf_idle_oy0', time: 0, value: 0, transition: 1 },
               { id: 'kf_idle_oy1', time: 0.45, value: 1.5, transition: 1 },
@@ -1413,9 +1422,11 @@ const emptyStarterGame = {
       {
         id: 'anim_cardridge_move',
         name: 'Move',
-        unitId: 'hero_cardridge_blue_1',
+        unitId: 'cardridge_move',
         duration: 0.44,
-        loopMode: 'loop',
+        loopMode: 'linear',
+        autoplay: true,
+        fps: 25,
         step: 0.04,
         tracks: [
           {
@@ -1423,6 +1434,8 @@ const emptyStarterGame = {
             name: 'Body:sprite',
             property: 'sprite',
             updateMode: 'discrete',
+            enabled: true,
+            muted: false,
             keyframes: [
               { id: 'kf_move_sp0', time: 0, value: 'cardridge_move', transition: 1 },
               { id: 'kf_move_sp1', time: 0.22, value: 'cardridge_idle', transition: 1 },
@@ -1433,6 +1446,8 @@ const emptyStarterGame = {
             name: 'Transform:offset_y',
             property: 'offsetY',
             updateMode: 'continuous',
+            enabled: true,
+            muted: false,
             keyframes: [
               { id: 'kf_move_oy0', time: 0, value: -4, transition: 1 },
               { id: 'kf_move_oy1', time: 0.22, value: 0, transition: 1 },
@@ -1444,6 +1459,8 @@ const emptyStarterGame = {
             name: 'Transform:rotation',
             property: 'rotation',
             updateMode: 'continuous',
+            enabled: true,
+            muted: false,
             keyframes: [
               { id: 'kf_move_r0', time: 0, value: 5, transition: 1 },
               { id: 'kf_move_r1', time: 0.22, value: -4, transition: 1 },

@@ -53,6 +53,7 @@ export interface FrameTimelineViewportProps {
   snapEnabled: boolean;
   onionSkinEnabled: boolean;
   customSprites: Record<string, string>;
+  spriteRevision?: number;
   onSelectAnimation: (animId: string) => void;
   onCreateAnimation: () => void;
   onDuplicateAnimation: (animId: string) => void;
@@ -190,6 +191,7 @@ export const FrameTimelineViewport: React.FC<FrameTimelineViewportProps> = ({
   snapEnabled,
   onionSkinEnabled,
   customSprites,
+  spriteRevision = 0,
   onSelectAnimation,
   onCreateAnimation,
   onDuplicateAnimation,
@@ -262,40 +264,48 @@ export const FrameTimelineViewport: React.FC<FrameTimelineViewportProps> = ({
   );
   const timelineHeight = Math.max(220, RULER_HEIGHT + tracks.length * ROW_HEIGHT + 24);
 
+  const fallbackSpriteKey = useMemo(() => {
+    if (!activeAnimation) return 'hero_heracles_blue_1';
+    const firstSpriteKf = activeAnimation.tracks
+      .find((t) => t.property === 'sprite' && t.keyframes.length > 0)
+      ?.keyframes.find((kf) => typeof kf.value === 'string' && kf.value.trim().length > 0)
+      ?.value;
+    if (typeof firstSpriteKf === 'string' && firstSpriteKf.trim().length > 0) {
+      return firstSpriteKf;
+    }
+    return activeAnimation.unitId || 'hero_heracles_blue_1';
+  }, [activeAnimation]);
+
   // Evaluate live animated pose & optional onion-skin ghost frames
   const livePose = useMemo(() => {
     if (!activeAnimation) return null;
-    return evaluateFrameAnimationPose(
-      activeAnimation,
-      playheadSec,
-      activeAnimation.unitId || 'hero_heracles_blue_1'
-    );
-  }, [activeAnimation, playheadSec]);
+    return evaluateFrameAnimationPose(activeAnimation, playheadSec, fallbackSpriteKey);
+  }, [activeAnimation, playheadSec, fallbackSpriteKey]);
 
   const onionPrevPose = useMemo(() => {
     if (!activeAnimation || !onionSkinEnabled) return null;
     return evaluateFrameAnimationPose(
       activeAnimation,
       playheadSec - Math.max(0.06, snapStep * 2),
-      activeAnimation.unitId || 'hero_heracles_blue_1'
+      fallbackSpriteKey
     );
-  }, [activeAnimation, onionSkinEnabled, playheadSec, snapStep]);
+  }, [activeAnimation, onionSkinEnabled, playheadSec, snapStep, fallbackSpriteKey]);
 
   const onionNextPose = useMemo(() => {
     if (!activeAnimation || !onionSkinEnabled) return null;
     return evaluateFrameAnimationPose(
       activeAnimation,
       playheadSec + Math.max(0.06, snapStep * 2),
-      activeAnimation.unitId || 'hero_heracles_blue_1'
+      fallbackSpriteKey
     );
-  }, [activeAnimation, onionSkinEnabled, playheadSec, snapStep]);
+  }, [activeAnimation, onionSkinEnabled, playheadSec, snapStep, fallbackSpriteKey]);
 
   const resolveSpriteUrl = useCallback(
     (key: string | null | undefined) => {
       if (!key) return '';
       return customSprites[key] || getSpriteDataUrl(key);
     },
-    [customSprites]
+    [customSprites, spriteRevision]
   );
 
   // Close "+ Add Track" popover on outside pointerdown

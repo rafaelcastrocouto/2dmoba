@@ -1,6 +1,8 @@
 import {
+  extractSpriteSheetEntries,
   normalizeSpriteCategory,
   type SpriteCollectionManifest,
+  type SpriteSheetEntry,
 } from '../../game/atlas';
 import {
   CELL_SIZE,
@@ -704,7 +706,9 @@ export function hydrateEditorMapData(mapData: MapData): MapData {
   if (cloned.atlasLayout) {
     cloned.atlasLayout = {
       ...cloned.atlasLayout,
-      sprites: (cloned.atlasLayout.sprites ?? []).map((sprite) => ({
+      sprites: extractSpriteSheetEntries(
+        cloned.atlasLayout.sprites as SpriteSheetEntry[] | Record<string, SpriteSheetEntry> | undefined
+      ).map((sprite) => ({
         ...sprite,
         category: normalizeSpriteCategory(sprite.category, sprite.key, sprite.autotileSlot),
       })),

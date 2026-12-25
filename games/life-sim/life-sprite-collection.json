@@ -14,8 +14,8 @@
     "showLabels": false
   },
   "autotileSets": [],
-  "sprites": {
-    "0": {
+  "sprites": [
+    {
       "key": "life_thumb",
       "category": "ui",
       "x": 6,
@@ -27,7 +27,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "1": {
+    {
       "key": "bldg_bakery",
       "category": "buildings",
       "x": 172,
@@ -39,7 +39,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "2": {
+    {
       "key": "bldg_house",
       "category": "buildings",
       "x": 274,
@@ -51,7 +51,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "3": {
+    {
       "key": "bldg_petshop",
       "category": "buildings",
       "x": 376,
@@ -63,7 +63,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "4": {
+    {
       "key": "prop_wardrobe",
       "category": "props",
       "x": 478,
@@ -75,7 +75,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "5": {
+    {
       "key": "avatar_hana_0",
       "category": "units",
       "x": 544,
@@ -87,7 +87,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "6": {
+    {
       "key": "avatar_hana_1",
       "category": "units",
       "x": 6,
@@ -99,7 +99,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "7": {
+    {
       "key": "avatar_kai_0",
       "category": "units",
       "x": 60,
@@ -111,7 +111,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "8": {
+    {
       "key": "avatar_kai_1",
       "category": "units",
       "x": 114,
@@ -123,7 +123,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "9": {
+    {
       "key": "avatar_leo_0",
       "category": "units",
       "x": 168,
@@ -135,7 +135,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "10": {
+    {
       "key": "avatar_leo_1",
       "category": "units",
       "x": 222,
@@ -147,7 +147,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "11": {
+    {
       "key": "avatar_mimi_0",
       "category": "units",
       "x": 276,
@@ -159,7 +159,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "12": {
+    {
       "key": "avatar_mimi_1",
       "category": "units",
       "x": 330,
@@ -171,7 +171,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "13": {
+    {
       "key": "prop_oven_off",
       "category": "props",
       "x": 384,
@@ -183,7 +183,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "14": {
+    {
       "key": "prop_oven_on",
       "category": "props",
       "x": 454,
@@ -195,7 +195,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "15": {
+    {
       "key": "prop_bed",
       "category": "props",
       "x": 524,
@@ -207,7 +207,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "16": {
+    {
       "key": "prop_display_case",
       "category": "props",
       "x": 6,
@@ -219,7 +219,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "17": {
+    {
       "key": "prop_pet_tub",
       "category": "props",
       "x": 96,
@@ -231,7 +231,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "18": {
+    {
       "key": "deco_cottage_blue",
       "category": "buildings",
       "x": 186,
@@ -243,7 +243,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "19": {
+    {
       "key": "deco_cottage_pink",
       "category": "buildings",
       "x": 248,
@@ -255,7 +255,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "20": {
+    {
       "key": "deco_fountain_0",
       "category": "props",
       "x": 310,
@@ -267,7 +267,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "21": {
+    {
       "key": "deco_fountain_1",
       "category": "props",
       "x": 372,
@@ -279,7 +279,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "22": {
+    {
       "key": "deco_shop_yellow",
       "category": "buildings",
       "x": 434,
@@ -291,7 +291,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "23": {
+    {
       "key": "deco_tree_a",
       "category": "props",
       "x": 496,
@@ -303,7 +303,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "24": {
+    {
       "key": "deco_tree_b",
       "category": "props",
       "x": 550,
@@ -315,7 +315,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "25": {
+    {
       "key": "prop_lamp_off",
       "category": "props",
       "x": 6,
@@ -327,7 +327,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "26": {
+    {
       "key": "prop_lamp_on",
       "category": "props",
       "x": 48,
@@ -339,7 +339,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "27": {
+    {
       "key": "prop_mirror",
       "category": "props",
       "x": 90,
@@ -351,7 +351,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "28": {
+    {
       "key": "prop_tub",
       "category": "props",
       "x": 144,
@@ -363,7 +363,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "29": {
+    {
       "key": "deco_lamp",
       "category": "props",
       "x": 230,
@@ -375,7 +375,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "30": {
+    {
       "key": "prop_sofa",
       "category": "props",
       "x": 268,
@@ -387,7 +387,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "31": {
+    {
       "key": "prop_tv",
       "category": "props",
       "x": 354,
@@ -399,7 +399,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "32": {
+    {
       "key": "pet_bunny_0",
       "category": "units",
       "x": 424,
@@ -411,7 +411,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "33": {
+    {
       "key": "pet_bunny_1",
       "category": "units",
       "x": 478,
@@ -423,7 +423,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "34": {
+    {
       "key": "pet_bunny_dirty",
       "category": "units",
       "x": 532,
@@ -435,7 +435,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "35": {
+    {
       "key": "pet_bunny_soap",
       "category": "units",
       "x": 586,
@@ -447,7 +447,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "36": {
+    {
       "key": "pet_kitten_0",
       "category": "units",
       "x": 6,
@@ -459,7 +459,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "37": {
+    {
       "key": "pet_kitten_1",
       "category": "units",
       "x": 60,
@@ -471,7 +471,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "38": {
+    {
       "key": "pet_kitten_dirty",
       "category": "units",
       "x": 114,
@@ -483,7 +483,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "39": {
+    {
       "key": "pet_kitten_soap",
       "category": "units",
       "x": 168,
@@ -495,7 +495,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "40": {
+    {
       "key": "pet_puppy_0",
       "category": "units",
       "x": 222,
@@ -507,7 +507,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "41": {
+    {
       "key": "pet_puppy_1",
       "category": "units",
       "x": 276,
@@ -519,7 +519,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "42": {
+    {
       "key": "pet_puppy_dirty",
       "category": "units",
       "x": 330,
@@ -531,7 +531,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "43": {
+    {
       "key": "pet_puppy_soap",
       "category": "units",
       "x": 384,
@@ -543,7 +543,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "44": {
+    {
       "key": "prop_plant",
       "category": "props",
       "x": 438,
@@ -555,7 +555,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "45": {
+    {
       "key": "prop_nightstand",
       "category": "props",
       "x": 484,
@@ -567,7 +567,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "46": {
+    {
       "key": "prop_register",
       "category": "props",
       "x": 530,
@@ -579,7 +579,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "47": {
+    {
       "key": "prop_tea_table",
       "category": "props",
       "x": 6,
@@ -591,7 +591,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "48": {
+    {
       "key": "prop_teddy",
       "category": "items",
       "x": 76,
@@ -603,7 +603,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "49": {
+    {
       "key": "iso_flower",
       "category": "terrain",
       "x": 118,
@@ -615,7 +615,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "50": {
+    {
       "key": "iso_grass_a",
       "category": "terrain",
       "x": 188,
@@ -627,7 +627,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "51": {
+    {
       "key": "iso_grass_b",
       "category": "terrain",
       "x": 258,
@@ -639,7 +639,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "52": {
+    {
       "key": "iso_plaza",
       "category": "terrain",
       "x": 328,
@@ -651,7 +651,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "53": {
+    {
       "key": "iso_road",
       "category": "terrain",
       "x": 398,
@@ -663,7 +663,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "54": {
+    {
       "key": "iso_water_a",
       "category": "terrain",
       "x": 468,
@@ -675,7 +675,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "55": {
+    {
       "key": "iso_water_b",
       "category": "terrain",
       "x": 538,
@@ -687,7 +687,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "56": {
+    {
       "key": "prop_shampoo",
       "category": "items",
       "x": 6,
@@ -699,7 +699,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "57": {
+    {
       "key": "deco_bench",
       "category": "props",
       "x": 44,
@@ -711,7 +711,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "58": {
+    {
       "key": "deco_shelf",
       "category": "props",
       "x": 98,
@@ -723,7 +723,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "59": {
+    {
       "key": "prop_cake",
       "category": "items",
       "x": 158,
@@ -735,7 +735,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "60": {
+    {
       "key": "prop_gift",
       "category": "items",
       "x": 202,
@@ -747,7 +747,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "61": {
+    {
       "key": "prop_shower",
       "category": "items",
       "x": 244,
@@ -759,7 +759,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "62": {
+    {
       "key": "deco_painting",
       "category": "props",
       "x": 286,
@@ -771,7 +771,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "63": {
+    {
       "key": "hat_bunnyears",
       "category": "items",
       "x": 336,
@@ -783,7 +783,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "64": {
+    {
       "key": "prop_cupcake",
       "category": "items",
       "x": 376,
@@ -795,7 +795,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "65": {
+    {
       "key": "prop_flour",
       "category": "items",
       "x": 414,
@@ -807,7 +807,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "66": {
+    {
       "key": "prop_whisk",
       "category": "items",
       "x": 452,
@@ -819,7 +819,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "67": {
+    {
       "key": "deco_bush",
       "category": "props",
       "x": 486,
@@ -831,7 +831,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "68": {
+    {
       "key": "deco_clock",
       "category": "props",
       "x": 532,
@@ -843,7 +843,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "69": {
+    {
       "key": "hat_chef",
       "category": "items",
       "x": 570,
@@ -855,7 +855,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "70": {
+    {
       "key": "prop_dryer",
       "category": "items",
       "x": 6,
@@ -867,7 +867,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "71": {
+    {
       "key": "prop_duck",
       "category": "items",
       "x": 48,
@@ -879,7 +879,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "72": {
+    {
       "key": "prop_soap",
       "category": "items",
       "x": 86,
@@ -891,7 +891,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "73": {
+    {
       "key": "prop_toothbrush",
       "category": "items",
       "x": 124,
@@ -903,7 +903,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "74": {
+    {
       "key": "tile_bakery_a",
       "category": "terrain",
       "x": 162,
@@ -915,7 +915,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "75": {
+    {
       "key": "tile_bakery_b",
       "category": "terrain",
       "x": 200,
@@ -927,7 +927,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "76": {
+    {
       "key": "tile_bath_a",
       "category": "terrain",
       "x": 238,
@@ -939,7 +939,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "77": {
+    {
       "key": "tile_bath_b",
       "category": "terrain",
       "x": 276,
@@ -951,7 +951,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "78": {
+    {
       "key": "tile_carpet_mint",
       "category": "terrain",
       "x": 314,
@@ -963,7 +963,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "79": {
+    {
       "key": "tile_carpet_pink",
       "category": "terrain",
       "x": 352,
@@ -975,7 +975,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "80": {
+    {
       "key": "tile_kitchen_a",
       "category": "terrain",
       "x": 390,
@@ -987,7 +987,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "81": {
+    {
       "key": "tile_kitchen_b",
       "category": "terrain",
       "x": 428,
@@ -999,7 +999,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "82": {
+    {
       "key": "tile_spa_a",
       "category": "terrain",
       "x": 466,
@@ -1011,7 +1011,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "83": {
+    {
       "key": "tile_spa_b",
       "category": "terrain",
       "x": 504,
@@ -1023,7 +1023,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "84": {
+    {
       "key": "tile_wall_bakery",
       "category": "terrain",
       "x": 542,
@@ -1035,7 +1035,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "85": {
+    {
       "key": "tile_wall_bath",
       "category": "terrain",
       "x": 580,
@@ -1047,7 +1047,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "86": {
+    {
       "key": "tile_wall_bed",
       "category": "terrain",
       "x": 6,
@@ -1059,7 +1059,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "87": {
+    {
       "key": "tile_wall_house",
       "category": "terrain",
       "x": 44,
@@ -1071,7 +1071,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "88": {
+    {
       "key": "tile_wall_kitchen",
       "category": "terrain",
       "x": 82,
@@ -1083,7 +1083,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "89": {
+    {
       "key": "tile_wall_spa",
       "category": "terrain",
       "x": 120,
@@ -1095,7 +1095,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "90": {
+    {
       "key": "tile_wood_a",
       "category": "terrain",
       "x": 158,
@@ -1107,7 +1107,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "91": {
+    {
       "key": "tile_wood_b",
       "category": "terrain",
       "x": 196,
@@ -1119,7 +1119,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "92": {
+    {
       "key": "prop_ball",
       "category": "items",
       "x": 234,
@@ -1131,7 +1131,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "93": {
+    {
       "key": "prop_berry",
       "category": "items",
       "x": 270,
@@ -1143,7 +1143,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "94": {
+    {
       "key": "prop_bowl",
       "category": "items",
       "x": 306,
@@ -1155,7 +1155,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "95": {
+    {
       "key": "prop_brush",
       "category": "items",
       "x": 348,
@@ -1167,7 +1167,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "96": {
+    {
       "key": "prop_espresso",
       "category": "items",
       "x": 388,
@@ -1179,7 +1179,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "97": {
+    {
       "key": "prop_pet_towel",
       "category": "items",
       "x": 424,
@@ -1191,7 +1191,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "98": {
+    {
       "key": "prop_towel",
       "category": "items",
       "x": 466,
@@ -1203,7 +1203,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "99": {
+    {
       "key": "hat_crown",
       "category": "items",
       "x": 508,
@@ -1215,7 +1215,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "100": {
+    {
       "key": "outfit_apron",
       "category": "items",
       "x": 546,
@@ -1227,7 +1227,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "101": {
+    {
       "key": "outfit_dress",
       "category": "items",
       "x": 582,
@@ -1239,7 +1239,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "102": {
+    {
       "key": "prop_bell",
       "category": "items",
       "x": 6,
@@ -1251,7 +1251,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "103": {
+    {
       "key": "prop_book",
       "category": "items",
       "x": 40,
@@ -1263,7 +1263,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "104": {
+    {
       "key": "prop_bread",
       "category": "items",
       "x": 74,
@@ -1275,7 +1275,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "105": {
+    {
       "key": "prop_croissant",
       "category": "items",
       "x": 116,
@@ -1287,7 +1287,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "106": {
+    {
       "key": "prop_mug",
       "category": "items",
       "x": 156,
@@ -1299,7 +1299,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "107": {
+    {
       "key": "prop_pillow",
       "category": "items",
       "x": 190,
@@ -1311,7 +1311,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "108": {
+    {
       "key": "hat_beanie",
       "category": "items",
       "x": 232,
@@ -1323,7 +1323,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "109": {
+    {
       "key": "outfit_overalls",
       "category": "items",
       "x": 270,
@@ -1335,7 +1335,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "110": {
+    {
       "key": "outfit_pajama",
       "category": "items",
       "x": 308,
@@ -1347,7 +1347,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "111": {
+    {
       "key": "outfit_smock",
       "category": "items",
       "x": 346,
@@ -1359,7 +1359,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "112": {
+    {
       "key": "outfit_sweater",
       "category": "items",
       "x": 384,
@@ -1371,7 +1371,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "113": {
+    {
       "key": "prop_dough",
       "category": "items",
       "x": 422,
@@ -1383,7 +1383,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "114": {
+    {
       "key": "prop_treat",
       "category": "items",
       "x": 460,
@@ -1395,7 +1395,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "115": {
+    {
       "key": "deco_banner",
       "category": "props",
       "x": 498,
@@ -1407,7 +1407,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "116": {
+    {
       "key": "fx_bubble",
       "category": "fx",
       "x": 572,
@@ -1419,7 +1419,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "117": {
+    {
       "key": "fx_coin",
       "category": "fx",
       "x": 602,
@@ -1431,7 +1431,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "118": {
+    {
       "key": "fx_drop",
       "category": "fx",
       "x": 6,
@@ -1443,7 +1443,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "119": {
+    {
       "key": "fx_heart",
       "category": "fx",
       "x": 36,
@@ -1455,7 +1455,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "120": {
+    {
       "key": "fx_note",
       "category": "fx",
       "x": 66,
@@ -1467,7 +1467,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "121": {
+    {
       "key": "fx_paw",
       "category": "fx",
       "x": 96,
@@ -1479,7 +1479,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "122": {
+    {
       "key": "fx_sparkle",
       "category": "fx",
       "x": 126,
@@ -1491,7 +1491,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "123": {
+    {
       "key": "fx_star",
       "category": "fx",
       "x": 156,
@@ -1503,7 +1503,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "124": {
+    {
       "key": "fx_steam",
       "category": "fx",
       "x": 186,
@@ -1515,7 +1515,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "125": {
+    {
       "key": "fx_zzz",
       "category": "fx",
       "x": 216,
@@ -1527,7 +1527,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "126": {
+    {
       "key": "hat_bow",
       "category": "items",
       "x": 246,
@@ -1539,7 +1539,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "127": {
+    {
       "key": "hat_cap",
       "category": "items",
       "x": 284,
@@ -1551,7 +1551,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "128": {
+    {
       "key": "hat_scarf",
       "category": "items",
       "x": 324,
@@ -1563,7 +1563,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "129": {
+    {
       "key": "hat_sunhat",
       "category": "items",
       "x": 362,
@@ -1575,7 +1575,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "130": {
+    {
       "key": "hat_ribbon",
       "category": "items",
       "x": 404,
@@ -1587,7 +1587,7 @@
       "spanCols": 1,
       "spanRows": 1
     },
-    "131": {
+    {
       "key": "hat_glasses",
       "category": "items",
       "x": 442,
@@ -1599,5 +1599,5 @@
       "spanCols": 1,
       "spanRows": 1
     }
-  }
+  ]
 }

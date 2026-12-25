@@ -87,7 +87,14 @@ export const FrameAnimationsBox: React.FC<FrameAnimationsBoxProps> = ({
       <div className="max-h-[195px] space-y-1 overflow-y-auto pr-0.5">
         {animations.map((anim) => {
           const selected = anim.id === activeAnimationId;
-          const previewKey = anim.unitId || 'hero_heracles_blue_1';
+          const firstSpriteKeyframe = anim.tracks
+            .find((t) => t.property === 'sprite' && t.keyframes.length > 0)
+            ?.keyframes.find((kf) => typeof kf.value === 'string' && kf.value.trim().length > 0)
+            ?.value;
+          const previewKey =
+            (typeof firstSpriteKeyframe === 'string' ? firstSpriteKeyframe : undefined) ||
+            anim.unitId ||
+            'hero_heracles_blue_1';
           const thumb = customSprites[previewKey] || getSpriteDataUrl(previewKey);
           return (
             <div
