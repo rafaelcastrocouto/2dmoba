@@ -131,7 +131,7 @@
       if (selectedAv && selectedAv.holding) {
         topRightButtons.push({
           id: 'life_drop_item',
-          label: 'DROP ' + selectedAv.holding.name.split(' ')[0].toUpperCase(),
+          label: 'DROP ' + selectedAv.holding.name.split(' ').slice(-1)[0].toUpperCase(),
           span: 2,
           tone: 'accent',
           title: 'Put down ' + selectedAv.holding.name,
