@@ -64,7 +64,7 @@ import {
   saveMapOptionValues,
 } from './game/mapOptionsStorage';
 import gameSpriteCollectionUrl from '../assets/game-sprite-collection.png';
-import spriteCollectionUrl from '../assets/moba-sprite-collection.png';
+import spriteCollectionUrl from '../games/empty/empty-sprite-collection.png';
 import { sfx } from './game/sound';
 import {
   ensureSpritesInitialized,
@@ -1773,7 +1773,7 @@ export default function App() {
 
         engine.update(dt, w, h);
 
-        // Throttle React HUD snapshot updates per ui.JSON in_game.params.hudSyncIntervalMs
+        // Throttle React HUD snapshot updates per src/ui.json in_game.params.hudSyncIntervalMs
         hudSyncAccum += dt;
         if (hudSyncAccum >= hudSyncIntervalSecRef.current || engine.phase !== 'PLAYING') {
           hudSyncAccum = 0;

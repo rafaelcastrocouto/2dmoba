@@ -1,5 +1,5 @@
 import React from 'react';
-import SPRITE_COLLECTION from '../../../../assets/moba-sprite-collection.json';
+import SPRITE_COLLECTION from '../../../../games/empty/empty-sprite-collection.json';
 import { SpriteCollectionManifest } from '../../../game/atlas';
 import {
   CELL_SIZE,

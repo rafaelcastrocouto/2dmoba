@@ -46,7 +46,7 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
         type="button"
         disabled={Boolean(busyLabel)}
         onClick={onExportStandaloneIndex}
-        title="Build a standalone single-file index.html including your map, ui.JSON, HTML, and CSS edits"
+        title="Build a standalone single-file index.html including your game, src/ui.json, HTML, and CSS edits"
         className="rpg-btn w-full px-2 py-1.5 text-[9px] inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
       >
         <FileCode2 size={12} className="text-[#7dd3fc]" />
@@ -71,16 +71,16 @@ export const ScriptLayerOptions: React.FC<ScriptLayerOptionsProps> = ({
           <button
             type="button"
             onClick={onSyncActiveMapJson}
-            title="Write current Map Editor state into maps/mobaMap.json inside the zip"
+            title="Write current Editor state into its game JSON inside the zip"
             className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
           >
             <RefreshCw size={10} />
-            <span>Sync Map JSON</span>
+            <span>Sync Game JSON</span>
           </button>
           <button
             type="button"
             onClick={onSyncUiJson}
-            title="Write current UI Flow layout & connections into ui.JSON inside the zip"
+            title="Write current UI Flow layout & connections into src/ui.json inside the zip"
             className="rpg-btn px-1.5 py-1 text-[8px] inline-flex items-center justify-center gap-1"
           >
             <RefreshCw size={10} className="text-[#38bdf8]" />

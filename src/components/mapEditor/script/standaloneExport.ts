@@ -173,43 +173,43 @@ export async function generateStandaloneIndexHtml(
     }
   }
 
-  // 3. Apply edited maps/mobaMap.json, maps/emptyMap.json, or active editor map override
+  // 3. Apply edited games/moba/moba.json, games/empty/empty.json, or active editor game override
   const mapOverrides: { defaultMap?: MapData; emptyMap?: MapData } = {};
-  if (store.isModified('maps/mobaMap.json')) {
-    const parsed = parseJsonSafe<MapData>(store.getFileContent('maps/mobaMap.json'));
+  if (store.isModified('games/moba/moba.json')) {
+    const parsed = parseJsonSafe<MapData>(store.getFileContent('games/moba/moba.json'));
     if (parsed) {
       mapOverrides.defaultMap = parsed;
-      appliedOverrides.push('maps/mobaMap.json');
+      appliedOverrides.push('games/moba/moba.json');
     }
   } else if (activeEditedMap && activeEditedMap.id === DEFAULT_MAP_DATA.id) {
     mapOverrides.defaultMap = activeEditedMap;
-    appliedOverrides.push('active map');
+    appliedOverrides.push('active game');
   }
 
-  if (store.isModified('maps/emptyMap.json')) {
-    const parsed = parseJsonSafe<MapData>(store.getFileContent('maps/emptyMap.json'));
+  if (store.isModified('games/empty/empty.json')) {
+    const parsed = parseJsonSafe<MapData>(store.getFileContent('games/empty/empty.json'));
     if (parsed) {
       mapOverrides.emptyMap = parsed;
-      appliedOverrides.push('maps/emptyMap.json');
+      appliedOverrides.push('games/empty/empty.json');
     }
   } else if (activeEditedMap && activeEditedMap.id === EMPTY_MAP_DATA.id) {
     mapOverrides.emptyMap = activeEditedMap;
-    appliedOverrides.push('active empty map');
+    appliedOverrides.push('active empty game');
   }
 
   let uiOverride: UiFlowGraph | null = null;
-  if (store.isModified('ui.JSON')) {
-    const parsedUi = parseJsonSafe<unknown>(store.getFileContent('ui.JSON'));
+  if (store.isModified('src/ui.json')) {
+    const parsedUi = parseJsonSafe<unknown>(store.getFileContent('src/ui.json'));
     if (isValidUiFlowGraph(parsedUi)) {
       uiOverride = parsedUi;
-      appliedOverrides.push('ui.JSON');
+      appliedOverrides.push('src/ui.json');
     }
   } else if (
     activeUiFlow &&
     JSON.stringify(activeUiFlow) !== JSON.stringify(DEFAULT_UI_FLOW_DATA)
   ) {
     uiOverride = activeUiFlow;
-    appliedOverrides.push('active ui.JSON');
+    appliedOverrides.push('active src/ui.json');
   }
 
   const bootstrapScripts: string[] = [];

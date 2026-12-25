@@ -5,7 +5,7 @@ import {
   BLUE_TOWER_POS,
   CELL_SIZE,
   getMapSettings,
-  HERO_CONFIGS,
+  PLAYER_CONFIGS,
   MAP_DATA,
   RED_FORGE_POS,
   RED_FOUNTAIN,
@@ -154,6 +154,7 @@ export interface ScriptScreenContext {
   };
   emit: (signal: string, payload?: unknown) => void;
   storage: ScriptStorageApi;
+  playerConfigs: Record<string, unknown>;
   heroConfigs: Record<string, unknown>;
   worldTilesX: number;
   worldTilesY: number;
@@ -293,7 +294,8 @@ export interface MapScriptApi {
     redTower: typeof RED_TOWER_POS;
   };
   state: Record<string, unknown>;
-  heroConfigs: typeof HERO_CONFIGS;
+  playerConfigs: typeof PLAYER_CONFIGS;
+  heroConfigs: typeof PLAYER_CONFIGS;
   heroes: EngineInternals['heroes'];
   minions: EngineInternals['minions'];
   creeps: EngineInternals['creeps'];
@@ -394,7 +396,8 @@ function buildScriptApi(engine: EngineInternals): MapScriptApi {
       return engine.mapOptions;
     },
     storage: createMapStorage(MAP_DATA.id),
-    heroConfigs: HERO_CONFIGS,
+    playerConfigs: PLAYER_CONFIGS,
+    heroConfigs: PLAYER_CONFIGS,
     heroes: engine.heroes,
     minions: engine.minions,
     creeps: engine.creeps,

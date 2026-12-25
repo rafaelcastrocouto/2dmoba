@@ -575,8 +575,8 @@ export function createDefaultScreenDomElements(
                       'button',
                       'start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap',
                       {
-                        label: 'Map Editor Button',
-                        text: 'Map Editor',
+                        label: 'Editor Button',
+                        text: 'Editor',
                         onClickSignal: 'map_editor_pressed',
                       }
                     ),
@@ -1874,12 +1874,12 @@ export function createDefaultScreenDomElements(
     case 'map_editor':
       return [
         el('el_editor_shell', 'section', 'rpg-window w-full max-w-[780px] p-3 flex flex-col gap-2.5 mx-auto', {
-          label: 'Map Editor Shell',
+          label: 'Editor Shell',
           children: [
             el('el_editor_header', 'header', 'flex flex-wrap items-center justify-between gap-2 border-b border-[#4d3c2b] pb-2', {
               children: [
                 el('el_editor_title', 'h2', 'font-rpg-title text-[16px] text-[#fff5db] m-0', {
-                  text: 'MAP EDITOR',
+                  text: 'EDITOR',
                 }),
                 el('el_editor_actions', 'div', 'flex items-center gap-1.5', {
                   children: [

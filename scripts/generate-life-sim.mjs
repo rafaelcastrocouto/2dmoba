@@ -1,4 +1,4 @@
-// Generates classic 16-bit SNES/Genesis pixel-art sprite collection + atlas + maps/lifeSimMap.json
+// Generates classic 16-bit SNES/Genesis pixel-art sprite collection + atlas + games/life-sim/life-sim.json
 // Zero external image dependencies (pure Node RGBA + zlib PNG encoder + JSZip for scriptsZip).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,9 +6,11 @@ import zlib from 'node:zlib';
 import JSZip from 'jszip';
 
 const ROOT = process.cwd();
-const OUT_PNG = path.join(ROOT, 'assets', 'life-sprite-collection.png');
-const OUT_JSON = path.join(ROOT, 'assets', 'life-sprite-collection.json');
-const OUT_MAP = path.join(ROOT, 'maps', 'lifeSimMap.json');
+const OUT_DIR = path.join(ROOT, 'games', 'life-sim');
+fs.mkdirSync(OUT_DIR, { recursive: true });
+const OUT_PNG = path.join(OUT_DIR, 'life-sprite-collection.png');
+const OUT_JSON = path.join(OUT_DIR, 'life-sprite-collection.json');
+const OUT_MAP = path.join(OUT_DIR, 'life-sim.json');
 const SCRIPTS_DIR = path.join(ROOT, 'scripts', 'life-sim-scripts');
 
 // --- Palette: Curated 16-bit SNES/Genesis sunlit cozy colors ---

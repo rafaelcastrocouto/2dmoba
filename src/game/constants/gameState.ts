@@ -1,15 +1,16 @@
-import lifeSpriteCollectionUrl from '../../../assets/life-sprite-collection.png';
-import mobaSpriteCollectionUrl from '../../../assets/moba-sprite-collection.png';
-import rtsSpriteCollectionUrl from '../../../assets/rts-sprite-collection.png';
-import tdSpriteCollectionUrl from '../../../assets/td-sprite-collection.png';
-import tetroSpriteCollectionUrl from '../../../assets/tetro-sprite-collection.png';
-import rawChessMapData from '../../../maps/chessMap.json';
-import rawEmptyMapData from '../../../maps/emptyMap.json';
-import rawLifeSimMapData from '../../../maps/lifeSimMap.json';
-import rawMapData from '../../../maps/mobaMap.json';
-import rawRtsMapData from '../../../maps/rtsMap.json';
-import rawTdMapData from '../../../maps/tdMap.json';
-import rawTetroMapData from '../../../maps/tetroMap.json';
+import emptySpriteCollectionUrl from '../../../games/empty/empty-sprite-collection.png';
+import lifeSpriteCollectionUrl from '../../../games/life-sim/life-sprite-collection.png';
+import mobaSpriteCollectionUrl from '../../../games/moba/moba-sprite-collection.png';
+import rtsSpriteCollectionUrl from '../../../games/rts/rts-sprite-collection.png';
+import tdSpriteCollectionUrl from '../../../games/td/td-sprite-collection.png';
+import tetroSpriteCollectionUrl from '../../../games/tetro/tetro-sprite-collection.png';
+import rawChessGameData from '../../../games/chess/chess.json';
+import rawEmptyGameData from '../../../games/empty/empty.json';
+import rawLifeSimGameData from '../../../games/life-sim/life-sim.json';
+import rawMobaGameData from '../../../games/moba/moba.json';
+import rawRtsGameData from '../../../games/rts/rts.json';
+import rawTdGameData from '../../../games/td/td.json';
+import rawTetroGameData from '../../../games/tetro/tetro.json';
 import type { SpriteCollectionManifest } from '../atlas';
 import {
   actionRulesRequireRegionCheck,
@@ -21,23 +22,23 @@ import { sfx } from '../sound';
 import { setMapAtlasSheet, setMapCustomSprites } from '../sprites';
 import { cloneUiFlowGraph } from '../uiFlow';
 import { getMapPaths } from './gridEncoding';
-import { syncHeroConfigsFromMapData } from './heroConfigs';
+import { syncPlayerConfigsFromMapData } from './playerConfigs';
 import { syncShopItemsFromMapData } from './shopItems';
 import type { MapData, MapEditorLayerSettings, MapGameSettings, MapUnitOverride } from './types';
 
 export const DEFAULT_MAP_SETTINGS: MapGameSettings = {
-  gameSpeedMultiplier: 0.8,
+  gameSpeedMultiplier: 1.0,
   initialMatchTime: 0,
-  initialWaveTimer: 2.0,
+  initialWaveTimer: 0,
   initialHeroGold: 0,
-  passiveGoldAmount: 2,
+  passiveGoldAmount: 0,
   passiveGoldInterval: 1,
   recallDuration: 3.0,
-  goldMineCaptureTime: 3.2,
-  goldMineCooldown: 35,
-  goldMineBonusGold: 150,
-  goldMineBonusXp: 80,
-  cameraMode: 'moba',
+  goldMineCaptureTime: 3.0,
+  goldMineCooldown: 30,
+  goldMineBonusGold: 0,
+  goldMineBonusXp: 0,
+  cameraMode: 'follow',
   mirrorAxis: 'diagonal_point',
   allowMouseMove: true,
   allowWasdMove: true,
@@ -101,9 +102,9 @@ export function getMapSettings(mapData: Pick<MapData, 'settings'> = MAP_DATA): M
         ? Math.max(0, Math.round(raw.goldMineBonusXp))
         : DEFAULT_MAP_SETTINGS.goldMineBonusXp,
     cameraMode:
-      raw.cameraMode === 'follow' || raw.cameraMode === 'side_scroller'
+      raw.cameraMode === 'moba' || raw.cameraMode === 'follow' || raw.cameraMode === 'side_scroller'
         ? raw.cameraMode
-        : 'moba',
+        : DEFAULT_MAP_SETTINGS.cameraMode,
     mirrorAxis:
       raw.mirrorAxis === 'diagonal_tl_br' ||
       raw.mirrorAxis === 'diagonal_tr_bl' ||
@@ -153,58 +154,68 @@ function hydrateBuiltInAtlas(source: MapData, fallbackUrl: string): MapData {
   return copy;
 }
 
-const initialDefaultMapSource = standaloneOverrideMaps?.defaultMap ?? (rawMapData as unknown as MapData);
-const initialEmptyMapSource = standaloneOverrideMaps?.emptyMap ?? (rawEmptyMapData as unknown as MapData);
+const initialMobaGameSource = standaloneOverrideMaps?.defaultMap ?? (rawMobaGameData as unknown as MapData);
+const initialEmptyGameSource = standaloneOverrideMaps?.emptyMap ?? (rawEmptyGameData as unknown as MapData);
 
 export const DEFAULT_MAP_DATA: MapData = hydrateBuiltInAtlas(
-  initialDefaultMapSource,
+  initialMobaGameSource,
   mobaSpriteCollectionUrl
 );
 export const RTS_MAP_DATA: MapData = hydrateBuiltInAtlas(
-  rawRtsMapData as unknown as MapData,
+  rawRtsGameData as unknown as MapData,
   rtsSpriteCollectionUrl
 );
 export const TD_MAP_DATA: MapData = hydrateBuiltInAtlas(
-  rawTdMapData as unknown as MapData,
+  rawTdGameData as unknown as MapData,
   tdSpriteCollectionUrl
 );
 export const CHESS_MAP_DATA: MapData = JSON.parse(
-  JSON.stringify(rawChessMapData)
+  JSON.stringify(rawChessGameData)
 ) as MapData;
 export const TETRO_MAP_DATA: MapData = hydrateBuiltInAtlas(
-  rawTetroMapData as unknown as MapData,
+  rawTetroGameData as unknown as MapData,
   tetroSpriteCollectionUrl
 );
 export const LIFE_SIM_MAP_DATA: MapData = hydrateBuiltInAtlas(
-  rawLifeSimMapData as unknown as MapData,
+  rawLifeSimGameData as unknown as MapData,
   lifeSpriteCollectionUrl
 );
 export const EMPTY_MAP_DATA: MapData = hydrateBuiltInAtlas(
-  initialEmptyMapSource,
-  mobaSpriteCollectionUrl
+  initialEmptyGameSource,
+  emptySpriteCollectionUrl
 );
+
+export const DEFAULT_EDITOR_GAME: MapData = EMPTY_MAP_DATA;
+
 export const BUILT_IN_MAPS: MapData[] = [
+  EMPTY_MAP_DATA,
   DEFAULT_MAP_DATA,
   RTS_MAP_DATA,
   TD_MAP_DATA,
   CHESS_MAP_DATA,
   TETRO_MAP_DATA,
   LIFE_SIM_MAP_DATA,
-  EMPTY_MAP_DATA,
 ];
+
 export const BUILT_IN_MAP_FILES: Record<string, MapData> = {
-  'maps/chessMap.json': CHESS_MAP_DATA,
-  'maps/emptyMap.json': EMPTY_MAP_DATA,
-  'maps/lifeSimMap.json': LIFE_SIM_MAP_DATA,
-  'maps/mobaMap.json': DEFAULT_MAP_DATA,
-  'maps/rtsMap.json': RTS_MAP_DATA,
-  'maps/tdMap.json': TD_MAP_DATA,
-  'maps/tetroMap.json': TETRO_MAP_DATA,
+  'games/chess/chess.json': CHESS_MAP_DATA,
+  'games/empty/empty.json': EMPTY_MAP_DATA,
+  'games/life-sim/life-sim.json': LIFE_SIM_MAP_DATA,
+  'games/moba/moba.json': DEFAULT_MAP_DATA,
+  'games/rts/rts.json': RTS_MAP_DATA,
+  'games/td/td.json': TD_MAP_DATA,
+  'games/tetro/tetro.json': TETRO_MAP_DATA,
 };
+
 export const MAP_DATA = hydrateBuiltInAtlas(
-  initialDefaultMapSource,
+  initialMobaGameSource,
   mobaSpriteCollectionUrl
 );
+
+// Canonical game-centric aliases
+export const BUILT_IN_GAMES = BUILT_IN_MAPS;
+export const BUILT_IN_GAME_FILES = BUILT_IN_MAP_FILES;
+export const GAME_DATA = MAP_DATA;
 
 export let HAS_CLOSED_REGIONS = false;
 export let CLOSED_REGIONS_CHECK = false;
@@ -249,7 +260,7 @@ syncClosedRegionFlags(MAP_DATA);
 
 sfx.registerMapSamples(MAP_DATA.audioSamples);
 sfx.setSoundtrack(MAP_DATA.soundtrack);
-syncHeroConfigsFromMapData(MAP_DATA);
+syncPlayerConfigsFromMapData(MAP_DATA);
 syncShopItemsFromMapData(MAP_DATA);
 
 const INITIAL_SETTINGS = getMapSettings(MAP_DATA);
@@ -325,12 +336,13 @@ export function applyMapData(next: MapData): void {
     next.buildings?.forges?.blue?.shopInteractRange ??
     next.buildings?.fountains?.blue?.shopInteractRange ??
     320;
-  const heroCfgList = Object.values(next.heroConfigs ?? {});
-  const firstHeroMaxItems = heroCfgList.find(
+  const playerCfgSource = next.playerConfigs ?? next.heroConfigs ?? {};
+  const playerCfgList = Object.values(playerCfgSource);
+  const firstMaxItems = playerCfgList.find(
     (h) => typeof h?.maxItems === 'number' && Number.isFinite(h.maxItems)
   )?.maxItems;
   MAX_HERO_ITEMS =
-    typeof firstHeroMaxItems === 'number' ? Math.max(0, Math.min(6, Math.round(firstHeroMaxItems))) : 4;
+    typeof firstMaxItems === 'number' ? Math.max(0, Math.min(6, Math.round(firstMaxItems))) : 4;
   RECALL_DURATION = nextSettings.recallDuration;
   GOLD_MINE_CAPTURE_RADIUS = next.goldMine.captureRadius;
   GOLD_MINE_RING_RADIUS = next.goldMine.ringRadius;
@@ -436,19 +448,31 @@ export function applyMapData(next: MapData): void {
   MAP_DATA.data = next.data
     ? (JSON.parse(JSON.stringify(next.data)) as MapData['data'])
     : undefined;
-  MAP_DATA.heroConfigs = next.heroConfigs
-    ? (JSON.parse(JSON.stringify(next.heroConfigs)) as MapData['heroConfigs'])
+  const resolvedPlayers = next.playerConfigs ?? next.heroConfigs;
+  MAP_DATA.playerConfigs = resolvedPlayers
+    ? (JSON.parse(JSON.stringify(resolvedPlayers)) as MapData['playerConfigs'])
     : undefined;
+  delete MAP_DATA.heroConfigs;
   MAP_DATA.shopItems = next.shopItems
     ? (JSON.parse(JSON.stringify(next.shopItems)) as MapData['shopItems'])
     : undefined;
-  MAP_DATA.creepTemplates = next.creepTemplates
-    ? (JSON.parse(JSON.stringify(next.creepTemplates)) as MapData['creepTemplates'])
-    : undefined;
-  MAP_DATA.minionTemplates = next.minionTemplates
-    ? (JSON.parse(JSON.stringify(next.minionTemplates)) as MapData['minionTemplates'])
-    : undefined;
+  const mergedCreeps = next.unitsTemplate?.creeps ?? next.creepTemplates;
+  const mergedMinions = next.unitsTemplate?.minions ?? next.minionTemplates;
+  MAP_DATA.unitsTemplate =
+    mergedCreeps || mergedMinions
+      ? (JSON.parse(
+          JSON.stringify({
+            ...(mergedCreeps ? { creeps: mergedCreeps } : {}),
+            ...(mergedMinions ? { minions: mergedMinions } : {}),
+          })
+        ) as MapData['unitsTemplate'])
+      : undefined;
+  delete MAP_DATA.creepTemplates;
+  delete MAP_DATA.minionTemplates;
   syncClosedRegionFlags(MAP_DATA);
-  syncHeroConfigsFromMapData(MAP_DATA);
+  syncPlayerConfigsFromMapData(MAP_DATA);
   syncShopItemsFromMapData(MAP_DATA);
 }
+
+export const cloneGameData = cloneMapData;
+export const applyGameData = applyMapData;

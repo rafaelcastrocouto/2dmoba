@@ -12,7 +12,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import SPRITE_COLLECTION from '../../../../assets/moba-sprite-collection.json';
+import SPRITE_COLLECTION from '../../../../games/empty/empty-sprite-collection.json';
 import {
   DEFAULT_AUTOTILE_SETS,
   SpriteCollectionManifest,
@@ -21,7 +21,7 @@ import { resolveAutotileSet } from '../../../game/autotile';
 import {
   CELL_SIZE,
   decodeCustomLayerTiles,
-  DEFAULT_MAP_DATA,
+  DEFAULT_EDITOR_GAME,
   FrameAnimationTrack,
   FrameKeyframe,
   FrameTrackProperty,
@@ -268,7 +268,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   useEffect(() => subscribeSpritesUpdated(() => setSpriteRevision((r) => r + 1)), []);
 
   const [baseMap, setBaseMap] = useState<MapData>(() =>
-    hydrateEditorMapData(initialMap ?? DEFAULT_MAP_DATA)
+    hydrateEditorMapData(initialMap ?? DEFAULT_EDITOR_GAME)
   );
   const worldCellSize = baseMap.world?.cellSize || CELL_SIZE;
   const worldTilesX = baseMap.world?.tilesX || WORLD_TILES_X;
@@ -314,7 +314,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [snapPathsToGrid, setSnapPathsToGrid] = useState(true);
   const [editorClipboard, setEditorClipboard] = useState<EditorClipboardData | null>(null);
   const [objectOverrides, setObjectOverrides] = useState<Record<string, ObjectOverride>>(() =>
-    hydrateObjectOverridesFromMap(initialMap ?? DEFAULT_MAP_DATA, [
+    hydrateObjectOverridesFromMap(initialMap ?? DEFAULT_EDITOR_GAME, [
       ...ALL_PALETTE_ITEMS,
       ...(initialMap?.customUnits ?? []).map(customUnitDefToPaletteItem),
     ])
@@ -421,14 +421,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [frameSnapEnabled, setFrameSnapEnabled] = useState(true);
   const [frameOnionSkinEnabled, setFrameOnionSkinEnabled] = useState(false);
   const [mapScripts, setMapScripts] = useState<Record<string, string>>(() => {
-    const raw = resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {};
+    const raw = resolveMapScripts(initialMap ?? DEFAULT_EDITOR_GAME) ?? {};
     const scriptUi = raw['ui_screens.js'] ? parseMapUiFlowFromScript(raw['ui_screens.js']) : null;
     const mergedUi = mergeGameAndMapUiFlow(getLiveUiFlowGraph(), initialMap?.uiFlow ?? scriptUi);
     return ensureMapUiScriptEntry(raw, mergedUi);
   });
   const packedScriptsZipRef = useRef<{ signature: string; zipDataUrl: string | undefined }>({
     signature: '',
-    zipDataUrl: (initialMap ?? DEFAULT_MAP_DATA).scriptsZip,
+    zipDataUrl: (initialMap ?? DEFAULT_EDITOR_GAME).scriptsZip,
   });
 
   const getMapScriptsSignature = (scripts: Record<string, string>): string => {
@@ -473,7 +473,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   });
   const [pickTarget, setPickTarget] = useState<ActionPickTarget>(null);
   const [uiFlow, setUiFlow] = useState<UiFlowGraph>(() => {
-    const raw = resolveMapScripts(initialMap ?? DEFAULT_MAP_DATA) ?? {};
+    const raw = resolveMapScripts(initialMap ?? DEFAULT_EDITOR_GAME) ?? {};
     const scriptUi = raw['ui_screens.js'] ? parseMapUiFlowFromScript(raw['ui_screens.js']) : null;
     return mergeGameAndMapUiFlow(getLiveUiFlowGraph(), initialMap?.uiFlow ?? scriptUi);
   });
@@ -516,7 +516,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const [selectedLayerKey, setSelectedLayerKey] = useState<LayerKey>('terrain');
   const [selectedTileLayerId, setSelectedTileLayerId] = useState<string>('grass');
   const [layerSettings, setLayerSettings] = useState<MapEditorLayerSettings>(() =>
-    getLayerSettings(initialMap ?? DEFAULT_MAP_DATA)
+    getLayerSettings(initialMap ?? DEFAULT_EDITOR_GAME)
   );
   const [zoomIndexByMode, setZoomIndexByMode] = useState<Record<EditorMode, number>>({
     image: 2,
@@ -572,7 +572,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   };
   const [layersVisible, setLayersVisible] = useState<Record<LayerKey, boolean>>({
     terrain: true,
-    terrainLane: !(initialMap ?? DEFAULT_MAP_DATA)?.editorLayers?.tiles?.laneDeleted,
+    terrainLane: !(initialMap ?? DEFAULT_EDITOR_GAME)?.editorLayers?.tiles?.laneDeleted,
     lane: true,
     obstacles: true,
     buildings: true,
@@ -589,7 +589,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   } | null>(null);
   const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity>(() => ({
     source: 'none',
-    title: initialMap?.name ?? DEFAULT_MAP_DATA.name,
+    title: initialMap?.name ?? DEFAULT_EDITOR_GAME.name,
     kind: initialMap ? 'Loaded Map' : 'Arena Overview',
     behavior: initialMap ? 'Returned from map test' : 'Select an object or paint terrain',
     x: Math.round(
@@ -671,7 +671,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     const store = new ProjectZipStore();
     store.syncMapScripts(mapScripts);
     if (JSON.stringify(uiFlow) !== JSON.stringify(DEFAULT_UI_FLOW_DATA)) {
-      store.writeFile('ui.JSON', serializeUiFlowToJsonText(uiFlow));
+      store.writeFile('src/ui.json', serializeUiFlowToJsonText(uiFlow));
     }
     scriptStoreRef.current = store;
   }
@@ -1740,14 +1740,14 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setMapScripts(scriptStore.extractMapScripts());
     if (options?.syncGlobalGameUi) {
       saveLiveUiFlowGraph(graph);
-      scriptStore.writeFile('ui.JSON', serializeUiFlowToJsonText(graph));
+      scriptStore.writeFile('src/ui.json', serializeUiFlowToJsonText(graph));
     } else if (editGame) {
-      // Keep global shell edits in ui.JSON while keeping map-scoped HUD/screen edits strictly inside each map.
+      // Keep global shell edits in src/ui.json while keeping game-scoped HUD/screen edits strictly inside each game.
       const gameOnly = extractGameUiFlow(graph);
       const currentGlobal = getLiveUiFlowGraph();
       const mergedGlobal = mergeGameAndMapUiFlow(gameOnly, extractMapUiFlow(currentGlobal));
       saveLiveUiFlowGraph(mergedGlobal);
-      scriptStore.writeFile('ui.JSON', serializeUiFlowToJsonText(mergedGlobal));
+      scriptStore.writeFile('src/ui.json', serializeUiFlowToJsonText(mergedGlobal));
     }
     setScriptRevision((r) => r + 1);
   };
@@ -2217,7 +2217,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     commitUiGraph(
       nextGraph,
       editGame
-        ? 'Restored default 2DMOBA ui.JSON flowchart and signal connections.'
+        ? 'Restored default shell src/ui.json flowchart and signal connections.'
         : 'Restored default map UI screens and editor signal connections.'
     );
     setSelectedUiScreenId(visible.screens[0]?.id ?? null);
@@ -4720,7 +4720,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleScriptContentChange = (path: string, nextContent: string) => {
     const clean = normalizeProjectPath(path);
     scriptStore.writeFile(clean, nextContent);
-    if (clean.toLowerCase() === 'ui.json') {
+    if (clean.toLowerCase() === 'src/ui.json' || clean.toLowerCase() === 'ui.json') {
       applyUiJsonTextIfValid(nextContent);
     } else if (clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
       syncMapScriptsStateFromStore();
@@ -4836,7 +4836,7 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
   const handleRevertScriptFile = (path: string) => {
     const clean = normalizeProjectPath(path);
     if (!scriptStore.resetFile(clean)) return;
-    if (clean.toLowerCase() === 'ui.json') {
+    if (clean.toLowerCase() === 'src/ui.json' || clean.toLowerCase() === 'ui.json') {
       applyUiJsonTextIfValid(scriptStore.getFileContent(clean));
     } else if (clean.startsWith(MAP_SCRIPTS_FOLDER_PREFIX)) {
       syncMapScriptsStateFromStore();
@@ -4848,8 +4848,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
 
   const handleResetAllScriptFiles = () => {
     scriptStore.resetAll();
-    if (scriptStore.hasFile('ui.JSON')) {
-      applyUiJsonTextIfValid(scriptStore.getFileContent('ui.JSON'));
+    if (scriptStore.hasFile('src/ui.json')) {
+      applyUiJsonTextIfValid(scriptStore.getFileContent('src/ui.json'));
     }
     syncMapScriptsStateFromStore();
     const defaults = getDefaultOpenScriptPaths(scriptStore);
@@ -4925,16 +4925,19 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
       snapshot,
       getProceduralObjects: (m, s) => getProceduralMapObjects(m, s, mirrorSymmetry, mirrorAxis),
     });
-    const targetPath = 'maps/mobaMap.json';
+    const targetPath =
+      serialized.id === DEFAULT_EDITOR_GAME.id
+        ? 'games/empty/empty.json'
+        : `games/${serialized.id}/${serialized.id}.json`;
     scriptStore.writeFile(targetPath, `${JSON.stringify(serialized, null, 2)}\n`);
     setScriptRevision((r) => r + 1);
     setOpenScriptTabs((prev) => (prev.includes(targetPath) ? prev : [...prev, targetPath]));
     setActiveScriptPath(targetPath);
-    setStatusMessage(`Synced current editor map "${serialized.name}" -> ${targetPath}.`);
+    setStatusMessage(`Synced current editor game "${serialized.name}" -> ${targetPath}.`);
   };
 
   const handleSyncUiJson = () => {
-    const targetPath = 'ui.JSON';
+    const targetPath = 'src/ui.json';
     saveLiveUiFlowGraph(uiFlow);
     scriptStore.writeFile(targetPath, serializeUiFlowToJsonText(uiFlow));
     setScriptRevision((r) => r + 1);
@@ -5015,8 +5018,8 @@ export const MapEditorMenu: React.FC<MapEditorMenuProps> = ({
     setScriptBusyLabel('zip');
     try {
       const { loadedCount } = await scriptStore.importFromZip(file);
-      if (scriptStore.hasFile('ui.JSON')) {
-        applyUiJsonTextIfValid(scriptStore.getFileContent('ui.JSON'));
+      if (scriptStore.hasFile('src/ui.json')) {
+        applyUiJsonTextIfValid(scriptStore.getFileContent('src/ui.json'));
       }
       syncMapScriptsStateFromStore();
       const defaults = getDefaultOpenScriptPaths(scriptStore);

@@ -1,6 +1,6 @@
 import type { FloorDebris, Obstacle } from '../types';
 import type { DebrisLegendEntry, MapData, MapPath, MapPattern, PropsLegendEntry } from './types';
-import { CELL_SIZE } from './mapState';
+import { CELL_SIZE } from './gameState';
 
 export const DEFAULT_PROPS_LEGEND: PropsLegendEntry[] = [
   { character: 'T', id: 'roTree', radius: 24, blocksPathfinding: true },

@@ -132,16 +132,32 @@ function singleFileBuildPlugin(): Plugin {
 }
 
 /**
- * Strips `atlasImageDataUrl` from bundled built-in map JSON imports during build
+ * Strips `atlasImageDataUrl` from bundled built-in game JSON imports during build
  * whenever the embedded PNG is byte-for-byte identical to an existing file in
- * `assets/*-sprite-collection.png`. On-disk `maps/*.json` files remain untouched
- * and self-contained for direct import/download, while runtime hydration in
- * `src/game/constants/mapState.ts` re-attaches the single shared inlined PNG URL.
+ * `games/<id>/*-sprite-collection.png` or `assets/*-sprite-collection.png`. On-disk
+ * `games/<id>/<id>.json` files remain untouched and self-contained for direct
+ * import/download, while runtime hydration in `src/game/constants/gameState.ts`
+ * re-attaches the single shared inlined PNG URL.
  */
 function dedupeBuiltInMapAtlasesPlugin(): Plugin {
-  const mapsDir = path.resolve(rootDir, 'maps') + path.sep;
+  const gamesDir = path.resolve(rootDir, 'games') + path.sep;
   const assetsDir = path.resolve(rootDir, 'assets');
   const assetShaToFile = new Map<string, string>();
+
+  const scanSpritePngs = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanSpritePngs(full);
+      } else if (entry.name.endsWith('-sprite-collection.png')) {
+        const hash = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+        if (!assetShaToFile.has(hash)) {
+          assetShaToFile.set(hash, full);
+        }
+      }
+    }
+  };
 
   return {
     name: 'dedupe-builtin-map-atlases',
@@ -149,17 +165,13 @@ function dedupeBuiltInMapAtlasesPlugin(): Plugin {
     enforce: 'pre',
     buildStart() {
       assetShaToFile.clear();
-      if (!fs.existsSync(assetsDir)) return;
-      for (const file of fs.readdirSync(assetsDir)) {
-        if (!file.endsWith('-sprite-collection.png')) continue;
-        const full = path.join(assetsDir, file);
-        const hash = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
-        assetShaToFile.set(hash, file);
-      }
+      scanSpritePngs(path.resolve(rootDir, 'games'));
+      scanSpritePngs(assetsDir);
     },
     transform(code, id) {
       const cleanId = id.split('?')[0];
-      if (!cleanId.startsWith(mapsDir) || !cleanId.endsWith('.json')) return null;
+      if (!cleanId.startsWith(gamesDir) || !cleanId.endsWith('.json')) return null;
+      if (cleanId.endsWith('-sprite-collection.json')) return null;
       let parsed: Record<string, unknown>;
       try {
         parsed = JSON.parse(code) as Record<string, unknown>;

@@ -1,11 +1,11 @@
 import JSZip from 'jszip';
-import { BUILT_IN_MAP_FILES } from '../../../game/constants/mapState';
+import { BUILT_IN_GAME_FILES } from '../../../game/constants/gameState';
 
 const RAW_PROJECT_FILES = import.meta.glob<string>(
   [
-    '/src/**/*.{ts,tsx,css,html,md}',
-    '/ui.JSON',
+    '/src/**/*.{ts,tsx,css,html,md,json}',
     '/assets/*-sprite-collection.json',
+    '/games/*/*-sprite-collection.json',
     '/package.json',
     '/tsconfig.json',
     '/vite.config.ts',
@@ -18,7 +18,10 @@ const RAW_PROJECT_FILES = import.meta.glob<string>(
 );
 
 const BINARY_ASSET_URLS = import.meta.glob<string>(
-  '/assets/*.{png,jpg,jpeg,webp,ico,svg}',
+  [
+    '/assets/*.{png,jpg,jpeg,webp,ico,svg}',
+    '/games/*/*.{png,jpg,jpeg,webp,ico,svg}',
+  ],
   { eager: true, import: 'default' }
 );
 
@@ -158,11 +161,11 @@ export class ProjectZipStore {
       this.baselineTexts.set(clean, content);
     }
 
-    // Reuse already-imported built-in maps instead of bundling a second ?raw copy of maps/*.json
-    for (const [mapPath, mapData] of Object.entries(BUILT_IN_MAP_FILES)) {
-      const clean = normalizeProjectPath(mapPath);
+    // Reuse already-imported built-in games instead of bundling a second ?raw copy of games/*/*.json
+    for (const [gamePath, gameData] of Object.entries(BUILT_IN_GAME_FILES)) {
+      const clean = normalizeProjectPath(gamePath);
       if (!clean) continue;
-      const content = JSON.stringify(mapData, null, 2);
+      const content = JSON.stringify(gameData, null, 2);
       this.zip.file(clean, content);
       this.textFiles.set(clean, content);
       this.baselineTexts.set(clean, content);

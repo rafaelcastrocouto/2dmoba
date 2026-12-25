@@ -106,7 +106,7 @@ export const EditorHeaderToolbar: React.FC<EditorHeaderToolbarProps> = ({
   <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 border-b-2 border-[#4d3c2b] pb-2 shrink-0">
     <div className="col-start-1 row-start-1 min-w-0">
       <h1 className="font-rpg-title text-[13px] sm:text-[16px] text-[#fff5db] m-0 truncate">
-        MAP EDITOR
+        EDITOR
       </h1>
       <button
         type="button"

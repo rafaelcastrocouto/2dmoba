@@ -1,5 +1,5 @@
 // Sunny Life — 05_ui_screens.js
-// Map-scoped UI flow markers synchronized with maps/lifeSimMap.json.
+// Game-scoped UI flow markers synchronized with games/life-sim/life-sim.json.
 
 /* @2dmoba-map-ui-flow:start */
 export const MAP_UI_FLOW = {

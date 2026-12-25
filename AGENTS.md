@@ -1,7 +1,7 @@
 # Agent instructions
 
-- Treat files under `src/` (and root `ui.JSON`, `maps/*.json`) as the source of truth. The root `index.html` is a generated, self-contained single-file build.
-- Read [`documentation.md`](documentation.md) and [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) before making structural changes—they document the separation between map content (`maps/*.json`, custom map scripts, `ui.JSON`) and the engine/editor codebase (`MobaEngine` vs. React HUD loop, input/gamepad navigation scopes, save-state serialization, and sprite pipeline).
+- Treat files under `src/` (including `src/ui.json`) and `games/<id>/` (`<id>.json` and `<id>-sprite-collection.png/.json`) as the source of truth. The root `index.html` is a generated, self-contained single-file build.
+- Read [`documentation.md`](documentation.md) and [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) before making structural changes—they document the separation between game content (`games/<id>/<id>.json`, custom game scripts, `src/ui.json`) and the engine/editor codebase (`MobaEngine` vs. React HUD loop, input/gamepad navigation scopes, save-state serialization, and sprite pipeline).
 - **UI & Environment Invariants:**
   - Never use `window.alert`, `window.confirm`, or `window.open`; implement confirmations as in-app modals.
   - Any new menu, modal, or drawer must declare `data-gamepad-scope` (plus `data-gamepad-default` / `data-gamepad-back` where appropriate) so spatial joystick navigation works everywhere.
@@ -11,16 +11,16 @@
 - Always run `npm run build` before deploying, publishing, or syncing/pushing to GitHub so the root `index.html` matches the latest source and assets.
 - If the build cannot complete, report that the root `index.html` was not regenerated.
 
-## Map Creation Steps (Editor Pipeline)
+## Game Creation Steps (Editor Pipeline)
 
-Follow the game editor workflow when building a new map:
-1. **Create Sprites** — Craft cohesive, outline-crisp sprites plus a dedicated map thumbnail (`thumbSprite`).
-2. **Create Atlas** — Pack sprites into a dedicated `assets/<id>-sprite-collection.png/.json` sheet and embed `atlasImageDataUrl` + `atlasLayout` inside `maps/<id>Map.json`.
+Follow the game editor workflow when building a new game:
+1. **Create Sprites** — Craft cohesive, outline-crisp sprites plus a dedicated game thumbnail (`thumbSprite`).
+2. **Create Atlas** — Pack sprites into a dedicated `games/<id>/<id>-sprite-collection.png/.json` sheet and embed `atlasImageDataUrl` + `atlasLayout` inside `games/<id>/<id>.json`.
 3. **Frames to Animate Sprites** — Define keyframe animation tracks (`frameAnimations`) for idle bounces, blinks, interactions, and FX.
 4. **Use Tiles to Build World** — Author ground, walls, roads, and room floors using compact ASCII `terrain`/`props`/`debris` grids and `customLayers`.
 5. **Place Objects (Draggable / Interactive)** — Register units/props in `customUnits` and place starting entities in `proceduralObjects` with touch-friendly hit targets and z-ordering.
 6. **Actions for Rewards** — Wire declarative `MapData.actions` rules for coins, stars, hearts, unlocks, and feedback messages.
-7. **Audio and Music** — Populate editable `audioSamples` (synth SFX) and looping `soundtrack` songs (MIDI mode) matching the map's mood.
+7. **Audio and Music** — Populate editable `audioSamples` (synth SFX) and looping `soundtrack` songs (MIDI mode) matching the game's mood.
 
 ## Art Direction
 
@@ -30,4 +30,3 @@ Follow the game editor workflow when building a new map:
 - **Multi-Layered Parallax Backgrounds:** Deep atmospheric depth—most environments feature layered parallax (distant skies, mountains/hills, mist/clouds, mid-ground structures, and foreground silhouettes).
 - **Fluid Frame-by-Frame Animation:** Expressive, snappy keyframe animations with lively bounce and squash-and-stretch.
 - **Vibrant Cartoony Vibe:** Cheerful, bouncy, and kawaii.
-

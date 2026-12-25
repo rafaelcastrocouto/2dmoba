@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, RotateCcw, Sliders, Trash2, X } from 'lucide-react';
-import SPRITE_COLLECTION from '../../../assets/moba-sprite-collection.json';
+import SPRITE_COLLECTION from '../../../games/empty/empty-sprite-collection.json';
 import {
   AUTOTILE_SLOT_ORDER,
   AutotileSetDef,
@@ -48,7 +48,7 @@ const MIN_GRID_TILES = 4;
 const MAX_GRID_TILES = 200;
 
 /**
- * Root keys edited directly in dedicated Map Editor modes or the first two
+ * Root keys edited directly in dedicated Editor modes or the first two
  * Settings tabs, excluded from the generic "Map JSON Data" root property list.
  */
 const EXCLUDED_ROOT_KEYS = new Set<string>([
@@ -83,7 +83,9 @@ const EXCLUDED_ROOT_KEYS = new Set<string>([
   'unitOverrides',
   'customUnits',
   'removedPaletteUnitIds',
+  'playerConfigs',
   'heroConfigs',
+  'unitsTemplate',
   'creepTemplates',
   'minionTemplates',
   'shopItems',
@@ -789,7 +791,7 @@ export const MapSettingsModal: React.FC<MapSettingsModalProps> = ({
                     <span className="flex flex-col gap-0.5">
                       <span>Edit Game</span>
                       <span className="text-[8px] text-[#b7ab9a] font-normal">
-                        Show core game scripts, game shell UI screens/links, and the Game sprite collection across Map Editor modes.
+                        Show core game scripts, game shell UI screens/links, and the Game sprite collection across Editor modes.
                       </span>
                     </span>
                   </label>

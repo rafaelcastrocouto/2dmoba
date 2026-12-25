@@ -1343,7 +1343,7 @@ export const EditorViewport: React.FC<EditorViewportProps> = ({
                 <svg
                   viewBox={`0 0 ${worldWidth} ${worldHeight}`}
                   role="img"
-                  aria-label="2DMOBA map editor canvas"
+                  aria-label="2DMOBA editor canvas"
                   onPointerDown={onCanvasPointerDown}
                   onPointerMove={onCanvasPointerMove}
                   onPointerLeave={onCanvasPointerLeave}

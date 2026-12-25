@@ -34,7 +34,7 @@
     },
     {
       "id": "choose_map",
-      "label": "Choose Map",
+      "label": "Choose Game",
       "category": "menu",
       "scope": "game",
       "componentName": "MapSelectMenu.tsx",
@@ -58,34 +58,6 @@
         "gamepadScope": "screen",
         "allowImportJson": true,
         "allowDeleteCustom": true
-      }
-    },
-    {
-      "id": "choose_hero",
-      "label": "Choose Hero",
-      "category": "menu",
-      "scope": "map",
-      "componentName": "ScriptScreenHost.tsx",
-      "phase": "HERO_SELECT",
-      "visible": true,
-      "x": 590,
-      "y": 90,
-      "width": 196,
-      "height": 86,
-      "signals": [
-        "start_match_pressed",
-        "hero_selected",
-        "difficulty_changed",
-        "back_pressed"
-      ],
-      "methods": [
-        "open_screen",
-        "set_difficulty"
-      ],
-      "params": {
-        "gamepadScope": "screen",
-        "defaultHero": "heracles",
-        "defaultDifficulty": "champion"
       }
     },
     {
@@ -139,147 +111,10 @@
       }
     },
     {
-      "id": "in_game",
-      "label": "In-Game HUD",
-      "category": "gameplay",
-      "scope": "map",
-      "componentName": "GameHud.tsx",
-      "phase": "PLAYING",
-      "visible": true,
-      "x": 870,
-      "y": 165,
-      "width": 210,
-      "height": 92,
-      "signals": [
-        "pause_pressed",
-        "shop_toggled",
-        "options_pressed",
-        "hero_died",
-        "match_ended"
-      ],
-      "methods": [
-        "start_match",
-        "resume_match",
-        "restore_match",
-        "restart_match"
-      ],
-      "params": {
-        "hudSyncIntervalMs": 80,
-        "minimapInteractive": true,
-        "autoPauseOnBlur": true
-      }
-    },
-    {
-      "id": "shop_drawer",
-      "label": "Item Shop Drawer",
-      "category": "panel",
-      "scope": "map",
-      "componentName": "GameHud.tsx (Shop)",
-      "visible": true,
-      "x": 1185,
-      "y": 45,
-      "width": 196,
-      "height": 82,
-      "signals": [
-        "item_bought",
-        "item_sold",
-        "close_pressed"
-      ],
-      "methods": [
-        "toggle_drawer",
-        "close_drawer"
-      ],
-      "params": {
-        "gamepadScope": "shop",
-        "requireNearShop": true,
-        "maxItems": 6
-      }
-    },
-    {
-      "id": "buyback_banner",
-      "label": "Buyback Panel",
-      "category": "panel",
-      "scope": "map",
-      "componentName": "GameHud.tsx (Buyback)",
-      "visible": true,
-      "x": 1185,
-      "y": 160,
-      "width": 196,
-      "height": 82,
-      "signals": [
-        "buyback_pressed"
-      ],
-      "methods": [
-        "show_on_death",
-        "hide_panel"
-      ],
-      "params": {
-        "gamepadScope": "buyback"
-      }
-    },
-    {
-      "id": "pause_modal",
-      "label": "Pause Menu Modal",
-      "category": "modal",
-      "scope": "map",
-      "componentName": "GameHud.tsx (Pause)",
-      "phase": "PAUSED",
-      "visible": true,
-      "x": 1185,
-      "y": 280,
-      "width": 196,
-      "height": 86,
-      "signals": [
-        "resume_pressed",
-        "restart_pressed",
-        "save_pressed",
-        "options_pressed",
-        "change_hero_pressed",
-        "main_menu_pressed",
-        "back_to_editor_pressed"
-      ],
-      "methods": [
-        "open_modal",
-        "close_modal"
-      ],
-      "params": {
-        "gamepadScope": "modal",
-        "closeOnEsc": true,
-        "pausesSimulation": true
-      }
-    },
-    {
-      "id": "game_over_modal",
-      "label": "Game Over Modal",
-      "category": "modal",
-      "scope": "map",
-      "componentName": "GameHud.tsx (End)",
-      "phase": "GAME_OVER",
-      "visible": true,
-      "x": 1185,
-      "y": 410,
-      "width": 196,
-      "height": 86,
-      "signals": [
-        "play_again_pressed",
-        "change_hero_pressed",
-        "main_menu_pressed",
-        "back_to_editor_pressed"
-      ],
-      "methods": [
-        "open_modal",
-        "close_modal"
-      ],
-      "params": {
-        "gamepadScope": "modal",
-        "closeOnEsc": false
-      }
-    },
-    {
       "id": "options_modal",
       "label": "Options Modal",
       "category": "modal",
-      "scope": "map",
+      "scope": "game",
       "componentName": "OptionsModal.tsx",
       "visible": true,
       "x": 40,
@@ -327,7 +162,7 @@
     },
     {
       "id": "map_editor",
-      "label": "Map Editor",
+      "label": "Editor",
       "category": "editor",
       "scope": "game",
       "componentName": "MapEditorMenu.tsx",
@@ -356,7 +191,7 @@
     },
     {
       "id": "editor_open_save_modal",
-      "label": "Open / Save Map Modal",
+      "label": "Open / Save Game Modal",
       "category": "modal",
       "scope": "game",
       "componentName": "EditorPanelModal.tsx",
@@ -381,7 +216,7 @@
     },
     {
       "id": "map_settings_modal",
-      "label": "Map Settings Modal",
+      "label": "Game Settings Modal",
       "category": "modal",
       "scope": "game",
       "componentName": "settingsModal.tsx",
@@ -405,7 +240,7 @@
     },
     {
       "id": "map_import_picker_modal",
-      "label": "Map Import Picker Modal",
+      "label": "Game Import Picker Modal",
       "category": "modal",
       "scope": "game",
       "componentName": "MapImportPickerModal.tsx",
@@ -477,14 +312,6 @@
       "enabled": true
     },
     {
-      "id": "conn-choosemap-hero",
-      "sourceId": "choose_map",
-      "signal": "map_load",
-      "targetId": "choose_hero",
-      "method": "open_screen",
-      "enabled": true
-    },
-    {
       "id": "conn-choosemap-back",
       "sourceId": "choose_map",
       "signal": "back_pressed",
@@ -499,39 +326,6 @@
       "targetId": "map_import_picker_modal",
       "method": "open_modal",
       "enabled": true
-    },
-    {
-      "id": "conn-choosehero-start",
-      "sourceId": "choose_hero",
-      "signal": "start_match_pressed",
-      "targetId": "in_game",
-      "method": "start_match",
-      "enabled": true,
-      "transition": {
-        "type": "dip",
-        "durationMs": 650,
-        "easing": "ease_in_out",
-        "color": "#000000",
-        "holdRatio": 0.15
-      }
-    },
-    {
-      "id": "conn-choosehero-back",
-      "sourceId": "choose_hero",
-      "signal": "back_pressed",
-      "targetId": "choose_map",
-      "method": "open_screen",
-      "enabled": true,
-      "condition": "!isEditorTest"
-    },
-    {
-      "id": "conn-choosehero-editor",
-      "sourceId": "choose_hero",
-      "signal": "back_pressed",
-      "targetId": "map_editor",
-      "method": "return_to_editor",
-      "enabled": true,
-      "condition": "isEditorTest"
     },
     {
       "id": "conn-load-ingame",
@@ -556,128 +350,6 @@
       "targetId": "start_menu",
       "method": "return_to_menu",
       "enabled": true
-    },
-    {
-      "id": "conn-ingame-shop",
-      "sourceId": "in_game",
-      "signal": "shop_toggled",
-      "targetId": "shop_drawer",
-      "method": "toggle_drawer",
-      "enabled": true
-    },
-    {
-      "id": "conn-ingame-buyback",
-      "sourceId": "in_game",
-      "signal": "hero_died",
-      "targetId": "buyback_banner",
-      "method": "show_on_death",
-      "enabled": true
-    },
-    {
-      "id": "conn-ingame-pause",
-      "sourceId": "in_game",
-      "signal": "pause_pressed",
-      "targetId": "pause_modal",
-      "method": "open_modal",
-      "enabled": true
-    },
-    {
-      "id": "conn-ingame-options",
-      "sourceId": "in_game",
-      "signal": "options_pressed",
-      "targetId": "options_modal",
-      "method": "open_options",
-      "enabled": true
-    },
-    {
-      "id": "conn-ingame-gameover",
-      "sourceId": "in_game",
-      "signal": "match_ended",
-      "targetId": "game_over_modal",
-      "method": "open_modal",
-      "enabled": true
-    },
-    {
-      "id": "conn-pause-resume",
-      "sourceId": "pause_modal",
-      "signal": "resume_pressed",
-      "targetId": "in_game",
-      "method": "resume_match",
-      "enabled": true
-    },
-    {
-      "id": "conn-pause-restart",
-      "sourceId": "pause_modal",
-      "signal": "restart_pressed",
-      "targetId": "in_game",
-      "method": "restart_match",
-      "enabled": true
-    },
-    {
-      "id": "conn-pause-options",
-      "sourceId": "pause_modal",
-      "signal": "options_pressed",
-      "targetId": "options_modal",
-      "method": "open_options",
-      "enabled": true
-    },
-    {
-      "id": "conn-pause-hero",
-      "sourceId": "pause_modal",
-      "signal": "change_hero_pressed",
-      "targetId": "choose_hero",
-      "method": "open_screen",
-      "enabled": true
-    },
-    {
-      "id": "conn-pause-menu",
-      "sourceId": "pause_modal",
-      "signal": "main_menu_pressed",
-      "targetId": "start_menu",
-      "method": "return_to_menu",
-      "enabled": true
-    },
-    {
-      "id": "conn-pause-editor",
-      "sourceId": "pause_modal",
-      "signal": "back_to_editor_pressed",
-      "targetId": "map_editor",
-      "method": "return_to_editor",
-      "enabled": true,
-      "condition": "isEditorTest"
-    },
-    {
-      "id": "conn-gameover-again",
-      "sourceId": "game_over_modal",
-      "signal": "play_again_pressed",
-      "targetId": "in_game",
-      "method": "restart_match",
-      "enabled": true
-    },
-    {
-      "id": "conn-gameover-hero",
-      "sourceId": "game_over_modal",
-      "signal": "change_hero_pressed",
-      "targetId": "choose_hero",
-      "method": "open_screen",
-      "enabled": true
-    },
-    {
-      "id": "conn-gameover-menu",
-      "sourceId": "game_over_modal",
-      "signal": "main_menu_pressed",
-      "targetId": "start_menu",
-      "method": "return_to_menu",
-      "enabled": true
-    },
-    {
-      "id": "conn-gameover-editor",
-      "sourceId": "game_over_modal",
-      "signal": "back_to_editor_pressed",
-      "targetId": "map_editor",
-      "method": "return_to_editor",
-      "enabled": true,
-      "condition": "isEditorTest"
     },
     {
       "id": "conn-options-gamepad",

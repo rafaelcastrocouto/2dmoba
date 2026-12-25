@@ -1,5 +1,5 @@
 import GAME_SPRITE_COLLECTION from '../../assets/game-sprite-collection.json';
-import SPRITE_COLLECTION from '../../assets/moba-sprite-collection.json';
+import SPRITE_COLLECTION from '../../games/empty/empty-sprite-collection.json';
 import {
   normalizeSpriteCategory,
   normalizeSpriteCollectionManifest,
@@ -57,7 +57,7 @@ const MAP_ATLAS_DATA_URL_CACHE: Record<string, string> = {};
 const UPDATE_LISTENERS = new Set<() => void>();
 let mapCustomSpriteGeneration = 0;
 let mapAtlasSheetGeneration = 0;
-let defaultSpriteCollectionUrl = './assets/moba-sprite-collection.png';
+let defaultSpriteCollectionUrl = './games/empty/empty-sprite-collection.png';
 let defaultGameSpriteCollectionUrl = './assets/game-sprite-collection.png';
 let spritesSheetLoaded = false;
 let gameSpritesSheetLoaded = false;
@@ -281,8 +281,8 @@ function sliceSpritesFromImage<TCanvas extends SpriteCanvasLike>(
 }
 
 /**
- * Registers sprites declared in `assets/moba-sprite-collection.json` (map sprites)
- * and `assets/game-sprite-collection.json` (game UI/icons), slicing them from
+ * Registers sprites declared in `games/empty/empty-sprite-collection.json` (default game sprites)
+ * and `assets/game-sprite-collection.json` (global shell UI/icons), slicing them from
  * their respective PNG sheets.
  */
 export function populateAllSprites<TCanvas extends SpriteCanvasLike>(

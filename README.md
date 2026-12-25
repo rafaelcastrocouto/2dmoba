@@ -10,8 +10,8 @@ No installation is needed to play the hosted game. For the best experience, use 
 
 ## ✨ Features
 
-- Seven built-in maps spanning MOBA, RTS, Tower Defense, Chess, Tetro (action puzzle), Life Sim (isometric town & 6 draggable rooms), and a clean blank starter template (`emptyMap.json`).
-- Built-in 11-mode Map Editor covering Image, Atlas, Frame animation, Tiles, Paths, Objects, Actions, Sample synth, MIDI sheet music, UI Flow/DOM layout, and a CodeMirror Script IDE.
+- Seven built-in games under `games/`: **Empty Starter** (default Editor template), **Mythic Arena MOBA**, **Crown & Crypt RTS**, **Sunlit Kingdom Pass** (Tower Defense), **Carved Oak Chess**, **Tetro** (action puzzle), and **Sunny Life** (isometric town & 6 draggable rooms).
+- Built-in 11-mode **Editor** covering Image, Atlas, Frame animation, Tiles, Paths, Objects, Actions, Sample synth, MIDI sheet music, UI Flow/DOM layout, and a CodeMirror Script IDE.
 - Units with customizable attributes, attacks, abilities, and per-map script-driven HUD themes, corner boxes, and holdable touch/arcade controls.
 - AI difficulty levels, lane control for MOBAs and TDs, towers, minions, neutrals, and capturable gold mines.
 - Keyboard, mouse, touch, and gamepad controls (including a built-in virtual gamepad simulator), with remappable keys/buttons, light/dark UI theme modes, and configurable bottom HUD scale and corner offset sliders.
@@ -63,11 +63,12 @@ See [`documentation.md`](documentation.md) for full map-content schemas, custom 
 
 ```text
 index.html        Standalone root singleton (automatically generated)
-ui.JSON           Global UI screen graph and signal connections
-assets/           Exported sprite collections, banner, and favicon.ico
-maps/             Built-in map JSONs (mobaMap, rtsMap, tdMap, chessMap, tetroMap, lifeSimMap, emptyMap)
+assets/           Shared platform sprite collection (`game-sprite-collection`), banner, and favicon.ico
+games/            Per-game folders (`empty`, `moba`, `rts`, `td`, `chess`, `tetro`, `life-sim`)
+                  each containing `<id>.json` and `<id>-sprite-collection.png/.json`
 src/
-├── components/   Menus, options, save/load, script-driven screens, 11-mode editor, and HUD
+├── ui.json       Global shell & Editor UI screen graph and signal connections
+├── components/   Menus, options, save/load, script-driven screens, 11-mode Editor, and HUD
 ├── game/         Engine, rendering, pathfinding, audio, gamepad, saves, UI runtime, and sprites
 ├── scripts/      Sprite atlas export/update tooling
 ├── App.tsx       Application state, input routing, and game loop
@@ -78,11 +79,11 @@ The production build bundles the game into the root `index.html` for standalone 
 
 ## 🎨 Artwork
 
-![pixel-art sprite collection](assets/moba-sprite-collection.png)
+![pixel-art sprite collection](games/moba/moba-sprite-collection.png)
 
-The sprite sheet above contains the game's visual assets for the map that are not defined in CSS, including characters, terrain, structures, icons, and UI frames.
+Each game stores its own sprite sheet inside `games/<id>/<id>-sprite-collection.png/.json` for characters, terrain, structures, icons, and UI props not defined in CSS.
 
-It was generated automatically in the map editor and you can edit with your favorite image editor or with our own pixel art image editor.
+Sprite sheets are generated automatically in the Editor and can be edited with any external image editor or directly inside our built-in pixel-art image editor.
 
 
 [1]: https://rafaelcastrocouto.github.io/2dmoba

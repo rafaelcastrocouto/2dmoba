@@ -269,7 +269,7 @@ export const ScriptScreenHost: React.FC<ScriptScreenHostProps> = ({
   const thumbSrc = directThumbSrc || atlasThumbSrc;
 
   const storage = useMemo(() => createMapStorage(mapData.id), [mapData.id]);
-  const heroConfigs = useMemo(
+  const playerConfigs = useMemo(
     () => resolveHeroConfigsFromMapData(mapData) as unknown as Record<string, unknown>,
     [mapData]
   );
@@ -348,7 +348,8 @@ export const ScriptScreenHost: React.FC<ScriptScreenHostProps> = ({
       resolveEl,
       emit,
       storage,
-      heroConfigs,
+      playerConfigs,
+      heroConfigs: playerConfigs,
       worldTilesX,
       worldTilesY,
       obstacles,
@@ -369,7 +370,7 @@ export const ScriptScreenHost: React.FC<ScriptScreenHostProps> = ({
       resolveEl,
       emit,
       storage,
-      heroConfigs,
+      playerConfigs,
       worldTilesX,
       worldTilesY,
       obstacles,

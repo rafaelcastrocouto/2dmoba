@@ -80,7 +80,7 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   });
   const mapEditorBtn = resolveUiElementOverride(screenNode, 'el_start_btn_map_editor', {
     className: 'start-menu-action rpg-btn w-full px-5 py-3 text-[12px] whitespace-nowrap',
-    text: 'Map Editor',
+    text: 'Editor',
     signal: 'map_editor_pressed',
     defaultAction: onOpenMapEditor,
   });

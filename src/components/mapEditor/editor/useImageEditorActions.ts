@@ -635,7 +635,7 @@ export function useImageEditorActions(params: UseImageEditorActionsParams) {
       return;
     }
     const fileName =
-      activeCollection === 'game' ? 'game-sprite-collection.png' : 'moba-sprite-collection.png';
+      activeCollection === 'game' ? 'game-sprite-collection.png' : 'empty-sprite-collection.png';
     const link = document.createElement('a');
     link.href = result.dataUrl;
     link.download = fileName;

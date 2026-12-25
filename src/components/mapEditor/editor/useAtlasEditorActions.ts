@@ -90,7 +90,7 @@ export function useAtlasEditorActions(params: UseAtlasEditorActionsParams) {
 
   const handleExportAtlasJson = () => {
     const fileName =
-      activeCollection === 'game' ? 'game-sprite-collection.json' : 'moba-sprite-collection.json';
+      activeCollection === 'game' ? 'game-sprite-collection.json' : 'empty-sprite-collection.json';
     const json = JSON.stringify(atlasManifest, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

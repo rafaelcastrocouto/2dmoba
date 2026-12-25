@@ -294,7 +294,9 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
               {saves.map((rec, index) => {
                 const heroCfg = HERO_CONFIGS[rec.meta.playerHeroId];
                 const enemyCfg = HERO_CONFIGS[rec.meta.enemyHeroId];
-                const portraitSrc = getSpriteDataUrl(heroCfg.portrait);
+                const heroName = heroCfg?.name ?? rec.meta.playerHeroId;
+                const enemyName = enemyCfg?.name ?? rec.meta.enemyHeroId;
+                const portraitSrc = heroCfg?.portrait ? getSpriteDataUrl(heroCfg.portrait) : undefined;
                 const mapLabel =
                   rec.state.mapData?.name ??
                   (rec.meta.mapId === MAP_DATA.id ? MAP_DATA.name : rec.meta.mapId);
@@ -309,7 +311,7 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
                         {portraitSrc && (
                           <img
                             src={portraitSrc}
-                            alt={heroCfg.name}
+                            alt={heroName}
                             className="pixel-img w-[48px] h-[48px]"
                           />
                         )}
@@ -326,7 +328,7 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
                         </div>
 
                         <div className="text-[10px] text-[#d6cab7] mt-1 font-rpg-num">
-                          {heroCfg.name} Lv{rec.meta.playerLevel} vs {enemyCfg.name} ·{' '}
+                          {heroName} Lv{rec.meta.playerLevel} vs {enemyName} ·{' '}
                           {mapLabel} · {formatDifficulty(rec.meta.difficulty)}
                         </div>
 
@@ -404,8 +406,9 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
                   {formatSavedDate(activeConflict.existing.updatedAt)}
                 </div>
                 <div className="font-rpg-num text-[10px] text-[#e4ba67] mt-1">
-                  {HERO_CONFIGS[activeConflict.existing.meta.playerHeroId].name} Lv
-                  {activeConflict.existing.meta.playerLevel} ·{' '}
+                  {HERO_CONFIGS[activeConflict.existing.meta.playerHeroId]?.name ??
+                    activeConflict.existing.meta.playerHeroId}{' '}
+                  Lv{activeConflict.existing.meta.playerLevel} ·{' '}
                   {formatMatchClock(activeConflict.existing.meta.matchTime)}
                 </div>
               </div>
@@ -421,8 +424,9 @@ export const LoadMenu: React.FC<LoadMenuProps> = ({
                   {formatSavedDate(activeConflict.incoming.updatedAt)}
                 </div>
                 <div className="font-rpg-num text-[10px] text-[#e4ba67] mt-1">
-                  {HERO_CONFIGS[activeConflict.incoming.meta.playerHeroId].name} Lv
-                  {activeConflict.incoming.meta.playerLevel} ·{' '}
+                  {HERO_CONFIGS[activeConflict.incoming.meta.playerHeroId]?.name ??
+                    activeConflict.incoming.meta.playerHeroId}{' '}
+                  Lv{activeConflict.incoming.meta.playerLevel} ·{' '}
                   {formatMatchClock(activeConflict.incoming.meta.matchTime)}
                 </div>
               </div>

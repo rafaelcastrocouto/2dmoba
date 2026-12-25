@@ -483,9 +483,17 @@ export interface MapData {
   uiFlow?: UiFlowGraph;
   controlBindings?: MapControlBindings;
   data?: Record<string, unknown>;
+  playerConfigs?: Partial<Record<HeroId, HeroConfig>>;
+  /** @deprecated Legacy alias migrated to `playerConfigs`. */
   heroConfigs?: Partial<Record<HeroId, HeroConfig>>;
   shopItems?: ShopItem[];
+  unitsTemplate?: {
+    creeps?: Partial<Record<CreepKind, CreepTemplate>>;
+    minions?: Partial<Record<'melee' | 'ranged', MinionTemplate>>;
+  };
+  /** @deprecated Legacy alias migrated to `unitsTemplate.creeps`. */
   creepTemplates?: Partial<Record<CreepKind, CreepTemplate>>;
+  /** @deprecated Legacy alias migrated to `unitsTemplate.minions`. */
   minionTemplates?: Partial<Record<'melee' | 'ranged', MinionTemplate>>;
   settings?: Partial<MapGameSettings>;
 }

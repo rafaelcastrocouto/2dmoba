@@ -1,4 +1,4 @@
-import rawUiJsonText from '../../ui.JSON?raw';
+import rawUiJsonText from '../ui.json?raw';
 
 export type UiScreenCategory = 'menu' | 'gameplay' | 'modal' | 'panel' | 'editor';
 
@@ -406,7 +406,6 @@ export const MAP_UI_SCREEN_IDS = new Set<string>([
   'buyback_banner',
   'pause_modal',
   'game_over_modal',
-  'options_modal',
 ]);
 
 export const MAP_EDITOR_UI_SCREEN_ID = 'map_editor';
@@ -435,7 +434,7 @@ export function getUiScreenScope(
   screen: Pick<UiScreenNodeDef, 'id' | 'scope'>
 ): UiScreenScope {
   if (screen.id === 'options_modal') {
-    return 'map';
+    return 'game';
   }
   if (screen.scope === 'map' || screen.scope === 'game') {
     return screen.scope;
@@ -645,7 +644,7 @@ export function mergeGameAndMapUiFlow(
   if (!screenById.has('options_modal')) {
     const fallbackOpts = fallback.screens.find((s) => s.id === 'options_modal');
     if (fallbackOpts) {
-      screenById.set('options_modal', { ...fallbackOpts, scope: 'map' });
+      screenById.set('options_modal', { ...fallbackOpts, scope: 'game' });
     }
   }
   const screens = Array.from(screenById.values());
@@ -868,7 +867,7 @@ function parseRawUiFlowDocument(rawText: string): UiFlowGraph {
       };
     }
   } catch {
-    // Fall back to empty graph only if ui.JSON cannot be parsed
+    // Fall back to empty graph only if src/ui.json cannot be parsed
   }
   return { screens: [], connections: [] };
 }

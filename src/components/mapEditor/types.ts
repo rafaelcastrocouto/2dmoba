@@ -794,8 +794,9 @@ export function serializeEditedMapData(params: {
   const hasHeroOverride = Object.keys(objectOverrides).some((id) =>
     /^hero_(heracles|artemis|hades|dionysus)_/.test(id)
   );
-  if (baseMap.heroConfigs !== undefined || hasHeroOverride) {
-    out.heroConfigs = resolveHeroConfigsFromMapData(baseMap);
+  if (baseMap.playerConfigs !== undefined || baseMap.heroConfigs !== undefined || hasHeroOverride) {
+    out.playerConfigs = resolveHeroConfigsFromMapData(baseMap);
+    delete out.heroConfigs;
   }
   if (actions !== undefined) {
     out.actions = cloneMapActionRules(actions);
@@ -986,12 +987,12 @@ export function serializeEditedMapData(params: {
     if (towerStats.attackSpeed !== undefined) dst.attackSpeed = towerStats.attackSpeed;
     if (towerStats.sightRange !== undefined) dst.sightRange = towerStats.sightRange;
   }
-  if (out.heroConfigs) {
+  if (out.playerConfigs) {
     for (const [itemId, ov] of Object.entries(objectOverrides)) {
       const m = /^hero_(heracles|artemis|hades|dionysus)_/.exec(itemId);
       if (!m || !ov.stats) continue;
       const heroId = m[1] as HeroId;
-      const cfg = out.heroConfigs[heroId];
+      const cfg = out.playerConfigs[heroId];
       if (!cfg) continue;
       if (ov.stats.startingLevel !== undefined) cfg.startingLevel = ov.stats.startingLevel;
       if (ov.stats.maxItems !== undefined) cfg.maxItems = ov.stats.maxItems;

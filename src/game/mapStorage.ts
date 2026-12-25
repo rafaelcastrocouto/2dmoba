@@ -201,6 +201,9 @@ export function isValidMapJson(raw: unknown): raw is MapData {
   const validUiFlow =
     candidate.uiFlow === undefined || isValidUiFlowGraph(candidate.uiFlow);
 
+  const validPlayerConfigs =
+    candidate.playerConfigs === undefined || isRecord(candidate.playerConfigs);
+
   const validHeroConfigs =
     candidate.heroConfigs === undefined || isRecord(candidate.heroConfigs);
 
@@ -214,6 +217,9 @@ export function isValidMapJson(raw: unknown): raw is MapData {
           typeof item.name === 'string' &&
           typeof item.cost === 'number'
       ));
+
+  const validUnitsTemplate =
+    candidate.unitsTemplate === undefined || isRecord(candidate.unitsTemplate);
 
   const validCreepTemplates =
     candidate.creepTemplates === undefined || isRecord(candidate.creepTemplates);
@@ -276,8 +282,10 @@ export function isValidMapJson(raw: unknown): raw is MapData {
     validScripts &&
     validScriptsZip &&
     validUiFlow &&
+    validPlayerConfigs &&
     validHeroConfigs &&
     validShopItems &&
+    validUnitsTemplate &&
     validCreepTemplates &&
     validMinionTemplates &&
     (candidate.settings === undefined || isRecord(candidate.settings)) &&
@@ -371,7 +379,9 @@ export function normalizeMapDataFromJson(raw: unknown): MapData {
       : {}),
     scripts: undefined,
     scriptsZip: normalizedScriptsZip,
-    heroConfigs: resolveHeroConfigsFromMapData(rest),
+    ...(rest.playerConfigs !== undefined || rest.heroConfigs !== undefined
+      ? { playerConfigs: resolveHeroConfigsFromMapData(rest), heroConfigs: undefined }
+      : {}),
     obstacles,
     floorDebris: expandedDebris,
     buildings: {
@@ -611,7 +621,7 @@ export function saveCustomInGameMap(
   savedMap.id = nextId;
   savedMap.name = trimmedName;
   if (!savedMap.description || savedMap.description.trim().length === 0) {
-    savedMap.description = 'Custom arena created in Map Editor.';
+    savedMap.description = 'Custom game created in Editor.';
   }
   syncClosedRegionFlags(savedMap);
 

@@ -61,7 +61,7 @@ export function onMapUiSignal(api, sourceId, signal, payload) {
   // Optional custom map script hook triggered when gameplay UI emits signals.
   if (!sourceId || !signal) return;
   if (signal === 'back_to_editor_pressed') {
-    api?.log?.('Returning to Map Editor from ' + sourceId);
+    api?.log?.('Returning to Editor from ' + sourceId);
   }
 }
 `;
