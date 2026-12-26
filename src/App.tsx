@@ -1620,9 +1620,10 @@ export default function App() {
     window.visualViewport?.addEventListener('resize', resize);
 
     let rafId = 0;
-    let lastT = performance.now();
+    let lastFrameT = performance.now();
+    let lastSimT = lastFrameT;
     let hudSyncAccum = 0;
-    let fpsSampleStart = lastT;
+    let fpsSampleStart = lastFrameT;
     let fpsFrameCount = 0;
     let activeMinimap: HTMLCanvasElement | null = null;
     let minimapCtx: CanvasRenderingContext2D | null = null;
@@ -1686,14 +1687,22 @@ export default function App() {
       // Tier 2 (throttled simulation & canvas render): respects user `maxFps` (default 30) unless VSync is enabled
       const { maxFps, vsync } = opts;
       const frameInterval = vsync ? 0 : 1000 / maxFps;
-      if (frameInterval > 0 && t - lastT < frameInterval - 1) {
+      if (frameInterval > 0 && t - lastFrameT < frameInterval - 0.5) {
         rafId = requestAnimationFrame(loop);
         return;
       }
 
-      const elapsed = t - lastT;
-      const dt = Math.min(0.05, elapsed / 1000);
-      lastT = frameInterval > 0 ? t - (elapsed % frameInterval) : t;
+      // Pace frame cadence cleanly without skewing simulation dt on late frames.
+      const paceElapsed = t - lastFrameT;
+      lastFrameT =
+        frameInterval > 0 && paceElapsed < frameInterval * 1.5
+          ? t - (paceElapsed % frameInterval)
+          : t;
+
+      // Measure true elapsed simulation time; clamp only extreme pauses/tab-switches (4 FPS floor).
+      const rawElapsedMs = Math.max(0, t - lastSimT);
+      lastSimT = t;
+      const dt = Math.min(0.25, rawElapsedMs / 1000);
       const { w, h } = viewSizeRef.current;
 
       if (engine.phase === 'PLAYING' && !optionsOpenRef.current) {
@@ -1792,12 +1801,13 @@ export default function App() {
             (gpPollNow.aimVec.dx * Math.min(w * 0.4, Math.min(130, w * 0.16) * scale)) / mapScale;
           const targetOy =
             (gpPollNow.aimVec.dy * Math.min(h * 0.38, Math.min(90, h * 0.16) * scale)) / mapScale;
-          const blend = Math.min(1, dt * 8);
+          const blend = 1 - Math.exp(-8 * dt);
           engine.camLookOffsetX += (targetOx - engine.camLookOffsetX) * blend;
           engine.camLookOffsetY += (targetOy - engine.camLookOffsetY) * blend;
         } else if (touchPanRef.current.id === null) {
-          engine.camLookOffsetX *= Math.max(0, 1 - dt * 1.4);
-          engine.camLookOffsetY *= Math.max(0, 1 - dt * 1.4);
+          const decay = Math.exp(-1.4 * dt);
+          engine.camLookOffsetX *= decay;
+          engine.camLookOffsetY *= decay;
         }
 
         // Screen-edge camera pan
@@ -1835,7 +1845,15 @@ export default function App() {
           }
         }
 
-        engine.update(dt, w, h);
+        // Sub-step frames slower than 60 Hz so physics and timers stay consistent across FPS settings
+        // without introducing jitter on high-refresh displays (120/144 Hz).
+        const maxStep = 1 / 60;
+        let remaining = dt;
+        while (remaining > 0.0001) {
+          const stepDt = remaining > maxStep ? maxStep : remaining;
+          engine.update(stepDt, w, h);
+          remaining -= stepDt;
+        }
 
         // Throttle React HUD snapshot updates per src/ui.json in_game.params.hudSyncIntervalMs
         hudSyncAccum += dt;

@@ -9,11 +9,15 @@
   - Keep any persistent entity or custom script state JSON-serializable, or explicitly convert it in `exportMatchState` / `restoreMatchState` (`src/app/engine/persistence.ts`).
 - Whenever a task changes application source, assets, build configuration, or other build inputs, run `npm run build` before finishing. This regenerates the root `index.html` with the latest bundled content; do not copy code into it manually.
 - Always run `npm run build` before deploying, publishing, or syncing/pushing to GitHub so the root `index.html` matches the latest source and assets.
-- **Build Outputs & Common Sources of Confusion:**
-  - `npm run build` (`vite build`) runs the custom `singleFileBuildPlugin` in `vite.config.ts`, inlines JS/CSS/assets (deduplicating identical `*-sprite-collection.png` files), and writes the standalone singleton to **both** `dist/index.html` and the **root `index.html`** (which GitHub Pages / standalone downloads serve).
+- **Build Outputs & Naming:**
+  - The root `index.html` is the **only** `index.html` in the repository (the generated, self-contained single-file build served by GitHub Pages and standalone downloads). Do not create other `index.html` files or edit root `index.html` directly.
+  - `src/vite_template.html` is the Vite HTML source template used by both `npm run dev` and `npm run build`.
+  - `npm run build` (`vite build`) runs `singleFileBuildPlugin` in `vite.config.ts`, inlines JS/CSS/assets (deduplicating identical `*-sprite-collection.png` files), writes the output to `build/build.html` (gitignored `build/` folder, never `dist/`) and updates the root `index.html`.
   - `npm run lint` (`tsc --noEmit`) only performs TypeScript type-checking; it does **not** compile or regenerate root `index.html`.
-  - The dev/preview server (`npm run dev` / `vite`) and platform compile checks serve `src/index.html` dynamically (or validate that the bundle builds cleanly) without committing a fresh root `index.html` to GitHub—so always run `npm run build` after each set of changes before committing or syncing to GitHub.
-  - Note: `src/index.html` is the Vite source entry point, whereas root `index.html` is the generated single-file output; never edit root `index.html` directly.
+  - The dev server (`npm run dev` / `vite`) and platform compile checks serve `src/vite_template.html` dynamically without updating root `index.html`—so always run `npm run build` after each set of changes before committing or syncing to GitHub.
+- **Semantic Versioning:**
+  - `package.json` `"version"` is the single source of truth (`MAJOR.MINOR.PATCH`, injected at build time as `__APP_VERSION__` and `<meta name="app-version">`, and shown in the Start Menu).
+  - Bump with `npm run version:patch`, `npm run version:minor`, or `npm run version:major` (or `node scripts/version.mjs <prerelease|x.y.z> [--no-build]`). Each bump updates `package.json` and runs `npm run build` to regenerate root `index.html`; record notable changes in `CHANGELOG.md`.
 - If the build cannot complete, report that the root `index.html` was not regenerated.
 
 ## Game Creation Steps (Editor Pipeline)

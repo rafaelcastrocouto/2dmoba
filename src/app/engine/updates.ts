@@ -999,4 +999,10 @@ export function updateTransientEffects(engine: EngineInternals, dt: number): voi
     engine.killFeed[i].life -= dt;
     if (engine.killFeed[i].life <= 0) engine.killFeed.splice(i, 1);
   }
+  if (engine.moveClickPulse) {
+    engine.moveClickPulse.t += dt;
+    if (engine.moveClickPulse.t >= 0.5) {
+      engine.moveClickPulse = null;
+    }
+  }
 }

@@ -5,6 +5,7 @@ import { ResolvedUiTheme } from '../app/keybindings';
 import { getSpriteDataUrl } from '../app/sprites';
 import { resolveUiElementOverride } from '../app/uiDomRuntime';
 import { findDomElementById, UiScreenNodeDef } from '../app/uiFlow';
+import { APP_VERSION } from '../app/version';
 import { CustomUiElements } from './CustomUiElements';
 import { ParticleCanvasOverlay } from './ParticleCanvasOverlay';
 
@@ -253,6 +254,12 @@ export const StartMenu: React.FC<StartMenuProps> = ({
 
         <CustomUiElements screen={screenNode} />
       </section>
+      <span
+        aria-label={`Version ${APP_VERSION}`}
+        className="pointer-events-none select-none fixed bottom-2 right-3 z-10 text-[10px] tracking-wider text-[#efe2c6]/60 drop-shadow-[0_1px_2px_rgba(12,9,16,0.9)]"
+      >
+        v{APP_VERSION}
+      </span>
     </div>
   );
 };

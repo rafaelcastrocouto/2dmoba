@@ -6,9 +6,21 @@ import path from 'path';
 import {defineConfig, type Plugin} from 'vite';
 
 const rootDir = import.meta.dirname;
+const pkgJson = JSON.parse(fs.readFileSync(path.resolve(rootDir, 'package.json'), 'utf8')) as {
+  version?: string;
+};
+const appVersion = typeof pkgJson.version === 'string' && pkgJson.version ? pkgJson.version : '0.0.0';
+
+function injectVersionMeta(html: string): string {
+  const metaTag = `<meta name="app-version" content="${appVersion}" />`;
+  if (/<meta\s+name=["']app-version["'][^>]*>/i.test(html)) {
+    return html.replace(/<meta\s+name=["']app-version["'][^>]*>/i, metaTag);
+  }
+  return html.replace('</head>', () => `    ${metaTag}\n  </head>`);
+}
 
 function singleFileDevPlugin(): Plugin {
-  const srcHtmlPath = path.resolve(rootDir, 'src/index.html');
+  const srcHtmlPath = path.resolve(rootDir, 'src/vite_template.html');
   const builtIndexPath = path.resolve(rootDir, 'index.html');
 
   return {
@@ -32,7 +44,7 @@ function singleFileDevPlugin(): Plugin {
         if ((url === '/' || url === '/index.html') && fs.existsSync(srcHtmlPath)) {
           try {
             const rawHtml = fs.readFileSync(srcHtmlPath, 'utf8');
-            const transformed = await server.transformIndexHtml(req.url || '/', rawHtml);
+            const transformed = await server.transformIndexHtml(req.url || '/', injectVersionMeta(rawHtml));
             res.statusCode = 200;
             res.setHeader('Content-Type', 'text/html');
             res.end(transformed);
@@ -56,17 +68,17 @@ function singleFileBuildPlugin(): Plugin {
     closeBundle(error?: Error) {
       if (error) return;
 
-      const distDir = path.resolve(rootDir, 'dist');
-      const distSrcHtml = path.resolve(distDir, 'src/index.html');
-      const distIndexHtml = path.resolve(distDir, 'index.html');
+      const buildDir = path.resolve(rootDir, 'build');
+      const buildTemplateHtml = path.resolve(buildDir, 'src/vite_template.html');
+      const buildOutputHtml = path.resolve(buildDir, 'build.html');
       const rootIndexHtml = path.resolve(rootDir, 'index.html');
-      const assetsDir = path.resolve(distDir, 'assets');
+      const assetsDir = path.resolve(buildDir, 'assets');
 
-      if (!fs.existsSync(distSrcHtml)) return;
+      if (!fs.existsSync(buildTemplateHtml)) return;
 
-      let html = fs.readFileSync(distSrcHtml, 'utf8');
+      let html = fs.readFileSync(buildTemplateHtml, 'utf8');
 
-      // Collect all built CSS and JS files from dist/assets
+      // Collect all built CSS and JS files from build/assets
       const cssContents: string[] = [];
       const jsContents: string[] = [];
 
@@ -124,9 +136,10 @@ function singleFileBuildPlugin(): Plugin {
         html = html.replace('</body>', () => `  <script>\n${safeJs}\n  </script>\n  </body>`);
       }
 
-      fs.writeFileSync(distIndexHtml, html, 'utf8');
+      html = injectVersionMeta(html);
+      fs.writeFileSync(buildOutputHtml, html, 'utf8');
       fs.writeFileSync(rootIndexHtml, html, 'utf8');
-      fs.rmSync(path.resolve(distDir, 'src'), {recursive: true, force: true});
+      fs.rmSync(path.resolve(buildDir, 'src'), {recursive: true, force: true});
     },
   };
 }
@@ -204,12 +217,15 @@ function dedupeBuiltInMapAtlasesPlugin(): Plugin {
 
 export default defineConfig(({command}) => {
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+    },
     plugins: [
       dedupeBuiltInMapAtlasesPlugin(),
       react(),
       tailwindcss(),
       singleFileDevPlugin(),
-      // Copies root assets/ into dist/assets/ so relative URLs like
+      // Copies root assets/ into build/assets/ so relative URLs like
       // "./assets/favicon.ico" and "/assets/..." resolve in production builds.
       {
         name: 'copy-unbundled-assets',
@@ -218,11 +234,11 @@ export default defineConfig(({command}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(rootDir, 'dist');
+          const buildDir = path.resolve(rootDir, 'build');
           const rootAssets = path.resolve(rootDir, 'assets');
-          const distAssets = path.resolve(distDir, 'assets');
-          if (fs.existsSync(distDir) && fs.existsSync(rootAssets)) {
-            fs.cpSync(rootAssets, distAssets, {recursive: true, force: true});
+          const buildAssets = path.resolve(buildDir, 'assets');
+          if (fs.existsSync(buildDir) && fs.existsSync(rootAssets)) {
+            fs.cpSync(rootAssets, buildAssets, {recursive: true, force: true});
           }
         },
       },
@@ -231,11 +247,12 @@ export default defineConfig(({command}) => {
     build:
       command === 'build'
         ? {
-          chunkSizeWarningLimit: 2048,
+            outDir: 'build',
+            chunkSizeWarningLimit: 2048,
             assetsInlineLimit: 100_000_000,
             cssCodeSplit: false,
             rollupOptions: {
-              input: path.resolve(rootDir, 'src/index.html'),
+              input: path.resolve(rootDir, 'src/vite_template.html'),
               output: {
                 format: 'iife',
                 codeSplitting: false,

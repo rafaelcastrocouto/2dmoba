@@ -136,7 +136,7 @@ Non-MOBA maps drive the shared React HUD (`GameHud.tsx`) declaratively via `engi
 └── src/
     ├── ARCHITECTURE.md               # Concise architecture guide + Multi-Genre roadmap
     ├── ui.json                       # Authoritative global shell & Editor UI screen graph + signal links
-    ├── index.html / index.css        # Vite entry + Tailwind + dark/light 9-slice RPG CSS (matched border widths)
+    ├── vite_template.html / index.css # Vite HTML template + Tailwind + dark/light 9-slice RPG CSS (matched border widths)
     ├── App.tsx                       # Root router, rAF loop (30fps default), shared `openSetupPhase`, input bridge, save/playtest wiring
     ├── app/
     │   └── hudSnapshot.ts            # `syncAudioPrefs` & `buildHudSnapshot` React HUD serializer

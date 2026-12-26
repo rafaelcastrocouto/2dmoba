@@ -1272,7 +1272,6 @@ export function renderGame(
   }
 
   if (engine.moveClickPulse) {
-    engine.moveClickPulse.t += 0.016;
     const t = engine.moveClickPulse.t;
     if (t < 0.5) {
       const sp = worldToScreen(engine.moveClickPulse.x, engine.moveClickPulse.y, engine.camX, engine.camY, viewW, viewH);
@@ -1281,8 +1280,6 @@ export function renderGame(
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, 8 + t * 40, 0, Math.PI * 2);
       ctx.stroke();
-    } else {
-      engine.moveClickPulse = null;
     }
   }
   ctx.restore();

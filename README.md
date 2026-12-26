@@ -55,6 +55,7 @@ Vite prints the local development URL in the terminal.
 | `npm run build` | Build the game and generate the standalone root `index.html`. |
 | `npm run preview` | Preview the production build. |
 | `npm run sprites:update` | Sync artist sprite collections into `games/<id>/<id>.json` and rebuild root `index.html` (supports `--from-json`, `--export-sprites`, `--no-build`). |
+| `npm run version:patch` / `minor` / `major` | Bump SemVer version in `package.json` and rebuild root `index.html` (supports `node scripts/version.mjs <prerelease|x.y.z> [--no-build]`). |
 
 ## 📁 Project map
 
@@ -71,7 +72,7 @@ src/
 ├── components/   Menus, options, save/load, script-driven screens, 11-mode Editor, and HUD
 ├── app/          Engine, rendering, pathfinding, audio, gamepad, saves, UI runtime, sprites, and HUD snapshot
 ├── App.tsx       Application state, input routing, and game loop
-└── index.html    Vite HTML entry point
+└── vite_template.html  Vite HTML source template
 ```
 
 The production build bundles the game into the root `index.html` for standalone hosting. Edit source files under `src/`; running `npm run build` regenerates the root HTML.
