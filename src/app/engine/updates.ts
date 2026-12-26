@@ -9,6 +9,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../constants';
+import { getCachedOptionsPrefs } from '../keybindings';
 import {
   getParticleTargetKey,
   getUiEmitterOverride,
@@ -957,31 +958,37 @@ export function updateTransientEffects(engine: EngineInternals, dt: number): voi
     if (engine.slashes[i].life <= 0) engine.slashes.splice(i, 1);
   }
 
-  const emitters = getOrCompileWorldEmitters(engine, dt);
-  for (let i = 0; i < emitters.length; i++) {
-    const entry = emitters[i];
-    const override = entry.checkUiOverride
-      ? (engine.particleEmitterStates[entry.targetKey] ?? getUiEmitterOverride(entry.targetKey))
-      : engine.particleEmitterStates[entry.targetKey];
-    const active = override !== undefined ? override : Boolean(entry.config.enabled);
-    if (!active) {
-      const existingAcc = engine.particleEmitterAccumulators[entry.targetKey];
-      if (existingAcc) existingAcc.accumulator = 0;
-      continue;
+  if (getCachedOptionsPrefs().particlesEnabled === false) {
+    if (engine.particlePool.activeCount > 0) {
+      engine.particlePool.clear();
     }
-    const acc = (engine.particleEmitterAccumulators[entry.targetKey] ??= { accumulator: 0 });
-    stepEmitterPool(
-      engine.particlePool,
-      acc,
-      entry.config,
-      entry.geometry,
-      dt,
-      true,
-      entry.targetKey
-    );
-  }
+  } else {
+    const emitters = getOrCompileWorldEmitters(engine, dt);
+    for (let i = 0; i < emitters.length; i++) {
+      const entry = emitters[i];
+      const override = entry.checkUiOverride
+        ? (engine.particleEmitterStates[entry.targetKey] ?? getUiEmitterOverride(entry.targetKey))
+        : engine.particleEmitterStates[entry.targetKey];
+      const active = override !== undefined ? override : Boolean(entry.config.enabled);
+      if (!active) {
+        const existingAcc = engine.particleEmitterAccumulators[entry.targetKey];
+        if (existingAcc) existingAcc.accumulator = 0;
+        continue;
+      }
+      const acc = (engine.particleEmitterAccumulators[entry.targetKey] ??= { accumulator: 0 });
+      stepEmitterPool(
+        engine.particlePool,
+        acc,
+        entry.config,
+        entry.geometry,
+        dt,
+        true,
+        entry.targetKey
+      );
+    }
 
-  engine.particlePool.advance(dt, true);
+    engine.particlePool.advance(dt, true);
+  }
   for (let i = engine.floatingTexts.length - 1; i >= 0; i--) {
     const ft = engine.floatingTexts[i];
     ft.life -= dt;

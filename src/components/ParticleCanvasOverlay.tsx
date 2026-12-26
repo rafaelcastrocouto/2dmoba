@@ -94,6 +94,7 @@ export const ParticleCanvasOverlay: React.FC<ParticleCanvasOverlayProps> = ({
 
     const initialPrefs = getCachedOptionsPrefs();
     let frameInterval = computeFrameInterval(initialPrefs.vsync, initialPrefs.maxFps);
+    let particlesGlobalEnabled = initialPrefs.particlesEnabled !== false;
 
     const setCanvasVisible = (visible: boolean) => {
       const nextHidden = !visible;
@@ -179,7 +180,7 @@ export const ParticleCanvasOverlay: React.FC<ParticleCanvasOverlayProps> = ({
     };
 
     const canEmitContinuously = (cfg: ParticleEmitterConfig | undefined): boolean => {
-      if (!cfg) return false;
+      if (!particlesGlobalEnabled || !cfg) return false;
       return isEmitterEnabled(cfg) && cfg.mode !== 'burst' && cfg.rate > 0;
     };
 
@@ -352,6 +353,7 @@ export const ParticleCanvasOverlay: React.FC<ParticleCanvasOverlayProps> = ({
     syncActivityRef.current = wake;
 
     const spawnBurst = (countOverride?: number) => {
+      if (!particlesGlobalEnabled) return;
       const cfg = getEffectiveConfig();
       if (!cfg) return;
       if (width <= 0 || height <= 0) resize();
@@ -399,6 +401,18 @@ export const ParticleCanvasOverlay: React.FC<ParticleCanvasOverlayProps> = ({
     const unsubPrefs = subscribeOptionsPrefs((prefs) => {
       frameInterval = computeFrameInterval(prefs.vsync, prefs.maxFps);
       lastFrameTime = 0;
+      const nextEnabled = prefs.particlesEnabled !== false;
+      if (nextEnabled !== particlesGlobalEnabled) {
+        particlesGlobalEnabled = nextEnabled;
+        if (!particlesGlobalEnabled) {
+          emitterState.accumulator = 0;
+          pool.clear();
+          hasPrewarmed = false;
+          sleep();
+        } else {
+          wake();
+        }
+      }
     });
 
     // Only measure and start the loop immediately if emission is actually active.

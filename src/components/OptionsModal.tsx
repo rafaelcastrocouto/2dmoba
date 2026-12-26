@@ -551,6 +551,19 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 </label>
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
+                  <span className="text-[#e6dccb] font-bold">Particles</span>
+                  <input
+                    type="checkbox"
+                    checked={optionsPrefs.particlesEnabled ?? true}
+                    onChange={(e) => {
+                      onUpdateOptions({ ...optionsPrefs, particlesEnabled: e.target.checked });
+                      sfx.uiConfirm();
+                    }}
+                    className="rpg-checkbox shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer text-[11px]">
                   <span className="text-[#e6dccb] font-bold">Fullscreen</span>
                   <input
                     type="checkbox"

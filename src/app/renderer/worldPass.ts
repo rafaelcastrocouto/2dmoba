@@ -20,6 +20,7 @@ import {
 import type { Engine } from '../engine';
 import type { MapFrameAnimation } from '../constants';
 import { evaluateFrameAnimationPose } from '../frameAnimations';
+import { getCachedOptionsPrefs } from '../keybindings';
 import { dist, pointToSegmentDist } from '../pathfinding';
 import { getSpriteCanvas } from '../sprites';
 import { renderFogOfWarLayer } from './fogLayer';
@@ -1189,7 +1190,7 @@ export function renderGame(
   }
 
   const particlePool = engine.particlePool;
-  if (particlePool.activeCount > 0) {
+  if (particlePool.activeCount > 0 && getCachedOptionsPrefs().particlesEnabled !== false) {
     const spriteCache = new Map<string, HTMLCanvasElement | null>();
     const slots = particlePool.slots;
     const activeCount = particlePool.activeCount;

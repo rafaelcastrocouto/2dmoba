@@ -319,6 +319,7 @@ export interface UserOptionsPrefs {
   maxFps: number;
   vsync: boolean;
   showFps: boolean;
+  particlesEnabled: boolean;
   fullscreen: boolean;
   muted: boolean;
   masterVolume: number; // 0..1
@@ -337,6 +338,7 @@ export const DEFAULT_OPTIONS_PREFS: UserOptionsPrefs = {
   maxFps: 30,
   vsync: false,
   showFps: true,
+  particlesEnabled: true,
   fullscreen: false,
   muted: false,
   masterVolume: 0.85,
@@ -442,6 +444,10 @@ export function loadOptionsPrefs(): UserOptionsPrefs {
         typeof parsed.showFps === 'boolean'
           ? parsed.showFps
           : DEFAULT_OPTIONS_PREFS.showFps,
+      particlesEnabled:
+        typeof parsed.particlesEnabled === 'boolean'
+          ? parsed.particlesEnabled
+          : DEFAULT_OPTIONS_PREFS.particlesEnabled,
       fullscreen:
         typeof parsed.fullscreen === 'boolean'
           ? parsed.fullscreen

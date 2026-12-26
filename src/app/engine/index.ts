@@ -1,4 +1,5 @@
 import { getGameScale, screenToWorld } from '../camera';
+import { getCachedOptionsPrefs } from '../keybindings';
 import { clearUiEmitterOverrides, ParticlePool, WORLD_PARTICLE_POOL_CAPACITY } from '../particles';
 import {
   BLUE_FOUNTAIN,
@@ -1097,6 +1098,7 @@ export class Engine implements EngineInternals {
   }
 
   spawnBurst(x: number, y: number, color: string, count: number) {
+    if (getCachedOptionsPrefs().particlesEnabled === false) return;
     this.particlePool.spawnBurst(x, y, color, count);
   }
 

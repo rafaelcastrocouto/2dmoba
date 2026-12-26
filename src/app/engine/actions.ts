@@ -1,3 +1,4 @@
+import { getCachedOptionsPrefs } from '../keybindings';
 import {
   emitUiParticleBurst,
   getParticleTargetKey,
@@ -758,7 +759,7 @@ function executeAction(
           emitUiParticleBurst(targetKey, count);
         } else {
           const resolved = resolveWorldEmitterGeometry(kind, targetId, condSubToStr(action.particleSubTarget));
-          if (resolved) {
+          if (resolved && getCachedOptionsPrefs().particlesEnabled !== false) {
             for (let i = 0; i < count; i++) {
               engine.particlePool.spawnFromEmitter(resolved.config, resolved.geometry, targetKey);
             }
