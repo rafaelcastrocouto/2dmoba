@@ -201,8 +201,8 @@ export function runSpritesUpdate({
   }
 
   // Validate shared platform sprite collection under assets/
-  const assetsPng = path.join(rootDir, 'assets', 'game-sprite-collection.png');
-  const assetsJson = path.join(rootDir, 'assets', 'game-sprite-collection.json');
+  const assetsPng = path.join(rootDir, 'assets', 'sprite-collection.png');
+  const assetsJson = path.join(rootDir, 'assets', 'sprite-collection.json');
   if (filterIds.length === 0 && fs.existsSync(assetsPng) && fs.existsSync(assetsJson)) {
     const size = readPngSize(fs.readFileSync(assetsPng));
     const manifest = readSpriteManifest(assetsJson);
@@ -210,10 +210,25 @@ export function runSpritesUpdate({
       manifest.sheetWidth = size.width;
       manifest.sheetHeight = size.height;
       writeSpriteManifest(assetsJson, manifest);
-      console.log(`[update] assets: synced game-sprite-collection.json (${size.width}x${size.height})`);
+      console.log(`[update] assets: synced sprite-collection.json (${size.width}x${size.height})`);
     }
     warnings.push(
       ...validateManifestBounds(normalizeManifestEntries(manifest), size.width, size.height, 'assets')
+    );
+  }
+  const particlePng = path.join(rootDir, 'assets', 'particle-sprites.png');
+  const particleJson = path.join(rootDir, 'assets', 'particle-sprites.json');
+  if (filterIds.length === 0 && fs.existsSync(particlePng) && fs.existsSync(particleJson)) {
+    const size = readPngSize(fs.readFileSync(particlePng));
+    const manifest = readSpriteManifest(particleJson);
+    if (manifest.sheetWidth !== size.width || manifest.sheetHeight !== size.height) {
+      manifest.sheetWidth = size.width;
+      manifest.sheetHeight = size.height;
+      writeSpriteManifest(particleJson, manifest);
+      console.log(`[update] assets: synced particle-sprites.json (${size.width}x${size.height})`);
+    }
+    warnings.push(
+      ...validateManifestBounds(normalizeManifestEntries(manifest), size.width, size.height, 'particles')
     );
   }
 

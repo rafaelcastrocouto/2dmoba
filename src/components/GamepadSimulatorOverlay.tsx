@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { gamepadSimulator } from '../game/gamepadSimulator';
+import { gamepadSimulator } from '../app/gamepadSimulator';
 
 interface GamepadSimulatorOverlayProps {
   onDisableSimulator: () => void;

@@ -1,9 +1,9 @@
 import { HudSnapshot } from '../components/GameHud';
-import { HERO_CONFIGS } from '../game/constants';
-import { MobaEngine } from '../game/engine';
-import { UserOptionsPrefs } from '../game/keybindings';
-import { sfx } from '../game/sound';
-import { HeroStatusBadge, ScriptHudState } from '../game/types';
+import { HERO_CONFIGS } from './constants';
+import { Engine } from './engine';
+import { UserOptionsPrefs } from './keybindings';
+import { sfx } from './sound';
+import { HeroStatusBadge, ScriptHudState } from './types';
 
 export function syncAudioPrefs(prefs: UserOptionsPrefs) {
   sfx.muted = prefs.muted;
@@ -12,7 +12,7 @@ export function syncAudioPrefs(prefs: UserOptionsPrefs) {
   sfx.musicVolume = prefs.musicVolume;
 }
 
-export function buildHudSnapshot(engine: MobaEngine): HudSnapshot {
+export function buildHudSnapshot(engine: Engine): HudSnapshot {
   const rawScriptHud = engine.scriptState?.__hud;
   const scriptHud =
     rawScriptHud && typeof rawScriptHud === 'object'

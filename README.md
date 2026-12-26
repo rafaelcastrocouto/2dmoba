@@ -62,14 +62,14 @@ See [`documentation.md`](documentation.md) for full map-content schemas, custom 
 
 ```text
 index.html        Standalone root singleton (automatically generated)
-assets/           Shared platform sprite collection (`game-sprite-collection`), banner, and favicon.ico
+assets/           Shared platform sprite collection (`sprite-collection`), banner, and favicon.ico
 games/            Per-game folders (`empty`, `moba`, `rts`, `td`, `chess`, `tetro`, `life-sim`)
                   each containing `<id>.json` and `<id>-sprite-collection.png/.json`
 scripts/game-generation/  Generic game-generation helpers & `sprites:update` CLI
 src/
 ├── ui.json       Global shell & Editor UI screen graph and signal connections
 ├── components/   Menus, options, save/load, script-driven screens, 11-mode Editor, and HUD
-├── game/         Engine, rendering, pathfinding, audio, gamepad, saves, UI runtime, and sprites
+├── app/          Engine, rendering, pathfinding, audio, gamepad, saves, UI runtime, sprites, and HUD snapshot
 ├── App.tsx       Application state, input routing, and game loop
 └── index.html    Vite HTML entry point
 ```

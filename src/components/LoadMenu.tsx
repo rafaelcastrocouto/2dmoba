@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HERO_CONFIGS, MAP_DATA } from '../game/constants';
+import { HERO_CONFIGS, MAP_DATA } from '../app/constants';
 import {
   ImportAnalysisResult,
   ImportConflict,
   ImportConflictResolution,
-} from '../game/saveStorage';
-import { sfx } from '../game/sound';
-import { getSpriteDataUrl } from '../game/sprites';
-import { resolveUiElementOverride } from '../game/uiDomRuntime';
-import { UiScreenNodeDef } from '../game/uiFlow';
-import { SavedMatchRecord } from '../game/types';
+} from '../app/saveStorage';
+import { sfx } from '../app/sound';
+import { getSpriteDataUrl } from '../app/sprites';
+import { resolveUiElementOverride } from '../app/uiDomRuntime';
+import { UiScreenNodeDef } from '../app/uiFlow';
+import { SavedMatchRecord } from '../app/types';
 import { CustomUiElements } from './CustomUiElements';
 
 interface LoadMenuProps {

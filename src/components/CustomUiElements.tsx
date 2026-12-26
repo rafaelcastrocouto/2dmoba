@@ -1,7 +1,9 @@
 import React from 'react';
-import { getSpriteDataUrl } from '../game/sprites';
-import { getCustomAddedUiElements } from '../game/uiDomRuntime';
-import { UiDomElementDef, UiScreenNodeDef, uiSignalBus } from '../game/uiFlow';
+import { getParticleTargetKey } from '../app/particles';
+import { getSpriteDataUrl } from '../app/sprites';
+import { getCustomAddedUiElements } from '../app/uiDomRuntime';
+import { UiDomElementDef, UiScreenNodeDef, uiSignalBus } from '../app/uiFlow';
+import { ParticleCanvasOverlay } from './ParticleCanvasOverlay';
 
 interface CustomUiElementsProps {
   screen?: UiScreenNodeDef;
@@ -17,6 +19,14 @@ const renderCustomNode = (el: UiDomElementDef, screenId: string): React.ReactNod
     : undefined;
 
   const children = el.children?.map((child) => renderCustomNode(child, screenId));
+  const emitterOverlay = el.particleEmitter ? (
+    <ParticleCanvasOverlay
+      config={el.particleEmitter}
+      targetKey={getParticleTargetKey('uiElement', screenId, el.id)}
+      prewarm={el.particleEmitter.enabled}
+    />
+  ) : null;
+  const className = emitterOverlay ? `relative overflow-visible ${el.className}` : el.className;
 
   switch (el.tag) {
     case 'button':
@@ -25,37 +35,42 @@ const renderCustomNode = (el: UiDomElementDef, screenId: string): React.ReactNod
           key={el.id}
           type="button"
           onClick={handleTrigger}
-          className={el.className}
+          className={className}
         >
-          {spriteUrl && <img src={spriteUrl} alt="" className="pixel-img w-4 h-4 inline-block mr-1.5" />}
-          {el.text ?? 'Button'}
+          {emitterOverlay}
+          {spriteUrl && <img src={spriteUrl} alt="" className="pixel-img w-4 h-4 inline-block mr-1.5 relative z-10" />}
+          <span className={emitterOverlay ? 'relative z-10' : undefined}>{el.text ?? 'Button'}</span>
           {children}
         </button>
       );
     case 'h1':
       return (
-        <h1 key={el.id} className={el.className}>
+        <h1 key={el.id} className={className}>
+          {emitterOverlay}
           {el.text}
           {children}
         </h1>
       );
     case 'h2':
       return (
-        <h2 key={el.id} className={el.className}>
+        <h2 key={el.id} className={className}>
+          {emitterOverlay}
           {el.text}
           {children}
         </h2>
       );
     case 'p':
       return (
-        <p key={el.id} className={el.className}>
+        <p key={el.id} className={className}>
+          {emitterOverlay}
           {el.text}
           {children}
         </p>
       );
     case 'span':
       return (
-        <span key={el.id} className={el.className}>
+        <span key={el.id} className={className}>
+          {emitterOverlay}
           {el.text}
           {children}
         </span>
@@ -71,22 +86,35 @@ const renderCustomNode = (el: UiDomElementDef, screenId: string): React.ReactNod
             if (!el.href) e.preventDefault();
             handleTrigger?.();
           }}
-          className={el.className}
+          className={className}
         >
-          {spriteUrl && <img src={spriteUrl} alt="" className="pixel-img w-4 h-4 inline-block mr-1" />}
+          {emitterOverlay}
+          {spriteUrl && <img src={spriteUrl} alt="" className="pixel-img w-4 h-4 inline-block mr-1 relative z-10" />}
           {el.text}
           {children}
         </a>
       );
     case 'img':
       return spriteUrl ? (
-        <img
-          key={el.id}
-          src={spriteUrl}
-          alt={el.label ?? ''}
-          className={el.className}
-          onClick={handleTrigger}
-        />
+        emitterOverlay ? (
+          <span key={el.id} className="relative inline-flex items-center justify-center">
+            {emitterOverlay}
+            <img
+              src={spriteUrl}
+              alt={el.label ?? ''}
+              className={`${el.className} relative z-10`}
+              onClick={handleTrigger}
+            />
+          </span>
+        ) : (
+          <img
+            key={el.id}
+            src={spriteUrl}
+            alt={el.label ?? ''}
+            className={el.className}
+            onClick={handleTrigger}
+          />
+        )
       ) : null;
     case 'input':
       return (
@@ -100,21 +128,24 @@ const renderCustomNode = (el: UiDomElementDef, screenId: string): React.ReactNod
       );
     case 'section':
       return (
-        <section key={el.id} className={el.className}>
+        <section key={el.id} className={className}>
+          {emitterOverlay}
           {el.text}
           {children}
         </section>
       );
     case 'header':
       return (
-        <header key={el.id} className={el.className}>
+        <header key={el.id} className={className}>
+          {emitterOverlay}
           {el.text}
           {children}
         </header>
       );
     default:
       return (
-        <div key={el.id} className={el.className}>
+        <div key={el.id} className={className}>
+          {emitterOverlay}
           {el.text}
           {children}
         </div>

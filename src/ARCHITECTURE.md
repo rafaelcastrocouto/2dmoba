@@ -14,9 +14,9 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
 2. **Single-File Portable Build (`src/` -> `index.html`)**
    - Editable source lives under `src/` (including `src/ui.json`), shared platform artwork in `assets/`, and built-in games with their dedicated sprite collections in `games/<id>/`.
    - `vite.config.ts` bundles JS, CSS, and assets (deduplicating identical built-in PNG atlases across `games/` and `assets/`) into root `index.html` via `npm run build`. Never hand-edit root `index.html`.
-3. **Decoupled Simulation vs. React UI (`MobaEngine` vs. `App.tsx`)**
-   - `MobaEngine` (`src/game/engine/`) owns mutable match state and ticks independently of React.
-   - `App.tsx` drives the `requestAnimationFrame` loop, routes DOM/pointer/keyboard/gamepad inputs, executes `uiSignalBus` transitions from `src/ui.json` merged with active game `uiFlow`, renders via `src/game/renderer/`, and syncs throttled `HudSnapshot` slices (`src/app/hudSnapshot.ts`) to React.
+3. **Decoupled Simulation vs. React UI (`Engine` vs. `App.tsx`)**
+   - `Engine` (`src/app/engine/`) owns mutable match state and ticks independently of React.
+   - `App.tsx` drives the `requestAnimationFrame` loop, routes DOM/pointer/keyboard/gamepad inputs, executes `uiSignalBus` transitions from `src/ui.json` merged with active game `uiFlow`, renders via `src/app/renderer/`, and syncs throttled `HudSnapshot` slices (`src/app/hudSnapshot.ts`) to React.
 4. **Iframe, Gamepad & Layout Safety**
    - Never use `window.alert`, `window.confirm`, or `window.open`; use in-app modals.
    - All menus/modals/drawers declare `data-gamepad-scope` (`data-gamepad-default` / `data-gamepad-back`) so spatial gamepad navigation works everywhere.
@@ -34,11 +34,11 @@ For full module inventories, JSON schemas, Custom Map Script API specs, Action M
 ```text
 Game JSON (`games/<id>/<id>.json`: terrain, fog, paths, objects, playerConfigs, shopItems, unitsTemplate, actions, scriptsZip, customSprites)
    │
-   ├──► Editor (`src/components/mapEditor/`, defaults to `games/empty/empty.json`)
+   ├──► Editor (`src/components/gameEditor/`, defaults to `games/empty/empty.json`)
    │      11 Modes: Image | Atlas | Frame | Tiles | Paths | Objects | Actions | Sample | MIDI | UI Flow (`src/ui.json` + game `uiFlow`) | Script IDE (`ProjectZipStore`)
    │      └─► Edits live map content + `map-scripts/*.js` (packed into `scriptsZip` via JSZip) -> Test / Save / Export JSON / Export Zip / Export index.html
    │
-   └──► Runtime (`MobaEngine` + `MapScriptRuntime` + `renderer/` + `App.tsx`)
+   └──► Runtime (`Engine` + `MapScriptRuntime` + `renderer/` + `App.tsx`)
           ├─► `MapScriptRuntime` unpacks `MapData.scriptsZip` and runs hooks (`onMapStart`, `onUpdate`, `onRenderWorld`, `onRenderScreen`, `onRenderMinimap`, `onGroundClick`, `onPointerMove`, `onHudAction`, `onKeyDown`, combat/armor/AI hooks)
           └─► Core engine handles generic JPS/flowfields, fog of war, collisions, projectiles, zones, and state serialization
 ```
@@ -104,7 +104,7 @@ Game JSON (`games/<id>/<id>.json`: terrain, fog, paths, objects, playerConfigs, 
     - *Analysis:* Fits the ASCII tile engine well by maintaining mutable crop/soil/watered state maps in `api.state` and rendering stage sprites in `onRenderWorld`, paired with a day/season clock, stamina meter, tool hotbar (`onHudAction`), NPC schedules, and shipping-bin economy. Persistent JSON serialization (`exportMatchState`) makes multi-day saves reliable out of the box.
 
 16. **Life Sim — Toca Life, Avatar World** — **Status: Implemented (`games/life-sim/life-sim.json`, "Sunny Life")** · *Complexity: Medium*
-    - *Analysis:* Built natively with the 7-step editor pipeline (`scripts/generate-life-sim.mjs`) in classic 16-bit SNES/Genesis pixel art: dedicated baked sprite collection (`games/life-sim/life-sprite-collection.png/.json`, `132` crisp dark-outlined sprites including `life_thumb`), `8` Frame Mode keyframe animations, ASCII tile worlds, `16` registered `customUnits` + starting `proceduralObjects`, `6` Action Mode reward rules, `14` synth `audioSamples`, and a looping `118 BPM` SNES soundtrack (`Sunny Town Stroll`). Launches directly onto a parallax isometric town hub with **3 clickable buildings** and decorative mini-buildings/fountain/trees entering **6 draggable 2D interior rooms** — **House** (`Living Room`, `Bedroom`, `Bathroom`), **Bakery** (`Display Counter`, `Kitchen`), and **Pet Shop** (`Pet Spa Room` with dirty → soapy → rinsed → clean grooming loop) — with horizontal drag-to-slide room transitions (plus doorway edge-carry of items/characters), layered avatar outfits/hats/accessories, character item holding/using/sharing, oven baking timers, customer serving, touch-friendly z-ordered dragging, particle bursts, Wardrobe & Friends picker modals, shared cozy DOM HUD controls, and a full **joystick-controlled cursor** (`api.gamepadStick` / `api.gamepadMove` / `api.touchMove`) supporting building clicks, room arrows, and A-button grab/drop dragging.
+    - *Analysis:* Built natively with the 7-step editor pipeline in classic 16-bit SNES/Genesis pixel art: dedicated baked sprite collection (`games/life-sim/life-sim-sprite-collection.png/.json`, `132` crisp dark-outlined sprites including `life_thumb`), `8` Frame Mode keyframe animations, ASCII tile worlds, `16` registered `customUnits` + starting `proceduralObjects`, `6` Action Mode reward rules, `14` synth `audioSamples`, and a looping `118 BPM` SNES soundtrack (`Sunny Town Stroll`). Launches directly onto a parallax isometric town hub with **3 clickable buildings** and decorative mini-buildings/fountain/trees entering **6 draggable 2D interior rooms** — **House** (`Living Room`, `Bedroom`, `Bathroom`), **Bakery** (`Display Counter`, `Kitchen`), and **Pet Shop** (`Pet Spa Room` with dirty → soapy → rinsed → clean grooming loop) — with horizontal drag-to-slide room transitions (plus doorway edge-carry of items/characters), layered avatar outfits/hats/accessories, character item holding/using/sharing, oven baking timers, customer serving, touch-friendly z-ordered dragging, particle bursts, Wardrobe & Friends picker modals, shared cozy DOM HUD controls, and a full **joystick-controlled cursor** (`api.gamepadStick` / `api.gamepadMove` / `api.touchMove`) supporting building clicks, room arrows, and A-button grab/drop dragging.
 
 17. **Tycoon — Sim City** — **Status: Planned** · *Complexity: High*
     - *Analysis:* Tile-based zoning (R/C/I/road/power/water) maps cleanly onto ASCII/grid arrays in `api.state`, using BFS flood-fill for utility connectivity and periodic economic simulation ticks (taxes, upkeep, demand, happiness). Needs an intuitive toolbar/overlay mode in the script HUD strip (`onHudAction`) and multi-layer heatmaps rendered in `onRenderWorld`.
@@ -128,7 +128,7 @@ Game JSON (`games/<id>/<id>.json`: terrain, fog, paths, objects, playerConfigs, 
     - *Analysis:* Combines a destructible/mutable pixel-or-subtile mask with simple finite-state walkers (walk, fall, dig, bash, build stairs, block, explode) assigned via `onGroundClick` and a command-card skill bar (`onHudAction`). Existing `onRenderMinimap` and spawn/exit timers map nicely to classic level-goal counters.
 
 24. **Tactical Shooter — Desert Strike** — **Status: Planned** · *Complexity: Medium–High*
-    - *Analysis:* Multi-directional scrolling world fits `MobaEngine`'s camera panning and `fogOfWar` / minimap well, with a helicopter entity using inertia-damped movement, limited fuel/ammo, hostage winches, and destructible enemy installations. Requires custom mission-objective tracking and layered altitude shadows in `onRenderWorld`.
+    - *Analysis:* Multi-directional scrolling world fits `Engine`'s camera panning and `fogOfWar` / minimap well, with a helicopter entity using inertia-damped movement, limited fuel/ammo, hostage winches, and destructible enemy installations. Requires custom mission-objective tracking and layered altitude shadows in `onRenderWorld`.
 
 25. **Billiards, Golf — Lunar Pool** — **Status: Planned** · *Complexity: Medium*
     - *Analysis:* Uses a 2D elastic-collision + friction solver with substepping inside `onUpdate { skipDefaultUpdate: true }`, aim-line drag controls via `onPointerMove`/`onGroundClick`, and polygon table boundaries stored per stage in `api.state`. Adding non-rectangular tables and bumpers only requires line-segment reflection math.

@@ -1,10 +1,12 @@
 import React from 'react';
 import { Moon, Sun } from 'lucide-react';
-import { ResolvedUiTheme } from '../game/keybindings';
-import { getSpriteDataUrl } from '../game/sprites';
-import { resolveUiElementOverride } from '../game/uiDomRuntime';
-import { findDomElementById, UiScreenNodeDef } from '../game/uiFlow';
+import { DEFAULT_MENU_PARTICLE_EMITTER, getParticleTargetKey } from '../app/particles';
+import { ResolvedUiTheme } from '../app/keybindings';
+import { getSpriteDataUrl } from '../app/sprites';
+import { resolveUiElementOverride } from '../app/uiDomRuntime';
+import { findDomElementById, UiScreenNodeDef } from '../app/uiFlow';
 import { CustomUiElements } from './CustomUiElements';
+import { ParticleCanvasOverlay } from './ParticleCanvasOverlay';
 
 interface StartMenuProps {
   screenNode?: UiScreenNodeDef;
@@ -94,11 +96,20 @@ export const StartMenu: React.FC<StartMenuProps> = ({
   const githubIconUrl = getSpriteDataUrl(githubEl.spriteKey ?? 'ui_icon_github');
   const discordIconUrl = getSpriteDataUrl(discordEl.spriteKey ?? 'ui_icon_discord');
 
+  const screenEmitter = screenNode?.particleEmitter ?? DEFAULT_MENU_PARTICLE_EMITTER;
+  const screenEmitterKey = getParticleTargetKey('uiScreen', screenNode?.id ?? 'start_menu');
+
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(12,9,16,0.58)_0%,rgba(12,9,16,0.18)_70%)] p-3 sm:p-4 overflow-y-auto">
+      <ParticleCanvasOverlay
+        config={screenEmitter}
+        targetKey={screenEmitterKey}
+        prewarm
+        className="z-0"
+      />
       <section
         data-gamepad-scope="screen"
-        className={windowEl.className}
+        className={`${windowEl.className} relative z-10`}
       >
         <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10 flex items-center gap-2">
           {onToggleUiTheme && (

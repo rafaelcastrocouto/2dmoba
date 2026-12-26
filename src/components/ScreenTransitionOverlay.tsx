@@ -9,7 +9,7 @@ import {
   ScreenTransitionRequest,
   transitionNeedsToCapture,
   transitionNeedsTwoPhaseSwitch,
-} from '../game/screenTransition';
+} from '../app/screenTransition';
 
 interface ScreenTransitionOverlayProps {
   rootRef: React.RefObject<HTMLDivElement | null>;

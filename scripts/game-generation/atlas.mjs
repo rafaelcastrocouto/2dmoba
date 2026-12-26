@@ -1,4 +1,4 @@
-// Shared fixed-grid atlas helpers matching src/game/atlas.ts.
+// Shared fixed-grid atlas helpers matching src/app/atlas.ts.
 import fs from 'node:fs';
 
 export const DEFAULT_SPRITE_GRID = {

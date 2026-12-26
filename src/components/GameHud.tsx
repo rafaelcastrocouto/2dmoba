@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { HERO_CONFIGS, MAX_HERO_ITEMS, SHOP_ITEMS } from '../game/constants';
-import { formatKeyLabel, formatKeyShort } from '../game/keybindings';
-import { getSpriteDataUrl } from '../game/sprites';
-import { resolveUiElementOverride } from '../game/uiDomRuntime';
-import { UiScreenNodeDef } from '../game/uiFlow';
+import { HERO_CONFIGS, MAX_HERO_ITEMS, SHOP_ITEMS } from '../app/constants';
+import { formatKeyLabel, formatKeyShort } from '../app/keybindings';
+import { getSpriteDataUrl } from '../app/sprites';
+import { resolveUiElementOverride } from '../app/uiDomRuntime';
+import { UiScreenNodeDef } from '../app/uiFlow';
 import {
   AbilityConfig,
   AbilityKey,
@@ -16,7 +16,7 @@ import {
   ScriptHudCornerBox,
   ScriptHudMiniGrid,
   ScriptHudState,
-} from '../game/types';
+} from '../app/types';
 import { CustomUiElements } from './CustomUiElements';
 
 export interface HudSnapshot {

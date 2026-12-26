@@ -1,14 +1,19 @@
 # Agent instructions
 
 - Treat files under `src/` (including `src/ui.json`) and `games/<id>/` (`<id>.json` and `<id>-sprite-collection.png/.json`) as the source of truth. The root `index.html` is a generated, self-contained single-file build.
-- Read [`documentation.md`](documentation.md) and [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) before making structural changes—they document the separation between game content (`games/<id>/<id>.json`, custom game scripts, `src/ui.json`) and the engine/editor codebase (`MobaEngine` vs. React HUD loop, input/gamepad navigation scopes, save-state serialization, and sprite pipeline).
+- Read [`documentation.md`](documentation.md) and [`src/ARCHITECTURE.md`](src/ARCHITECTURE.md) before making structural changes—they document the separation between game content (`games/<id>/<id>.json`, custom game scripts, `src/ui.json`) and the engine/editor codebase (`Engine` vs. React HUD loop, input/gamepad navigation scopes, save-state serialization, and sprite pipeline).
 - **UI & Environment Invariants:**
   - Never use `window.alert`, `window.confirm`, or `window.open`; implement confirmations as in-app modals.
   - Any new menu, modal, or drawer must declare `data-gamepad-scope` (plus `data-gamepad-default` / `data-gamepad-back` where appropriate) so spatial joystick navigation works everywhere.
   - Keep HUD containers layout-bounded (fixed/wrapped flex bounds) so dynamic buffs or text never resize sibling panels.
-  - Keep any persistent entity or custom script state JSON-serializable, or explicitly convert it in `exportMatchState` / `restoreMatchState` (`src/game/engine/persistence.ts`).
+  - Keep any persistent entity or custom script state JSON-serializable, or explicitly convert it in `exportMatchState` / `restoreMatchState` (`src/app/engine/persistence.ts`).
 - Whenever a task changes application source, assets, build configuration, or other build inputs, run `npm run build` before finishing. This regenerates the root `index.html` with the latest bundled content; do not copy code into it manually.
 - Always run `npm run build` before deploying, publishing, or syncing/pushing to GitHub so the root `index.html` matches the latest source and assets.
+- **Build Outputs & Common Sources of Confusion:**
+  - `npm run build` (`vite build`) runs the custom `singleFileBuildPlugin` in `vite.config.ts`, inlines JS/CSS/assets (deduplicating identical `*-sprite-collection.png` files), and writes the standalone singleton to **both** `dist/index.html` and the **root `index.html`** (which GitHub Pages / standalone downloads serve).
+  - `npm run lint` (`tsc --noEmit`) only performs TypeScript type-checking; it does **not** compile or regenerate root `index.html`.
+  - The dev/preview server (`npm run dev` / `vite`) and platform compile checks serve `src/index.html` dynamically (or validate that the bundle builds cleanly) without committing a fresh root `index.html` to GitHub—so always run `npm run build` after each set of changes before committing or syncing to GitHub.
+  - Note: `src/index.html` is the Vite source entry point, whereas root `index.html` is the generated single-file output; never edit root `index.html` directly.
 - If the build cannot complete, report that the root `index.html` was not regenerated.
 
 ## Game Creation Steps (Editor Pipeline)

@@ -1,25 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  getMapObstacles,
+  getGameObstacles,
   MapData,
-  resolveHeroConfigsFromMapData,
+  resolveHeroConfigsFromGameData,
   WORLD_TILES_X,
   WORLD_TILES_Y,
-} from '../game/constants';
-import type { MobaEngine } from '../game/engine';
+} from '../app/constants';
+import type { Engine } from '../app/engine';
 import {
-  createMapStorage,
+  createGameStorage,
   type ScriptScreenContext,
   type ScriptVChild,
   type ScriptVNode,
-} from '../game/engine/scripts';
-import { formatKeyShort } from '../game/keybindings';
-import { getSpriteDataUrl } from '../game/sprites';
-import type { KeyBindings } from '../game/types';
-import { resolveUiElementOverride } from '../game/uiDomRuntime';
-import { type UiScreenNodeDef, uiSignalBus } from '../game/uiFlow';
+} from '../app/engine/scripts';
+import { formatKeyShort } from '../app/keybindings';
+import { getSpriteDataUrl } from '../app/sprites';
+import type { KeyBindings } from '../app/types';
+import { resolveUiElementOverride } from '../app/uiDomRuntime';
+import { type UiScreenNodeDef, uiSignalBus } from '../app/uiFlow';
 import { CustomUiElements } from './CustomUiElements';
-import { isBuiltInMapId, MapPreview } from './MapPreview';
+import { isBuiltInGameId, GamePreview } from './GamePreview';
 
 const ATLAS_THUMB_CACHE = new Map<string, string>();
 
@@ -165,7 +165,7 @@ function renderVChild(
 
   if (tag === '__map_preview__') {
     const className = typeof props?.className === 'string' ? props.className : '';
-    return <MapPreview key={reactKey} mapData={mapData} className={className} />;
+    return <GamePreview key={reactKey} mapData={mapData} className={className} />;
   }
   if (tag === '__custom_ui__') {
     return <CustomUiElements key={reactKey} screen={screenNode} />;
@@ -185,7 +185,7 @@ function renderVChild(
 }
 
 interface ScriptScreenHostProps {
-  engine: MobaEngine;
+  engine: Engine;
   screenId: string;
   screenNode?: UiScreenNodeDef;
   mapData: MapData;
@@ -268,15 +268,15 @@ export const ScriptScreenHost: React.FC<ScriptScreenHostProps> = ({
 
   const thumbSrc = directThumbSrc || atlasThumbSrc;
 
-  const storage = useMemo(() => createMapStorage(mapData.id), [mapData.id]);
+  const storage = useMemo(() => createGameStorage(mapData.id), [mapData.id]);
   const playerConfigs = useMemo(
-    () => resolveHeroConfigsFromMapData(mapData) as unknown as Record<string, unknown>,
+    () => resolveHeroConfigsFromGameData(mapData) as unknown as Record<string, unknown>,
     [mapData]
   );
-  const obstacles = useMemo(() => getMapObstacles(mapData), [mapData]);
+  const obstacles = useMemo(() => getGameObstacles(mapData), [mapData]);
   const worldTilesX = mapData.world?.tilesX || mapData.terrain[0]?.length || WORLD_TILES_X;
   const worldTilesY = mapData.world?.tilesY || mapData.terrain.length || WORLD_TILES_Y;
-  const isBuiltInMap = isBuiltInMapId(mapData.id);
+  const isBuiltInMap = isBuiltInGameId(mapData.id);
 
   const setState = useCallback(
     (

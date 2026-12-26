@@ -958,7 +958,7 @@ function drawRectOutline(c, x, y, w, h, hex, alpha = 255) {
 
 // ============================================================
 // BUILD & PACK THE 8 SPRITES ONTO EXACT EDITOR ATLAS FIXED GRID
-// Matches src/game/atlas.ts getGridSlotMetrics / computeSpritePositionInSlot
+// Matches src/app/atlas.ts getGridSlotMetrics / computeSpritePositionInSlot
 // ============================================================
 const grass0 = makeGrass0();
 const grass1 = makeGrass1();

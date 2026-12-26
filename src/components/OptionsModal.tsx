@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { pollGamepads } from '../game/gamepadInput';
-import type { KeyboardControlPresetId, MapControlBindings } from '../game/constants/types';
+import { pollGamepads } from '../app/gamepadInput';
+import type { KeyboardControlPresetId, MapControlBindings } from '../app/constants/types';
 import {
   DEFAULT_OPTIONS_PREFS,
   detectKeyboardPreset,
@@ -18,18 +18,18 @@ import {
   resolveUiTheme,
   UiThemeMode,
   UserOptionsPrefs,
-} from '../game/keybindings';
-import { sfx } from '../game/sound';
-import { getSpriteDataUrl } from '../game/sprites';
-import { resolveUiElementOverride } from '../game/uiDomRuntime';
-import { CustomMapOptionDef, UiScreenNodeDef } from '../game/uiFlow';
-import type { MapOptionValue, MapOptionValues } from '../game/mapOptionsStorage';
+} from '../app/keybindings';
+import { sfx } from '../app/sound';
+import { getSpriteDataUrl } from '../app/sprites';
+import { resolveUiElementOverride } from '../app/uiDomRuntime';
+import { CustomMapOptionDef, UiScreenNodeDef } from '../app/uiFlow';
+import type { MapOptionValue, MapOptionValues } from '../app/gameOptionsStorage';
 import {
   BindableAction,
   GamepadAction,
   GamepadBindings,
   KeyBindings,
-} from '../game/types';
+} from '../app/types';
 import { CustomUiElements } from './CustomUiElements';
 
 interface OptionsModalProps {

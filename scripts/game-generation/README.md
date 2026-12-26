@@ -29,8 +29,7 @@ npm run sprites:update -- life-sim --export-sprites --no-build
 - `index.mjs` — Barrel exports and `sprites:update` CLI entry point.
 - `sprites-update.mjs` — Two-way sync between `games/<id>/*-sprite-collection.png/.json` and `games/<id>/<id>.json`, plus individual sprite PNG export and `index.html` rebuild.
 - `png.mjs` — Zero-dependency PNG encoder, decoder, size reader, and RGBA cropper.
-- `atlas.mjs` — Fixed-grid atlas layout/packing math matching `src/game/atlas.ts`.
+- `atlas.mjs` — Fixed-grid atlas layout/packing math matching `src/app/atlas.ts`.
 - `scripts-zip.mjs` — JSZip pack/unpack helpers for modular `MapData.scriptsZip` game scripts.
 - `game-builder.mjs` — Generic `createGameSkeleton`, `buildMinimalUiFlow`, `formatUiScreensJs`, and `writeGameJson`.
 - `pixel-canvas.mjs` — Last-resort procedural rasterizer helper.
-- `games/life-sim/` — Sunny Life script modules packed by `scripts/generate-life-sim.mjs`.

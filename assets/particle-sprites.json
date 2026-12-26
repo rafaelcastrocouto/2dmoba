@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "sheetWidth": 32,
+  "sheetHeight": 32,
+  "grid": {
+    "cols": 1,
+    "cellW": 32,
+    "cellH": 32,
+    "spacingX": 0,
+    "spacingY": 0,
+    "padX": 0,
+    "padY": 0,
+    "labelHeight": 0,
+    "showLabels": false
+  },
+  "autotileSets": [],
+  "sprites": [
+    {
+      "key": "particle_firefly_dust",
+      "category": "fx",
+      "x": 8,
+      "y": 8,
+      "w": 16,
+      "h": 16,
+      "col": 0,
+      "row": 0,
+      "spanCols": 1,
+      "spanRows": 1
+    }
+  ]
+}

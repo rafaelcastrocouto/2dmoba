@@ -134,9 +134,9 @@ function singleFileBuildPlugin(): Plugin {
 /**
  * Strips `atlasImageDataUrl` from bundled built-in game JSON imports during build
  * whenever the embedded PNG is byte-for-byte identical to an existing file in
- * `games/<id>/*-sprite-collection.png` or `assets/*-sprite-collection.png`. On-disk
+ * `games/<id>/*-sprite-collection.png` or `assets/sprite-collection.png`. On-disk
  * `games/<id>/<id>.json` files remain untouched and self-contained for direct
- * import/download, while runtime hydration in `src/game/constants/gameState.ts`
+ * import/download, while runtime hydration in `src/app/constants/gameState.ts`
  * re-attaches the single shared inlined PNG URL.
  */
 function dedupeBuiltInMapAtlasesPlugin(): Plugin {
@@ -150,7 +150,11 @@ function dedupeBuiltInMapAtlasesPlugin(): Plugin {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         scanSpritePngs(full);
-      } else if (entry.name.endsWith('-sprite-collection.png')) {
+      } else if (
+        entry.name === 'sprite-collection.png' ||
+        entry.name === 'particle-sprites.png' ||
+        entry.name.endsWith('-sprite-collection.png')
+      ) {
         const hash = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
         if (!assetShaToFile.has(hash)) {
           assetShaToFile.set(hash, full);
@@ -171,7 +175,11 @@ function dedupeBuiltInMapAtlasesPlugin(): Plugin {
     transform(code, id) {
       const cleanId = id.split('?')[0];
       if (!cleanId.startsWith(gamesDir) || !cleanId.endsWith('.json')) return null;
-      if (cleanId.endsWith('-sprite-collection.json')) return null;
+      if (
+        cleanId.endsWith('-sprite-collection.json') ||
+        cleanId.endsWith('/sprite-collection.json') ||
+        cleanId.endsWith('/particle-sprites.json')
+      ) return null;
       let parsed: Record<string, unknown>;
       try {
         parsed = JSON.parse(code) as Record<string, unknown>;
